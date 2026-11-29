@@ -1,0 +1,80 @@
+series,source_or_equivalent_scope,command,status,exit_code,elapsed_s,observation
+auxiliary,90e073b,tests/integration/tls_timeout.py,FAIL,1,12.0,
+auxiliary,90e073b,tests/chaos-2g/test_native_outage.py,PASS,0,1.0,
+crypto,90e073b,tests/crypto/process_spike.py,PASS,0,38.7,
+crypto,90e073b,tests/crypto/reordered_delivery.py,PASS,0,31.6,
+crypto,90e073b,tests/crypto/device_roster.py,PASS,0,11.8,
+isolated,90e073b,tests/integration/tls_timeout.py,PASS,0,6.5,
+isolated,90e073b,tests/integration/migrations.py,PASS,0,40.5,
+isolated,90e073b,tests/integration/verification_email_queue.py,FAIL,1,63.7,
+isolated,90e073b,tests/integration/public_channels.py,PASS,0,88.0,
+isolated,90e073b,tests/integration/channel_comments.py,PASS,0,78.2,
+isolated,90e073b,tests/integration/native_cursor_recovery.py,FAIL,1,147.2,
+isolated,90e073b,tests/integration/native_offline_backlog.py,PASS,0,211.6,
+isolated,90e073b,tests/integration/restore_v2.py,BLOCKED,1,10.7,PostgreSQL fixture recovery
+isolated,90e073b,tests/integration/profile_text.py,BLOCKED,1,0.9,PostgreSQL fixture recovery
+isolated,90e073b,tests/integration/enrollment_quota.py,BLOCKED,1,0.7,PostgreSQL fixture recovery
+isolated,90e073b,tests/integration/linked_device.py,PASS,0,32.5,
+isolated,90e073b,tests/integration/contact_requests.py,INSUFFICIENT_EVIDENCE,0,0.0,Only defines a helper when invoked directly
+contracts,90e073b,tests/integration/delivery.py,FAIL,1,132.3,
+contracts,90e073b,tests/integration/enrollment.py,PASS,0,31.5,
+contracts,90e073b,tests/integration/epochs.py,PASS,0,30.7,
+contracts,90e073b,tests/integration/credential_versions.py,PASS,0,62.6,
+contracts,90e073b,tests/integration/session_inactivity.py,PASS,0,36.7,
+contracts,90e073b,tests/integration/native_transport.py,PASS,0,55.0,
+contracts,90e073b,tests/integration/native_session.py,PASS,0,40.7,
+contracts,90e073b,tests/integration/onboarding_recovery.py,PASS,0,155.8,
+contracts,90e073b,tests/integration/account_recovery.py,PASS,0,22.6,
+contracts,90e073b,tests/integration/security_email.py,FAIL,1,13.6,
+contracts,90e073b,tests/integration/account_removal.py,PASS,0,169.8,
+contracts,90e073b,tests/integration/private_blobs.py,PASS,0,155.7,
+contracts,90e073b,tests/integration/directory.py,FAIL,1,66.4,
+network,90e073b,tests/chaos-2g/native_run.py --outage --seeds 7 --count 10,PASS,0,171.2,
+network,90e073b,tests/chaos-2g/native_run.py --profile gprs --seeds 7 --count 10,BLOCKED,1,41.5,Verification mail missing during setup
+replay,90e073b,tests/integration/enrollment_quota.py,PASS,0,55.4,
+replay,90e073b,tests/integration/profile_text.py,PASS,0,26.4,
+replay,90e073b,tests/integration/restore_v2.py,PASS,0,46.9,
+replay,90e073b,tests/integration/verification_email_queue.py,BLOCKED,1,0.8,Port 5197 in use
+mail-and-more,90e073b,tests/integration/verification_email_queue.py,PASS,0,49.5,
+mail-and-more,90e073b,tests/integration/native_account_recovery.py,BLOCKED,1,23.3,Flutter executable missing from PATH
+mail-and-more,90e073b,tests/integration/contact_blocks.py,PASS,0,48.7,
+mail-and-more,90e073b,tests/integration/auth_lock_expiry.py,FAIL,1,44.8,
+mail-and-more,90e073b,tests/integration/conversation_message_blocks.py,PASS,0,45.4,
+serial,90e073b,tests/integration/delivery.py,FAIL,1,48.9,
+serial,90e073b,tests/integration/security_email.py,PASS,0,65.0,
+serial,90e073b,tests/integration/native_account_recovery.py,FAIL,1,135.7,
+serial,90e073b,tests/integration/native_cursor_recovery.py,FAIL,1,93.4,
+candidate-network,c22ef10,tests/chaos-2g/native_run.py --outage --seeds 7 --count 10,PASS,0,170.0,
+candidate-network,c22ef10,tests/chaos-2g/native_run.py --profile gprs --seeds 7 --count 200,PASS,0,270.7,
+baseline,90e073b,cargo +1.94.1 test --locked --manifest-path src/crypto_core/Cargo.toml,PASS,0,,"22 passed; for dependency update, equivalent lockfiles tested in scratch checkout"
+baseline,90e073b,cargo +1.94.1 test --locked --manifest-path src/key_directory/Cargo.toml,PASS,0,,"30 passed; for dependency update, equivalent lockfiles tested in scratch checkout"
+dependency update,b5f5e45,cargo +1.94.1 test --locked --manifest-path src/crypto_core/Cargo.toml,PASS,0,,"22 passed; for dependency update, equivalent lockfiles tested in scratch checkout"
+dependency update,b5f5e45,cargo +1.94.1 test --locked --manifest-path src/key_directory/Cargo.toml,PASS,0,,"30 passed; for dependency update, equivalent lockfiles tested in scratch checkout"
+widget suite,90e073b,flutter test --no-pub test,PASS,0,,122 passed; 3 skipped
+widget suite,c22ef10,flutter test --no-pub test,PASS,0,,124 passed; 3 skipped
+build,90e073b,dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true,PASS,0,,"0 warnings, 0 errors"
+fault injection,c22ef10,python3 tests/integration/readiness_recovery.py,PASS,0,,see evidence/readiness.json
+synthetic media,90e073b,python tests/integration/direct_call.py,PASS,0,,host-only ICE; 3 audio and 3 video frames per peer; MLS signaling
+PWA baseline-transport,90e073b,node tests/pwa/messenger_transport.mjs,PASS,0,,Browser messenger transport passed with real WASM
+PWA starvation-red,90e073b,node tests/pwa/messenger_transport.mjs,FAIL,1,,0 quiet-recipient rows after four cycles; expected 1
+PWA fairness-permutations,c22ef10,node tests/pwa/messenger_transport.mjs,PASS,0,,Browser messenger transport passed with real WASM
+PWA wasm-native,c22ef10,node src/browser_crypto/tests/interop.mjs,PASS,0,,WASM/native MLS interoperability passed in both initiation and messaging directions
+PWA recovery,c22ef10,python tests/pwa/recovery_browser.py,PASS,0,,"Chromium PWA recovery reset a v2 credential, invalidated the previous session, and left the clean device pending independent trust"
+PWA history,c22ef10,python tests/pwa/history_search_browser.py,PASS,0,,"PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock"
+PWA contact-pause,c22ef10,python tests/pwa/contact_blocks_browser.py,PASS,0,,"PASS browser block scope, lost mutation response, stale peer reply, existing delivery, lock and scoped CORS unblock"
+PWA message-pause,c22ef10,python tests/pwa/message_blocks_browser.py,PASS,0,,"PASS Chromium explicit established message pause, stored history, queued rejection and resume"
+PWA profile-link,c22ef10,python tests/pwa/profile_links_browser.py,PASS,0,,"PASS shared profile discovery across lock, same-page navigation, explicit consent and clipboard fallback"
+PWA install,c22ef10,python tests/pwa/install_desktop.py STAGED_PACKAGE,PASS,0,,PASS desktop Chromium installed the PWA and launched the vault and guide offline in standalone mode
+PWA release-integrity,c22ef10,python tests/pwa/sw_release.py STAGED_PACKAGE,PASS,0,,"PASS PWA release integrity, atomic install, rollback, and waiting activation"
+PWA photo-chromium,c22ef10,python tests/pwa/native_photo_browser.py --browser chromium,PASS,0,,"Private photo interoperability over TLS in both directions and preview cleanup (chromium).
+Lost upload and message responses recovered with byte-identical retries."
+PWA photo-firefox,c22ef10,python tests/pwa/native_photo_browser.py --browser firefox,PASS,0,,Private photo interoperability over TLS in both directions and preview cleanup (firefox).
+PWA photo-webkit,c22ef10,python tests/pwa/native_photo_browser.py --browser webkit,PASS,0,,Private photo interoperability over TLS in both directions and preview cleanup (webkit).
+candidate,b5f5e45,tests/integration/readiness_recovery.py,FAIL,1,,After PostgreSQL recovered a second readiness probe returned 400
+candidate,e584009,tests/integration/readiness_recovery.py,PASS,0,,3 repetitions plus 1 constrained-pool run; per-trial results in evidence/pooled-recovery.json
+candidate,b5f5e45,node tests/pwa/messenger_transport.mjs,PASS,0,,After WASM update
+candidate,b5f5e45,python3 -m unittest discover -s tests/android -p test_android_ui.py,PASS,0,,3 driver timeout/privacy tests
+candidate,e584009,python3 tools/check_completion.py,FAIL,1,,Repository acceptance matrix has 24 P0/P1 non-PASS
+candidate,e584009,python3 scripts/check_v2_completion.py,FAIL,1,,Repository V2 matrix has 18 functional non-PASS
+candidate,ea2ddef,"cargo audit (native, browser; staged lockfiles)",PASS,0,,Fresh official advisory feed; see DEPENDENCY_SCANS.json
+candidate,ea2ddef,cargo audit (key directory; staged lockfile),FAIL,1,,curve25519-dalek v4 chain; see DEPENDENCY_SCANS.json

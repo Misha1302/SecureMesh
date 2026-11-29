@@ -1,0 +1,92 @@
+{
+  "base": "90e073bb5ceaa7f927df2900930737539c694023",
+  "product_patch": "c22ef10",
+  "test_extension": "2b6e1c0",
+  "scope": "Selected local PWA commands and redacted program output. See BEFORE_AFTER_COMPARISON.md for retries and environment.",
+  "results": [
+    {
+      "test": "baseline-transport",
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit_code": 0,
+      "observation": "Browser messenger transport passed with real WASM"
+    },
+    {
+      "test": "starvation-red",
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit_code": 1,
+      "observation": "0 quiet-recipient rows after four cycles; expected 1"
+    },
+    {
+      "test": "fairness-permutations",
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit_code": 0,
+      "observation": "Browser messenger transport passed with real WASM"
+    },
+    {
+      "test": "wasm-native",
+      "command": "node src/browser_crypto/tests/interop.mjs",
+      "exit_code": 0,
+      "observation": "WASM/native MLS interoperability passed in both initiation and messaging directions"
+    },
+    {
+      "test": "recovery",
+      "command": "python tests/pwa/recovery_browser.py",
+      "exit_code": 0,
+      "observation": "Chromium PWA recovery reset a v2 credential, invalidated the previous session, and left the clean device pending independent trust"
+    },
+    {
+      "test": "history",
+      "command": "python tests/pwa/history_search_browser.py",
+      "exit_code": 0,
+      "observation": "PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock"
+    },
+    {
+      "test": "contact-pause",
+      "command": "python tests/pwa/contact_blocks_browser.py",
+      "exit_code": 0,
+      "observation": "PASS browser block scope, lost mutation response, stale peer reply, existing delivery, lock and scoped CORS unblock"
+    },
+    {
+      "test": "message-pause",
+      "command": "python tests/pwa/message_blocks_browser.py",
+      "exit_code": 0,
+      "observation": "PASS Chromium explicit established message pause, stored history, queued rejection and resume"
+    },
+    {
+      "test": "profile-link",
+      "command": "python tests/pwa/profile_links_browser.py",
+      "exit_code": 0,
+      "observation": "PASS shared profile discovery across lock, same-page navigation, explicit consent and clipboard fallback"
+    },
+    {
+      "test": "install",
+      "command": "python tests/pwa/install_desktop.py STAGED_PACKAGE",
+      "exit_code": 0,
+      "observation": "PASS desktop Chromium installed the PWA and launched the vault and guide offline in standalone mode"
+    },
+    {
+      "test": "release-integrity",
+      "command": "python tests/pwa/sw_release.py STAGED_PACKAGE",
+      "exit_code": 0,
+      "observation": "PASS PWA release integrity, atomic install, rollback, and waiting activation"
+    },
+    {
+      "test": "photo-chromium",
+      "command": "python tests/pwa/native_photo_browser.py --browser chromium",
+      "exit_code": 0,
+      "observation": "Private photo interoperability over TLS in both directions and preview cleanup (chromium).\nLost upload and message responses recovered with byte-identical retries."
+    },
+    {
+      "test": "photo-firefox",
+      "command": "python tests/pwa/native_photo_browser.py --browser firefox",
+      "exit_code": 0,
+      "observation": "Private photo interoperability over TLS in both directions and preview cleanup (firefox)."
+    },
+    {
+      "test": "photo-webkit",
+      "command": "python tests/pwa/native_photo_browser.py --browser webkit",
+      "exit_code": 0,
+      "observation": "Private photo interoperability over TLS in both directions and preview cleanup (webkit)."
+    }
+  ]
+}

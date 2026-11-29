@@ -1,0 +1,36 @@
+{
+  "profile": "gprs",
+  "seed": 7,
+  "messages_each_direction": 200,
+  "source_head_at_start": "c22ef10ad1fcc1922ea1be73cfb8ac1a318aef5c",
+  "delivery_p50": 3.380989999999997,
+  "delivery_p95": 5.961884999999995,
+  "delivery_p99": 6.83610299999998,
+  "duplicates": 0,
+  "missing_ids": 0,
+  "elapsed_seconds": 203.561796,
+  "client_process_cpu_seconds": 44.23,
+  "client_process_peak_rss_bytes": 356900864,
+  "retries": 1,
+  "https_requests": 0,
+  "child_exit_code": 0,
+  "timed_out": false,
+  "rate_kbps_each_direction": 20,
+  "rtt_ms": 1500,
+  "packet_loss_percent": 3,
+  "jitter_ms_each_direction": 0,
+  "binary_sha256": {
+    "src/crypto_core/target/debug/libsecuremesh_crypto.so": "ce87d0693a2e95c95acc5fc2d7fca77ee3fb3f304b444fea6c95f11dbd4422a0",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "70fbd913000ed6ab4cc4ff30ffd18e26a2c5d4807dd99c123eca01b10f67ab68"
+  },
+  "source_sha256": {
+    "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+    "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+    "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+    "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+    "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+  },
+  "original_sha256": "7110584e89c572ab0ce89606239a440f805cf5ac46ba4b4fbe4fce30775c28e9",
+  "unit_delivery_and_recovery": "seconds",
+  "server_outage_observations": {}
+}

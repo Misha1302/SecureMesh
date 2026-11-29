@@ -1,0 +1,46 @@
+{
+  "candidate": "e5840099a166253cfed239e0ee295047735a0cd6",
+  "open_blockers": [
+    "qualified-device-matrix",
+    "key-directory-dependency",
+    "storage-contract"
+  ],
+  "results": [
+    {
+      "id": "pwa-fairness",
+      "status": "PASS",
+      "artifact": "evidence/pwa-checks.json",
+      "sha256": "1c977d8d03a3bd97638b162cc83d2989f7411f1349ad092f2eb331cea6baf57f"
+    },
+    {
+      "id": "final-network-matrix",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "reason": "Only selected seed and intermediate binary locally"
+    },
+    {
+      "id": "delivery-storage",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "reason": "Intermittent API failures on base; reader ownership corrected; need end-to-end RC qualification"
+    },
+    {
+      "id": "dependencies",
+      "status": "FAIL",
+      "reason": "key_directory v4 dependency remains flagged"
+    },
+    {
+      "id": "independent-audit",
+      "status": "BLOCKED",
+      "reason": "Independent assessment outstanding"
+    },
+    {
+      "id": "device-pairs",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "reason": "No signed end-to-end matrix"
+    },
+    {
+      "id": "soak",
+      "status": "NOT_RUN",
+      "reason": "No candidate soak results"
+    }
+  ]
+}
