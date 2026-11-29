@@ -83,3 +83,23 @@ clean fixture after fix,e584009,python tests/integration/verification_email_queu
 isolated real browser,e5840099a166253cfed239e0ee295047735a0cd6,python tests/pwa/live_browser.py --browser chromium,PASS,0,,Fresh dedicated PostgreSQL and Mailpit; current WASM; evidence/pwa-checks.json
 isolated real browser,e5840099a166253cfed239e0ee295047735a0cd6,python tests/pwa/live_browser.py --browser firefox,PASS,0,,Fresh dedicated PostgreSQL and Mailpit; current WASM; evidence/pwa-checks.json
 isolated real browser,e5840099a166253cfed239e0ee295047735a0cd6,python tests/pwa/live_browser.py --browser webkit,PASS,0,,Fresh dedicated PostgreSQL and Mailpit; current WASM; evidence/pwa-checks.json
+hosted-netem,0917eb5 / e2493f2,tests/chaos-2g/native_run.py --profile gprs --seeds 7 --count 200,PASS,0,,400/400; no missing IDs or duplicates
+hosted-netem,0917eb5 / e2493f2,tests/chaos-2g/native_run.py --profile gprs --seeds 19 --count 200,PASS,0,,400/400; no missing IDs or duplicates
+hosted-netem,0917eb5 / e2493f2,tests/chaos-2g/native_run.py --profile gprs --seeds 41 --count 200,PASS,0,,400/400; no missing IDs or duplicates
+hosted-netem,0917eb5 / e2493f2,tests/chaos-2g/native_run.py --profile severe --seeds 7 --count 200,PASS,0,,400/400; no missing IDs or duplicates
+hosted-netem,0917eb5 / e2493f2,tests/chaos-2g/native_run.py --profile severe --seeds 19 --count 200,PASS,0,,400/400; no missing IDs or duplicates
+hosted-netem,0917eb5 / e2493f2,tests/chaos-2g/native_run.py --profile severe --seeds 41 --count 200,PASS,0,,400/400; no missing IDs or duplicates
+local-outage-final,0917eb5,tests/chaos-2g/native_run.py --outage --seeds 7 --count 10,PASS,0,,20/20; offline recovery p95 11.57 s
+hosted,0917eb5,PWA browser-messaging Chromium 390x844,FAIL,1,,timeline under 320 px
+hosted,0917eb5,iPhone Safari WebDriver simulator,BLOCKED,,,session creation timed out before first interaction
+hosted,0917eb5,android-linux-interop Android API 28 messaging assertions,PASS,,,Linux decrypts challenge; Android shows reply; receipt and server envelopes verified
+hosted,0917eb5,android-linux-interop full files phase,BLOCKED,1,,PNG check stopped scenario before attachment transfer
+local-css,0917eb5,live_browser mobile peer profile with DejaVu Sans at 390x844,FAIL,,,measured 299.53px vs required 320px
+local-css,c4aafe1,live_browser Chromium peer profile replay with system/DejaVu Sans,PASS,0,,366.28px / 347.53px; end-to-end completed
+hosted,0917eb5,make verify,FAIL,2,,"5 groups: native account removal, RustSec directory, Flutter analyzer, two acceptance gates"
+local,f737e00,flutter analyze --no-pub,PASS,0,,zero issues
+local,f737e00,flutter test account_hub_inbox_test.dart profile_text_test.dart,PASS,0,,7 passed
+local-css,c4aafe1,tests/pwa/live_browser.py --browser chromium,PASS,0,,"real local PostgreSQL + Mailpit, private DM, offline reload and archive"
+local-css,c4aafe1,tests/pwa/live_browser.py --browser firefox,PASS,0,,"real local PostgreSQL + Mailpit, private DM, offline reload and archive"
+local-css,c4aafe1,tests/pwa/live_browser.py --browser webkit,PASS,0,,"real local PostgreSQL + Mailpit, private DM, offline reload and archive"
+local-removal,0917eb5,tests/integration/account_removal.py,PASS,0,,"fresh isolated PostgreSQL/Mailpit; server state, profile deletion and prior-session rejection"

@@ -1,9 +1,13 @@
 {
-  "candidate": "e5840099a166253cfed239e0ee295047735a0cd6",
+  "candidate": "f737e008a63dcead9b3ba92444a6c8e22a9bf3d7",
   "open_blockers": [
     "qualified-device-matrix",
     "key-directory-dependency",
-    "storage-contract"
+    "storage-contract",
+    "mobile-chat-layout-hosted-retest",
+    "safari-session",
+    "android-linux-files",
+    "account-removal-native-confirmation"
   ],
   "results": [
     {
@@ -14,8 +18,9 @@
     },
     {
       "id": "final-network-matrix",
-      "status": "INSUFFICIENT_EVIDENCE",
-      "reason": "Only selected seed and intermediate binary locally"
+      "status": "PASS",
+      "artifact": "evidence/hosted-netem.json",
+      "sha256": "5d92eca6da24dfca54e0eda95ca680c71bc4b05a8ce6cc0733092f2158e8e70d"
     },
     {
       "id": "delivery-storage",

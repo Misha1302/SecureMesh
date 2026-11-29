@@ -46,3 +46,7 @@
 В GitHub Actions промежуточного PR прошли Windows/Linux desktop builds, сборка iPhone, тест разблокировки профиля в iOS Simulator, а также Android package-and-launch. Это расширяет свидетельства для отдельных платформ. Получение сообщения и дешифрование для каждой направленной пары по-прежнему требуют отдельного прогона. [iPhone build](https://github.com/Misha1302/SecureMesh/actions/runs/46313460742/job/141504877261) · [iOS simulator](https://github.com/Misha1302/SecureMesh/actions/runs/46313460742/job/141504877541)
 
 На e584009 полностью прошли три независимые пары однотипных браузерных профилей: Chromium→Chromium, Firefox→Firefox и Linux WebKit→Linux WebKit с реальным backend. Междвижковые пары, iOS Safari и физические native устройства оцениваются отдельно. [Логи испытаний без персональных данных](evidence/pwa-checks.json)
+
+GitHub Actions на 0917eb5 подтвердил текст Android API 28 → Linux peer, чтение ответа на Android и квитанцию Linux. Следующий шаг завершился ошибкой проверки PNG при захвате экрана эмулятора. Обмен файлами в этой серии остался без результата; для полной ячейки сохраняется INSUFFICIENT_EVIDENCE. [Журнал](https://github.com/Misha1302/SecureMesh/actions/runs/46316661159/job/141519744315)
+
+В c4aafe1 после получения квитанции убрана обязательная запись скриншота приватного диалога. В рабочем APK включён Android FLAG_SECURE. Основание для результата по тексту — открытый в UI ответ, проверка квитанции Linux и два сохранённых конверта. Файлы сохраняют собственные проверки целостности в обоих направлениях.
