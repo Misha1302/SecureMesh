@@ -103,28 +103,26 @@ internal sealed class VerificationEmailQueue(
             """);
         claim.Parameters.AddWithValue(MaxAttempts);
         claim.Parameters.AddWithValue(sender.MaxAttemptsPerUtcHour);
-        byte[] hash;
-        string payload;
-        int attempt;
+        (byte[] Hash, string Payload, int Attempt)? claimed = null;
         await using (var result = await claim.ExecuteReaderAsync(cancellationToken))
         {
-            if (!await result.ReadAsync(cancellationToken))
-            {
-                await result.DisposeAsync();
-                await using var cleanup = db.CreateCommand("""
-                    DELETE FROM verification_email_queue
-                    WHERE expires_at <= now() OR (attempts >= $1 AND next_attempt_at <= now())
-                    """);
-                cleanup.Parameters.AddWithValue(MaxAttempts);
-                await cleanup.ExecuteNonQueryAsync(cancellationToken);
-                return false;
-            }
-
-            hash = result.GetFieldValue<byte[]>(0);
-            payload = result.GetString(1);
-            attempt = result.GetInt32(2);
+            if (await result.ReadAsync(cancellationToken))
+                claimed = (result.GetFieldValue<byte[]>(0), result.GetString(1), result.GetInt32(2));
         }
 
+        // Release the reader exactly once before another command can lease its connector.
+        if (claimed is null)
+        {
+            await using var cleanup = db.CreateCommand("""
+                DELETE FROM verification_email_queue
+                WHERE expires_at <= now() OR (attempts >= $1 AND next_attempt_at <= now())
+                """);
+            cleanup.Parameters.AddWithValue(MaxAttempts);
+            await cleanup.ExecuteNonQueryAsync(cancellationToken);
+            return false;
+        }
+
+        var (hash, payload, attempt) = claimed.Value;
         try
         {
             var parts = protector.Unprotect(payload).Split('\n');

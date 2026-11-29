@@ -38,7 +38,7 @@ def postgres():
             time.sleep(.2)
         else:
             raise TimeoutError("fixture PostgreSQL startup")
-        yield container, f"Host=127.0.0.1;Port={port};Username=postgres;Password={password};Timeout=2"
+        yield container, f"Host=127.0.0.1;Port={port};Username=postgres;Password={password};Timeout=2;Maximum Pool Size=2"
     finally:
         docker("rm", "-fv", container)
 
@@ -94,6 +94,10 @@ def main():
             try:
                 await_ready(origin, process)
                 measurements = [sample(origin, concurrency, 32) for concurrency in (1, 4)]
+                # Continue legitimate requests across multiple idle mail-worker sweeps.
+                for _ in range(8):
+                    time.sleep(.25)
+                    sample(origin, 4, 4)
                 docker("stop", "-t", "5", container)
                 live, live_body = request(origin, "live")
                 unavailable, _ = request(origin, "ready")
