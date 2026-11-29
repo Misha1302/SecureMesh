@@ -9,8 +9,8 @@
     {
       "id": "pwa-fairness",
       "status": "PASS",
-      "artifact": "evidence/pwa-checks.json",
-      "sha256": "1c977d8d03a3bd97638b162cc83d2989f7411f1349ad092f2eb331cea6baf57f"
+      "artifact": "evidence/fairness.json",
+      "sha256": "0430b8b5b1c1f3e6fe66464dec8e75a448678b7325df1742435c279ea0f5547c"
     },
     {
       "id": "final-network-matrix",

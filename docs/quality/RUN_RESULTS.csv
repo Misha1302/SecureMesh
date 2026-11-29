@@ -78,3 +78,8 @@ candidate,e584009,python3 tools/check_completion.py,FAIL,1,,Repository acceptanc
 candidate,e584009,python3 scripts/check_v2_completion.py,FAIL,1,,Repository V2 matrix has 18 functional non-PASS
 candidate,ea2ddef,"cargo audit (native, browser; staged lockfiles)",PASS,0,,Fresh official advisory feed; see DEPENDENCY_SCANS.json
 candidate,ea2ddef,cargo audit (key directory; staged lockfile),FAIL,1,,curve25519-dalek v4 chain; see DEPENDENCY_SCANS.json
+clean fixture after fix,e584009,python tests/integration/delivery.py,PASS,0,,Dedicated PostgreSQL + Mailpit; see FAILURE_SCENARIOS.md
+clean fixture after fix,e584009,python tests/integration/verification_email_queue.py,PASS,0,,Dedicated PostgreSQL + Mailpit; see FAILURE_SCENARIOS.md
+isolated real browser,e5840099a166253cfed239e0ee295047735a0cd6,python tests/pwa/live_browser.py --browser chromium,PASS,0,,Fresh dedicated PostgreSQL and Mailpit; current WASM; evidence/pwa-checks.json
+isolated real browser,e5840099a166253cfed239e0ee295047735a0cd6,python tests/pwa/live_browser.py --browser firefox,PASS,0,,Fresh dedicated PostgreSQL and Mailpit; current WASM; evidence/pwa-checks.json
+isolated real browser,e5840099a166253cfed239e0ee295047735a0cd6,python tests/pwa/live_browser.py --browser webkit,PASS,0,,Fresh dedicated PostgreSQL and Mailpit; current WASM; evidence/pwa-checks.json
