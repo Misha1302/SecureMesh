@@ -22,7 +22,8 @@ const show = (id, visible) => {
 const notice = (message) => {
   byId("notice").textContent = message;
 };
-let closingVault = Promise.resolve();
+const savingVaultNotice = "Сохраняем последние изменения в защищённом хранилище…";
+let closingVault;
 let opened,
   selected,
   generation = 0,
@@ -137,8 +138,15 @@ function attach(handle, worker) {
       const profile = structuredClone(handle.state);
       applyEdits(profile, edited);
       await commitVault(handle, profile);
-    }).catch(() => notice("Не удалось сохранить последнее изменение черновика."))
-      .finally(() => { edited.clear(); closeVault(handle); });
+    }).then(
+      () => { if (byId("notice").textContent === savingVaultNotice) notice(""); },
+      () => notice("Не удалось сохранить последнее изменение черновика."),
+    ).finally(() => {
+      edited.clear();
+      closeVault(handle);
+      closingVault = undefined;
+      layout();
+    });
   };
   function state() {
     if (opened !== instance) throw failure("locked");
@@ -466,7 +474,7 @@ function lock() {
   ])
     byId(id).replaceChildren();
   byId("password").type = "password";
-  notice("");
+  notice(closingVault ? savingVaultNotice : "");
   layout();
 }
 let linkedPeer;
@@ -646,7 +654,7 @@ function layout() {
       state.trustState === "DEVICE_TRUSTED",
   );
   show("loading", false);
-  show("entry", !state);
+  show("entry", !state && !closingVault);
   show("new-fields", !hasLocal);
   show("confirm-label", !hasLocal);
   show("password-hint", !hasLocal);

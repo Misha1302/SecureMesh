@@ -217,7 +217,9 @@ def register(page, base, username, *, check_invalid_code=False):
     code_input.fill(verification_token(email))
     page.locator("#verify button").click()
     expect(page.locator("#notice")).to_have_text("Почта подтверждена. Можно войти.", timeout=20_000)
-    page.locator("#login button").click()
+    with page.expect_response(lambda r: r.url == API_ORIGIN + "/v2/auth/login" and r.request.method == "POST") as login:
+        page.locator("#login button").click()
+    assert login.value.status == 200
     expect(page.locator("#conversations")).to_be_visible(timeout=20_000)
     return device_code(page), password
 
@@ -234,6 +236,32 @@ def unlock_chats(page, password):
     page.locator("#password").fill(password)
     page.locator("#enter").click()
     expect(page.locator("#conversations")).to_be_visible(timeout=20_000)
+
+
+def close_with_pending_draft(page, draft):
+    # Hold the same origin lock as vault writers, modeling another tab already
+    # committing. Edit and lock in the same turn before the draft autosave.
+    page.evaluate("""async draft => {
+      let acquired;
+      const ready = new Promise(resolve => { acquired = resolve; });
+      navigator.locks.request("securemesh-profile-vault", () => new Promise(release => {
+        window.releaseDraftWriter = release;
+        acquired();
+      }));
+      await ready;
+      const field = document.querySelector('#compose textarea');
+      field.value = draft;
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+      document.querySelector('#lock').click();
+    }""", draft)
+    try:
+        expect(page.locator("#messages li")).to_have_count(0)
+        expect(page.locator("#entry")).to_be_hidden()
+        expect(page.locator("#notice")).to_contain_text("Сохраняем")
+    finally:
+        page.evaluate("window.releaseDraftWriter()")
+    expect(page.locator("#entry")).to_be_visible(timeout=20_000)
+    expect(page.locator("#notice")).to_have_text("")
 
 
 def device_code(page):
@@ -583,6 +611,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob_row = bob.locator("#chat-list").get_by_role("button", name=re.compile(alice_name))
         mute = bob_row.locator("..").get_by_role("button", name="Без звука", exact=True)
         badge = bob_row.locator(".chat-unread")
+        expect(bob_row).to_be_visible(timeout=20_000)  # Joining commits the new MLS state asynchronously.
         bob.set_viewport_size({"width": 390, "height": 844})
         expect(mute).to_have_attribute("aria-pressed", "false")
         expect(mute).to_have_accessible_description("@" + alice_name)
@@ -706,8 +735,8 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         row = alice.locator("#messages li").filter(has_text=queued)
         expect(row).to_contain_text("В очереди")
         expect(alice.locator("#compose textarea")).to_have_value(next_draft)
-        alice.locator("#lock").click()
-        expect(alice.locator("#messages li")).to_have_count(0)
+        next_draft += " (последняя правка)"
+        close_with_pending_draft(alice, next_draft)
         expect(profile_panel).to_be_hidden()
         expect(bio).to_have_value("")
         expect(status).to_have_value("")
@@ -724,7 +753,10 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
             alice.context.set_offline(False)
         else:
             outage.set(False)
-        expect(bob.locator("#messages").get_by_text(queued, exact=True)).to_be_visible(timeout=20_000)
+        # With a real socket blackout the OS stays online. Sender backoff can
+        # reach 30s (+15% jitter), followed by the recipient's poll and decrypt.
+        reconnect_deadline = 20_000 if engine == "chromium" else 65_000
+        expect(bob.locator("#messages").get_by_text(queued, exact=True)).to_be_visible(timeout=reconnect_deadline)
         expect(row).to_contain_text("Принято сервером")
 
         assert len(traffic) == 4, "Expected four durably stored encrypted messages"
