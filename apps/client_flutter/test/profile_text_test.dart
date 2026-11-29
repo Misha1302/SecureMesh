@@ -107,13 +107,14 @@ void main() {
           body: ProfileTextEditor(
             russian: false,
             api: (route, {data, method}) async {
-              if (data == null)
+              if (data == null) {
                 return {
                   'bio': null,
                   'status': null,
                   'revision': 0,
                   'visibleToPeers': true,
                 };
+              }
               writes.add(route);
               throw ApiFailure(404);
             },

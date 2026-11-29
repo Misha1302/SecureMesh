@@ -114,8 +114,9 @@ void main() {
             profile: {'trustState': 'DEVICE_TRUSTED'},
             crypto: (_, [args = const {}]) async => {},
             api: (route, {data}) async {
-              if (route == '/v1/users/me')
+              if (route == '/v1/users/me') {
                 return {'trustState': 'DEVICE_TRUSTED', 'userId': 'me'};
+              }
               if (route == '/v1/conversations') {
                 directoryReads++;
                 if (failRefresh) throw StateError('offline');
@@ -129,7 +130,7 @@ void main() {
                   },
                 ];
               }
-              if (route == '/v1/chat-requests')
+              if (route == '/v1/chat-requests') {
                 return blocked
                     ? []
                     : [
@@ -140,8 +141,10 @@ void main() {
                           'accepted': false,
                         },
                       ];
-              if (route.contains('/photo/'))
+              }
+              if (route.contains('/photo/')) {
                 return {'pixels': base64Encode(Uint8List(6912))};
+              }
               return [];
             },
             channelApi: (route, {data, method}) async {
