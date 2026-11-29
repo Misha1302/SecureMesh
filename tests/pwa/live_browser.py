@@ -449,7 +449,8 @@ def exercise_peer_profile(playwright, api_port, owner, viewer, editor, viewer_na
         expect(button).to_be_in_viewport()
         expect(peer_bio).to_be_in_viewport()
         expect(viewer.locator("#compose button")).to_be_in_viewport(ratio=1)
-        assert viewer.locator("#timeline").bounding_box()["height"] >= 320
+        timeline_height = viewer.locator("#timeline").bounding_box()["height"]
+        assert timeline_height >= 320, f"390×844 viewport: timeline height was {timeline_height}px"
         expect(viewer.locator("#security-email")).to_be_hidden()
         if evidence:
             viewer.screenshot(path=target / "phone.png", animations="disabled")
