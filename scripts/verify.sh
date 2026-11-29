@@ -16,14 +16,9 @@ check() {
 check bundle python3 tools/verify_bundle.py
 check build dotnet build src/SecureMesh.Api --no-restore
 check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.toml
-check directory-bootstrap cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap
+# Discover integration targets from Cargo, including newly added storage contracts.
+check native-crypto-tests cargo test --locked --manifest-path src/crypto_core/Cargo.toml
 check key-directory-proofs cargo test --locked --manifest-path src/key_directory/Cargo.toml
-check profile-schema cargo test --locked --manifest-path src/crypto_core/Cargo.toml --lib profile_schema
-check encrypted-drafts cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test conversation_drafts
-check encrypted-replies cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test message_replies
-check private-call-signals cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test call_signals
-check private-chat-views cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test favorites --test history_pages --test media_directory
-check private-history-search cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test history_search
 check reordered-delivery python3 tests/crypto/reordered_delivery.py
 check crypto python3 tests/crypto/process_spike.py
 check device-roster python3 tests/crypto/device_roster.py
