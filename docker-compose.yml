@@ -6,7 +6,7 @@ services:
       POSTGRES_DB: securemesh
       POSTGRES_USER: securemesh
       POSTGRES_PASSWORD: ${SECUREMESH_DB_PASSWORD:?Run make bootstrap}
-    ports: ["127.0.0.1:55438:5432"]
+    ports: ["127.0.0.1:${SECUREMESH_DB_PORT:-55438}:5432"]
     volumes: ["db:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U securemesh -d securemesh"]
@@ -17,7 +17,7 @@ services:
   mailpit:
     image: axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a
     profiles: ["mail"]
-    ports: ["127.0.0.1:58028:8025", "127.0.0.1:51028:1025"]
+    ports: ["127.0.0.1:${SECUREMESH_MAIL_UI_PORT:-58028}:8025", "127.0.0.1:${SECUREMESH_SMTP_PORT:-51028}:1025"]
 volumes:
   db:
 networks:
