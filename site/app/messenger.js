@@ -90,7 +90,6 @@ export function createMessenger(ctx) {
   let directory;
   let directoryDue = 0;
   let selected;
-  let preferredSend;
   let previousBackground;
   let previousOutbox;
   let previousAction;
@@ -468,7 +467,6 @@ export function createMessenger(ctx) {
       }
       data.chats[group].messages.push({ id, text, direction: "outgoing", status: "queued", recordedAt: Date.now() });
     });
-    preferredSend = group;
     if (running) schedule(0);
     return id;
   }
@@ -502,7 +500,6 @@ export function createMessenger(ctx) {
           data.chats[group].messages.push({ id, text, attachment: envelope.photo.descriptor,
             direction: "outgoing", status: "queued", recordedAt: Date.now() });
         });
-      preferredSend = group;
       if (running) schedule(0);
       return id;
     } finally {
@@ -730,9 +727,8 @@ export function createMessenger(ctx) {
     )).map((chat) => chat.id);
     const pending = Object.values(state().outbox ?? {}).filter((entry) => usable.includes(entry.group));
     const dispatchGroups = [...new Set(pending.map((entry) => entry.group))];
-    const outbound = dispatchGroups.includes(preferredSend)
-      ? preferredSend : nextAfter(dispatchGroups, previousOutbox);
-    preferredSend = undefined;
+    // Every usable outbox gets a turn even while new sends wake the active chat.
+    const outbound = nextAfter(dispatchGroups, previousOutbox);
     previousOutbox = outbound;
     const foreground = outbound ?? (usable.includes(selected) ? selected : undefined);
     const candidates = usable.filter((id) => id !== foreground);

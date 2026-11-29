@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'delivery_diagnostics.dart';
 import 'linux_notifications.dart' show isNewIncomingText;
 import 'transport.dart';
 
@@ -44,6 +46,7 @@ class NativeDelivery {
   final Future<void> Function(String, Map)? onRosterChange;
   final CryptoCommand crypto;
   final MeshTransport transport;
+  final diagnostics = DeliveryDiagnostics();
   Future<void>? _receipt;
   final Map<String, int> _peerProcessed = {};
   final Map<String, int> _acknowledged = {};
@@ -59,6 +62,7 @@ class NativeDelivery {
   bool _closed = false, _busy = false;
   void close() {
     _closed = true;
+    diagnostics.close();
   }
 
   Future<DeliveryProgress> tick(
@@ -74,8 +78,7 @@ class NativeDelivery {
         _errorStack = null;
         Error.throwWithStackTrace(error, stack);
       }
-      final pending =
-          (await crypto('outbox', {'dispatch': true}))['messages'] as List;
+      final pending = await _outbox(dispatch: true);
       // Refill available write slots independently of a slow sync or another
       // write's ACK. Waiting for a whole batch makes one TCP retransmission
       // stall all future writes and builds an unbounded queue on 2G.
@@ -100,7 +103,10 @@ class NativeDelivery {
           _lastListedGroup = next;
         }
         _pull = _pullMessages(next)
-            .catchError(_rememberError)
+            .catchError(
+              (Object error, StackTrace stack) =>
+                  _rememberError(DeliveryEvent.syncFailed, error, stack),
+            )
             .whenComplete(() => _pull = null);
       }
       await Future.any<void>([
@@ -110,7 +116,7 @@ class NativeDelivery {
       ]);
       final sent = _sent, received = _received;
       _sent = _received = 0;
-      final remaining = (await crypto('outbox'))['messages'] as List;
+      final remaining = await _outbox();
       // A gap between consecutive messages in an active chat should not
       // trigger a full idle delay at both sender and recipient.
       if (sent > 0 || received > 0) {
@@ -131,33 +137,63 @@ class NativeDelivery {
     }
   }
 
-  void _rememberError(Object error, StackTrace stack) {
+  Future<List> _outbox({bool dispatch = false}) async {
+    try {
+      return (await crypto('outbox', {
+            if (dispatch) 'dispatch': true,
+          }))['messages']
+          as List;
+    } catch (error) {
+      diagnostics.record(DeliveryEvent.outboxReadFailed, _failure(error));
+      rethrow;
+    }
+  }
+
+  static DeliveryFailure _failure(Object error) => switch (error) {
+    TimeoutException() => DeliveryFailure.timeout,
+    SocketException() => DeliveryFailure.network,
+    ApiFailure(status: 401 || 403) => DeliveryFailure.authentication,
+    ApiFailure() => DeliveryFailure.service,
+    _ => DeliveryFailure.other,
+  };
+
+  void _rememberError(DeliveryEvent event, Object error, StackTrace stack) {
     if (_closed) return;
+    diagnostics.record(event, _failure(error));
     _connected = false;
     _error ??= error;
     _errorStack ??= stack;
   }
 
   void _startSend(String key, Map<String, dynamic> message) {
+    diagnostics.record(DeliveryEvent.sendStarted);
     _sends[key] =
         () async {
-          final elapsed = Stopwatch()..start();
-          final ack = await transport.send(message);
-          if (_closed) {
-            return; // durable ciphertext remains retryable after reopen.
-          }
-          _connected = true;
-          _weak = elapsed.elapsedMilliseconds > 2500;
-          if (ack['durable'] != true) throw StateError('DURABLE_ACK_REQUIRED');
-          await crypto('saved', {
-            'group': message['group'],
-            'id': message['id'],
-            'seq': ack['serverSequence'],
-          });
-          _sent++;
-        }().catchError(_rememberError).whenComplete(() {
-          _sends.remove(key);
-        });
+              final elapsed = Stopwatch()..start();
+              final ack = await transport.send(message);
+              if (_closed) {
+                return; // durable ciphertext remains retryable after reopen.
+              }
+              _connected = true;
+              _weak = elapsed.elapsedMilliseconds > 2500;
+              if (ack['durable'] != true) {
+                throw StateError('DURABLE_ACK_REQUIRED');
+              }
+              await crypto('saved', {
+                'group': message['group'],
+                'id': message['id'],
+                'seq': ack['serverSequence'],
+              });
+              diagnostics.record(DeliveryEvent.outboxCommitted);
+              _sent++;
+            }()
+            .catchError(
+              (Object error, StackTrace stack) =>
+                  _rememberError(DeliveryEvent.sendFailed, error, stack),
+            )
+            .whenComplete(() {
+              _sends.remove(key);
+            });
   }
 
   Future<void> _pullMessages(String group) async {
@@ -187,6 +223,7 @@ class NativeDelivery {
         _weak = elapsed.elapsedMilliseconds > 2500;
       } on ApiFailure catch (failure) {
         if (failure.code == 'INVALID_CURSOR' && cursor.isNotEmpty) {
+          diagnostics.record(DeliveryEvent.cursorRestarted);
           cursor = '';
           continue;
         }
@@ -232,6 +269,9 @@ class NativeDelivery {
           'digest': message['ciphertextSha256'],
           'cursor': i == messages.length - 1 ? page['nextCursor'] : '',
         });
+        if (committed['duplicate'] != true) {
+          diagnostics.record(DeliveryEvent.inboxCommitted);
+        }
         if (committed['event'] case {'type': 'call_control', 'accepted': true}
             when !_closed) {
           onCallSignal?.call(group);
@@ -263,10 +303,12 @@ class NativeDelivery {
     _receipt = transport
         .ack(group, seq)
         .then((_) {
+          diagnostics.record(DeliveryEvent.receiptConfirmed);
           _acknowledged[group] = seq;
           receiptError = null;
         })
         .catchError((Object error) {
+          diagnostics.record(DeliveryEvent.receiptFailed, _failure(error));
           receiptError = error;
         })
         .whenComplete(() => _receipt = null);

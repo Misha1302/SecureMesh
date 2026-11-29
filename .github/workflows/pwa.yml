@@ -8,7 +8,11 @@ on:
       - 'src/SecureMesh.Api/**'
       - 'scripts/package-pwa.py'
       - 'src/browser_crypto/**'
-      - 'src/crypto_core/src/server_credential.rs'
+      - 'src/crypto_core/**'
+      - 'contracts/runtime/**'
+      - 'scripts/bootstrap.sh'
+      - 'docker-compose.yml'
+      - 'tests/crypto/process_spike.py'
       - '.github/workflows/pwa.yml'
   push:
     branches: [main]
@@ -18,7 +22,11 @@ on:
       - 'src/SecureMesh.Api/**'
       - 'scripts/package-pwa.py'
       - 'src/browser_crypto/**'
-      - 'src/crypto_core/src/server_credential.rs'
+      - 'src/crypto_core/**'
+      - 'contracts/runtime/**'
+      - 'scripts/bootstrap.sh'
+      - 'docker-compose.yml'
+      - 'tests/crypto/process_spike.py'
       - '.github/workflows/pwa.yml'
   workflow_dispatch:
 

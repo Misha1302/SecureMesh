@@ -388,6 +388,41 @@ assert(alice.ctx.state().messenger.chats[group].bindingConflict);
 assert(alice.ctx.state().messenger.outbox[photoId]);
 assert.equal(sendCalls.length, beforeDelay + 1);
 
+// One recipient must still receive a queued message when the sender keeps
+// typing in a different chat before every delivery cycle.
+const busySender = client("busy_sender");
+const sendFromBusy = createMessenger(busySender.ctx);
+async function establishQueuePeer(username) {
+  const recipient = client(username);
+  const receive = createMessenger(recipient.ctx);
+  const invitation = await sendFromBusy.invite(username);
+  await receive.accept((await receive.refresh()).requests.find((row) => row.id === invitation),
+    await fingerprint(busySender.own.public_key));
+  const accepted = (await sendFromBusy.refresh()).requests.find((row) => row.id === invitation);
+  const group = await sendFromBusy.establish(accepted, await fingerprint(recipient.own.public_key));
+  await receive.join((await receive.refresh()).welcomes.find((row) => row.group === group));
+  receive.select(group);
+  return {group, receive, recipient};
+}
+const backgroundPeer = await establishQueuePeer("quiet_peer");
+const foregroundPeer = await establishQueuePeer("chatty_peer");
+const quietId = await sendFromBusy.send(backgroundPeer.group, "Queued for the other contact");
+sendFromBusy.select(foregroundPeer.group);
+for (let n = 0; n < 4; n++) {
+  await sendFromBusy.send(foregroundPeer.group, "Foreground message " + n);
+  await sendFromBusy.tick();
+}
+assert.equal(groups.get(backgroundPeer.group).rows.filter((row) => row.clientMessageId === quietId).length,
+  1, "Continuous foreground sends starved an already queued conversation");
+await backgroundPeer.receive.tick();
+const quietHistory = backgroundPeer.recipient.ctx.state().messenger.chats[backgroundPeer.group].messages;
+assert.deepEqual(quietHistory.map(({id, text}) => [id, text]), [[quietId, "Queued for the other contact"]]);
+await sendFromBusy.tick();
+await foregroundPeer.receive.tick();
+const foregroundTexts = foregroundPeer.recipient.ctx.state().messenger.chats[foregroundPeer.group].messages;
+assert.deepEqual(foregroundTexts.map((row) => row.text),
+  Array.from({length: 4}, (_, n) => "Foreground message " + n));
+
 // Keep the background directory cadence independent of the active thread and
 // prove that every idle group eventually gets a turn in the bounded sync slot.
 let now = 1;

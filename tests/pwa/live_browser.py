@@ -33,7 +33,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 API_HOST = "securemesh.90-156-230-119.sslip.io"
 API_ORIGIN = f"https://{API_HOST}"
-MAIL_ORIGIN = "http://127.0.0.1:58028"
+MAIL_HTTP_PORT = int(os.environ.get("SECUREMESH_TEST_MAIL_HTTP_PORT", 58028))
+MAIL_ORIGIN = f"http://127.0.0.1:{MAIL_HTTP_PORT}"
 
 
 def port_number():
@@ -47,10 +48,11 @@ def postgres_database():
     dotenv = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     password = dotenv["SECUREMESH_DB_PASSWORD"]
     database = "pwa_test_" + uuid.uuid4().hex
-    config = dict(os.environ, PGHOST="127.0.0.1", PGPORT="55438", PGUSER="securemesh", PGPASSWORD=password)
+    port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT", 55438))
+    config = dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="securemesh", PGPASSWORD=password)
     subprocess.run(["createdb", database], env=config, check=True)
     try:
-        yield f"Host=127.0.0.1;Port=55438;Database={database};Username=securemesh;Password={password}"
+        yield f"Host=127.0.0.1;Port={port};Database={database};Username=securemesh;Password={password}"
     finally:
         subprocess.run(["dropdb", "--force", database], env=config, check=True)
 
@@ -135,6 +137,7 @@ def origins(directory, connection, outage=None):
             os.environ, ASPNETCORE_ENVIRONMENT="Development", ConnectionStrings__Database=connection,
             Kestrel__Certificates__Default__Path=str(cert), Kestrel__Certificates__Default__KeyPath=str(key),
             BrowserClientOrigin=app_origin, VerificationEmail__Provider="Mailpit",
+            StateDirectory=str(directory / "api-state"),
         )
         try:
             with (directory / "api.log").open("w") as log:
@@ -144,7 +147,8 @@ def origins(directory, connection, outage=None):
                 )
                 try:
                     api_tls = ssl.create_default_context(cafile=str(cert))
-                    for _ in range(150):
+                    deadline = time.monotonic() + 60  # Includes migrations on a fresh database.
+                    while time.monotonic() < deadline:
                         if process.poll() is not None:
                             raise RuntimeError("The disposable API exited before readiness")
                         try:
@@ -179,11 +183,13 @@ def origins(directory, connection, outage=None):
 
 def verification_token(email):
     query = urllib.parse.urlencode({"query": f"to:{email}"})
-    for _ in range(100):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
         with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/search?{query}", timeout=3) as response:
             messages = json.load(response)["messages"]
-        if messages:
-            with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/message/{messages[0]['ID']}", timeout=3) as response:
+        matching = [message for message in messages if message["Subject"] == "SecureMesh verification"]
+        if matching:
+            with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/message/{matching[0]['ID']}", timeout=3) as response:
                 token = json.load(response)["Text"].strip()
             assert re.fullmatch(r"[a-f0-9]{64}", token), "Unexpected verification token format"
             return token
@@ -191,15 +197,26 @@ def verification_token(email):
     raise RuntimeError("Mailpit did not receive the disposable verification email")
 
 
-def register(page, base, username):
+def register(page, base, username, *, check_invalid_code=False):
     password = secrets.token_urlsafe(25)
     email = f"{username}@securemesh.test"
     page.goto(base + "/app/profile.html")
     create_profile(page, username, password)
     page.locator("#register [name=email]").fill(email)
     page.locator("#register button").click()
-    page.locator("#verify [name=code]").fill(verification_token(email))
+    code_input = page.locator("#verify [name=code]")
+    expect(code_input).to_be_visible(timeout=20_000)
+    if check_invalid_code:
+        code_input.fill(secrets.token_hex(32))
+        with page.expect_response(lambda r: r.url == API_ORIGIN + "/v1/auth/verify-email") as rejected:
+            page.locator("#verify button").click()
+        assert rejected.value.status == 400
+        assert rejected.value.json()["code"] == "INVALID_TOKEN"
+        expect(page.locator("#notice")).to_contain_text("Не удалось подтвердить код")
+        expect(page.locator("#conversations")).to_be_hidden()
+    code_input.fill(verification_token(email))
     page.locator("#verify button").click()
+    expect(page.locator("#notice")).to_have_text("Почта подтверждена. Можно войти.", timeout=20_000)
     page.locator("#login button").click()
     expect(page.locator("#conversations")).to_be_visible(timeout=20_000)
     return device_code(page), password
@@ -469,7 +486,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         alice, bob = pages
         suffix = uuid.uuid4().hex[:12]
         alice_name, bob_name = f"mila_{suffix[:6]}", f"alex_{suffix[:6]}"
-        alice_code, alice_password = register(alice, app_origin, alice_name)
+        alice_code, alice_password = register(alice, app_origin, alice_name, check_invalid_code=True)
         bob_code, bob_password = register(bob, app_origin, bob_name)
         assert alice_code != bob_code
         profile_panel = alice.locator("#profile-text")
@@ -592,6 +609,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob.set_viewport_size({"width": 1280, "height": 900})
         bob.locator("#password").fill(bob_password)
         bob.locator("#enter").click()
+        expect(bob.locator("#conversations")).to_be_visible(timeout=20_000)
         expect(mute).to_have_attribute("aria-pressed", "false")
         expect(badge).to_have_text("2")
         bob_row.click()
@@ -673,6 +691,10 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         expect(profile_panel).to_be_hidden()
         expect(bio).to_have_value("")
         expect(status).to_have_value("")
+        # Recreate the entire page while disconnected. The service worker serves
+        # the shell and IndexedDB owns the queued envelope and next draft.
+        alice.reload()
+        expect(alice.locator("#messages li")).to_have_count(0)
         alice.locator("#password").fill(alice_password)
         alice.locator("#enter").click()
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
