@@ -54,5 +54,7 @@ void main() {
     final history = delivery.diagnostics.lastFailure;
     expect(history.single, matches(RegExp(r'^\+\d+s syncFailed service$')));
     expect(history.join(), isNot(contains(marker)));
+    delivery.close();
+    expect(delivery.diagnostics.lastFailure, isEmpty);
   });
 }

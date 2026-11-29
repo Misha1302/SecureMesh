@@ -230,6 +230,12 @@ def create_profile(page, username, password):
     page.locator("#enter").click()
 
 
+def unlock_chats(page, password):
+    page.locator("#password").fill(password)
+    page.locator("#enter").click()
+    expect(page.locator("#conversations")).to_be_visible(timeout=20_000)
+
+
 def device_code(page):
     code = page.locator("#my-code")
     expect(code).to_have_text(re.compile(r"^(?:[A-F0-9]{4} ){15}[A-F0-9]{4}$"))
@@ -478,11 +484,23 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
     ) as (browser, options):
         pages = [browser.new_context(**options).new_page() for _ in range(2)]
         traffic = []
+        session_tokens = set()
+        browser_log = []
+
+        def record_response(response):
+            if not response.ok:
+                return
+            if response.url == API_ORIGIN + "/v1/messages" and response.request.method == "POST":
+                traffic.append(response.request.post_data_json)
+            elif response.url == API_ORIGIN + "/v2/auth/login" and response.request.method == "POST":
+                session = response.json()
+                session_tokens.update((session["accessToken"], session["refreshToken"]))
+
         for page in pages:
             page.set_default_timeout(25_000)
-            page.on("response", lambda response: traffic.append(response.request.post_data_json)
-                    if response.url == API_ORIGIN + "/v1/messages" and response.request.method == "POST"
-                    and response.ok else None)
+            page.on("response", record_response)
+            page.context.on("console", lambda event: browser_log.append(event.text))
+            page.context.on("weberror", lambda event: browser_log.append(str(event.error)))
         alice, bob = pages
         suffix = uuid.uuid4().hex[:12]
         alice_name, bob_name = f"mila_{suffix[:6]}", f"alex_{suffix[:6]}"
@@ -590,8 +608,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob.locator("#lock").click()
         expect(bob.locator("#chat-list button")).to_have_count(0)
         expect(bob.locator("#chat-notification-status")).to_be_empty()
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         expect(badge).to_have_text("1")
         expect(mute).to_have_attribute("aria-pressed", "true")
         mute.click()
@@ -600,16 +617,19 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         alice.locator("#compose button").click()
         expect(badge).to_have_text("2", timeout=25_000)
         if engine == "chromium":
-            bob.wait_for_function(f"async () => (await ({notifications})()).length === 1")
-            assert bob.evaluate(notifications) == [{"title": "SecureMesh", "body": "Новое сообщение", "data": None}]
+            # OS dismissal can occur between two reads. Inspect the snapshot that
+            # satisfied the wait, preserving the exact content and cardinality check.
+            snapshot = bob.wait_for_function(f"""async () => {{
+              const notices = await ({notifications})();
+              return notices.length === 1 && notices;
+            }}""")
+            assert snapshot.json_value() == [{"title": "SecureMesh", "body": "Новое сообщение", "data": None}]
         bob.locator("#lock").click()
         if engine == "chromium":
             bob.wait_for_function(f"async () => (await ({notifications})()).length === 0")
         expect(mute).to_have_count(0)
         bob.set_viewport_size({"width": 1280, "height": 900})
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
-        expect(bob.locator("#conversations")).to_be_visible(timeout=20_000)
+        unlock_chats(bob, bob_password)
         expect(mute).to_have_attribute("aria-pressed", "false")
         expect(badge).to_have_text("2")
         bob_row.click()
@@ -617,8 +637,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob.locator("#messages li").last.scroll_into_view_if_needed()
         expect(badge).to_be_hidden()
         bob.locator("#lock").click()
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         expect(bob_row).to_be_visible()
         expect(badge).to_be_hidden()
         bob_row.click()
@@ -631,8 +650,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         expect(bob.locator("#peer-profile")).to_be_hidden()
         expect(bob.locator("#peer-profile-bio")).to_have_text("")
         expect(bob.locator("#peer-profile-status")).to_have_text("")
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         bob_row.click()
         expect(bob.locator("#peer-profile")).to_be_hidden()
 
@@ -675,9 +693,11 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
             outage.set(True)
             offline_status = alice.evaluate(probe)
             assert offline_status == 0 or 500 <= offline_status <= 599, offline_status
-        queued = "Очередь сохраняется после блокировки 🔐"
+        message_canary = "message-" + uuid.uuid4().hex
+        queued = "Очередь сохраняется после блокировки 🔐 " + message_canary
         alice.locator("#compose textarea").fill(queued)
-        next_draft = "Текст следующего сообщения"
+        draft_canary = "draft-" + uuid.uuid4().hex
+        next_draft = "Текст следующего сообщения " + draft_canary
         alice.locator("#compose").evaluate("""(form, draft) => {
             form.requestSubmit();
             form.elements.text.value = draft;
@@ -695,8 +715,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         # the shell and IndexedDB owns the queued envelope and next draft.
         alice.reload()
         expect(alice.locator("#messages li")).to_have_count(0)
-        alice.locator("#password").fill(alice_password)
-        alice.locator("#enter").click()
+        unlock_chats(alice, alice_password)
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
         expect(alice.locator("#compose textarea")).to_have_value(next_draft)
         expect(row).to_contain_text("В очереди")
@@ -719,8 +738,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         expect(bob.locator("#compose textarea")).to_have_value("")
         exercise_archive(browser, alice, app_origin, alice_code, bob_name, [first, second, reply, queued], next_draft, options)
         alice.reload()
-        alice.locator("#password").fill(alice_password)
-        alice.locator("#enter").click()
+        unlock_chats(alice, alice_password)
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
         expect(alice.locator("#compose textarea")).to_have_value(next_draft)
         # Delete the draft and lock in the same JS turn, before autosave fires.
@@ -729,10 +747,23 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
             field.dispatchEvent(new Event('input', {bubbles: true}));
             document.querySelector('#lock').click();
         }""")
-        alice.locator("#password").fill(alice_password)
-        alice.locator("#enter").click()
+        unlock_chats(alice, alice_password)
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
         expect(alice.locator("#compose textarea")).to_have_value("")
+
+        # Verify the collector with a harmless marker before inspecting private values.
+        probe = "diagnostic-probe-" + uuid.uuid4().hex
+        with alice.expect_console_message(predicate=lambda event: event.text == probe):
+            alice.evaluate("marker => console.info(marker)", probe)
+        assert probe in browser_log and len(session_tokens) >= 4
+        canaries = {alice_password, bob_password, message_canary, draft_canary, *session_tokens}
+        assert_no_canaries("\n".join(browser_log), canaries, "browser console or page error")
+        return canaries
+
+
+def assert_no_canaries(output, canaries, sink):
+    if any(value in output for value in canaries):
+        raise AssertionError(f"Synthetic private value appeared in {sink}")
 
 
 if __name__ == "__main__":
@@ -742,7 +773,11 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="securemesh-live-pwa-") as directory, postgres_database() as connection:
         outage = Outage()
         with origins(Path(directory), connection, outage) as (app_origin, api_port, pin):
-            exercise(app_origin, api_port, pin, args.browser, outage)
+            canaries = exercise(app_origin, api_port, pin, args.browser, outage)
+        # origins() has stopped Kestrel and closed the combined stdout/stderr log.
+        api_log = (Path(directory) / "api.log").read_text()
+        assert_no_canaries(api_log, canaries, "API log")
     print(f"Two isolated {args.browser} profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit")
-    print("An offline message survived vault lock and unlock and was durably saved on reconnect")
+    print("An offline page reload preserved the queued message and next draft until reconnect")
+    print("Private fixture canaries were absent from the captured API and two browser context logs")
     print("A fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data")
