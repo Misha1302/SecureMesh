@@ -12,6 +12,11 @@ packaged UI. It checks the real WASM identity fingerprint, locks the profile,
 reloads the page offline, rejects a wrong password, and verifies that the
 original fingerprint reappears after the correct password unlocks the vault.
 
+If Apple's inspector times out before a session exists, the fixture requests a
+Safari relaunch on the disposable simulator, bounds that command to 60 seconds,
+and attempts session creation once more. A second inspector timeout fails the
+job. Session recovery only runs before opening the PWA.
+
 To run with an existing packaged bundle on a Mac with Xcode and an available
 iPhone simulator runtime:
 
