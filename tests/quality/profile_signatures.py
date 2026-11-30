@@ -32,7 +32,8 @@ class ProfileSignatures(unittest.TestCase):
             rule[role+"_key"] = " ".join(Path(str(key)+".pub").read_text().split()[:2])
             self.checks[name] = {"artifact":name+".json"}
         self.policy = self.root / "policy.json"
-        self.policy.write_text(json.dumps({"platforms":{"ios":{"standard":rule}}}))
+        pin = subprocess.check_output(["git","rev-parse",":tooling/compilationlab"], cwd=Path(__file__).resolve().parents[2], text=True).strip()
+        self.policy.write_text(json.dumps({"framework_commit":pin, "platforms":{"ios":{"standard":rule}}}))
         self.matrix = {"spec_sha256":spec,"platforms":{"ios":{"profiles":{"standard":{"checks":self.checks}}}}}
         self.sign("build","signed-build",dict(self.scope, platform_signature_verified=True, distribution_identity="Lab"))
         self.report = self.root / "audit.txt"
@@ -65,6 +66,12 @@ class ProfileSignatures(unittest.TestCase):
         del self.checks["SEC-01"]
         self.report.write_text("another report")
         with self.assertRaisesRegex(ValueError,"report"):
+            self.verify()
+
+    def test_external_policy_rejects_another_validator_revision(self):
+        policy=json.loads(self.policy.read_text())
+        self.policy.write_text(json.dumps(policy | {"framework_commit":"0"*40}))
+        with self.assertRaisesRegex(ValueError, "trusted revision"):
             self.verify()
 
     def test_approval_scope_signature_and_signer_separation(self):

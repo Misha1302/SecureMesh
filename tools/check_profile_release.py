@@ -137,7 +137,7 @@ def assess(matrix, root, platform, profile, candidate):
         except OSError:
             missing.append(key)
             continue
-        if hashlib.sha256(content).hexdigest() != check.get("sha256"):
+        if not content or hashlib.sha256(content).hexdigest() != check.get("sha256"):
             missing.append(key)
         elif key in platform_checks and not platform_receipt_verified(content, key, candidate, platform, profile):
             missing.append(key)

@@ -2,6 +2,8 @@
 from datetime import datetime, timezone, date
 from hashlib import file_digest, sha256
 from pathlib import Path
+import json
+import subprocess
 import sys
 import tempfile
 
@@ -9,18 +11,21 @@ FRAMEWORK = Path(__file__).resolve().parents[1] / "tooling/compilationlab/script
 
 
 def verify_release(root, matrix, platform, profile, candidate, bundle, policy_path):
-    if not (FRAMEWORK / "waiver.py").is_file():
-        raise ValueError("Initialize the pinned CompilationLab checkout")
-    sys.path.insert(0, str(FRAMEWORK))
-    from library import confined, read
-    from waiver import verify_document
-
     if bundle is None or policy_path is None:
         raise ValueError("Supply the candidate bundle and the release operator's trusted signing policy")
+    raw_policy = policy_path.read_bytes()
+    pin = subprocess.run(["bash","scripts/engineering-pin.sh"], cwd=FRAMEWORK.parents[2],
+                         capture_output=True, text=True)
+    if pin.returncode or json.loads(raw_policy)["framework_commit"] != pin.stdout.strip():
+        raise ValueError("Framework differs from the release operator's trusted revision")
+    sys.path.insert(0, str(FRAMEWORK))
+    from library import confined, parse_json
+    from waiver import verify_document
+
     with bundle.open("rb") as stream:
         if bundle.stat().st_size == 0 or file_digest(stream, "sha256").hexdigest() != candidate:
             raise ValueError("Candidate bundle digest differs")
-    rule = read(policy_path)["platforms"][platform][profile]
+    rule = parse_json(raw_policy)["platforms"][platform][profile]
     if date.fromisoformat(rule["expires"]) <= datetime.now(timezone.utc).date():
         raise ValueError("Trusted policy expired")
     if rule["build_key"] == rule["audit_key"]:

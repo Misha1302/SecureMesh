@@ -181,6 +181,10 @@ class ProfileReleaseTest(unittest.TestCase):
             backup.write_text(json.dumps(self.platform_report(gate.PHYSICAL_BACKUP, "android", "maximum", candidate)))
             record["checks"][gate.PHYSICAL_BACKUP].update(artifact=backup.name, sha256=hashlib.sha256(backup.read_bytes()).hexdigest())
             self.assertFalse(gate.assess(matrix, root, "android", "maximum", candidate))
+            empty = root / "empty"
+            empty.write_bytes(b"")
+            record["checks"]["SEC-14"].update(artifact=empty.name, sha256=hashlib.sha256(b"").hexdigest())
+            self.assertEqual(gate.assess(matrix, root, "android", "maximum", candidate), ["SEC-14"])
             del record["checks"]["SEC-14"]
             self.assertEqual(gate.assess(matrix, root, "android", "maximum", candidate), ["SEC-14"])
             self.assertTrue(gate.assess(matrix, root, "android", "maximum", "b" * 64))

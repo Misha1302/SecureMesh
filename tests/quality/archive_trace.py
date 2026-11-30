@@ -27,12 +27,12 @@ def main():
     row, = json.loads(path.read_bytes())
     if row["test"] != {"path": "src/crypto_core/tests/profile_archive.rs", "symbol": TARGET}:
         raise ValueError("Unexpected archive test locator")
-    inputs = {path, Path(__file__).resolve(), ROOT / row["test"]["path"], ROOT / row["spec"],
-              ROOT / row["contract"], CORE / "Cargo.toml", CORE / "Cargo.lock",
-              *(CORE / "src").rglob("*.rs")}
-    if (CORE / "build.rs").exists():
-        inputs.add(CORE / "build.rs")
     def input_digests():
+        inputs = {path, Path(__file__).resolve(), ROOT / row["test"]["path"], ROOT / row["spec"],
+                  ROOT / row["contract"], CORE / "Cargo.toml", CORE / "Cargo.lock",
+                  *(CORE / "src").rglob("*.rs"), *(CORE / "profile_migrations").rglob("*.sql")}
+        if (CORE / "build.rs").exists():
+            inputs.add(CORE / "build.rs")
         return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest() for p in sorted(inputs)}
 
     snapshot = input_digests()
