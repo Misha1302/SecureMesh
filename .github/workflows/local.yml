@@ -99,6 +99,8 @@ jobs:
       - run: make bootstrap
       - run: bash scripts/install-flutter.sh
       - run: cargo install cargo-audit --version 0.23.0 --locked --root .local/security
+      - name: Install the disposable Secret Service for native account removal
+        run: sudo apt-get update && sudo apt-get install -y dbus-daemon gnome-keyring libsecret-tools
       - run: make verify
       - if: always()
         uses: actions/upload-artifact@v4
