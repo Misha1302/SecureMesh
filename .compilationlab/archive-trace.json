@@ -1,0 +1,15 @@
+[
+  {
+    "id": "V3-12.archive-copy-retry",
+    "source": "V3-12, interrupted copy of an existing local encrypted snapshot",
+    "acceptance": "A truncated archive fails safely. Retrying a complete copy twice preserves the original ciphertext, sender identity and queued message; exactly one copy of the historical event is readable.",
+    "spec": "docs/v3/ACCEPTANCE_MATRIX.csv",
+    "contract": "docs/quality/RECOVERY_LIFECYCLE_RU.md",
+    "priority": "P0",
+    "component": "native SQLCipher profile archive",
+    "implementation": {"path":"src/crypto_core/src/profile_archive.rs","symbol":"read"},
+    "test": {"path":"src/crypto_core/tests/profile_archive.rs","symbol":"interrupted_archive_copy_retries_without_changing_original_or_pending_message"},
+    "status": "PASS",
+    "evidence": ".local/quality/archive-trace-receipt.json"
+  }
+]
