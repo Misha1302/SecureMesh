@@ -23,6 +23,9 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void RegisterSessionEvents(HWND window);
+  HWND session_window_ = nullptr;
+
   // The project to run.
   flutter::DartProject project_;
 

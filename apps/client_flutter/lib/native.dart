@@ -106,14 +106,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isAndroid || Platform.isIOS) {
-      vaultEvents.setMethodCallHandler((call) async {
-        if (call.method == 'lock') {
-          systemLockEpoch++;
-          lock();
-        }
-      });
-    }
+    vaultEvents.setMethodCallHandler((call) async {
+      if (call.method == 'lock') {
+        systemLockEpoch++;
+        lock();
+      }
+    });
     unawaited(restoreAppearance());
     if (supportsVideoMessages) {
       unawaited(
@@ -375,9 +373,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    if (Platform.isAndroid || Platform.isIOS) {
-      vaultEvents.setMethodCallHandler(null);
-    }
+    vaultEvents.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     desktopNotifications.cancel();
     timer?.cancel();

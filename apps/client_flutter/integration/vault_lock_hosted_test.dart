@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/local_client.dart';
@@ -9,7 +10,7 @@ import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 
 void main() {
-  testWidgets('idle lock hides profile and unlocks the same encrypted store', (
+  testWidgets('idle and OS events lock the open SQLCipher profile', (
     tester,
   ) async {
     final file = Platform.environment['SECUREMESH_PROFILE']!;
@@ -67,7 +68,17 @@ void main() {
       await tester.tap(settings);
       await tester.pumpAndSettle();
       await waitFor(find.text('@$canary'));
-      await tester.pump(const Duration(minutes: 5));
+      if (cycle == 0) {
+        await tester.pump(const Duration(minutes: 5));
+      } else {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'securemesh/vault-events',
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('lock'),
+          ),
+          null,
+        );
+      }
       await tester.pumpAndSettle();
       expect(find.text('@$canary', skipOffstage: false), findsNothing);
       expect(passwordField, findsOneWidget);
