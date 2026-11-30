@@ -356,3 +356,32 @@ fn call_control_ciphertext_is_not_eligible_for_private_message_handoff() {
     drop((sender, receiver));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn locked_handle_rejects_commands_and_dispatch_even_after_reopen() {
+    let (dir, path, client) = profile();
+    let queued = queue(&client, "offline before lock");
+    let id = queued["id"].as_str().unwrap();
+    let stale = Arc::clone(&client);
+    for _ in 0..2 {
+        call(&client, json!({"op": "lock"}));
+    }
+    assert!(NativeClient::open(path.clone(), "wrong key".into()).is_err());
+    let reopened = NativeClient::open(path, "dispatch snapshot test passphrase".into()).unwrap();
+    assert!(stale
+        .execute(json!({"op":"create","group":"after-lock"}).to_string())
+        .is_err());
+    assert!(stale
+        .with_queued_dispatch_snapshot("group-a", id, |_, _| -> anyhow::Result<()> {
+            panic!("locked store called the dispatch consumer")
+        })
+        .is_err());
+    reopened
+        .with_queued_dispatch_snapshot("group-a", id, |_, snapshot| {
+            assert_eq!(snapshot.envelope, queued.to_string());
+            Ok(())
+        })
+        .unwrap();
+    drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}

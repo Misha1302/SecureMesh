@@ -6,6 +6,23 @@ import XCTest
 @testable import Runner
 
 final class RunnerTests: XCTestCase {
+  func testExistingProfileAndSidecarsAreProtectedInBackupExcludedDirectory() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let files = ["profile.db", "profile.db-wal", "profile.db-shm"].map { root.appendingPathComponent($0) }
+    for file in files { try Data([1]).write(to: file) }
+    for _ in 0..<2 {
+      _ = try AppDelegate.protectProfileDirectory(root)
+      XCTAssertEqual(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+      for file in files {
+        XCTAssertEqual(try fm.attributesOfItem(atPath: file.path)[.protectionKey] as? FileProtectionType, .complete)
+        XCTAssertEqual(try Data(contentsOf: file), Data([1]))
+      }
+    }
+  }
+
   @MainActor func testBackgroundSnapshotHidesPrivateViewAndRestoresIt() throws {
     let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let delegate = SceneDelegate()
