@@ -41,3 +41,7 @@ Working acceptance remains P0 14 PASS / 1 FAIL / 11 NOT_RUN; P1 2 PASS / 11 NOT_
 Private GitHub origin is https://github.com/Misha1302/SecureMesh. Atomic source/reporting push exited0; remote Git readback confirmed dfda7ca in main and codex/securemesh-v2. See reports/evidence/v2-resume-github-push.txt and v2-resume-github-readback.json; a subsequent documentation-only commit retains those records, so git rev-parse HEAD may be newer. Post-push REST/Actions metadata timed out; cloud CI for this checkpoint is NOT_CONFIRMED. Historical Actions44419726144/44419726028 failed before steps because GitHub reported billing/spending limits; billing was not changed. Source synchronization is not deployment. Stack is stopped and securemesh_db preserved. Next: compatible upstream remediation, remaining pre-journal/refresh crash edges, full mixed faults, MLS device/history/recovery, then the remaining roadmap. PLAN.md and both working matrices preserve the outstanding scope.
 
 Product quality audit of PR #5 and its follow-up branch: [decision and blockers](docs/quality/RELEASE_READINESS.md). PRODUCTION_APPROVED=false.
+
+## Endpoint security profiles
+
+Qualification remains on hold for all platforms. This candidate includes native handle invalidation, idle/background handling, OS storage policy and browser vault timeout coverage. [Qualification matrix](docs/quality/profiles/RELEASE_MATRIX_RU.md) · [Control evidence](docs/quality/profiles/CONTROL_AUDIT_RU.md)

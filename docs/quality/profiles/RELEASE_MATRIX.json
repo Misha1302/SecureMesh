@@ -1,0 +1,125 @@
+{
+  "spec_sha256": "bcc374c89e9ebd53a5dab40fcae0b68e1179fca16fcc4b85313308fed2a2bf51",
+  "platforms": {
+    "android": {
+      "os_build_fixture": "API level, OEM, hardware and app signature",
+      "key_protection_fixture": "KeyInfo security level; user presence",
+      "lock_fixture": "screen-off; recents; app inactivity; process death",
+      "capture_input_fixture": "FLAG_SECURE, overlay, IME, TalkBack",
+      "trust_backup_fixture": "Play Integrity or documented alternative; cloud and D2D restore",
+      "profiles": {
+        "standard": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "high": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "maximum": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        }
+      }
+    },
+    "ios": {
+      "os_build_fixture": "iOS version, model, distribution signature",
+      "key_protection_fixture": "Keychain accessibility; biometry and device passcode changes",
+      "lock_fixture": "protectedDataWillBecomeUnavailable; scene cover; background",
+      "capture_input_fixture": "recording response, screenshot limits, keyboard, VoiceOver",
+      "trust_backup_fixture": "App Attest verification; same and new device restore",
+      "profiles": {
+        "standard": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "high": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "maximum": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        }
+      }
+    },
+    "windows": {
+      "os_build_fixture": "Windows version, TPM, packaged app identity",
+      "key_protection_fixture": "DPAPI; qualify Hello/TPM separately for stronger modes",
+      "lock_fixture": "workstation lock, suspend and process restart",
+      "capture_input_fixture": "screen capture and input surface; accessibility",
+      "trust_backup_fixture": "document trust provider; validate VSS and synced folders",
+      "profiles": {
+        "standard": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "high": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "maximum": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        }
+      }
+    },
+    "linux": {
+      "os_build_fixture": "distribution, compositor, kernel, desktop",
+      "key_protection_fixture": "secret service; explicit fallback and hardware assessment",
+      "lock_fixture": "desktop lock and suspend under the supported desktop",
+      "capture_input_fixture": "capture and input permissions; clipboard; accessibility",
+      "trust_backup_fixture": "document trust provider; evaluate swap, core dumps and backup",
+      "profiles": {
+        "standard": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "high": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "maximum": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        }
+      }
+    },
+    "pwa": {
+      "os_build_fixture": "browser, engine, OS, origin and signed distribution manifest",
+      "key_protection_fixture": "browser WebCrypto/IndexedDB, origin and extension trust",
+      "lock_fixture": "hidden page; delayed timers; archive reader; eviction",
+      "capture_input_fixture": "browser capture/IME limits; accessible unlock",
+      "trust_backup_fixture": "qualify first-load and update trust; examine profile backups",
+      "profiles": {
+        "standard": {
+          "qualification": "NOT_RUN",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "high": {
+          "qualification": "UNSUPPORTED",
+          "candidate_sha256": null,
+          "checks": {}
+        },
+        "maximum": {
+          "qualification": "UNSUPPORTED",
+          "candidate_sha256": null,
+          "checks": {}
+        }
+      }
+    }
+  }
+}

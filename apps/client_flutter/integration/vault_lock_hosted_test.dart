@@ -1,0 +1,102 @@
+// Run via tests/crypto/native_lock_ui.py in an isolated temporary directory.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:securemesh_client/local_client.dart';
+import 'package:securemesh_client/native.dart';
+import 'package:securemesh_client/src/rust/api.dart';
+
+void main() {
+  testWidgets('idle lock hides profile and unlocks the same encrypted store', (
+    tester,
+  ) async {
+    final file = Platform.environment['SECUREMESH_PROFILE']!;
+    const password = 'test-only local vault password';
+    const canary = 'synthetic_vault_user';
+    expect(File(file).existsSync(), isFalse);
+    await tester.runAsync(() async {
+      await initializeNativeBridge();
+      final store = await NativeClient.open(path: file, passphrase: password);
+      try {
+        await store.execute(
+          request: jsonEncode({'op': 'init', 'identity': 'fixture'}),
+        );
+        await store.execute(
+          request: jsonEncode({
+            'op': 'profile_put',
+            'profile': {
+              'username': canary,
+              'trustState': 'DEVICE_TRUSTED',
+              'endpoint': 'https://127.0.0.1:1',
+              'deviceId': 'fixture',
+              'accessToken': 'test-only',
+            },
+          }),
+        );
+      } finally {
+        store.dispose();
+      }
+    });
+    tester.view.physicalSize = const Size(1100, 1550);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> waitFor(Finder finder) async {
+      for (int i = 0; i < 300; i++) {
+        if (finder.evaluate().isNotEmpty) return;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      fail('Missing control: $finder');
+    }
+
+    await tester.pumpWidget(const ClientApp());
+    await tester.tap(find.text('RU / EN'));
+    await tester.pump();
+    final passwordField = find.widgetWithText(TextField, 'Store passphrase');
+    for (int cycle = 0; cycle < 2; cycle++) {
+      await waitFor(passwordField);
+      await tester.enterText(passwordField, password);
+      await tester.tap(find.text('Unlock profile'));
+      final settings = find.byIcon(Icons.settings_outlined);
+      await waitFor(settings);
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      await waitFor(find.text('@$canary'));
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('@$canary', skipOffstage: false), findsNothing);
+      expect(passwordField, findsOneWidget);
+    }
+    // A newer client may have written a stronger policy into this profile.
+    // Preserve its encrypted record and require an explicit, supported reader.
+    await tester.runAsync(() async {
+      final editor = await NativeClient.open(path: file, passphrase: password);
+      try {
+        final profile = jsonDecode(
+          await editor.execute(request: '{"op":"profile"}'),
+        ) as Map;
+        profile['securityProfile'] = 'maximum';
+        await editor.execute(
+          request: jsonEncode({'op': 'profile_put', 'profile': profile}),
+        );
+      } finally {
+        editor.dispose();
+      }
+    });
+    await tester.enterText(passwordField, password);
+    await tester.tap(find.text('Unlock profile'));
+    await waitFor(
+      find.text(
+        'This build cannot open the security mode required by this profile.',
+      ),
+    );
+    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+    expect(find.text('@$canary', skipOffstage: false), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

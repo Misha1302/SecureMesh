@@ -1,6 +1,9 @@
 package com.example.securemesh_client
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +17,12 @@ class MainActivity : FlutterActivity() {
     private val clipboardPhoto by lazy { ClipboardPhoto(this) }
     private val biometrics by lazy { ProfileBiometrics(this) }
     private val notifications by lazy { MessageNotifications(this) }
+    private var vaultEvents: MethodChannel? = null
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) vaultEvents?.invokeMethod("lock", null)
+        }
+    }
     private val exportRequest = 47291
     private var pending: Pair<ByteArray, MethodChannel.Result>? = null
 
@@ -29,6 +38,13 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        vaultEvents = MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/vault-events")
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOff, screenFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenOff, screenFilter)
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/profile-archive").setMethodCallHandler(archivePicker::handle)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/clipboard-photo").setMethodCallHandler(clipboardPhoto::read)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/message_notifications").setMethodCallHandler(notifications::handle)
@@ -113,6 +129,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        unregisterReceiver(screenOff)
+        vaultEvents = null
         archivePicker.cancel()
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/profile-archive").setMethodCallHandler(null)
         clipboardPhoto.cancel()

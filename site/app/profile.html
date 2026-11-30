@@ -204,6 +204,15 @@
         <p id="security-email-status" role="status"></p>
         <button type="button" id="security-email-retry" hidden>Повторить</button>
       </details>
+      <details id="security-mode" hidden>
+        <summary>Конфиденциальность и безопасность · Режим безопасности</summary>
+        <p>Standard · лабораторный профиль этого браузера. Зашифрованное хранилище закрывается при скрытии страницы и через 5 минут без действий.</p>
+        <p>High Security и Maximum Security недоступны в PWA. Браузеру приходится доверять сайту, который поставляет приложение. Расширения браузера и снимки экрана контролирует устройство.</p>
+        <details lang="en">
+          <summary>How protection works</summary>
+          <p>Standard is a lab profile for this browser. The encrypted vault locks when the page is hidden or after five idle minutes. High Security and Maximum Security are unavailable. The app trusts its web origin. Browser extensions and screen capture are controlled by the device.</p>
+        </details>
+      </details>
       <section id="backup" hidden>
         <details>
           <summary>Сохранить копию переписки</summary>
@@ -222,7 +231,7 @@
           </form>
         </details>
       </section>
-      <details id="archives">
+      <details id="archives" hidden>
         <summary>Открыть зашифрованную копию переписки</summary>
         <form id="restore">
           <label

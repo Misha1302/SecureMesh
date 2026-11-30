@@ -6,7 +6,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -16,7 +16,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             self.wfile.write(b"<!doctype html><title>SecureMesh Vault Test</title>")
-        elif self.path == "/app/vault.js":
+        elif self.path.startswith("/app/"):
             super().do_GET()
         else:
             self.send_error(404)
@@ -243,6 +243,55 @@ def run(origin, engine):
             }""",
             backup,
         )
+        with browser.new_context() as isolated:
+            page = isolated.new_page()
+            page.clock.install()
+            page.goto(origin + "/app/profile.html")
+            archive = page.evaluate("""async () => {
+              const {exportBackup} = await import("/app/vault.js");
+              return exportBackup("archive password string", {
+                type: "securemesh-text-archive-v1",
+                chats: [{name: "fixture", messages: [{mine: false, text: "offline fixture"}]}],
+              });
+            }""")
+            page.locator("#archives > summary").click()
+            page.locator("#restore input[type=file]").set_input_files(
+                {"name": "fixture.smbackup", "mimeType": "application/octet-stream", "buffer": archive.encode()}
+            )
+            page.locator("#restore [name=secret]").fill("archive password string")
+            page.locator("#restore button").click()
+            page.locator("#archive-view summary").click()
+            expect(page.locator("#archive-view")).to_contain_text("offline fixture")
+            page.clock.fast_forward(300_001)
+            expect(page.locator("#archive-view")).to_be_empty()
+            page.locator("#entry [name=name]").fill("Clock fixture")
+            page.locator("#entry [name=username]").fill("clock_fixture")
+            page.locator("#password").fill("idle lock fixture password")
+            page.locator("#entry [name=remembered]").check()
+            page.locator("#enter").click()
+            expect(page.locator("#lock")).to_be_visible(timeout=20000)
+            page.clock.fast_forward(240_000)
+            page.keyboard.press("Tab")  # Trusted input renews the window.
+            page.clock.fast_forward(240_000)
+            expect(page.locator("#lock")).to_be_visible()
+            page.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", {bubbles: true}))')
+            page.clock.fast_forward(60_001)
+            expect(page.locator("#entry")).to_be_visible()
+            expect(page.locator("#my-code")).to_be_empty()
+            expect(page.locator("#account-name")).to_be_empty()
+            expect(page.locator("#archives")).to_be_hidden()
+            page.locator("#password").fill("idle lock fixture password")
+            page.locator("#enter").click()
+            expect(page.locator("#account-name")).to_contain_text("clock_fixture")
+            page.locator("#security-mode > summary").click()
+            expect(page.locator("#security-mode")).to_contain_text("Maximum")
+            # Resume without firing idle timers, as after suspension. Focus must
+            # conceal the profile before the next pointer or keyboard action.
+            now = page.evaluate("Date.now()")
+            page.clock.set_system_time(now + 300_001)
+            page.evaluate('window.dispatchEvent(new Event("focus"))')
+            expect(page.locator("#account-name")).to_be_empty(timeout=1000)
+            expect(page.locator("#entry")).to_be_visible()
         browser.close()
 
 

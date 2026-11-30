@@ -40,3 +40,7 @@ NuGet vulnerability query returned exit 0; that only means its queried feed repo
 Signed manual device enrollment/activation and the consented initial-DM KeyPackage/Welcome path now have real negative/integration tests. This is not independent security assurance, a transparency service, QR-camera enrollment, multi-device MLS membership or old-history recovery. Account passwords never unlock old MLS history. Native WSS/HTTPS fault handling and signup/DM UI are exercised on Linux; other platforms remain unverified. Secure keyring/keystore, admin MFA and audited browser private support are absent. Missing social/media/calls/admin capabilities are not security-reviewed features. The separate laboratory PWA supports MLS private chat using WASM. Its boot code, update origin and unlocked JavaScript runtime are part of its trust boundary. See [the integration evidence](../reports/CRYPTO_REVIEW.md). Production API startup deliberately rejects non-Development environments. Do not use this alpha with real sensitive data. Independent crypto/mobile/infra audits are future requirements, not completed work.
 
 PRODUCTION_APPROVED=false
+
+## Endpoint profiles
+
+Standard is under qualification. High and Maximum remain unavailable. An authenticated, open client can display plaintext. Android backup rules and iOS file protection require physical restore and OS-lock tests before qualification. [User guide](SECURITY_PROFILES_RU.md) · [Release matrix](quality/profiles/RELEASE_MATRIX_RU.md)

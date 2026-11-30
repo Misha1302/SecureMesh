@@ -64,3 +64,5 @@ Current source: 1c08659 adds the tested journal and challenge binding, 5cbdb01 f
 Next order: compatible upstream dependency/provider/storage remediation; remaining pre-journal and refresh lost-reply/crash edges; complete combined 2G blackout/lost-ACK/SIGKILL/half-open/DB/media schedule; then MLS multi-device leaf/rekey/history transfer/recovery and remaining S2–S4 features. No stage is complete, no production approval, no public deployment. Continue from reports/FINAL_HANDOFF_RU.md and the exact working matrices; do not recreate completed modules.
 
 Product integration follow-up: execute the remaining device, dependency and delivery qualifications in [the quality backlog](docs/quality/IMPROVEMENT_BACKLOG.md).
+
+Endpoint profiles are being qualified incrementally. Next gates cover native-device backup/restore, key invalidation and crash-safe migration before enabling stricter modes. [Decision and sequence](docs/quality/profiles/ADR-001.md)
