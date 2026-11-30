@@ -6,19 +6,43 @@ import XCTest
 @testable import Runner
 
 final class RunnerTests: XCTestCase {
-  func testExistingProfileAndSidecarsAreProtectedInBackupExcludedDirectory() throws {
+  private func withExistingProfile(_ verify: (URL, [URL]) throws -> Void) throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: root) }
-    let files = ["profile.db", "profile.db-wal", "profile.db-shm"].map { root.appendingPathComponent($0) }
+    let files = ["profile.db", "profile.db-wal", "profile.db-shm", "profile.db-journal"].map {
+      root.appendingPathComponent($0)
+    }
     for file in files { try Data([1]).write(to: file) }
     for _ in 0..<2 {
       _ = try AppDelegate.protectProfileDirectory(root)
+      try verify(root, files)
+    }
+  }
+
+  func testExistingProfileAndSidecarsSurviveBackupExclusion() throws {
+    try withExistingProfile { root, files in
       XCTAssertEqual(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
-      for file in files {
-        XCTAssertEqual(try fm.attributesOfItem(atPath: file.path)[.protectionKey] as? FileProtectionType, .complete)
-        XCTAssertEqual(try Data(contentsOf: file), Data([1]))
+      for file in files { XCTAssertEqual(try Data(contentsOf: file), Data([1])) }
+    }
+  }
+
+  func testCompleteProtectionOfProfileAndSidecars() throws {
+    #if targetEnvironment(simulator)
+    // Probe an independently protected file before using this runner as a class oracle.
+    let probe = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: probe) }
+    try Data([0]).write(to: probe, options: .completeFileProtection)
+    let attributes = try FileManager.default.attributesOfItem(atPath: probe.path)
+    try XCTSkipIf(attributes[.protectionKey] == nil, "Simulator does not report a file protection class")
+    #endif
+    try withExistingProfile { root, files in
+      for file in [root] + files {
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        let value = (attributes[.protectionKey] as? FileProtectionType)?.rawValue
+          ?? (attributes[.protectionKey] as? String)
+        XCTAssertEqual(value, FileProtectionType.complete.rawValue)
       }
     }
   }
