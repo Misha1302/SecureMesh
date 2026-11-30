@@ -73,6 +73,12 @@ def run(origin, engine):
               assert(Object.keys(stored).sort().join() === "ciphertext,format,iv,revision,salt,version",
                 "only encrypted record");
               assert(!JSON.stringify(stored).includes(state.snapshot), "no plaintext in database");
+              for (const securityProfile of ["high", "maximum", null, "future"]) {
+                await expectError(() => vault.commitVault(profile, { ...state, securityProfile }), "security-profile");
+              }
+              const unchanged = await readRecord();
+              assert(unchanged.ciphertext === stored.ciphertext && unchanged.revision === stored.revision,
+                "rejected profile changes preserve encrypted state and revision");
               window.firstIv = stored.iv;
             }"""
         )

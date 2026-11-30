@@ -129,6 +129,9 @@ function requireState(state) {
   if (!state || typeof state !== "object" || Array.isArray(state)) {
     throw new VaultError("format", "The profile state must be a JSON object");
   }
+  if (Object.hasOwn(state, "securityProfile") && state.securityProfile !== "standard") {
+    throw new VaultError("security-profile", "This browser cannot open the requested security profile");
+  }
   return state;
 }
 
@@ -207,6 +210,7 @@ async function decryptRecord(key, record, iv, ciphertext) {
   try {
     return requireState(JSON.parse(decoder.decode(plaintext)));
   } catch (error) {
+    if (error instanceof VaultError) throw error;
     throw new VaultError("format", "The decrypted profile state is invalid", error);
   } finally {
     plaintext.fill(0);
