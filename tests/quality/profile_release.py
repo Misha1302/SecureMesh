@@ -21,10 +21,29 @@ class ProfileReleaseTest(unittest.TestCase):
 
     @staticmethod
     def video_evidence(candidate, profile):
-        return dict(candidate_sha256=candidate, profile=profile, environment="physical-android",
+        return dict(candidate_sha256=candidate, profile=profile, private_video_policy="qualified-opt-in", environment="physical-android",
                     screen_protection="enabled", device_model="fixture", os_build="fixture",
                     fixture="moving test card", reviewer="test operator",
-                    observations={k: "PASS" for k in gate.VIDEO_OBSERVATIONS})
+                    observations={k: "PASS" for k in (*gate.VIDEO_OBSERVATIONS, "default-record-denied", "default-open-denied", "export-denied")})
+
+    def test_maximum_defaults_to_text_only_and_optional_video_requires_both_paths(self):
+        candidate = "d" * 64
+        report = self.video_evidence(candidate, "maximum")
+        report["private_video_policy"] = "text-only"
+        report["observations"] = {key: "PASS" for key in
+                                  ("default-record-denied", "default-open-denied", "export-denied")}
+        def accepted():
+            return gate.physical_video_verified(json.dumps(report).encode(), candidate, "maximum")
+        self.assertTrue(accepted())
+        del report["observations"]["default-open-denied"]
+        self.assertFalse(accepted())
+        report["observations"]["default-open-denied"] = "PASS"
+        report["private_video_policy"] = "qualified-opt-in"
+        self.assertFalse(accepted())
+        report["observations"].update({key: "PASS" for key in gate.VIDEO_OBSERVATIONS})
+        self.assertTrue(accepted())
+        del report["private_video_policy"]
+        self.assertFalse(accepted())
 
     def test_physical_video_evidence_required_for_every_android_profile(self):
         matrix = json.loads(gate.MATRIX.read_text())

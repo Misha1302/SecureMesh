@@ -193,11 +193,33 @@ class Server:
             try:probe.bind((endpoint.hostname,endpoint.port))
             except OSError:raise RuntimeError(f'TEST_API_PORT_IN_USE_{endpoint.port}') from None
         self.p=subprocess.Popen(['dotnet',str(self.api_dll),'--urls',os.environ.get('SECUREMESH_TEST_URLS',BASE)],cwd=ROOT,env=self.env,stdout=self.log,stderr=self.log)
-        for _ in range(150):
-            if self.p.poll() is not None: raise RuntimeError('API died; inspect .local/api-delivery.log')
-            try: request('/health/ready'); break
-            except OSError: time.sleep(.1)
-        else: raise RuntimeError('API readiness timeout')
+        # A fresh test database runs migrations before Kestrel starts listening.
+        # This deadline covers fixture setup only. Network trials retain their own budgets.
+        started = time.monotonic()
+        deadline = started + 60
+        observations = {}
+        while (remaining := deadline - time.monotonic()) > 0:
+            if self.p.poll() is not None:
+                raise RuntimeError(f'Test API exited with code {self.p.returncode} during startup: {self.log.name}')
+            try:
+                with urllib.request.urlopen(BASE + '/health/ready', context=TLS,
+                                            timeout=min(2, remaining)) as response:
+                    if response.status != 200 or json.load(response).get('status') != 'ready':
+                        raise RuntimeError('Unexpected API readiness response')
+                print(f'Test API ready after {time.monotonic()-started:.1f}s; prior probes: {observations}')
+                return
+            except urllib.error.HTTPError as error:
+                if error.code != 503:
+                    raise RuntimeError(f'Unexpected API readiness HTTP {error.code}') from None
+                observation = 'HTTP_503'
+            except OSError as error:
+                cause = getattr(error, 'reason', error)
+                if isinstance(cause, ssl.SSLError):
+                    raise RuntimeError('TLS failed during API readiness check') from error
+                observation = type(cause).__name__
+            observations[observation] = observations.get(observation, 0) + 1
+            time.sleep(min(.25, max(0, deadline-time.monotonic())))
+        raise RuntimeError(f'API readiness timeout after 60s; probes: {observations}; log: {self.log.name}')
     def stop(self):
         self.p.terminate()
         try:

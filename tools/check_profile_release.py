@@ -28,12 +28,22 @@ def physical_video_verified(content, candidate, profile):
         return False
     if not isinstance(evidence, dict):
         return False
+    required = set(VIDEO_OBSERVATIONS)
+    if profile == "maximum":
+        # The default client is text-only. A qualified optional viewer must
+        # also prove that the default policy still refuses private media.
+        mode = evidence.get("private_video_policy")
+        if mode not in ("text-only", "qualified-opt-in"):
+            return False
+        if mode == "text-only":
+            required.clear()
+        required.update(("default-record-denied", "default-open-denied", "export-denied"))
     observations = evidence.get("observations")
     return (evidence.get("candidate_sha256") == candidate and evidence.get("profile") == profile
             and evidence.get("environment") == "physical-android" and evidence.get("screen_protection") == "enabled"
             and all(isinstance(evidence.get(k), str) and evidence[k].strip()
                     for k in ("device_model", "os_build", "fixture", "reviewer"))
-            and isinstance(observations, dict) and all(observations.get(k) == "PASS" for k in VIDEO_OBSERVATIONS))
+            and isinstance(observations, dict) and all(observations.get(k) == "PASS" for k in required))
 
 
 def assess(matrix, root, platform, profile, candidate):

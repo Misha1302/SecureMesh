@@ -10,6 +10,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 import delivery as d
+from directory import establish
 
 
 def mail_token(email):
@@ -92,6 +93,16 @@ def main():
             old_device = account['device']
             old_session = account['session']
             replacement = d.Device(root)
+            peer = d.account(root)
+            old_device.pin(peer['device'])
+            peer['device'].pin(old_device)
+            group = establish(peer, account)
+            marker = 'pre-reset-' + uuid.uuid4().hex
+            queued = peer['device'].call('queue', group=group, id=str(uuid.uuid4()), text=marker)
+            d.request('/v1/messages', d.envelope(queued, group), token=peer['session']['accessToken'])
+            rows = d.request('/v1/sync?conversationId=' + group, token=old_session['accessToken'])['messages']
+            stored = next(row['ciphertext'] for row in rows if row['clientMessageId'] == queued['id'])
+            assert old_device.call('process', group=group, ciphertext=stored)['text'] == marker
 
             # A pre-recovery one-time challenge is invalidated together with bearer grants.
             stale = d.request('/v1/auth/challenge', dict(username=username, deviceId=replacement.identity))
@@ -117,6 +128,9 @@ def main():
             assert pending['trustState'] == 'DEVICE_PENDING_TRUST'
             d.request('/v1/users/me', token=pending['accessToken'])
             d.request('/v1/devices', token=pending['accessToken'], expected=403)
+
+            # Even when handed the actual old envelope, the recovered login has no MLS state.
+            replacement.call('process', reject=True, group=group, ciphertext=stored)
 
             # An already enrolled device can prove its key and independently approve a replacement.
             trusted = d.login(username, new_password, old_device)
