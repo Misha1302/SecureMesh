@@ -66,3 +66,12 @@ Next order: compatible upstream dependency/provider/storage remediation; remaini
 Product integration follow-up: execute the remaining device, dependency and delivery qualifications in [the quality backlog](docs/quality/IMPROVEMENT_BACKLOG.md).
 
 Endpoint profiles are being qualified incrementally. Next gates cover native-device backup/restore, key invalidation and crash-safe migration before enabling stricter modes. [Decision and sequence](docs/quality/profiles/ADR-001.md)
+
+## Очередь инженерной приёмки
+
+| Приоритет | Ответственный компонент и следующая проверка | Условие закрытия |
+|---|---|---|
+| P0, AT-023 / V3-36 | Каталог ключей. На изменении совместимой цепочки AKD повторить cargo audit и сборку целевого witness. | Привязка результата к lockfile, toolchain и подписанному кандидату, затем независимое review. |
+| P0, V2-04/05, V3-12 | Восстановление. Изолированно прогнать перенос между двумя настоящими клиентами и восстановление с recovery key, включая прерывание. | На исходном endpoint сохранена идентичность, получатель читает только разрешённую историю, ключи будущих эпох независимы. [Сценарии A–F](docs/quality/RECOVERY_LIFECYCLE_RU.md) |
+| P0, SEC-01–22 | Платформенная квалификация. Выполнить физический прогон backup, video и lock на подписанном артефакте. | Сохранены подписанный SHA, модель устройства, версия ОС, ограниченные результаты и независимое заключение. [Протокол](docs/quality/profiles/QUALIFICATION_RUNBOOK_RU.md) |
+| P0, V3-40 | UX. Сравнить отправку ответа, поиск, возврат к исходной реплике, фокус и доступность на целевых клиентах. | Полный маршрут пройден при согласованных viewport, языке и вводе; зафиксированы измерения с участниками. [Референсы и визуальные свидетельства](docs/MODERNIZATION_REFERENCE_RU.md) |

@@ -45,3 +45,9 @@ Product quality audit of PR #5 and its follow-up branch: [decision and blockers]
 ## Endpoint security profiles
 
 Qualification remains on hold for all platforms. This candidate includes native handle invalidation, idle/background handling, OS storage policy and browser vault timeout coverage. [Qualification matrix](docs/quality/profiles/RELEASE_MATRIX_RU.md) · [Control evidence](docs/quality/profiles/CONTROL_AUDIT_RU.md)
+
+## Инженерная приёмка по CompilationLab 1.2.0
+
+Фреймворк принят в [CompilationLab PR #3](https://github.com/Misha1302/CompilationLab-Engineering-Framework/pull/3) и закреплён Git-ссылкой на 5dab78d. Обновление проекта проверяет восемь маршрутов с тремя профилями. Для частного критерия V3-12.archive-copy-retry исполняются интеграционный тест Rust и проверка квитанции по коду, тесту, lockfile и контракту. Полная межустройственная проверка V3-12 остаётся открытой. На 1b8ce54 локальный повтор проверки квитанции прошёл. В CI его артефакт называется archive-recovery-receipt.
+
+На 6091e44 функциональные проверки Linux прошли до трёх оставшихся групп допуска. Сверка 126 исходных условий защищает от удаления строк из рабочей матрицы. Измерение AT-039 в 0d657e0 снизило число незакрытых AT P0/P1 с 20 до 19; V2 сохраняет 17 функциональных пробелов. Статус выпуска HOLD. Для продолжения используйте очередь в [PLAN](PLAN.md) и фактическую ревизию PR #7. Решения по профилям, аудит и разрешение на выпуск сохраняются отдельными условиями.
