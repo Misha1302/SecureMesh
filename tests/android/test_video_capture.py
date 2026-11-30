@@ -63,9 +63,10 @@ class VideoObservationTests(unittest.TestCase):
             path.write_text(json.dumps({'apkSha256': 'synthetic', 'androidApi': '35'}))
             def adb(*args, **kwargs):
                 return '1' if 'ro.kernel.qemu' in args else 'OK'
-            with patch.object(video.ui, 'adb', side_effect=adb), patch.object(video, 'check_observer', return_value='PASS'), \
+            with patch.object(video.ui, 'adb', side_effect=adb), patch.object(video, 'check_observer') as observer, \
                  patch.object(video, 'exercise', side_effect=stop), self.assertRaisesRegex(RuntimeError, 'fixture'):
                 video.capture(root, root, None, '', '', None, lambda: None)
+            observer.assert_not_called()
             data = json.loads(path.read_text())
             self.assertEqual((data['apkSha256'], data['androidApi']), ('synthetic', '35'))
             e = data['videoCapture']

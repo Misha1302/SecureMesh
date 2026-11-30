@@ -78,8 +78,10 @@ def capture(root, report, peer, token, group, delivery, open_profile):
 
     save()
     try:
-        evidence['screenObserver'] = check_observer()
-        save()
+        # The media case requires an interactive display throughout recording.
+        # Screen-off behavior has a separate fixture and this AVD is disposable.
+        ui.adb('shell', 'svc', 'power', 'stayon', 'true')
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
         open_profile()
         ui.adb('shell', 'pm', 'grant', ui.PACKAGE, 'android.permission.CAMERA')
         ui.adb('shell', 'pm', 'grant', ui.PACKAGE, 'android.permission.RECORD_AUDIO')
@@ -253,6 +255,10 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
             listen.wait(timeout=10)
     evidence['speakerSamples'] = speaker.stat().st_size // 2
     evidence['speakerTone'] = 'PASS' if contains_tone(speaker.read_bytes()) else 'FAIL'
+    save()
+    # Check the public control after sampling the private surface. Opening
+    # Settings must not background the application during onboarding or playback.
+    evidence['screenObserver'] = check_observer()
     assess_screen(pixels, evidence)
     verify_playback(evidence)
     print('PASS: Linux decoded the recorded tracks, Android played the test tone, '

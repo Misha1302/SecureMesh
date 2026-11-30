@@ -37,7 +37,9 @@ def setup_android(store):
     adb('shell', 'chmod', '600', PROFILE)
     adb('shell', 'restorecon', '-R', f'{app_dir}/files')
     adb('reverse', 'tcp:5090', 'tcp:5090')
-    adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    launch = adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    if not any(line.strip() == 'Status: ok' for line in launch.splitlines()):
+        raise RuntimeError('SecureMesh activity launch did not report Status: ok')
     tap(text_node('Открыть сохранённый профиль', 'Open a saved profile'))
     # A single local SQLCipher profile is discovered without entering an OS path.
     text_node(Path(PROFILE).stem)
