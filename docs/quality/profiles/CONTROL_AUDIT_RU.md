@@ -62,3 +62,13 @@
 На Android 15 пройдена проверка выключения экрана и повторного открытия существующего профиля. [Протокол испытания и SHA-256 APK](ANDROID_SCREEN_LOCK_RU.md)
 
 На 9ef7c66 iOS device IPA (без подписи) собран. Три проверки RunnerTests прошли, при чтении класса защиты файлов simulator вернул nil. В тесте класса теперь есть отдельный контроль на файле, созданном с completeFileProtection. Отсутствие класса у контрольного файла на simulator даёт SKIP. На физическом iPhone класс каталога и четырёх файлов проверяется обязательно. Проверки backup-атрибута и сохранности содержимого выполняются независимо. [Журнал iOS](https://github.com/Misha1302/SecureMesh/actions/runs/46496920944/job/142124181969) · [Защита файлов в iOS](https://developer.apple.com/documentation/uikit/encrypting-your-app-s-files)
+
+### Linux — закрытие профиля по сигналу ScreenSaver
+
+GTK runner слушает `ActiveChanged(bool)` владельца имени `org.freedesktop.ScreenSaver` на пути `/org/freedesktop/ScreenSaver` пользовательской D-Bus. При `true` вызывается `lock` канала `securemesh/vault-events`. После разблокировки экрана профиль открывается вручную. Этот контракт реализует KScreenLocker. Среды с другим интерфейсом (например, только `org.gnome.ScreenSaver`), потеря шины и пропущенное событие во время остановки процесса остаются за пределами проверки. Блокировка физической рабочей станции и Wayland — `NOT_RUN`. [Реализация KScreenLocker](https://github.com/KDE/kscreenlocker/blob/master/interface.cpp)
+
+**PASS, Linux x86_64, debug.** В Xvfb тест через GUI открыл временную SQLCipher-базу и увидел имя профиля в настройках. Сигнал постороннего подключения, неверный тип аргумента и `false` оставили профиль открытым. После `true` от тестового владельца имени появилось поле пароля. Сигнал `false` сохранил блокировку, повторный ввод пароля вернул то же имя. С предыдущим runner (58449ab) тест завершился ошибкой на ожидании поля пароля после `true`.
+
+Повторение из корня — `python3 tests/gui/linux_screen_lock.py /путь/к/bundle/securemesh_client`. Нужны системный Python с dbus-python, dbus-run-session, xvfb-run, xauth, xdotool, ImageMagick и Tesseract с английской моделью. Для отдельной сборки CLI укажите `SECUREMESH_CRYPTO_CLI`. Release использует библиотеку из bundle, для debug путь можно передать в `SECUREMESH_CRYPTO_LIB`. [Сценарий](../../../tests/gui/linux_screen_lock.py)
+
+На локальной сборке Linux x64 release тот же сценарий прошёл с упакованной SQLCipher-библиотекой и соответствующим CLI. Работа конкретного оконного менеджера на физическом устройстве остаётся отдельной проверкой.
