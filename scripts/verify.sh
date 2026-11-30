@@ -73,6 +73,8 @@ check network-report python3 scripts/render_network_report.py
 check native-network-report python3 scripts/render_native_network_report.py
 check acceptance-gate python3 tools/check_completion.py
 check v2-acceptance-gate python3 scripts/check_v2_completion.py
+check v3-stage-controls python3 tests/quality/v3_completion.py
+check v3-acceptance-gate python3 scripts/check_v3_completion.py --stage full
 
 if (( failures > 0 )); then
   echo "Verification failed: $failures check groups failed; see reports/evidence."
