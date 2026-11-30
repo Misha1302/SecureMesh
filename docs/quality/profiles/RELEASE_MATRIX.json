@@ -11,17 +11,23 @@
         "standard": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "physical-video-playback": {"status": "BLOCKED"}
+          }
         },
         "high": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "physical-video-playback": {"status": "BLOCKED"}
+          }
         },
         "maximum": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "physical-video-playback": {"status": "BLOCKED"}
+          }
         }
       }
     },

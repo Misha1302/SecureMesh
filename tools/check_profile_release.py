@@ -17,6 +17,25 @@ COMMON = set(range(1, 13)) | {15, 17, 18, 19, 20, 21, 22}
 EXTRA = {"standard": set(), "high": {13, 16}, "maximum": {13, 14, 16}}
 
 
+PHYSICAL_VIDEO = "physical-video-playback"
+VIDEO_OBSERVATIONS = ("motion", "colour", "orientation", "tone", "mute-unmute", "fullscreen")
+
+
+def physical_video_verified(content, candidate, profile):
+    try:
+        evidence = json.loads(content)
+    except (UnicodeError, ValueError):
+        return False
+    if not isinstance(evidence, dict):
+        return False
+    observations = evidence.get("observations")
+    return (evidence.get("candidate_sha256") == candidate and evidence.get("profile") == profile
+            and evidence.get("environment") == "physical-android" and evidence.get("screen_protection") == "enabled"
+            and all(isinstance(evidence.get(k), str) and evidence[k].strip()
+                    for k in ("device_model", "os_build", "fixture", "reviewer"))
+            and isinstance(observations, dict) and all(observations.get(k) == "PASS" for k in VIDEO_OBSERVATIONS))
+
+
 def assess(matrix, root, platform, profile, candidate):
     if platform == "pwa" and profile != "standard":
         return ["UNSUPPORTED"]
@@ -25,16 +44,31 @@ def assess(matrix, root, platform, profile, candidate):
         return ["signed candidate identity missing or mismatched"]
     required = {f"SEC-{number:02}" for number in COMMON | EXTRA[profile]}
     required |= {"independent-review", "signed-build", "platform-qualification"}
+    if platform == "android":
+        required.add(PHYSICAL_VIDEO)
     missing = []
     for key in sorted(required):
         check = data["checks"].get(key, {})
         if check.get("status") != "PASS" or check.get("candidate_sha256") != candidate:
             missing.append(key)
             continue
-        artifact = Path(check["artifact"])
+        name = check.get("artifact")
+        if not isinstance(name, str) or not name.strip():
+            missing.append(key)
+            continue
+        artifact = Path(name)
         path = (root / artifact).resolve()
-        if (artifact.is_absolute() or not path.is_relative_to(root) or not path.is_file()
-                or hashlib.sha256(path.read_bytes()).hexdigest() != check.get("sha256")):
+        if artifact.is_absolute() or not path.is_relative_to(root) or not path.is_file():
+            missing.append(key)
+            continue
+        try:
+            content = path.read_bytes()
+        except OSError:
+            missing.append(key)
+            continue
+        if hashlib.sha256(content).hexdigest() != check.get("sha256"):
+            missing.append(key)
+        elif key == PHYSICAL_VIDEO and not physical_video_verified(content, candidate, profile):
             missing.append(key)
     if data.get("qualification") != "PASS":
         missing.append("qualification")

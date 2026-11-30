@@ -67,7 +67,6 @@ def exchange(root, phase):
         'peerDevice': peer.identity, 'peerName': linux['username'],
         'peerKey': peer.public, 'trustConfirmed': True,
     })
-    setup_android(phone)
     report = Path(os.environ['RUNNER_TEMP']) / 'android-interop-evidence'
     if phase == 'video':
         report /= 'video-api35'
@@ -85,8 +84,9 @@ def exchange(root, phase):
     }
     (report / 'interop.json').write_text(json.dumps(evidence, indent=2) + '\n')
     if phase == 'video':
-        capture(root, report, peer, linux['session']['accessToken'], group, d)
+        capture(root, report, peer, linux['session']['accessToken'], group, d, lambda: setup_android(phone))
         return
+    setup_android(phone)
     challenge = 'Android' + secrets.token_hex(12)
     response = 'Linux' + secrets.token_hex(12)
     fixture = dict(database=str(peer.path), passphrase=peer.password,
