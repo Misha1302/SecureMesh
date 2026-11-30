@@ -12,21 +12,24 @@
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
           "checks": {
-            "physical-video-playback": {"status": "BLOCKED"}
+            "physical-video-playback": {"status": "BLOCKED"},
+            "physical-backup-restore": {"status": "BLOCKED"}
           }
         },
         "high": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
           "checks": {
-            "physical-video-playback": {"status": "BLOCKED"}
+            "physical-video-playback": {"status": "BLOCKED"},
+            "physical-backup-restore": {"status": "BLOCKED"}
           }
         },
         "maximum": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
           "checks": {
-            "physical-video-playback": {"status": "BLOCKED"}
+            "physical-video-playback": {"status": "BLOCKED"},
+            "physical-backup-restore": {"status": "BLOCKED"}
           }
         }
       }
@@ -41,17 +44,29 @@
         "standard": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "physical-video-playback": {"status": "BLOCKED"},
+            "physical-backup-restore": {"status": "BLOCKED"},
+            "physical-file-protection": {"status": "BLOCKED"}
+          }
         },
         "high": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "physical-video-playback": {"status": "BLOCKED"},
+            "physical-backup-restore": {"status": "BLOCKED"},
+            "physical-file-protection": {"status": "BLOCKED"}
+          }
         },
         "maximum": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "physical-video-playback": {"status": "BLOCKED"},
+            "physical-backup-restore": {"status": "BLOCKED"},
+            "physical-file-protection": {"status": "BLOCKED"}
+          }
         }
       }
     },
@@ -65,17 +80,23 @@
         "standard": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "windows-session-lock": {"status": "BLOCKED"}
+          }
         },
         "high": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "windows-session-lock": {"status": "BLOCKED"}
+          }
         },
         "maximum": {
           "qualification": "NOT_RUN",
           "candidate_sha256": null,
-          "checks": {}
+          "checks": {
+            "windows-session-lock": {"status": "BLOCKED"}
+          }
         }
       }
     },

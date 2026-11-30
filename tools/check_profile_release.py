@@ -22,29 +22,85 @@ PHYSICAL_VIDEO = "physical-video-playback"
 VIDEO_OBSERVATIONS = ("motion", "colour", "orientation", "tone", "mute-unmute", "fullscreen")
 
 
-def physical_video_verified(content, candidate, profile):
+PHYSICAL_BACKUP = "physical-backup-restore"
+IOS_PROTECTION = "physical-file-protection"
+WINDOWS_LOCK = "windows-session-lock"
+PLATFORM_CHECKS = {
+    "android": {PHYSICAL_VIDEO, PHYSICAL_BACKUP},
+    "ios": {PHYSICAL_VIDEO, PHYSICAL_BACKUP, IOS_PROTECTION},
+    "windows": {WINDOWS_LOCK},
+}
+ENVIRONMENTS = {
+    "android": ("physical-android",),
+    "ios": ("physical-ios",),
+    "windows": ("physical-windows", "interactive-windows-vm"),
+}
+BACKUP_PATHS = {"android": ("cloud", "d2d"), "ios": ("icloud", "encrypted-local")}
+BACKUP_OBSERVATIONS = ("control-restored", "private-files-excluded", "device-key-unavailable", "new-identity-pending")
+IOS_FILES = ("control", "directory", "database", "wal", "shm", "journal")
+SESSION_PATHS = ("win-l", "rdp-disconnect")
+
+
+def has_text(evidence, names):
+    return all(isinstance(evidence.get(k), str) and evidence[k].strip() for k in names)
+
+
+def platform_receipt_verified(content, check, candidate, platform, profile):
     try:
         evidence = json.loads(content)
     except (UnicodeError, ValueError):
         return False
-    if not isinstance(evidence, dict):
+    if not isinstance(evidence, dict) or check not in PLATFORM_CHECKS.get(platform, set()):
         return False
-    required = set(VIDEO_OBSERVATIONS)
-    if profile == "maximum":
-        # The default client is text-only. A qualified optional viewer must
-        # also prove that the default policy still refuses private media.
-        mode = evidence.get("private_video_policy")
-        if mode not in ("text-only", "qualified-opt-in"):
-            return False
-        if mode == "text-only":
-            required.clear()
-        required.update(("default-record-denied", "default-open-denied", "export-denied"))
+    # The original Android video report identified its platform and check by environment and shape.
+    legacy = platform == "android" and check == PHYSICAL_VIDEO
+    if (evidence.get("candidate_sha256") != candidate or evidence.get("profile") != profile
+            or evidence.get("environment") not in ENVIRONMENTS[platform]
+            or evidence.get("platform", platform if legacy else None) != platform
+            or evidence.get("check", check if legacy else None) != check
+            or not has_text(evidence, ("device_model", "os_build", "fixture", "reviewer"))):
+        return False
     observations = evidence.get("observations")
-    return (evidence.get("candidate_sha256") == candidate and evidence.get("profile") == profile
-            and evidence.get("environment") == "physical-android" and evidence.get("screen_protection") == "enabled"
-            and all(isinstance(evidence.get(k), str) and evidence[k].strip()
-                    for k in ("device_model", "os_build", "fixture", "reviewer"))
-            and isinstance(observations, dict) and all(observations.get(k) == "PASS" for k in required))
+    if not isinstance(observations, dict):
+        return False
+
+    if check == PHYSICAL_VIDEO:
+        if evidence.get("screen_protection") != "enabled":
+            return False
+        required = set(VIDEO_OBSERVATIONS)
+        if profile == "maximum":
+            mode = evidence.get("private_video_policy")
+            if mode not in ("text-only", "qualified-opt-in"):
+                return False
+            if mode == "text-only":
+                required.clear()
+            required.update(("default-record-denied", "default-open-denied", "export-denied"))
+        if platform == "ios" and "motion" in required:
+            required.add("playback-after-reauth")
+    elif check == PHYSICAL_BACKUP:
+        if not has_text(evidence, ("destination_model", "destination_os_build")):
+            return False
+        required = {f"{path}.{observation}" for path in BACKUP_PATHS[platform] for observation in BACKUP_OBSERVATIONS}
+        if profile == "maximum":
+            required.update(("archive-create-denied", "archive-import-denied"))
+    elif check == IOS_PROTECTION:
+        classes = evidence.get("file_classes")
+        if not isinstance(classes, dict) or any(classes.get(k) != "NSFileProtectionComplete" for k in IOS_FILES):
+            return False
+        required = {"excluded-from-backup", "file-content-preserved", "vault-closed-on-protected-data-unavailable"}
+    else:
+        delays = evidence.get("reopen_delay_ms")
+        if not isinstance(delays, dict) or any(type(delays.get(k)) is not int or not 0 < delays[k] < 30000
+                                               for k in SESSION_PATHS):
+            return False
+        draft = "ram-draft-cleared" if profile == "maximum" else "draft-after-reauth"
+        required = {f"{path}.{observation}" for path in SESSION_PATHS for observation in
+                    ("os-event", "same-session-and-process", "private-view-hidden", "vault-locked", draft)}
+    return all(observations.get(k) == "PASS" for k in required)
+
+
+def physical_video_verified(content, candidate, profile):
+    return platform_receipt_verified(content, PHYSICAL_VIDEO, candidate, "android", profile)
 
 
 def required_sec(profile):
@@ -59,8 +115,8 @@ def assess(matrix, root, platform, profile, candidate):
         return ["signed candidate identity missing or mismatched"]
     required = required_sec(profile)
     required |= {"independent-review", "signed-build", "platform-qualification"}
-    if platform == "android":
-        required.add(PHYSICAL_VIDEO)
+    platform_checks = PLATFORM_CHECKS.get(platform, set())
+    required |= platform_checks
     missing = []
     for key in sorted(required):
         check = data["checks"].get(key, {})
@@ -83,7 +139,7 @@ def assess(matrix, root, platform, profile, candidate):
             continue
         if hashlib.sha256(content).hexdigest() != check.get("sha256"):
             missing.append(key)
-        elif key == PHYSICAL_VIDEO and not physical_video_verified(content, candidate, profile):
+        elif key in platform_checks and not platform_receipt_verified(content, key, candidate, platform, profile):
             missing.append(key)
     if data.get("qualification") != "PASS":
         missing.append("qualification")
