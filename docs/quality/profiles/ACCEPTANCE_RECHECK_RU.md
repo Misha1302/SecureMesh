@@ -21,6 +21,8 @@
 
 Android на 95f49aa прошёл двусторонний обмен на API 28. На API 35 наблюдатель вернул INSUFFICIENT_EVIDENCE, затем стенд не нашёл первый элемент открытия профиля. Поля linuxDecode и speakerTone в interop.json имеют NOT_RUN. Изменение ae15f53 переносит контроль системных настроек за пределы пользовательского сценария, устанавливает предусловие активного экрана эмулятора и проверяет ответ запуска Activity. Фактическая причина отсутствия фокуса в старом runner осталась неизвестна. [Android job](https://github.com/Misha1302/SecureMesh/actions/runs/46511850421/job/142189503634)
 
+В обеих попытках Safari на 95f49aa GitHub сообщил, что не предоставил ARM64 runner. Тестовое приложение ни разу не стартовало. Для Mobile Safari выбран macOS 26 Intel с iOS Simulator. Нативные сборки iOS продолжают использовать ARM64. [Аннотации задания](https://github.com/Misha1302/SecureMesh/actions/runs/46511850299) · [Среда runner](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md)
+
 ## Каталог ключей
 
 Повтор cargo-audit на 95f49aa по снимку 8cfccd2c, c проверкой всех трёх Cargo.lock: native и browser exit 0; key_directory exit 1, RUSTSEC-2026-0620, curve25519-dalek 4.1.3 через akd_core 0.13.0 и ed25519-dalek 2.2.0. SHA-256 lock каталога 1b4d1cc91056ef7f77ddb496fd4dcf58855e2c3ef70593ca6b24ffb26edbd34b. [Снимок RustSec](https://github.com/RustSec/advisory-db/tree/8cfccd2c20916f01964332b40623bc7cb8e1f211)

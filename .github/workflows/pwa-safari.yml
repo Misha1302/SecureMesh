@@ -41,7 +41,8 @@ jobs:
 
   safari:
     needs: package
-    runs-on: macos-26
+    # This job exercises Mobile Safari. Native ARM64 builds run in ios.yml.
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
