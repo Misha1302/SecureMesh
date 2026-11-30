@@ -28,6 +28,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/archive-trace"
           "$RUNNER_TEMP/archive-trace/bin/pip" install -r tooling/compilationlab/requirements-trace.txt
           "$RUNNER_TEMP/archive-trace/bin/python" tests/quality/archive_trace.py
+          python3 tests/quality/profile_signatures.py
+          python3 tests/quality/requirements_inventory.py
       - uses: actions/upload-artifact@v4
         with:
           name: archive-recovery-receipt

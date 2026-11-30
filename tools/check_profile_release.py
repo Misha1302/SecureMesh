@@ -94,8 +94,18 @@ def main():
     parser.add_argument("platform", choices=PLATFORMS)
     parser.add_argument("profile", choices=PROFILES)
     parser.add_argument("candidate", help="SHA-256 of the signed candidate bundle")
+    parser.add_argument("--bundle", type=Path, help="actual platform-signed bundle")
+    parser.add_argument("--policy", type=Path, help="current signing policy supplied by the release operator")
     args = parser.parse_args()
-    problems = assess(json.loads(MATRIX.read_text()), MATRIX.parent, args.platform, args.profile, args.candidate)
+    from profile_signatures import verify_release
+    try:
+        matrix = json.loads(MATRIX.read_text())
+        problems = assess(matrix, MATRIX.parent, args.platform, args.profile, args.candidate)
+        if not problems:
+            verify_release(MATRIX.parent, matrix, args.platform, args.profile, args.candidate,
+                           args.bundle, args.policy)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        problems = [str(exc)]
     if problems:
         print("HOLD", *problems, sep="\n")
         return 1
