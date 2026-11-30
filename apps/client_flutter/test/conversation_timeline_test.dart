@@ -19,6 +19,114 @@ Map<String, dynamic> message(int i, {DateTime? time, bool own = false}) => {
 };
 
 void main() {
+  final reducedMotion = ValueVariant<bool>({false, true});
+  testWidgets('quote opens its exact sender in the lazy timeline', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        FakeAccessibilityFeatures(
+          disableAnimations: reducedMotion.currentValue!,
+        );
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final rows = List.generate(120, (i) => message(i));
+    for (var i = 0; i < 80; i += 4) {
+      rows[i]['text'] = 'line\n' * (2 + i % 7);
+    }
+    rows[8].addAll({'id': 'shared', 'sender': 'another'});
+    rows[45].addAll({'id': 'shared', 'sender': 'first'});
+    rows[116].addAll({'id': 'shared', 'sender': 'second'});
+    rows.last['replyTo'] = {'id': 'shared', 'sender': 'first'};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationTimeline(
+            tr: en,
+            scroll: scroll,
+            messages: rows,
+            pin: rows[90],
+            replyPreview: (_, _) => 'preview',
+            attachment: (_, _, _) => const SizedBox(),
+            onReply: null,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('message 45'), findsNothing);
+    final quote = find.text('In reply to: preview');
+    await tester.tap(quote);
+    await tester.pumpAndSettle();
+    final original = find.text('message 45').hitTestable();
+    expect(original, findsOneWidget);
+    expect(find.text('message 116').hitTestable(), findsNothing);
+    final bubble = find
+        .ancestor(of: original, matching: find.byType(Material))
+        .first;
+    final colors = Theme.of(tester.element(original)).colorScheme;
+    expect(tester.widget<Material>(bubble).color, colors.tertiaryContainer);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.widget<Material>(bubble).color, colors.surfaceContainerHigh);
+    await tester.tap(find.text('Pinned on this device'));
+    await tester.pumpAndSettle();
+    expect(find.text('message 90').hitTestable(), findsOneWidget);
+  }, variant: reducedMotion);
+
+  testWidgets('unavailable quote preserves selection and reading position', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final rows = List.generate(24, (i) => message(i));
+    rows.last['replyTo'] = {'id': 'id1', 'sender': 'other'};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationTimeline(
+            tr: en,
+            scroll: scroll,
+            messages: rows,
+            replyPreview: (_, _) => 'unavailable',
+            attachment: (_, _, _) => const SizedBox(),
+            onReply: null,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+    }
+    final quote = find.text('In reply to: unavailable');
+    await tester.tap(find.byTooltip('Message actions').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    final selectedOffset = scroll.offset;
+    await tester.tap(quote);
+    await tester.pumpAndSettle();
+    expect(find.text('Selected: 1'), findsOneWidget);
+    expect(scroll.offset, selectedOffset);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.pumpAndSettle();
+    final offset = scroll.offset;
+    await tester.tap(quote);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Original unavailable in the loaded history on this device.'),
+      findsOneWidget,
+    );
+    expect(scroll.offset, offset);
+    expect(find.text('message 1').hitTestable(), findsNothing);
+  });
+
   testWidgets(
     'touch swipe stages a reply only after deliberate leftward release',
     (tester) async {
