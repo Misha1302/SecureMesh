@@ -130,6 +130,26 @@ def tap(node):
     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def swipe_reply(message):
+    # Connection banners can arrive just after the message and move the row.
+    previous = None
+    def stable_bubble(node):
+        nonlocal previous
+        if message not in (node.get('content-desc', '') + ' ' + node.get('text', '')):
+            return False
+        current = bounds(node)
+        stable = current == previous
+        previous = current
+        return stable
+    x1, y1, x2, y2 = bounds(wait_node('stable reply target', stable_bubble))
+    x, y = x1 + (x2 - x1) * 2 // 3, (y1 + y2) // 2
+    adb('shell', 'input', 'swipe', str(x), str(y), str(max(8, x - (x2 - x1) // 2)), str(y), '300')
+    text_node('Ответ на сообщение', 'Replying to message', timeout=12)
+    wait_node('focused reply editor', lambda n: n.get('class') == 'android.widget.EditText'
+              and n.get('focused') == 'true', timeout=8)
+    tap(text_node('Отменить ответ', 'Cancel reply'))
+
+
 def type_field(node, value):
     tap(node)
     adb('shell', 'input', 'text', value)

@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +19,70 @@ Map<String, dynamic> message(int i, {DateTime? time, bool own = false}) => {
 };
 
 void main() {
+  testWidgets(
+    'touch swipe stages a reply only after deliberate leftward release',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final replies = <(String, String)>[];
+      Future<void> timeline({bool enabled = true}) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTimeline(
+              tr: en,
+              scroll: scroll,
+              messages: [message(1), message(2, own: true)],
+              replyPreview: (_, _) => '',
+              attachment: (_, _, _) => const SizedBox(),
+              onReply: enabled
+                  ? (id, sender) => replies.add((id, sender))
+                  : null,
+            ),
+          ),
+        ),
+      );
+      await timeline();
+      final first = find.text('message 1');
+      await tester.drag(first, const Offset(95, 0));
+      await tester.drag(first, const Offset(-24, 0));
+      await tester.drag(first, const Offset(0, -90));
+      expect(replies, isEmpty);
+      final backtrack = await tester.startGesture(tester.getCenter(first));
+      await backtrack.moveBy(const Offset(-74, 0));
+      await backtrack.moveBy(const Offset(60, 0));
+      await backtrack.up();
+      await tester.drag(
+        first,
+        const Offset(-95, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      expect(replies, isEmpty);
+      final gesture = await tester.startGesture(tester.getCenter(first));
+      await gesture.moveBy(const Offset(-95, 0));
+      await tester.pump();
+      expect(replies, isEmpty);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(replies, [('id1', 'peer')]);
+
+      final own = find.text('message 2');
+      final cancelled = await tester.startGesture(tester.getCenter(own));
+      await cancelled.moveBy(const Offset(-95, 0));
+      await cancelled.cancel();
+      await tester.drag(own, const Offset(-95, 0));
+      expect(replies, [('id1', 'peer'), ('id2', 'me')]);
+      await timeline(enabled: false);
+      await tester.drag(first, const Offset(-95, 0));
+      await timeline();
+      await tester.tap(find.byTooltip('Message actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      await tester.drag(own, const Offset(-95, 0));
+      expect(replies, hasLength(2));
+    },
+  );
+
   testWidgets(
     'keyboard enters and dismisses the focused message menu',
     (tester) async {

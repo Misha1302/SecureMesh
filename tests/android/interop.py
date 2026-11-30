@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / 'tests/integration'))
 import delivery as d
 from directory import establish
 
-from android_ui import chat_diagnostics, composer_button, type_challenge
+from android_ui import chat_diagnostics, composer_button, swipe_reply, type_challenge
 from android_ui import PACKAGE, PROFILE, adb, tap, text_node, type_field, wait_node
 from attachments import attachments
 from video_capture import capture
@@ -106,6 +106,7 @@ def exchange(root, phase):
             type_challenge(challenge)
             tap(composer_button('send'))
             text_node(response, timeout=180)
+            swipe_reply(response)
         except Exception:
             chat_diagnostics(report, challenge, response)
             raise

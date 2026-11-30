@@ -198,10 +198,12 @@ class MessageComposer extends StatelessWidget {
     required this.controller,
     required this.tr,
     required this.onSubmitted,
+    this.focusNode,
   });
   final TextEditingController controller;
   final TranslateMarkup tr;
   final ValueChanged<String> onSubmitted;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +237,7 @@ class MessageComposer extends StatelessWidget {
       },
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
         minLines: 1,
         maxLines: 4,
         maxLength: 4000,

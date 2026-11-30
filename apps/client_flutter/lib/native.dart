@@ -156,6 +156,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   bool showUnlockPassword = false;
   ProfileFileInfo? selectedProfile;
   final composer = TextEditingController();
+  final composerFocus = FocusNode();
   ConversationDrafts? drafts;
   PrivateAttachments? attachments;
   VoicePlaybackPositions? voicePlaybackPositions;
@@ -384,6 +385,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     releaseLocalStore();
     path.dispose();
     pass.dispose();
+    composerFocus.dispose();
     composer.dispose();
     chatScroll.dispose();
     super.dispose();
@@ -2603,9 +2605,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 onReply:
                     !sending &&
                         drafts?.readyFor(profile?['group'] as String?) == true
-                    ? (id, sender) => setState(
-                        () => drafts!.setReply((id: id, sender: sender)),
-                      )
+                    ? (id, sender) {
+                        setState(
+                          () => drafts!.setReply((id: id, sender: sender)),
+                        );
+                        composerFocus.requestFocus();
+                      }
                     : null,
                 tr: tr,
               ),
@@ -2658,6 +2663,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ? const LinearProgressIndicator()
               : MessageComposer(
                   controller: composer,
+                  focusNode: composerFocus,
                   tr: tr,
                   onSubmitted: (_) => send(),
                 ),
