@@ -1,0 +1,91 @@
+"""Negative controls for requirement definition drift. Run with python3."""
+import csv
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import check_requirements as inventory
+
+
+class InventoryTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        files = [p for _, origin, working, _, _ in inventory.REGISTERS for p in (origin, working)]
+        files += [inventory.SEC_DIR / "SEC_CRITERIA_RU.md", inventory.SEC_DIR / "RELEASE_MATRIX.json",
+                  "tools/check_requirements.py", "tools/check_profile_release.py", "tools/check_completion.py"]
+        for filename in files:
+            dest = self.root / filename
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(inventory.ROOT / filename, dest)
+
+    def test_inventory_and_completion_answer_different_questions(self):
+        self.assertEqual(inventory.audit(self.root), [])
+        result = self.completion()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("P0/P1 tests not PASS", result.stdout)
+
+    def completion(self):
+        return subprocess.run([sys.executable, str(self.root / "tools/check_completion.py")],
+                              capture_output=True, text=True, check=False)
+
+    def test_completion_rejects_empty_working_matrix(self):
+        path = self.root / "reports/ACCEPTANCE_MATRIX.csv"
+        path.write_text(path.read_text().splitlines()[0] + "\n")
+        result = self.completion()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("AT-001: missing ID", result.stdout)
+
+    def test_duplicate_id_cannot_replace_missing_id(self):
+        path = self.root / "reports/V3_ACCEPTANCE_MATRIX.csv"
+        path.write_text(path.read_text().replace("V3-02,", "V3-01,", 1))
+        issues = inventory.audit(self.root)
+        self.assertIn("V3-02: missing ID", issues)
+        self.assertIn("V3-01: duplicate ID", issues)
+
+    def test_lowering_priority_and_rewriting_criteria_are_detected(self):
+        for _, _, working, fields, _ in inventory.REGISTERS:
+            path = self.root / working
+            with path.open(newline="") as file:
+                reader = csv.DictReader(file)
+                header, rows = reader.fieldnames, list(reader)
+            for column in fields[1:]:
+                rows[0][column] = "changed"
+            with path.open("w", newline="") as file:
+                writer = csv.DictWriter(file, header)
+                writer.writeheader()
+                writer.writerows(rows)
+            issues = inventory.audit(self.root)
+            for column in fields[1:]:
+                self.assertIn(f"{rows[0][fields[0]]}: changed {column}", issues)
+
+    def test_source_and_copy_changed_together_still_drift(self):
+        for path in ("docs/v2/04_ACCEPTANCE_ROADMAP_RU.md", "reports/V2_ACCEPTANCE_MATRIX.csv"):
+            target = self.root / path
+            target.write_text(target.read_text().replace("ordinary account login", "any login"))
+        self.assertIn("V2: owner criteria differ from recorded baseline", inventory.audit(self.root))
+
+    def test_secure_profile_criteria_and_required_scope_are_checked(self):
+        path = self.root / inventory.SEC_DIR / "SEC_CRITERIA_RU.md"
+        path.write_text(path.read_text().replace("| SEC-04 |", "| SEC-99 |"))
+        matrix = self.root / inventory.SEC_DIR / "RELEASE_MATRIX.json"
+        data = json.loads(matrix.read_text())
+        data["platforms"]["android"]["profiles"]["standard"]["checks"]["SEC-14"] = {}
+        matrix.write_text(json.dumps(data))
+        with patch.object(inventory.profiles, "COMMON", set()):
+            issues = inventory.audit(self.root)
+        self.assertIn("SEC: owner criteria differ from specification section 13", issues)
+        self.assertIn("SEC/maximum: release gate scope differs from recorded requirements", issues)
+        self.assertIn("android/standard/SEC-14: outside qualification scope", issues)
+
+
+if __name__ == "__main__":
+    unittest.main()

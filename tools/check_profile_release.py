@@ -46,13 +46,17 @@ def physical_video_verified(content, candidate, profile):
             and isinstance(observations, dict) and all(observations.get(k) == "PASS" for k in required))
 
 
+def required_sec(profile):
+    return {f"SEC-{number:02}" for number in COMMON | EXTRA[profile]}
+
+
 def assess(matrix, root, platform, profile, candidate):
     if platform == "pwa" and profile != "standard":
         return ["UNSUPPORTED"]
     data = matrix["platforms"][platform]["profiles"][profile]
     if not re.fullmatch(r"[0-9a-f]{64}", candidate) or data["candidate_sha256"] != candidate:
         return ["signed candidate identity missing or mismatched"]
-    required = {f"SEC-{number:02}" for number in COMMON | EXTRA[profile]}
+    required = required_sec(profile)
     required |= {"independent-review", "signed-build", "platform-qualification"}
     if platform == "android":
         required.add(PHYSICAL_VIDEO)
