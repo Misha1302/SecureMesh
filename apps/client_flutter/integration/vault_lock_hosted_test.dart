@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:securemesh_client/linux_profile_keyring.dart';
 import 'package:securemesh_client/local_client.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/src/rust/api.dart';
@@ -109,5 +110,10 @@ void main() {
     expect(find.byIcon(Icons.settings_outlined), findsNothing);
     expect(find.text('@$canary', skipOffstage: false), findsNothing);
     await tester.pumpWidget(const SizedBox());
+    if (Platform.isLinux) {
+      // A Secret Service request already handed to gdbus may still be waiting
+      // when the view closes. Exercise its bounded timeout on the fake clock.
+      await tester.pump(LinuxProfileKeyring.operationTimeout);
+    }
   });
 }

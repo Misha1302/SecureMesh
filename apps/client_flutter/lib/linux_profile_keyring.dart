@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 /// The session's Secret Service can release this credential to other authorized
 /// desktop programs. This is an explicit desktop convenience, not biometric auth.
 class LinuxProfileKeyring {
+  static const operationTimeout = Duration(seconds: 45);
   static const _secretTool = '/usr/bin/secret-tool';
   static const _gdbus = '/usr/bin/gdbus';
   static const _application = 'org.securemesh.profile.v1';
@@ -37,7 +38,7 @@ class LinuxProfileKeyring {
         output,
         drain.then<Object?>((_) => null),
         process.exitCode,
-      ]).timeout(const Duration(seconds: 45));
+      ]).timeout(operationTimeout);
       if (values.last != 0) throw StateError('keyring');
       return values.first as String;
     } finally {
