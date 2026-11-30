@@ -98,8 +98,13 @@ def exercise(root, origin, port, pin):
                     toggle.click()
                     query = page.locator("#chat-search-query")
                     expect(query).to_be_focused()
-                    assert page.locator("#timeline").bounding_box()["height"] >= 320
-                    expect(page.locator("#compose button")).to_be_in_viewport(ratio=1)
+                    # Different system font metrics change wrapping at this viewport.
+                    for family in ("", "DejaVu Sans, sans-serif"):
+                        page.evaluate("family => document.documentElement.style.fontFamily = family", family)
+                        height = page.locator("#timeline").bounding_box()["height"]
+                        assert height >= 320, f"390×844 chat search ({family or 'default'}): {height}px"
+                        expect(page.locator("#compose button")).to_be_in_viewport(ratio=1)
+                    page.evaluate("document.documentElement.style.removeProperty('font-family')")
                     query.fill("ИГЛА")
                     match = messages.locator("[aria-current=true]")
                     expect(match).to_contain_text(newer)
