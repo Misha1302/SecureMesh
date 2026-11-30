@@ -12,7 +12,10 @@ PROFILE = f'/data/user/0/{PACKAGE}/files/interop.db'
 def adb(*args, timeout=30, check=True):
     # Do not include command arguments (which can contain the ephemeral store
     # passphrase) in failure reports.
-    run = subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout)
+    try:
+        run = subprocess.run(['adb', *args], capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f'ADB {args[0]} timed out') from None
     if check and run.returncode:
         raise RuntimeError(f'ADB {args[0]} failed with status {run.returncode}')
     return run.stdout
@@ -20,23 +23,24 @@ def adb(*args, timeout=30, check=True):
 
 def wait_node(description, matches, timeout=60, packages=(PACKAGE,)):
     end = time.monotonic() + timeout
-    while time.monotonic() < end:
+    while (remaining := end - time.monotonic()) > 0:
         try:
-            hits = [n for n in snapshot() if n.get('package') in packages and matches(n)]
+            nodes = snapshot(timeout=min(30, remaining))
+            hits = [n for n in nodes if n.get('package') in packages and matches(n)]
             if hits:
                 return hits[0]
-        except ElementTree.ParseError:
+        except (ElementTree.ParseError, TimeoutError):
             pass
         time.sleep(.35)
     raise RuntimeError(f'No Android UI element for {description}')
 
 
-def snapshot():
+def snapshot(timeout=30):
     # UIAutomator can fail during a window transition. Clear the old dump so
     # a fresh screenshot or user action is never paired with stale bounds.
     xml = adb('shell', 'rm -f /sdcard/interop-ui.xml && '
               'uiautomator dump /sdcard/interop-ui.xml >/dev/null && '
-              'cat /sdcard/interop-ui.xml', check=False)
+              'cat /sdcard/interop-ui.xml', check=False, timeout=timeout)
     return list(ElementTree.fromstring(xml).iter('node'))
 
 
@@ -116,7 +120,7 @@ def chat_diagnostics(report, challenge, response):
     (report / 'android-chat-layout.json').write_text(json.dumps(redacted, indent=2))
 
 def text_node(*labels, timeout=60):
-    return wait_node(labels[0], lambda node: any(
+    return wait_node('expected text', lambda node: any(
         label in ' '.join(node.get(k, '') for k in ('text', 'content-desc', 'hint', 'tooltip-text', 'tooltip'))
         for label in labels), timeout)
 

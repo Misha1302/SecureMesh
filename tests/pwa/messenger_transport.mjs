@@ -388,6 +388,74 @@ assert(alice.ctx.state().messenger.chats[group].bindingConflict);
 assert(alice.ctx.state().messenger.outbox[photoId]);
 assert.equal(sendCalls.length, beforeDelay + 1);
 
+// One recipient must still receive a queued message when the sender keeps
+// typing in a different chat before every delivery cycle.
+const busySender = client("busy_sender");
+const sendFromBusy = createMessenger(busySender.ctx);
+async function establishQueuePeer(username) {
+  const recipient = client(username);
+  const receive = createMessenger(recipient.ctx);
+  const invitation = await sendFromBusy.invite(username);
+  await receive.accept((await receive.refresh()).requests.find((row) => row.id === invitation),
+    await fingerprint(busySender.own.public_key));
+  const accepted = (await sendFromBusy.refresh()).requests.find((row) => row.id === invitation);
+  const group = await sendFromBusy.establish(accepted, await fingerprint(recipient.own.public_key));
+  await receive.join((await receive.refresh()).welcomes.find((row) => row.group === group));
+  receive.select(group);
+  return {group, receive, recipient};
+}
+const backgroundPeer = await establishQueuePeer("quiet_peer");
+const foregroundPeer = await establishQueuePeer("chatty_peer");
+const quietId = await sendFromBusy.send(backgroundPeer.group, "Queued for the other contact");
+sendFromBusy.select(foregroundPeer.group);
+for (let n = 0; n < 4; n++) {
+  await sendFromBusy.send(foregroundPeer.group, "Foreground message " + n);
+  await sendFromBusy.tick();
+}
+assert.equal(groups.get(backgroundPeer.group).rows.filter((row) => row.clientMessageId === quietId).length,
+  1, "Continuous foreground sends starved an already queued conversation");
+await backgroundPeer.receive.tick();
+const quietHistory = backgroundPeer.recipient.ctx.state().messenger.chats[backgroundPeer.group].messages;
+assert.deepEqual(quietHistory.map(({id, text}) => [id, text]), [[quietId, "Queued for the other contact"]]);
+await sendFromBusy.tick();
+await foregroundPeer.receive.tick();
+const foregroundTexts = foregroundPeer.recipient.ctx.state().messenger.chats[foregroundPeer.group].messages;
+assert.deepEqual(foregroundTexts.map((row) => row.text),
+  Array.from({length: 4}, (_, n) => "Foreground message " + n));
+
+// Three persistently nonempty queues must each receive service within three
+// turns, regardless of insertion order. Reopen the scheduler from the stored
+// outbox and keep waking it from the same foreground chat between turns.
+const thirdPeer = await establishQueuePeer("third_peer");
+for (const order of [[backgroundPeer, foregroundPeer, thirdPeer], [thirdPeer, backgroundPeer, foregroundPeer]]) {
+  const pendingIds = new Map();
+  for (const [index, peer] of order.entries()) {
+    const ids = [];
+    for (let n = 0; n < 4 + index; n++) ids.push(await sendFromBusy.send(peer.group, "Backlog " + n));
+    pendingIds.set(peer.group, ids);
+  }
+  const restoredSender = createMessenger(busySender.ctx);
+  restoredSender.select(foregroundPeer.group);
+  for (let turn = 0; turn < order.length; turn++) {
+    await restoredSender.send(foregroundPeer.group, "Foreground wake " + turn);
+    const before = sendCalls.length;
+    await restoredSender.tick();
+    assert(sendCalls.length > before && sendCalls.length - before <= 3);
+  }
+  for (const [groupId, ids] of pendingIds) {
+    // The first message in each independent backlog must have progressed.
+    assert.equal(groups.get(groupId).rows.filter((row) => row.clientMessageId === ids[0]).length, 1);
+  }
+  for (let turn = 0; turn < 18 && Object.keys(busySender.ctx.state().messenger.outbox).length; turn++) {
+    await restoredSender.tick();
+  }
+  assert.equal(Object.keys(busySender.ctx.state().messenger.outbox).length, 0);
+  for (const [groupId, ids] of pendingIds) {
+    const actual = groups.get(groupId).rows.map((row) => row.clientMessageId).filter((id) => ids.includes(id));
+    assert.deepEqual(actual, ids, "Each original backlog must drain in order, with no duplicates");
+  }
+}
+
 // Keep the background directory cadence independent of the active thread and
 // prove that every idle group eventually gets a turn in the bounded sync slot.
 let now = 1;

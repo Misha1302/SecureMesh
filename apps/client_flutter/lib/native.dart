@@ -3312,6 +3312,26 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ],
         SettingsSection.advanced => [
           OfficialHelp(russian: ru),
+          if (delivery?.diagnostics.lastFailure case final events?
+              when events.isNotEmpty)
+            ExpansionTile(
+              leading: const Icon(Icons.info_outline),
+              title: Text(
+                tr('Последняя ошибка доставки', 'Last delivery failure'),
+              ),
+              subtitle: Text(
+                tr(
+                  'Локальный журнал до блокировки профиля',
+                  'Local history until profile lock',
+                ),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SelectableText(events.join('\n')),
+                ),
+              ],
+            ),
           ListTile(
             title: const Text('SecureMesh'),
             subtitle: Text(

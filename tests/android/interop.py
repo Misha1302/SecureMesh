@@ -113,10 +113,6 @@ def exchange(root, phase):
         sent = page['messages']
         if len(sent) != 2 or {m['senderDeviceId'] for m in sent} != {peer.identity, phone.identity}:
             raise RuntimeError('Expected one stored envelope per device')
-        screenshot = subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=15)
-        if not screenshot.startswith(b'\x89PNG\r\n\x1a\n'):
-            raise RuntimeError('Android did not return a PNG screenshot')
-        (report / 'android-conversation.png').write_bytes(screenshot)
         (report / 'interop.json').write_text(json.dumps({
             **evidence,
             'androidToLinuxDecrypted': True, 'linuxReplyShownOnAndroid': True,

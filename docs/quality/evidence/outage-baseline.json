@@ -1,0 +1,57 @@
+{
+  "profile": "edge-outage",
+  "seed": 7,
+  "messages_each_direction": 10,
+  "source_head_at_start": "90e073bb5ceaa7f927df2900930737539c694023",
+  "delivery_p50": 69.799349,
+  "delivery_p95": 74.297318,
+  "delivery_p99": 74.645157,
+  "duplicates": 0,
+  "missing_ids": 0,
+  "elapsed_seconds": 80.110435,
+  "client_process_cpu_seconds": 7.21,
+  "client_process_peak_rss_bytes": 335900672,
+  "retries": 5,
+  "https_requests": 21,
+  "child_exit_code": 0,
+  "timed_out": false,
+  "rate_kbps_each_direction": 100,
+  "rtt_ms": 600,
+  "packet_loss_percent": 1,
+  "jitter_ms_each_direction": 0,
+  "outage": {
+    "requested_blackout_seconds": 60,
+    "baseline_confirmed_each_direction": 3,
+    "offline_queued_each_direction": [
+      7,
+      7
+    ],
+    "offline_delivered_before_restore": 0,
+    "recovery_p50": 9.574239000000006,
+    "recovery_p95": 13.223118,
+    "recovery_p99": 13.223118,
+    "recovery_p95_limit_seconds": 45
+  },
+  "binary_sha256": {
+    "src/crypto_core/target/debug/libsecuremesh_crypto.so": "ce87d0693a2e95c95acc5fc2d7fca77ee3fb3f304b444fea6c95f11dbd4422a0",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "70fbd913000ed6ab4cc4ff30ffd18e26a2c5d4807dd99c123eca01b10f67ab68"
+  },
+  "source_sha256": {
+    "apps/client_flutter/lib/delivery_client.dart": "8886ca7d18a5f4c422b2ca7ec25af874da39b74adf5974f0b5a4e3657fe7e398",
+    "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+    "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+    "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+    "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+  },
+  "original_sha256": "e0fbe355ff2b2020c0b137865d6a0dd2ef17f545351dd51e530cb5d4b15c5b12",
+  "unit_delivery_and_recovery": "seconds",
+  "server_outage_observations": {
+    "server_rows_before_restore": 6,
+    "minimum_blackout_seconds": 61.617843971002,
+    "reconfiguration_seconds": 1.087967370000115,
+    "server_rows_after_restore": 20,
+    "server_missing_ids": 0,
+    "server_unexpected_ids": 0,
+    "server_duplicates": 0
+  }
+}

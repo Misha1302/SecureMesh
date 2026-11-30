@@ -33,7 +33,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 API_HOST = "securemesh.90-156-230-119.sslip.io"
 API_ORIGIN = f"https://{API_HOST}"
-MAIL_ORIGIN = "http://127.0.0.1:58028"
+MAIL_HTTP_PORT = int(os.environ.get("SECUREMESH_TEST_MAIL_HTTP_PORT", 58028))
+MAIL_ORIGIN = f"http://127.0.0.1:{MAIL_HTTP_PORT}"
 
 
 def port_number():
@@ -47,10 +48,11 @@ def postgres_database():
     dotenv = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     password = dotenv["SECUREMESH_DB_PASSWORD"]
     database = "pwa_test_" + uuid.uuid4().hex
-    config = dict(os.environ, PGHOST="127.0.0.1", PGPORT="55438", PGUSER="securemesh", PGPASSWORD=password)
+    port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT", 55438))
+    config = dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="securemesh", PGPASSWORD=password)
     subprocess.run(["createdb", database], env=config, check=True)
     try:
-        yield f"Host=127.0.0.1;Port=55438;Database={database};Username=securemesh;Password={password}"
+        yield f"Host=127.0.0.1;Port={port};Database={database};Username=securemesh;Password={password}"
     finally:
         subprocess.run(["dropdb", "--force", database], env=config, check=True)
 
@@ -135,6 +137,7 @@ def origins(directory, connection, outage=None):
             os.environ, ASPNETCORE_ENVIRONMENT="Development", ConnectionStrings__Database=connection,
             Kestrel__Certificates__Default__Path=str(cert), Kestrel__Certificates__Default__KeyPath=str(key),
             BrowserClientOrigin=app_origin, VerificationEmail__Provider="Mailpit",
+            StateDirectory=str(directory / "api-state"),
         )
         try:
             with (directory / "api.log").open("w") as log:
@@ -144,7 +147,8 @@ def origins(directory, connection, outage=None):
                 )
                 try:
                     api_tls = ssl.create_default_context(cafile=str(cert))
-                    for _ in range(150):
+                    deadline = time.monotonic() + 60  # Includes migrations on a fresh database.
+                    while time.monotonic() < deadline:
                         if process.poll() is not None:
                             raise RuntimeError("The disposable API exited before readiness")
                         try:
@@ -179,11 +183,13 @@ def origins(directory, connection, outage=None):
 
 def verification_token(email):
     query = urllib.parse.urlencode({"query": f"to:{email}"})
-    for _ in range(100):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
         with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/search?{query}", timeout=3) as response:
             messages = json.load(response)["messages"]
-        if messages:
-            with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/message/{messages[0]['ID']}", timeout=3) as response:
+        matching = [message for message in messages if message["Subject"] == "SecureMesh verification"]
+        if matching:
+            with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/message/{matching[0]['ID']}", timeout=3) as response:
                 token = json.load(response)["Text"].strip()
             assert re.fullmatch(r"[a-f0-9]{64}", token), "Unexpected verification token format"
             return token
@@ -191,16 +197,29 @@ def verification_token(email):
     raise RuntimeError("Mailpit did not receive the disposable verification email")
 
 
-def register(page, base, username):
+def register(page, base, username, *, check_invalid_code=False):
     password = secrets.token_urlsafe(25)
     email = f"{username}@securemesh.test"
     page.goto(base + "/app/profile.html")
     create_profile(page, username, password)
     page.locator("#register [name=email]").fill(email)
     page.locator("#register button").click()
-    page.locator("#verify [name=code]").fill(verification_token(email))
+    code_input = page.locator("#verify [name=code]")
+    expect(code_input).to_be_visible(timeout=20_000)
+    if check_invalid_code:
+        code_input.fill(secrets.token_hex(32))
+        with page.expect_response(lambda r: r.url == API_ORIGIN + "/v1/auth/verify-email") as rejected:
+            page.locator("#verify button").click()
+        assert rejected.value.status == 400
+        assert rejected.value.json()["code"] == "INVALID_TOKEN"
+        expect(page.locator("#notice")).to_contain_text("Не удалось подтвердить код")
+        expect(page.locator("#conversations")).to_be_hidden()
+    code_input.fill(verification_token(email))
     page.locator("#verify button").click()
-    page.locator("#login button").click()
+    expect(page.locator("#notice")).to_have_text("Почта подтверждена. Можно войти.", timeout=20_000)
+    with page.expect_response(lambda r: r.url == API_ORIGIN + "/v2/auth/login" and r.request.method == "POST") as login:
+        page.locator("#login button").click()
+    assert login.value.status == 200
     expect(page.locator("#conversations")).to_be_visible(timeout=20_000)
     return device_code(page), password
 
@@ -211,6 +230,38 @@ def create_profile(page, username, password):
     page.locator("#password").fill(password)
     page.locator("#entry [name=remembered]").check()
     page.locator("#enter").click()
+
+
+def unlock_chats(page, password):
+    page.locator("#password").fill(password)
+    page.locator("#enter").click()
+    expect(page.locator("#conversations")).to_be_visible(timeout=20_000)
+
+
+def close_with_pending_draft(page, draft):
+    # Hold the same origin lock as vault writers, modeling another tab already
+    # committing. Edit and lock in the same turn before the draft autosave.
+    page.evaluate("""async draft => {
+      let acquired;
+      const ready = new Promise(resolve => { acquired = resolve; });
+      navigator.locks.request("securemesh-profile-vault", () => new Promise(release => {
+        window.releaseDraftWriter = release;
+        acquired();
+      }));
+      await ready;
+      const field = document.querySelector('#compose textarea');
+      field.value = draft;
+      field.dispatchEvent(new Event('input', {bubbles: true}));
+      document.querySelector('#lock').click();
+    }""", draft)
+    try:
+        expect(page.locator("#messages li")).to_have_count(0)
+        expect(page.locator("#entry")).to_be_hidden()
+        expect(page.locator("#notice")).to_contain_text("Сохраняем")
+    finally:
+        page.evaluate("window.releaseDraftWriter()")
+    expect(page.locator("#entry")).to_be_visible(timeout=20_000)
+    expect(page.locator("#notice")).to_have_text("")
 
 
 def device_code(page):
@@ -398,7 +449,8 @@ def exercise_peer_profile(playwright, api_port, owner, viewer, editor, viewer_na
         expect(button).to_be_in_viewport()
         expect(peer_bio).to_be_in_viewport()
         expect(viewer.locator("#compose button")).to_be_in_viewport(ratio=1)
-        assert viewer.locator("#timeline").bounding_box()["height"] >= 320
+        timeline_height = viewer.locator("#timeline").bounding_box()["height"]
+        assert timeline_height >= 320, f"390×844 viewport: timeline height was {timeline_height}px"
         expect(viewer.locator("#security-email")).to_be_hidden()
         if evidence:
             viewer.screenshot(path=target / "phone.png", animations="disabled")
@@ -461,15 +513,27 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
     ) as (browser, options):
         pages = [browser.new_context(**options).new_page() for _ in range(2)]
         traffic = []
+        session_tokens = set()
+        browser_log = []
+
+        def record_response(response):
+            if not response.ok:
+                return
+            if response.url == API_ORIGIN + "/v1/messages" and response.request.method == "POST":
+                traffic.append(response.request.post_data_json)
+            elif response.url == API_ORIGIN + "/v2/auth/login" and response.request.method == "POST":
+                session = response.json()
+                session_tokens.update((session["accessToken"], session["refreshToken"]))
+
         for page in pages:
             page.set_default_timeout(25_000)
-            page.on("response", lambda response: traffic.append(response.request.post_data_json)
-                    if response.url == API_ORIGIN + "/v1/messages" and response.request.method == "POST"
-                    and response.ok else None)
+            page.on("response", record_response)
+            page.context.on("console", lambda event: browser_log.append(event.text))
+            page.context.on("weberror", lambda event: browser_log.append(str(event.error)))
         alice, bob = pages
         suffix = uuid.uuid4().hex[:12]
         alice_name, bob_name = f"mila_{suffix[:6]}", f"alex_{suffix[:6]}"
-        alice_code, alice_password = register(alice, app_origin, alice_name)
+        alice_code, alice_password = register(alice, app_origin, alice_name, check_invalid_code=True)
         bob_code, bob_password = register(bob, app_origin, bob_name)
         assert alice_code != bob_code
         profile_panel = alice.locator("#profile-text")
@@ -548,6 +612,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob_row = bob.locator("#chat-list").get_by_role("button", name=re.compile(alice_name))
         mute = bob_row.locator("..").get_by_role("button", name="Без звука", exact=True)
         badge = bob_row.locator(".chat-unread")
+        expect(bob_row).to_be_visible(timeout=20_000)  # Joining commits the new MLS state asynchronously.
         bob.set_viewport_size({"width": 390, "height": 844})
         expect(mute).to_have_attribute("aria-pressed", "false")
         expect(mute).to_have_accessible_description("@" + alice_name)
@@ -573,8 +638,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob.locator("#lock").click()
         expect(bob.locator("#chat-list button")).to_have_count(0)
         expect(bob.locator("#chat-notification-status")).to_be_empty()
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         expect(badge).to_have_text("1")
         expect(mute).to_have_attribute("aria-pressed", "true")
         mute.click()
@@ -583,15 +647,19 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         alice.locator("#compose button").click()
         expect(badge).to_have_text("2", timeout=25_000)
         if engine == "chromium":
-            bob.wait_for_function(f"async () => (await ({notifications})()).length === 1")
-            assert bob.evaluate(notifications) == [{"title": "SecureMesh", "body": "Новое сообщение", "data": None}]
+            # OS dismissal can occur between two reads. Inspect the snapshot that
+            # satisfied the wait, preserving the exact content and cardinality check.
+            snapshot = bob.wait_for_function(f"""async () => {{
+              const notices = await ({notifications})();
+              return notices.length === 1 && notices;
+            }}""")
+            assert snapshot.json_value() == [{"title": "SecureMesh", "body": "Новое сообщение", "data": None}]
         bob.locator("#lock").click()
         if engine == "chromium":
             bob.wait_for_function(f"async () => (await ({notifications})()).length === 0")
         expect(mute).to_have_count(0)
         bob.set_viewport_size({"width": 1280, "height": 900})
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         expect(mute).to_have_attribute("aria-pressed", "false")
         expect(badge).to_have_text("2")
         bob_row.click()
@@ -599,8 +667,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         bob.locator("#messages li").last.scroll_into_view_if_needed()
         expect(badge).to_be_hidden()
         bob.locator("#lock").click()
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         expect(bob_row).to_be_visible()
         expect(badge).to_be_hidden()
         bob_row.click()
@@ -613,8 +680,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         expect(bob.locator("#peer-profile")).to_be_hidden()
         expect(bob.locator("#peer-profile-bio")).to_have_text("")
         expect(bob.locator("#peer-profile-status")).to_have_text("")
-        bob.locator("#password").fill(bob_password)
-        bob.locator("#enter").click()
+        unlock_chats(bob, bob_password)
         bob_row.click()
         expect(bob.locator("#peer-profile")).to_be_hidden()
 
@@ -657,9 +723,11 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
             outage.set(True)
             offline_status = alice.evaluate(probe)
             assert offline_status == 0 or 500 <= offline_status <= 599, offline_status
-        queued = "Очередь сохраняется после блокировки 🔐"
+        message_canary = "message-" + uuid.uuid4().hex
+        queued = "Очередь сохраняется после блокировки 🔐 " + message_canary
         alice.locator("#compose textarea").fill(queued)
-        next_draft = "Текст следующего сообщения"
+        draft_canary = "draft-" + uuid.uuid4().hex
+        next_draft = "Текст следующего сообщения " + draft_canary
         alice.locator("#compose").evaluate("""(form, draft) => {
             form.requestSubmit();
             form.elements.text.value = draft;
@@ -668,13 +736,16 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         row = alice.locator("#messages li").filter(has_text=queued)
         expect(row).to_contain_text("В очереди")
         expect(alice.locator("#compose textarea")).to_have_value(next_draft)
-        alice.locator("#lock").click()
-        expect(alice.locator("#messages li")).to_have_count(0)
+        next_draft += " (последняя правка)"
+        close_with_pending_draft(alice, next_draft)
         expect(profile_panel).to_be_hidden()
         expect(bio).to_have_value("")
         expect(status).to_have_value("")
-        alice.locator("#password").fill(alice_password)
-        alice.locator("#enter").click()
+        # Recreate the entire page while disconnected. The service worker serves
+        # the shell and IndexedDB owns the queued envelope and next draft.
+        alice.reload()
+        expect(alice.locator("#messages li")).to_have_count(0)
+        unlock_chats(alice, alice_password)
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
         expect(alice.locator("#compose textarea")).to_have_value(next_draft)
         expect(row).to_contain_text("В очереди")
@@ -683,7 +754,10 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
             alice.context.set_offline(False)
         else:
             outage.set(False)
-        expect(bob.locator("#messages").get_by_text(queued, exact=True)).to_be_visible(timeout=20_000)
+        # With a real socket blackout the OS stays online. Sender backoff can
+        # reach 30s (+15% jitter), followed by the recipient's poll and decrypt.
+        reconnect_deadline = 20_000 if engine == "chromium" else 65_000
+        expect(bob.locator("#messages").get_by_text(queued, exact=True)).to_be_visible(timeout=reconnect_deadline)
         expect(row).to_contain_text("Принято сервером")
 
         assert len(traffic) == 4, "Expected four durably stored encrypted messages"
@@ -697,8 +771,7 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         expect(bob.locator("#compose textarea")).to_have_value("")
         exercise_archive(browser, alice, app_origin, alice_code, bob_name, [first, second, reply, queued], next_draft, options)
         alice.reload()
-        alice.locator("#password").fill(alice_password)
-        alice.locator("#enter").click()
+        unlock_chats(alice, alice_password)
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
         expect(alice.locator("#compose textarea")).to_have_value(next_draft)
         # Delete the draft and lock in the same JS turn, before autosave fires.
@@ -707,10 +780,23 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
             field.dispatchEvent(new Event('input', {bubbles: true}));
             document.querySelector('#lock').click();
         }""")
-        alice.locator("#password").fill(alice_password)
-        alice.locator("#enter").click()
+        unlock_chats(alice, alice_password)
         alice.locator("#chat-list").get_by_role("button", name=re.compile(bob_name)).click()
         expect(alice.locator("#compose textarea")).to_have_value("")
+
+        # Verify the collector with a harmless marker before inspecting private values.
+        probe = "diagnostic-probe-" + uuid.uuid4().hex
+        with alice.expect_console_message(predicate=lambda event: event.text == probe):
+            alice.evaluate("marker => console.info(marker)", probe)
+        assert probe in browser_log and len(session_tokens) >= 4
+        canaries = {alice_password, bob_password, message_canary, draft_canary, *session_tokens}
+        assert_no_canaries("\n".join(browser_log), canaries, "browser console or page error")
+        return canaries
+
+
+def assert_no_canaries(output, canaries, sink):
+    if any(value in output for value in canaries):
+        raise AssertionError(f"Synthetic private value appeared in {sink}")
 
 
 if __name__ == "__main__":
@@ -720,7 +806,11 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="securemesh-live-pwa-") as directory, postgres_database() as connection:
         outage = Outage()
         with origins(Path(directory), connection, outage) as (app_origin, api_port, pin):
-            exercise(app_origin, api_port, pin, args.browser, outage)
+            canaries = exercise(app_origin, api_port, pin, args.browser, outage)
+        # origins() has stopped Kestrel and closed the combined stdout/stderr log.
+        api_log = (Path(directory) / "api.log").read_text()
+        assert_no_canaries(api_log, canaries, "API log")
     print(f"Two isolated {args.browser} profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit")
-    print("An offline message survived vault lock and unlock and was durably saved on reconnect")
+    print("An offline page reload preserved the queued message and next draft until reconnect")
+    print("Private fixture canaries were absent from the captured API and two browser context logs")
     print("A fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data")
