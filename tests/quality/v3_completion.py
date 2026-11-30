@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -16,7 +17,7 @@ class Stages(unittest.TestCase):
                 self.assertEqual(len(pending(rows,stage,ROOT)),count)
 
     def test_recorded_pass_needs_relevant_checkout_evidence(self):
-        row = dict(ID="V3-09",Stage="CORE",Status="PASS",Commit="afa4fc5",Environment="fixture",
+        row = dict(ID="V3-09",Stage="CORE",Status="PASS",Commit=subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip(),Environment="fixture",
                    Evidence="reports/evidence/modernization-integrated.json",ExitCode="0")
         self.assertEqual(pending([row],"full",ROOT),[])
         for change in ({"Evidence":"."},{"Evidence":"../missing"},{"ExitCode":"1"},{"Environment":""},{"Commit":"unknown"}):
