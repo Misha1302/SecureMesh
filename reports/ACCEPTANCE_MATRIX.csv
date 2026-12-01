@@ -1,5 +1,5 @@
 id,priority,scenario,acceptance,status,evidence,notes
-AT-001,P0,Fresh bootstrap,"clean isolated workspace, compose, DB migrations, demo server health PASS",NOT_RUN,,PARTIAL: warm make bootstrap and real migrations/health pass; full clean-room infrastructure not complete.
+AT-001,P0,Fresh bootstrap,"clean isolated workspace, compose, DB migrations, demo server health PASS",PASS,docs/quality/profiles/ACCEPTANCE_RECHECK_RU.md,"5d53434 clean clone, fresh isolated Compose project and volume. make bootstrap and make demo: HTTPS ready and all 33 expected migration IDs applied. Shared host package caches."
 AT-002,P0,Registration and auth,"create 2 ordinary users, login, password verify, credentials never logged, login enumeration resisted",PASS,evidence/delivery-final.txt,Real verified users/login/device proof/token rotation; uniform unknown-user response tested.
 AT-003,P0,Client device identity,two devices have independent private keys; server DB contains only public crypto material,PASS,evidence/m1-crypto-v2.txt,Independent client keys and public-only device registration; CLI/Linux scope.
 AT-004,P0,OpenMLS 1:1,real MLS across 2 processes/devices: encrypt/decrypt only recipient can read,PASS,evidence/crypto-final.txt,"Independent processes, Welcome and real MLS encrypted Unicode."
