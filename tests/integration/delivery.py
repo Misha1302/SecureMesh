@@ -54,7 +54,8 @@ def login(username,password,device,expected=200,client_os=None):
     return request('/v1/auth/login',dict(username=username,password=password,deviceId=device.identity,publicKey=device.public,challengeId=challenge['challengeId'],signature=proof,**({'clientOs':client_os} if client_os is not None else {})),expected=expected)
 
 def verification_token(email):
-    mail = 'http://127.0.0.1:58028/api/v1'
+    port = int(os.environ.get('SECUREMESH_TEST_MAIL_HTTP_PORT', 58028))
+    mail = f'http://127.0.0.1:{port}/api/v1'
     query = urllib.parse.urlencode({'query': 'to:' + email})
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:

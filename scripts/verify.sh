@@ -46,6 +46,7 @@ check mls-directory .local/venv/bin/python tests/integration/directory.py
 check public-channels .local/venv/bin/python tests/integration/public_channels.py
 check channel-comments .local/venv/bin/python tests/integration/channel_comments.py
 check restore-v2 .local/venv/bin/python tests/integration/restore_v2.py
+check replacement-host-restore .local/venv/bin/python tests/integration/replacement_host_restore.py
 check secrets python3 scripts/scan_secrets.py
 check pub-osv python3 tools/audit_pub_osv.py
 check rust-format cargo fmt --manifest-path src/crypto_core/Cargo.toml -- --check
