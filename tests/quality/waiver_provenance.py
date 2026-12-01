@@ -82,7 +82,7 @@ def trial(checkout, revision, work, framework):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    parser.add_argument("--framework", type=Path, default=Path(__file__).resolve().parents[2] / "tooling/compilationlab")
+    parser.add_argument("--framework", type=Path, default=Path(__file__).resolve().parents[2] / ".engineering/framework")
     parser.add_argument("revision", help="full trusted SecureMesh source SHA")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", args.revision):

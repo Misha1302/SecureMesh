@@ -10,7 +10,12 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - run: |
+      - name: Check pinned project onboarding
+        run: |
+          bash scripts/engineering-pin.sh
+          python3 -B .engineering/framework/scripts/init_project.py --project . --check
+      - name: Exercise SecureMesh routes
+        run: |
           for route in feature bug architecture restore test-audit security-audit ux-audit release; do
             bash scripts/engineering-route.sh "$route"
           done
