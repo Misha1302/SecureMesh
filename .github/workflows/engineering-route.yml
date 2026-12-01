@@ -1,0 +1,16 @@
+name: Engineering routes
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  project:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: true
+          persist-credentials: false
+      - run: |
+          for route in feature bug architecture restore test-audit security-audit ux-audit release; do
+            bash scripts/engineering-route.sh "$route"
+          done

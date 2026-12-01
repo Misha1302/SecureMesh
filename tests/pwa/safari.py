@@ -6,7 +6,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import ssl
-from subprocess import run
+from subprocess import TimeoutExpired, run
 from threading import Thread
 from time import monotonic, sleep
 from urllib.error import HTTPError
@@ -56,8 +56,13 @@ class SafariSession:
             # A booted simulator can still miss Safari's remote inspector
             # handshake. Reload Safari once, before any test page is opened.
             print(f"{error}; relaunching Mobile Safari for one session retry", flush=True)
-            run(["xcrun", "simctl", "launch", "--terminate-running-process",
-                 simulator, "com.apple.mobilesafari"], check=True, timeout=60)
+            try:
+                run(["xcrun", "simctl", "launch", "--terminate-running-process",
+                     simulator, "com.apple.mobilesafari"], check=True, timeout=60)
+            except TimeoutExpired:
+                # The launch request may already have reached the simulator.
+                # Session creation is the readiness check for the inspector.
+                print("simctl launch timed out; checking the reserved WebDriver retry", flush=True)
             session = self.command("/session", capabilities)
         self.identifier = session["sessionId"]
 

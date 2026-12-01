@@ -58,7 +58,10 @@ void main() {
     );
     await hit(find.text('Confirm permanent removal'));
     await hit(submit);
-    await until(find.text('Lab account and local profile removed.'));
+    final expected = env['SECUREMESH_REMOVE_KEYRING'] == 'unavailable'
+        ? 'Account removed. Check the local profile file and saved unlock method on this device.'
+        : 'Lab account and local profile removed.';
+    await until(find.text(expected));
     expect(File(env['SECUREMESH_PROFILE']!).existsSync(), isFalse);
     await tester.pumpWidget(const SizedBox());
   });

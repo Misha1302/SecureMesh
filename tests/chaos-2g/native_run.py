@@ -72,6 +72,15 @@ def server_deliveries(postgres, database, group):
     return json.loads(result.stdout)
 
 
+def check_media_order(postgres, database, group, expected):
+    sql = ("SELECT client_id,kind FROM messages WHERE conversation_id="
+           f"'{uuid.UUID(group)}' ORDER BY seq")
+    rows = postgres('psql', '-U', 'securemesh', '-d', database, '-v', 'ON_ERROR_STOP=1',
+                    '-Atc', sql, capture_output=True, text=True).stdout.splitlines()
+    return rows == [f'{uuid.UUID(message)}|{kind}' for message, kind in
+                    zip(expected, (1, 3, 1, 1, 1), strict=True)]
+
+
 def simulate_outage(root, process, setup, seed, check_server):
     await_marker(root / 'baseline-ready', process, 120)
     blocked = {name: configure(name, EDGE[0], 0, 100, seed + i * 100)
@@ -99,16 +108,28 @@ def main():
     parser = argparse.ArgumentParser()
     scenario = parser.add_mutually_exclusive_group(required=True)
     scenario.add_argument('--profile', choices=PROFILES)
+    scenario.add_argument('--media-priority', action='store_true', help='GPRS text, ACK and rekey during private upload')
     scenario.add_argument('--outage', action='store_true', help='60-second total blackout then EDGE')
     parser.add_argument('--count', type=int)
     parser.add_argument('--seeds', default='7,19,41')
     args = parser.parse_args()
-    if args.count is None:
-        args.count = 10 if args.outage else 200
-    if args.outage and not OUTAGE_BASELINE < args.count <= OUTAGE_BASELINE + 100:
-        parser.error('--outage requires 4–103 messages per direction (at most 100 queued offline)')
-    profile = 'edge-outage' if args.outage else args.profile
-    rate, rtt, loss, jitter = EDGE if args.outage else PROFILES[profile]
+    if args.media_priority and args.count is not None:
+        parser.error('--media-priority has a fixed message sequence')
+    if args.media_priority:
+        profile = 'media-gprs'
+        args.count = 2
+        conditions = PROFILES['gprs']
+    elif args.outage:
+        profile = 'edge-outage'
+        args.count = 10 if args.count is None else args.count
+        if not OUTAGE_BASELINE < args.count <= OUTAGE_BASELINE + 100:
+            parser.error('--outage requires 4–103 messages per direction (at most 100 queued offline)')
+        conditions = EDGE
+    else:
+        profile = args.profile
+        args.count = 200 if args.count is None else args.count
+        conditions = PROFILES[profile]
+    rate, rtt, loss, jitter = conditions
     sys.path.insert(0, str(ROOT / 'tests/integration'))
     import delivery as d
     from directory import establish
@@ -129,16 +150,23 @@ def main():
                     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f')
                     output.rename(output.with_name(output.stem+'.previous-'+stamp+'.json'))
                 fixture=root/'fixture.json';fixture.write_text(json.dumps(dict(clock_ticks_per_second=os.sysconf("SC_CLK_TCK"),profile=profile,seed=seed,count=args.count,group=group,output=str(output),progress=str(ROOT/'.local/native-network-progress.json'),cert=str(ROOT/'.local/tls.pem'),library=str(ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),devices=[dict(id=who['device'].identity,path=str(who['device'].path),passphrase=who['device'].password,session=who['session'],endpoint=f'https://127.0.0.1:{15990+i}') for i,who in enumerate((a,b))])));fixture.chmod(0o600)
-                if args.outage:
+                if args.media_priority or args.outage:
                     data = json.loads(fixture.read_text())
-                    data['outage'] = dict(control=str(root), baseline=OUTAGE_BASELINE,
-                                          seconds=OUTAGE_SECONDS, p95_limit=OUTAGE_P95_LIMIT)
+                    if args.media_priority:
+                        data['media_priority'] = True
+                    else:
+                        data['outage'] = dict(control=str(root), baseline=OUTAGE_BASELINE,
+                                              seconds=OUTAGE_SECONDS, p95_limit=OUTAGE_P95_LIMIT)
                     fixture.write_text(json.dumps(data))
                 source_head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
                 binary_hashes={str(p.relative_to(ROOT)):hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in [ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so',ROOT/'src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll']}
                 source_hashes={str(p.relative_to(ROOT)):hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in [ROOT/'apps/client_flutter/lib/delivery_client.dart',ROOT/'apps/client_flutter/lib/transport.dart',ROOT/'apps/client_flutter/lib/session.dart',ROOT/'apps/client_flutter/lib/tls_client.dart',ROOT/'apps/client_flutter/tool/network_trial.dart']}
+                if args.media_priority:
+                    for part in ('lib/attachment_transport.dart', 'tool/media_priority_trial.dart'):
+                        path = ROOT / 'apps/client_flutter' / part
+                        source_hashes[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
                 with (root/'dart.stderr').open('w') as errors:
-                    process=subprocess.Popen([str(ROOT/'.local/flutter/bin/dart'),'run','tool/network_trial.dart',str(fixture)],cwd=ROOT/'apps/client_flutter',env={**os.environ,'PUB_CACHE':str(ROOT/'.local/pub-cache')},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors,text=True)
+                    process=subprocess.Popen([str(ROOT/'.local/flutter/bin/dart'),'run','tool/network_trial.dart',str(fixture)],cwd=ROOT/'apps/client_flutter',env={**os.environ,'PUB_CACHE':str(ROOT/'.local/pub-cache'),'SECUREMESH_CERT_FILE':str(ROOT/'.local/tls.pem')},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors,text=True)
                     try:
                         ready=selectors.DefaultSelector();ready.register(process.stdout,selectors.EVENT_READ)
                         if not ready.select(timeout=60):raise TimeoutError('Dart warm startup timed out')
@@ -202,12 +230,19 @@ def main():
                                 outage['server_missing_ids'] = len(expected - accepted)
                                 outage['server_unexpected_ids'] = len(accepted - expected)
                                 outage['server_duplicates'] = len(rows) - len(accepted)
+                        if args.media_priority and process.returncode == 0:
+                            result['postgres_order_matches'] = check_media_order(
+                                postgres, test_db, group, result.pop('expected_server_ids'))
+                            if not result['postgres_order_matches']:
+                                result['outcome'] = 'FAIL'
                         result['proxy_eth0_bytes'] = {}
                         for name, before in initial_links.items():
                             after = link_counts(name)
                             result['proxy_eth0_bytes'][name] = {k: after[k] - before[k] for k in before}
                             result[name + '_tc_stats'] = qdisc_stats(name)
                         output.write_text(json.dumps(result,indent=2)+'\n')
+                        if result.get('postgres_order_matches') is False:
+                            raise RuntimeError('Unexpected stored text, epoch commit or attachment order')
                         if coordination_error is not None:
                             raise RuntimeError(coordination_error)
                         if result.get("outcome") == "incomplete" and process.returncode == 0:

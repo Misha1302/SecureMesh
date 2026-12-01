@@ -43,16 +43,20 @@ def port_number():
         return sock.getsockname()[1]
 
 
-@contextmanager
-def postgres_database():
+def postgres_environment():
     dotenv = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     password = dotenv["SECUREMESH_DB_PASSWORD"]
-    database = "pwa_test_" + uuid.uuid4().hex
     port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT", 55438))
-    config = dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="securemesh", PGPASSWORD=password)
+    return dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="securemesh", PGPASSWORD=password)
+
+
+@contextmanager
+def postgres_database():
+    config = postgres_environment()
+    database = "pwa_test_" + uuid.uuid4().hex
     subprocess.run(["createdb", database], env=config, check=True)
     try:
-        yield f"Host=127.0.0.1;Port={port};Database={database};Username=securemesh;Password={password}"
+        yield f"Host=127.0.0.1;Port={config['PGPORT']};Database={database};Username=securemesh;Password={config['PGPASSWORD']}"
     finally:
         subprocess.run(["dropdb", "--force", database], env=config, check=True)
 
@@ -506,7 +510,43 @@ def exercise_peer_profile(playwright, api_port, owner, viewer, editor, viewer_na
         direct.dispose()
 
 
-def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
+def drop_first_message_ack(page, playwright, api_port, accepted):
+    # Forward the browser's real envelope to its own disposable TLS endpoint.
+    # Abort only after Kestrel returns the response following its DB transaction.
+    endpoint = f"https://127.0.0.1:{api_port}/v1/messages"
+
+    def intercept(route):
+        request = route.request
+        if request.method != "POST" or accepted:
+            route.continue_()
+            return
+        direct = playwright.request.new_context(ignore_https_errors=True)
+        try:
+            response = direct.post(endpoint, data=request.post_data_buffer, headers={
+                "authorization": request.header_value("authorization"), "content-type": "application/json",
+            })
+            assert response.ok, f"Disposable API rejected the first envelope ({response.status})"
+            accepted.append(request.post_data_json)
+            route.abort("connectionreset")
+        finally:
+            direct.dispose()
+
+    page.route(API_ORIGIN + "/v1/messages", intercept)
+
+
+def assert_single_message_row(connection, envelope):
+    database = re.search(r";Database=(pwa_test_[0-9a-f]{32});", connection).group(1)
+    group = uuid.UUID(envelope["conversationId"])
+    client_id = uuid.UUID(envelope["clientMessageId"])
+    count = subprocess.check_output(
+        ["psql", "-XAt", "--set", "ON_ERROR_STOP=1", "-d", database],
+        input=f"SELECT count(*) FROM messages WHERE conversation_id='{group}' AND client_id='{client_id}';",
+        text=True, env=postgres_environment(),
+    )
+    assert count.strip() == "1", "Duplicate or missing committed message"
+
+
+def exercise(app_origin, api_port, pin, connection, engine="chromium", outage=None):
     # The full headless Chromium supports service-worker notifications. The shell denies them.
     with sync_playwright() as playwright, launch_browser(
         playwright, engine, app_origin, api_port, pin, outage, chromium_channel="chromium",
@@ -630,8 +670,14 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         mute.focus()
         mute.press("Space")
         expect(mute).to_have_attribute("aria-pressed", "true")
+        accepted_before_disconnect = []
+        if engine == "chromium":
+            drop_first_message_ack(alice, playwright, api_port, accepted_before_disconnect)
         alice.locator("#compose textarea").fill(first)
         alice.locator("#compose button").click()
+        if engine == "chromium":
+            first_row = alice.locator("#messages li").filter(has_text=first)
+            expect(first_row).to_contain_text("Принято сервером", timeout=45_000)
         expect(badge).to_have_text("1", timeout=25_000)
         if engine == "chromium":
             assert bob.evaluate(notifications) == []
@@ -760,6 +806,14 @@ def exercise(app_origin, api_port, pin, engine="chromium", outage=None):
         expect(bob.locator("#messages").get_by_text(queued, exact=True)).to_be_visible(timeout=reconnect_deadline)
         expect(row).to_contain_text("Принято сервером")
 
+        if engine == "chromium":
+            assert len(accepted_before_disconnect) == 1, "The lost-ACK fault did not occur"
+            first_envelope = accepted_before_disconnect[0]
+            assert traffic.count(first_envelope) == 1, "Retry changed the envelope or was never acknowledged"
+            assert_single_message_row(connection, first_envelope)
+            for page in (alice, bob):
+                expect(page.locator("#messages").get_by_text(first, exact=True)).to_have_count(1)
+            print("PASS AT-009 Chromium: discarded committed ACK, identical retry, one DB row and one message per UI")
         assert len(traffic) == 4, "Expected four durably stored encrypted messages"
         assert len({row["conversationId"] for row in traffic}) == 1
         assert len({row["clientMessageId"] for row in traffic}) == 4
@@ -806,7 +860,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="securemesh-live-pwa-") as directory, postgres_database() as connection:
         outage = Outage()
         with origins(Path(directory), connection, outage) as (app_origin, api_port, pin):
-            canaries = exercise(app_origin, api_port, pin, args.browser, outage)
+            canaries = exercise(app_origin, api_port, pin, connection, args.browser, outage)
         # origins() has stopped Kestrel and closed the combined stdout/stderr log.
         api_log = (Path(directory) / "api.log").read_text()
         assert_no_canaries(api_log, canaries, "API log")

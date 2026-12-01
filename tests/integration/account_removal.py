@@ -96,9 +96,11 @@ def verify(server, source, root):
     print('PASS: fresh verified password and trusted session; verified example.org synthetic account; wrong password, pending device and disabled deployment denied; concurrent idempotent removal; server restart; credentials, device grants, identity, contacts, private media, staged uploads and owned channels gone; original peer SQLCipher history and server replay intact; old conversation writes denied.')
 
 
-def hosted_ui(root):
+def hosted_ui(root, keyring):
     flutter=Path(os.environ.get('SECUREMESH_TEST_FLUTTER',d.ROOT/'.local/flutter/bin/flutter'))
-    if not flutter.is_file(): return
+    if not flutter.is_file():
+        raise SystemExit('BLOCKED: Flutter is required for the hosted native account removal scenarios.')
+    root.mkdir()
     account=d.account(root,'example.net')
     device=account['device']
     session=account['session']
@@ -108,11 +110,18 @@ def hosted_ui(root):
         'SECUREMESH_REMOVE_PASSPHRASE':device.password,'SECUREMESH_REMOVE_PASSWORD':account['password'],
         'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),
         'SECUREMESH_CERT_FILE':str(d.ROOT/'.local/tls.pem'),'FLUTTER_SUPPRESS_ANALYTICS':'true','DART_SUPPRESS_ANALYTICS':'true'}
-    subprocess.run([str(flutter),'--suppress-analytics','test','--no-pub','--concurrency=1',
+    env.update(SECUREMESH_REMOVE_KEYRING=keyring, SECUREMESH_REMOVE_DEVICE=device.identity)
+    for name in ('XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR'):
+        private_dir=root/name
+        private_dir.mkdir(mode=0o700)
+        env[name]=str(private_dir)
+    env.pop('GNOME_KEYRING_CONTROL', None)
+    subprocess.run(['dbus-run-session','--','bash',str(d.ROOT/'tests/integration/account_removal_keyring.sh'),
+        str(flutter),'--suppress-analytics','test','--no-pub','--concurrency=1',
         'integration/account_removal_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',env=env,check=True,timeout=100)
     d.request('/v1/users/me',token=session['accessToken'],expected=401)
-    assert not device.path.exists()
-    print('PASS: actual native ClientApp Settings dialog, SQLCipher unlock and TLS account removal, profile file removed and prior session rejected.')
+    assert all(not Path(str(device.path)+suffix).exists() for suffix in ('', '-wal', '-shm', '-journal'))
+    print(f'PASS: native Settings removal with {keyring} keyring, SQLCipher file removed, previous session rejected and saved credential state verified.')
 
 
 def main():
@@ -128,7 +137,8 @@ def main():
             d.request('/v1/users/me/removal', {**confirmation, 'password': account['credential']}, token=token, expected=403)
             d.request('/v1/users/me/removal', {**confirmation, 'credential': account['credential']}, token=token, expected=204)
             d.request('/v1/users/me', token=token, expected=401)
-            hosted_ui(Path(tmp))
+            for keyring in ('available', 'unavailable'):
+                hosted_ui(Path(tmp)/('ui-'+keyring), keyring)
 
 
 if __name__=='__main__':main()

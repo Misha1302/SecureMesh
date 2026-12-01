@@ -1,0 +1,53 @@
+name: Key directory witness candidate
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/key_directory/**'
+      - 'src/crypto_core/**'
+      - '.github/workflows/key-directory.yml'
+permissions:
+  contents: read
+concurrency:
+  group: key-directory-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  witness:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.94.1
+      - name: Install pinned inventory tools
+        run: cargo install --locked cargo-auditable@0.7.8 auditable2cdx@0.1.2 cargo-audit@0.23.0
+      - name: Run the published AKD tests and VRF vectors
+        run: |
+          cp -R src/key_directory/vendor/akd_core "$RUNNER_TEMP/akd-tests"
+          cp src/key_directory/Cargo.lock "$RUNNER_TEMP/akd-tests/Cargo.lock"
+          cargo test --manifest-path "$RUNNER_TEMP/akd-tests/Cargo.toml" --lib \
+            --features public_tests,whatsapp_v1,serde_serialization,protobuf
+      - name: Build and verify the binary and its embedded dependency graph
+        run: |
+          set -euo pipefail
+          cargo auditable build --release --locked --manifest-path src/key_directory/Cargo.toml --bin kt-witness
+          mkdir "$RUNNER_TEMP/witness-candidate"
+          cp src/key_directory/target/release/kt-witness src/key_directory/Cargo.lock "$RUNNER_TEMP/witness-candidate/"
+          git clone --quiet --depth=1 https://github.com/RustSec/advisory-db "$RUNNER_TEMP/advisory-db"
+          git rev-parse HEAD > "$RUNNER_TEMP/witness-candidate/source-commit"
+          git -C "$RUNNER_TEMP/advisory-db" rev-parse HEAD > "$RUNNER_TEMP/witness-candidate/advisory-commit"
+          cd "$RUNNER_TEMP/witness-candidate"
+          rustc -vV > rustc-version.txt
+          auditable2cdx ./kt-witness > witness.cdx.json
+          cargo audit --db "$RUNNER_TEMP/advisory-db" --no-fetch --json bin ./kt-witness > binary-audit.json
+          jq -e '.bomFormat == "CycloneDX" and .metadata.component.name == "securemesh-key-directory" and
+            ([.components[] | select(.name == "curve25519-dalek") | .version] == ["5.1.0"])' witness.cdx.json
+          jq -e '.vulnerabilities.count == 0' binary-audit.json
+          sha256sum kt-witness Cargo.lock witness.cdx.json binary-audit.json source-commit advisory-commit rustc-version.txt > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kt-witness-linux-x86_64-unsigned
+          path: ${{ runner.temp }}/witness-candidate/
+          if-no-files-found: error

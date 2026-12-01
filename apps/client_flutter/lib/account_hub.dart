@@ -128,6 +128,26 @@ class _AccountHubState extends State<AccountHub> {
     return result;
   }
 
+  void clearChatSearch() {
+    chatSearch.clear();
+    setState(() => chatQuery = '');
+  }
+
+  KeyEventResult handleSearchKey(FocusNode _, KeyEvent event) {
+    const escape = SingleActivator(
+      LogicalKeyboardKey.escape,
+      includeRepeats: false,
+    );
+    final value = chatSearch.value;
+    if (!escape.accepts(event, HardwareKeyboard.instance) ||
+        value.text.isEmpty ||
+        (value.composing.isValid && !value.composing.isCollapsed)) {
+      return KeyEventResult.ignored;
+    }
+    clearChatSearch();
+    return KeyEventResult.handled;
+  }
+
   Iterable<MapEntry<dynamic, dynamic>> get localOnly {
     final saved = account['verifiedChats'] as Map?;
     if (saved == null || (!directoryLoaded && refreshError == null)) {
@@ -1205,29 +1225,30 @@ class _AccountHubState extends State<AccountHub> {
           ),
         if (chats.isNotEmpty ||
             (account['verifiedChats'] as Map? ?? {}).isNotEmpty) ...[
-          TextField(
-            key: const ValueKey('search-chats'),
-            controller: chatSearch,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: chatSearch.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: tr('Очистить поиск', 'Clear search'),
-                      icon: const Icon(Icons.close),
-                      onPressed: () {
-                        chatSearch.clear();
-                        setState(() => chatQuery = '');
-                      },
-                    ),
-              labelText: tr('Поиск по чатам', 'Search chats'),
+          Focus(
+            canRequestFocus: false,
+            onKeyEvent: handleSearchKey,
+            child: TextField(
+              key: const ValueKey('search-chats'),
+              controller: chatSearch,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: chatSearch.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: tr('Очистить поиск', 'Clear search'),
+                        icon: const Icon(Icons.close),
+                        onPressed: clearChatSearch,
+                      ),
+                labelText: tr('Поиск по чатам', 'Search chats'),
+              ),
+              onChanged: (value) => setState(() {
+                chatQuery = value
+                    .trim()
+                    .replaceFirst(RegExp(r'^@'), '')
+                    .toLowerCase();
+              }),
             ),
-            onChanged: (value) => setState(() {
-              chatQuery = value
-                  .trim()
-                  .replaceFirst(RegExp(r'^@'), '')
-                  .toLowerCase();
-            }),
           ),
           if (!archiveOpen && folders.isNotEmpty)
             SingleChildScrollView(

@@ -1,8 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/account_hub.dart';
 
 void main() {
+  const platforms = TargetPlatformVariant({
+    TargetPlatform.android,
+    TargetPlatform.linux,
+  });
   testWidgets('search, pin, archive and restore survive reopening the hub', (
     tester,
   ) async {
@@ -79,8 +84,29 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Bob'), findsNothing);
-    await tester.enterText(find.widgetWithText(TextField, 'Search chats'), '');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'ali',
+        composing: TextRange(start: 0, end: 3),
+      ),
+    );
     await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('Bob'), findsNothing);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'ali'),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    final search = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Search chats'),
+    );
+    expect(search.controller!.text, isEmpty);
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('Bob'), findsOneWidget);
     await choose('Bob', 'Archive chat');
     await tester.pumpWidget(const SizedBox());
     await open();
@@ -94,5 +120,5 @@ void main() {
     expect(find.text('Bob'), findsOneWidget);
     expect(profile['pinnedChats'], ['b']);
     await tester.pumpWidget(const SizedBox());
-  });
+  }, variant: platforms);
 }

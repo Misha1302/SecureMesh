@@ -20,10 +20,13 @@ check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.to
 check native-crypto-tests cargo test --locked --manifest-path src/crypto_core/Cargo.toml
 check key-directory-proofs cargo test --locked --manifest-path src/key_directory/Cargo.toml
 check reordered-delivery python3 tests/crypto/reordered_delivery.py
+check profile-wal-recovery python3 tests/crypto/profile_wal_recovery.py
+check profile-release-gate python3 tests/quality/profile_release.py
 check crypto python3 tests/crypto/process_spike.py
 check device-roster python3 tests/crypto/device_roster.py
 check smoke python3 tests/integration/smoke.py
 check delivery .local/venv/bin/python tests/integration/delivery.py
+check envelope-budget .local/venv/bin/python tests/integration/envelope_budget.py
 check credential-versions .local/venv/bin/python tests/integration/credential_versions.py
 check session-inactivity .local/venv/bin/python tests/integration/session_inactivity.py
 check epochs .local/venv/bin/python tests/integration/epochs.py
@@ -43,6 +46,7 @@ check mls-directory .local/venv/bin/python tests/integration/directory.py
 check public-channels .local/venv/bin/python tests/integration/public_channels.py
 check channel-comments .local/venv/bin/python tests/integration/channel_comments.py
 check restore-v2 .local/venv/bin/python tests/integration/restore_v2.py
+check replacement-host-restore bash -c 'bash scripts/install-age.sh && exec .local/venv/bin/python tests/integration/replacement_host_restore.py'
 check secrets python3 scripts/scan_secrets.py
 check pub-osv python3 tools/audit_pub_osv.py
 check rust-format cargo fmt --manifest-path src/crypto_core/Cargo.toml -- --check
@@ -58,6 +62,7 @@ if [[ -x .local/flutter/bin/flutter ]]; then
   check pub-license-inventory python3 tools/inventory_pub_licenses.py
   check flutter-check bash -c 'FLUTTER_SUPPRESS_ANALYTICS=true PUB_CACHE="$PWD/.local/pub-cache" .local/flutter/bin/flutter analyze --no-pub apps/client_flutter'
   check flutter-layout bash -c 'cd apps/client_flutter && FLUTTER_SUPPRESS_ANALYTICS=true PUB_CACHE="$(pwd)/../../.local/pub-cache" ../../.local/flutter/bin/flutter test --no-pub test'
+  check native-vault-lock python3 tests/crypto/native_lock_ui.py
   check tls-timeout python3 tests/integration/tls_timeout.py
   check native-transport .local/venv/bin/python tests/integration/native_transport.py
   check native-session .local/venv/bin/python tests/integration/native_session.py
@@ -69,6 +74,8 @@ check network-report python3 scripts/render_network_report.py
 check native-network-report python3 scripts/render_native_network_report.py
 check acceptance-gate python3 tools/check_completion.py
 check v2-acceptance-gate python3 scripts/check_v2_completion.py
+check v3-stage-controls python3 tests/quality/v3_completion.py
+check v3-acceptance-gate python3 scripts/check_v3_completion.py --stage full
 
 if (( failures > 0 )); then
   echo "Verification failed: $failures check groups failed; see reports/evidence."

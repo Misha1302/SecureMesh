@@ -6,7 +6,7 @@ pub fn command(path: String, request: String) -> Result<String, String> {
 /// One unlocked store per client. Database access is serialized; keys never leave the client.
 #[flutter_rust_bridge::frb(opaque)]
 pub struct NativeClient {
-    db: std::sync::Mutex<rusqlite::Connection>,
+    db: std::sync::Mutex<Option<rusqlite::Connection>>,
 }
 
 /// Live local MLS membership bound to exactly one encrypted queued envelope.
@@ -32,7 +32,7 @@ impl NativeClient {
     pub fn open(path: String, passphrase: String) -> Result<NativeClient, String> {
         crate::open_store(&path, &passphrase)
             .map(|db| NativeClient {
-                db: std::sync::Mutex::new(db),
+                db: std::sync::Mutex::new(Some(db)),
             })
             .map_err(|_| "STORE_UNLOCK_FAILED".to_owned())
     }
@@ -40,11 +40,18 @@ impl NativeClient {
     pub fn execute(&self, request: String) -> Result<String, String> {
         let action = || -> anyhow::Result<String> {
             let req = crate::attachments::parse_command(&request)?;
-            let db = self
+            let mut guard = self
                 .db
                 .lock()
                 .map_err(|_| anyhow::anyhow!("store unavailable"))?;
-            crate::transact(&db, &req)
+            if req.get("op").and_then(serde_json::Value::as_str) == Some("lock") {
+                guard.take();
+                return Ok("{}".to_owned());
+            }
+            let db = guard
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("store locked"))?;
+            crate::transact(db, &req)
         };
         action().map_err(|_| "CRYPTO_OR_STORE_REJECTED".to_owned())
     }
@@ -67,14 +74,15 @@ impl NativeClient {
         enqueue: impl FnOnce(&rusqlite::Connection, &QueuedDispatchSnapshot) -> anyhow::Result<T>,
     ) -> Result<T, String> {
         let action = || -> anyhow::Result<T> {
-            let db = self
+            let guard = self
                 .db
                 .lock()
                 .map_err(|_| anyhow::anyhow!("store unavailable"))?;
-            let tx = rusqlite::Transaction::new_unchecked(
-                &db,
-                rusqlite::TransactionBehavior::Immediate,
-            )?;
+            let db = guard
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("store locked"))?;
+            let tx =
+                rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)?;
             let snapshot = crate::queued_dispatch_snapshot(&tx, group_id, message_id)?;
             let result = enqueue(&tx, &snapshot)?;
             tx.commit()?;

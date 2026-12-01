@@ -1,12 +1,105 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:camera/camera.dart';
+import 'package:camera_platform_interface/camera_platform_interface.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:securemesh_client/attachment_transfer.dart';
 import 'package:securemesh_client/video_message.dart';
+import 'package:video_player_platform_interface/video_player_platform_interface.dart'
+    as video_platform;
+
+class _SlowCamera extends CameraPlatform {
+  _SlowCamera(this.clip);
+  final Uint8List clip;
+  var startReply = Completer<void>();
+  late File output;
+  int starts = 0, stops = 0, opens = 0;
+
+  @override
+  Future<int> createCameraWithSettings(
+    CameraDescription camera,
+    MediaSettings settings,
+  ) async => ++opens;
+
+  @override
+  Stream<DeviceOrientationChangedEvent> onDeviceOrientationChanged() =>
+      const Stream.empty();
+  @override
+  Stream<CameraInitializedEvent> onCameraInitialized(int id) => Stream.value(
+    CameraInitializedEvent(
+      id,
+      320,
+      240,
+      ExposureMode.auto,
+      false,
+      FocusMode.auto,
+      false,
+    ),
+  );
+  @override
+  Stream<CameraErrorEvent> onCameraError(int id) =>
+      Stream<CameraErrorEvent>.multi((_) {});
+  @override
+  Future<void> initializeCamera(
+    int id, {
+    ImageFormatGroup imageFormatGroup = ImageFormatGroup.unknown,
+  }) async {}
+  @override
+  Widget buildPreview(int id) => const SizedBox();
+  @override
+  Future<void> dispose(int id) async {}
+  @override
+  Future<void> startVideoCapturing(VideoCaptureOptions options) {
+    starts++;
+    output = File(options.videoOutputPath!);
+    // Stand in for a camera that produces a rejected clip and acknowledges
+    // startup after recording has already begun.
+    output.writeAsBytesSync(
+      starts == 1 ? clip : [...clip, 0, 0, 0, 8, ...ascii.encode('free')],
+    );
+    return startReply.future;
+  }
+
+  @override
+  Future<XFile> stopVideoRecording(int id) async {
+    stops++;
+    return XFile(output.path);
+  }
+}
+
+class _Preview extends video_platform.VideoPlayerPlatform {
+  int opened = 0, disposed = 0;
+  @override
+  Future<void> init() async {}
+  @override
+  Future<int?> create(video_platform.DataSource source) async => ++opened;
+  @override
+  Stream<video_platform.VideoEvent> videoEventsFor(int playerId) =>
+      Stream.value(
+        video_platform.VideoEvent(
+          eventType: video_platform.VideoEventType.initialized,
+          duration: playerId == 1
+              ? const Duration(milliseconds: 14230)
+              : const Duration(seconds: 11),
+          size: const Size(320, 240),
+        ),
+      );
+  @override
+  Widget buildView(int playerId) => const SizedBox();
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+  @override
+  Future<void> pause(int playerId) async {}
+  @override
+  Future<void> dispose(int playerId) async {
+    disposed++;
+  }
+}
 
 void main() {
   late Uint8List clip;
@@ -33,6 +126,127 @@ void main() {
     clip[ref + 7] = 0;
     expect(isLocalVideo(clip), isFalse);
   });
+  testWidgets(
+    'a delayed camera reply spends the recording budget; rejected clip can be retaken',
+    (tester) async {
+      final cache = Directory.systemTemp.createTempSync('mesh-video-retry-');
+      final original = CameraPlatform.instance;
+      final camera = _SlowCamera(clip);
+      final previousPlayer = video_platform.VideoPlayerPlatform.instance;
+      final preview = _Preview();
+      video_platform.VideoPlayerPlatform.instance = preview;
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (_) async => cache.path,
+      );
+      CameraPlatform.instance = camera;
+      addTearDown(() {
+        CameraPlatform.instance = original;
+        video_platform.VideoPlayerPlatform.instance = previousPlayer;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        );
+        cache.deleteSync(recursive: true);
+      });
+      Future<void> waitFor(String label) async {
+        for (var n = 0; n < 100; n++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump();
+          final enabled = find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate(
+              (w) => w is ButtonStyleButton && w.onPressed != null,
+            ),
+          );
+          if (enabled.evaluate().isNotEmpty) return;
+        }
+        fail('Did not reach $label');
+      }
+
+      Uint8List? sent;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  sent = await showDialog<Uint8List>(
+                    context: context,
+                    builder: (_) => VideoMessageDialog(
+                      tr: (_, en) => en,
+                      listCameras: () async => const [
+                        CameraDescription(
+                          name: 'front',
+                          lensDirection: CameraLensDirection.front,
+                          sensorOrientation: 0,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+                child: const Text('Chat'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Chat'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await waitFor('Record');
+      await tester.tap(find.text('Record'));
+      await tester.pump(const Duration(seconds: 8));
+      expect(camera.starts, 1);
+      camera.startReply.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 3800));
+      expect(camera.stops, 0);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(camera.stops, 1);
+      final rejected = camera.output;
+      await waitFor('Record again');
+      expect(rejected.existsSync(), isFalse);
+      expect(preview.opened, 1);
+      expect(preview.disposed, 1);
+      expect(find.text('Send'), findsNothing);
+      await tester.tap(find.text('Record again'));
+      await waitFor('Record');
+      expect(camera.opens, 2);
+      camera.startReply = Completer<void>();
+      await tester.tap(find.text('Record'));
+      await tester.pump();
+      expect(camera.starts, 2);
+      expect(camera.output.path, isNot(rejected.path));
+      await tester.pump(const Duration(seconds: 15));
+      expect(camera.stops, 1);
+      camera.startReply.complete();
+      await tester.pump();
+      expect(camera.stops, 2);
+      await waitFor('Send');
+      final accepted = camera.output.readAsBytesSync();
+      expect(accepted, isNot(orderedEquals(clip)));
+      await tester.tap(find.text('Send'));
+      for (
+        var n = 0;
+        n < 100 && (sent == null || camera.output.existsSync());
+        n++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(sent, orderedEquals(accepted));
+      expect(camera.output.existsSync(), isFalse);
+      expect(preview.disposed, 2);
+      expect(find.text('Chat'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'inline video closes only the bubble and leaves its chat visible',
     (tester) async {

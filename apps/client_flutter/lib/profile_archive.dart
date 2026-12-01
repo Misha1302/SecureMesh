@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,10 +9,26 @@ import 'package:material_ui/material_ui.dart';
 import 'earlier_history.dart';
 import 'local_client.dart' show initializeNativeBridge;
 import 'src/rust/api.dart' as rust;
+import 'vault_lifecycle.dart';
+
+enum ArchiveEvent { activity, lock }
+
+// A privacy lock can arrive while a manual Back is already in progress.
+class _ArchiveRoute extends MaterialPageRoute<void> {
+  _ArchiveRoute({required super.builder});
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+}
 
 class ProfileArchiveAction extends StatelessWidget {
-  const ProfileArchiveAction({super.key, required this.russian});
+  const ProfileArchiveAction({
+    super.key,
+    required this.russian,
+    required this.events,
+  });
   final bool russian;
+  final Stream<ArchiveEvent> events;
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
@@ -21,14 +38,17 @@ class ProfileArchiveAction extends StatelessWidget {
     ),
     onPressed: () => Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => _ArchivePage(russian: russian)),
+      _ArchiveRoute(
+        builder: (_) => _ArchivePage(russian: russian, events: events),
+      ),
     ),
   );
 }
 
 class _ArchivePage extends StatefulWidget {
-  const _ArchivePage({required this.russian});
+  const _ArchivePage({required this.russian, required this.events});
   final bool russian;
+  final Stream<ArchiveEvent> events;
   @override
   State<_ArchivePage> createState() => _ArchivePageState();
 }
@@ -36,6 +56,10 @@ class _ArchivePage extends StatefulWidget {
 class _ArchivePageState extends State<_ArchivePage>
     with WidgetsBindingObserver {
   final password = TextEditingController();
+  late final vault = VaultLifecycle(lock);
+  late final StreamSubscription<ArchiveEvent> subscription;
+  ModalRoute<void>? archiveRoute;
+  bool revoked = false, unlocking = false;
   Directory? scratch;
   String? snapshot, failure, account, archivePassword;
   List<dynamic>? chats;
@@ -47,20 +71,56 @@ class _ArchivePageState extends State<_ArchivePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    subscription = widget.events.listen((event) {
+      if (event == ArchiveEvent.lock) {
+        lock();
+      } else {
+        vault.activity();
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    archiveRoute = ModalRoute.of<void>(context);
+  }
+
+  bool get active => mounted && !revoked && archiveRoute?.isActive == true;
+
+  void lock() {
+    if (revoked) return;
+    revoked = true;
+    vault.close();
+    archivePassword = account = null;
+    chats = null;
+    password.clear();
+    final archive = archiveRoute;
+    if (archive != null && archive.isActive) {
+      final navigator = archive.navigator!;
+      navigator.popUntil((r) => r == archive || r.isFirst);
+      if (archive.isActive) navigator.removeRoute(archive);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.paused || archivePassword == null) return;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    final navigator = Navigator.of(context);
-    navigator.popUntil((current) => current == route || current.isFirst);
-    if (route.isCurrent && !route.isFirst) navigator.pop();
+    if (state == AppLifecycleState.resumed) {
+      vault.resume();
+    } else if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (unlocking || archivePassword != null || password.text.isNotEmpty) {
+        lock();
+      }
+    }
   }
 
   @override
   void dispose() {
+    revoked = true;
+    vault.close();
+    unawaited(subscription.cancel());
     WidgetsBinding.instance.removeObserver(this);
     archivePassword = null;
     password.dispose();
@@ -70,6 +130,7 @@ class _ArchivePageState extends State<_ArchivePage>
   }
 
   Future<void> choose() async {
+    if (busy || !active) return;
     setState(() {
       busy = true;
       failure = null;
@@ -95,7 +156,7 @@ class _ArchivePageState extends State<_ArchivePage>
             ),
           ],
         );
-        if (picked == null || !mounted) return;
+        if (picked == null || !active) return;
         if (!picked.name.toLowerCase().endsWith('.db')) {
           throw const FormatException('extension');
         }
@@ -123,7 +184,7 @@ class _ArchivePageState extends State<_ArchivePage>
         }
         if (copied != length) throw const FormatException('size');
       }
-      if (!mounted) return;
+      if (!active) return;
       final previous = scratch;
       scratch = work;
       work = null;
@@ -134,7 +195,7 @@ class _ArchivePageState extends State<_ArchivePage>
       });
       if (previous != null) await previous.delete(recursive: true);
     } catch (e) {
-      if (mounted) {
+      if (active) {
         setState(
           () => failure = e is FormatException && e.message == 'sidecar'
               ? tr(
@@ -154,7 +215,7 @@ class _ArchivePageState extends State<_ArchivePage>
       if (picked != null && Platform.isIOS) {
         await _discard(File(picked.path));
       }
-      if (mounted) setState(() => busy = false);
+      if (active) setState(() => busy = false);
     }
   }
 
@@ -166,7 +227,16 @@ class _ArchivePageState extends State<_ArchivePage>
     }
   }
 
+  void requireAccess() {
+    vault.resume(); // Observe an expired deadline even when timers were suspended.
+    if (!active ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      throw StateError('archive locked');
+    }
+  }
+
   Future<Map<String, dynamic>> read([HistoryCursor? cursor]) async {
+    requireAccess();
     final path = snapshot!;
     final request = jsonEncode({
       'op': 'archive_read',
@@ -174,12 +244,16 @@ class _ArchivePageState extends State<_ArchivePage>
       if (cursor != null) ...{'group': cursor['group'], 'cursor': cursor},
     });
     await initializeNativeBridge();
-    return jsonDecode(await rust.command(path: path, request: request))
-        as Map<String, dynamic>;
+    requireAccess();
+    final result = await rust.command(path: path, request: request);
+    requireAccess();
+    return jsonDecode(result) as Map<String, dynamic>;
   }
 
   Future<void> unlock() async {
-    if (busy || snapshot == null) return;
+    if (busy || snapshot == null || !active) return;
+    unlocking = true;
+    vault.open();
     setState(() {
       busy = true;
       failure = null;
@@ -187,7 +261,7 @@ class _ArchivePageState extends State<_ArchivePage>
     });
     try {
       final result = await read();
-      if (mounted) {
+      if (active) {
         setState(() {
           chats = result['chats'] as List;
           account = result['username'] as String?;
@@ -196,7 +270,8 @@ class _ArchivePageState extends State<_ArchivePage>
         });
       }
     } catch (_) {
-      if (mounted) {
+      vault.close();
+      if (active) {
         setState(
           () => failure = tr(
             'Проверьте пароль и целостность файла SecureMesh.',
@@ -205,8 +280,24 @@ class _ArchivePageState extends State<_ArchivePage>
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      unlocking = false;
+      if (active) setState(() => busy = false);
     }
+  }
+
+  void openHistory(HistoryCursor cursor, String name) {
+    if (!active || archiveRoute?.isCurrent != true) return;
+    Navigator.of(context).push(
+      _ArchiveRoute(
+        builder: (_) => EarlierHistory(
+          initial: cursor,
+          peer: name,
+          title: name,
+          read: read,
+          tr: tr,
+        ),
+      ),
+    );
   }
 
   @override
@@ -223,8 +314,8 @@ class _ArchivePageState extends State<_ArchivePage>
                 children: [
                   Text(
                     tr(
-                      'Выберите копию .db, сделанную после закрытия SecureMesh на исходном устройстве. Новые сообщения могут остаться в отдельном журнале WAL. По одному файлу полноту снимка проверить невозможно.',
-                      'Choose a .db copy made after closing SecureMesh on the source device. Recent messages may still be in a separate WAL journal. One file alone cannot establish completeness.',
+                      'Выберите копию .db стандартного профиля, сделанную после закрытия SecureMesh на исходном устройстве. Новые сообщения могут остаться в отдельном журнале WAL. По одному файлу полноту снимка проверить невозможно.',
+                      'Choose a Standard profile .db copy made after closing SecureMesh on the source device. Recent messages may still be in a separate WAL journal. One file alone cannot establish completeness.',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -299,18 +390,8 @@ class _ArchivePageState extends State<_ArchivePage>
                   return ListTile(
                     leading: const Icon(Icons.chat_bubble_outline),
                     title: Text(name),
-                    onTap: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => EarlierHistory(
-                          initial: entry['cursor'] as HistoryCursor,
-                          peer: name,
-                          title: name,
-                          read: read,
-                          tr: tr,
-                        ),
-                      ),
-                    ),
+                    onTap: () =>
+                        openHistory(entry['cursor'] as HistoryCursor, name),
                   );
                 },
               ),

@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kLongPressTimeout, kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,6 +54,11 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
   final selected = <_MessageKey>{};
   final unreadMarker = GlobalKey();
   final pinnedMarker = GlobalKey();
+  final quoteMarker = GlobalKey();
+  _MessageKey? quoteTarget;
+  Timer? quoteHighlight;
+  bool showingUnavailable = false;
+  int navigationRequest = 0;
   _MessageKey? firstUnread;
   bool away = false;
   bool movingToBottom = false;
@@ -174,14 +182,80 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     }
   }
 
+  @override
+  void dispose() {
+    quoteHighlight?.cancel();
+    super.dispose();
+  }
+
+  void originalUnavailable() {
+    if (showingUnavailable) return;
+    showingUnavailable = true;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.tr(
+                'Оригинал недоступен в открытой истории на этом устройстве.',
+                'Original unavailable in the loaded history on this device.',
+              ),
+            ),
+          ),
+        )
+        .closed
+        .whenComplete(() => showingUnavailable = false);
+  }
+
+  void openQuote(_MessageKey target) {
+    if (!widget.messages.any((m) => _key(m) == target)) {
+      originalUnavailable();
+      return;
+    }
+    quoteHighlight?.cancel();
+    setState(() {
+      quoteTarget = target;
+      quoteHighlight = Timer(const Duration(milliseconds: 1500), () {
+        setState(() => quoteHighlight = null);
+      });
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || quoteTarget != target || selected.isNotEmpty) return;
+      final anchor = quoteMarker.currentContext;
+      if (anchor == null) {
+        originalUnavailable();
+        return;
+      }
+      revealMessage(anchor);
+    });
+  }
+
+  Future<void> revealMessage(BuildContext anchor) async {
+    final request = ++navigationRequest;
+    await Scrollable.ensureVisible(
+      anchor,
+      alignment: .35,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+    // Reading the offset again after layout also handles instant/reduced-motion
+    // jumps across variable-height lazy slivers.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted &&
+        request == navigationRequest &&
+        selected.isEmpty &&
+        anchor.mounted &&
+        widget.scroll.hasClients &&
+        !widget.scroll.position.isScrollingNotifier.value) {
+      await Scrollable.ensureVisible(anchor, alignment: .35);
+    }
+  }
+
   void openPinned(Map pin) {
     final anchor = pinnedMarker.currentContext;
     if (anchor != null) {
-      Scrollable.ensureVisible(
-        anchor,
-        alignment: 0.35,
-        duration: const Duration(milliseconds: 220),
-      );
+      revealMessage(anchor);
       return;
     }
     final tr = widget.tr;
@@ -248,9 +322,15 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
           constraints: BoxConstraints(
             maxWidth: math.min(560, MediaQuery.sizeOf(ctx).width * .85),
           ),
-          child: Material(
+          child: _SwipeReplyBubble(
+            key: ValueKey((key, selected.isEmpty && widget.onReply != null)),
+            onReply: selected.isEmpty && widget.onReply != null
+                ? () => widget.onReply?.call(key.$2, key.$1)
+                : null,
             color: selectedHere
                 ? colors.secondaryContainer
+                : key == quoteTarget && quoteHighlight != null
+                ? colors.tertiaryContainer
                 : own
                 ? colors.primaryContainer
                 : colors.surfaceContainerHigh,
@@ -348,15 +428,31 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                 'id': String id,
                                 'sender': String sender,
                               })
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: Text(
-                                    tr('В ответ на: ', 'In reply to: ') +
-                                        widget.replyPreview(id, sender),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(ctx).textTheme.labelMedium
-                                        ?.copyWith(color: colors.primary),
+                                Tooltip(
+                                  message: tr(
+                                    'Перейти к оригиналу',
+                                    'Show original message',
+                                  ),
+                                  child: TextButton(
+                                    onPressed: selected.isEmpty
+                                        ? () => openQuote((sender, id))
+                                        : null,
+                                    style: TextButton.styleFrom(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                      ),
+                                      textStyle: Theme.of(ctx)
+                                          .textTheme
+                                          .labelMedium,
+                                    ),
+                                    child: Text(
+                                      tr('В ответ на: ', 'In reply to: ') +
+                                          widget.replyPreview(id, sender),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ),
                               if (m['attachment']
@@ -434,29 +530,35 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         : widget.messages.indexWhere(
             (m) => m['id'] == pin['id'] && m['own'] == pin['own'],
           );
+    final quoteIndex = quoteTarget == null
+        ? -1
+        : widget.messages.indexWhere((m) => _key(m) == quoteTarget);
     Widget list(int start, int count) => SliverList.builder(
       itemCount: count,
       itemBuilder: (ctx, i) => bubble(ctx, start + i),
     );
     Widget rows(int start, int count) {
-      if (pinIndex < start || pinIndex >= start + count) {
-        return list(start, count);
+      // Eager anchors give the viewport a real offset for distant rows.
+      // All intervening variable-height messages remain lazily built.
+      final anchors = {
+        pinIndex,
+        quoteIndex,
+      }.where((i) => i >= start && i < start + count).toList()..sort();
+      if (anchors.isEmpty) return list(start, count);
+      final slivers = <Widget>[];
+      var cursor = start;
+      for (final i in anchors) {
+        if (cursor < i) slivers.add(list(cursor, i - cursor));
+        Widget row = bubble(context, i);
+        if (i == pinIndex) row = KeyedSubtree(key: pinnedMarker, child: row);
+        if (i == quoteIndex) row = KeyedSubtree(key: quoteMarker, child: row);
+        slivers.add(SliverToBoxAdapter(child: row));
+        cursor = i + 1;
       }
-      // The pinned row has a render object even while off screen; navigation
-      // never approximates an offset from variable message heights.
-      return SliverMainAxisGroup(
-        slivers: [
-          if (pinIndex > start) list(start, pinIndex - start),
-          SliverToBoxAdapter(
-            child: KeyedSubtree(
-              key: pinnedMarker,
-              child: bubble(context, pinIndex),
-            ),
-          ),
-          if (pinIndex + 1 < start + count)
-            list(pinIndex + 1, start + count - pinIndex - 1),
-        ],
-      );
+      if (cursor < start + count) {
+        slivers.add(list(cursor, start + count - cursor));
+      }
+      return SliverMainAxisGroup(slivers: slivers);
     }
 
     return Column(
@@ -527,6 +629,10 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
               NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   if (notification.depth == 0) {
+                    if (notification is ScrollStartNotification &&
+                        notification.dragDetails != null) {
+                      navigationRequest++;
+                    }
                     WidgetsBinding.instance.addPostFrameCallback(
                       (_) => syncScroll(),
                     );
@@ -635,3 +741,116 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
       ),
       _ => (Icons.more_horiz, tr('Статус неизвестен', 'Status unknown')),
     };
+
+class _SwipeReplyBubble extends StatefulWidget {
+  const _SwipeReplyBubble({
+    super.key,
+    required this.onReply,
+    required this.color,
+    required this.borderRadius,
+    required this.child,
+  });
+  final VoidCallback? onReply;
+  final Color color;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  @override
+  State<_SwipeReplyBubble> createState() => _SwipeReplyBubbleState();
+}
+
+class _SwipeReplyBubbleState extends State<_SwipeReplyBubble> {
+  static const threshold = 56.0;
+  int? pointer;
+  Offset origin = Offset.zero;
+  Duration downAt = Duration.zero;
+  double distance = 0;
+  bool dragging = false;
+
+  void finish({required bool released}) {
+    pointer = null;
+    if (!dragging) return;
+    final reply = released && distance >= threshold;
+    setState(() {
+      distance = 0;
+      dragging = false;
+    });
+    if (reply) widget.onReply?.call();
+  }
+
+  // Observe touch alongside the text selection area. Its tap/drag recognizer
+  // owns the gesture arena even on an ordinary one-finger horizontal swipe.
+  @override
+  Widget build(BuildContext context) {
+    final bubble = Material(
+      color: widget.color,
+      borderRadius: widget.borderRadius,
+      child: widget.child,
+    );
+    if (widget.onReply == null) return bubble;
+    return Listener(
+      onPointerDown: (event) {
+        if (pointer != null) {
+          finish(released: false);
+          return;
+        }
+        if (event.kind != PointerDeviceKind.touch &&
+            event.kind != PointerDeviceKind.stylus) {
+          return;
+        }
+        pointer = event.pointer;
+        origin = event.position;
+        downAt = event.timeStamp;
+      },
+      onPointerMove: (event) {
+        if (event.pointer != pointer) return;
+        final delta = event.position - origin;
+        if (!dragging) {
+          if (delta.distance < kTouchSlop) return;
+          if (event.timeStamp - downAt >= kLongPressTimeout ||
+              -delta.dx <= delta.dy.abs() * 1.5) {
+            finish(released: false);
+            return;
+          }
+        }
+        setState(() {
+          dragging = true;
+          distance = (-delta.dx).clamp(0, threshold + 12);
+        });
+      },
+      onPointerUp: (event) {
+        if (event.pointer == pointer) finish(released: true);
+      },
+      onPointerCancel: (event) {
+        if (event.pointer == pointer) finish(released: false);
+      },
+      child: Stack(
+        alignment: Alignment.centerRight,
+        clipBehavior: Clip.none,
+        children: [
+          if (distance > 0)
+            Positioned(
+              right: 8,
+              child: ExcludeSemantics(
+                child: Opacity(
+                  opacity: (distance / threshold).clamp(0, 1),
+                  child: Icon(
+                    Icons.reply,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          AnimatedContainer(
+            duration: dragging || MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(-distance, 0, 0),
+            child: bubble,
+          ),
+        ],
+      ),
+    );
+  }
+}

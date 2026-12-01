@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / 'tests/integration'))
 import delivery as d
 from directory import establish
 
-from android_ui import chat_diagnostics, composer_button, type_challenge
+from android_ui import chat_diagnostics, composer_button, swipe_reply, type_challenge
 from android_ui import PACKAGE, PROFILE, adb, tap, text_node, type_field, wait_node
 from attachments import attachments
 from video_capture import capture
@@ -37,7 +37,9 @@ def setup_android(store):
     adb('shell', 'chmod', '600', PROFILE)
     adb('shell', 'restorecon', '-R', f'{app_dir}/files')
     adb('reverse', 'tcp:5090', 'tcp:5090')
-    adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    launch = adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    if not any(line.strip() == 'Status: ok' for line in launch.splitlines()):
+        raise RuntimeError('SecureMesh activity launch did not report Status: ok')
     tap(text_node('Открыть сохранённый профиль', 'Open a saved profile'))
     # A single local SQLCipher profile is discovered without entering an OS path.
     text_node(Path(PROFILE).stem)
@@ -67,7 +69,6 @@ def exchange(root, phase):
         'peerDevice': peer.identity, 'peerName': linux['username'],
         'peerKey': peer.public, 'trustConfirmed': True,
     })
-    setup_android(phone)
     report = Path(os.environ['RUNNER_TEMP']) / 'android-interop-evidence'
     if phase == 'video':
         report /= 'video-api35'
@@ -85,8 +86,9 @@ def exchange(root, phase):
     }
     (report / 'interop.json').write_text(json.dumps(evidence, indent=2) + '\n')
     if phase == 'video':
-        capture(root, report, peer, linux['session']['accessToken'], group, d)
+        capture(root, report, peer, linux['session']['accessToken'], group, d, lambda: setup_android(phone))
         return
+    setup_android(phone)
     challenge = 'Android' + secrets.token_hex(12)
     response = 'Linux' + secrets.token_hex(12)
     fixture = dict(database=str(peer.path), passphrase=peer.password,
@@ -104,6 +106,7 @@ def exchange(root, phase):
             type_challenge(challenge)
             tap(composer_button('send'))
             text_node(response, timeout=180)
+            swipe_reply(response)
         except Exception:
             chat_diagnostics(report, challenge, response)
             raise

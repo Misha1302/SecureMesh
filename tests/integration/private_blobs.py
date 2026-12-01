@@ -7,6 +7,7 @@ import socket
 import os
 import subprocess
 from contextlib import contextmanager
+from unittest.mock import patch
 import tempfile
 import time
 import urllib.error
@@ -58,14 +59,15 @@ def database():
         postgres('dropdb', '-U', 'securemesh', name)
 
 
-def restore(server, source, restored, sealed, envelope, sentinels):
+def restore(server, source, restored, sealed, envelope, text_envelope, sentinels, snapshot):
     with tempfile.TemporaryFile(dir=d.ROOT / '.local') as dump:
         postgres('pg_dump', '-U', 'securemesh', '-d', source, '-Fc', stdout=dump)
         dump.seek(0)
         exported = postgres('pg_restore', '--data-only', '--file=-', stdin=dump, stdout=subprocess.PIPE).stdout
+        (snapshot / 'operator.sql').write_bytes(exported)
         for raw in sentinels:
             assert all(form not in exported for form in (raw, raw.hex().encode(), base64.b64encode(raw)))
-        for ciphertext in (sealed, base64.b64decode(envelope['ciphertext'])):
+        for ciphertext in (sealed, base64.b64decode(envelope['ciphertext']), base64.b64decode(text_envelope['ciphertext'])):
             assert ciphertext.hex().encode() in exported
         dump.seek(0)
         postgres('pg_restore', '-U', 'securemesh', '-d', restored, '--no-owner', '--exit-on-error', stdin=dump)
@@ -93,7 +95,7 @@ def quota(group, route, token, sealed, db):
 CHUNK = 32768
 
 
-def resumable_upload(route, owner, member, outsider, sealed, server, source):
+def resumable_upload(route, owner, member, outsider, sealed, server, source, snapshot):
     status = route + '/parts'
     digest = hashlib.sha256(sealed).hexdigest()
     headers = {'X-Blob-Length': str(len(sealed)), 'X-Blob-SHA256': digest}
@@ -113,13 +115,19 @@ def resumable_upload(route, owner, member, outsider, sealed, server, source):
     put(CHUNK, 409)
     assert put(0) == dict(offset=CHUNK, complete=False, digest=digest)
     assert put(0)['offset'] == CHUNK
+    # Observe the real server-side prefix while the object is still incomplete.
+    group, blob_id = route.split('/')[3], route.split('/')[-1]
+    sql = f"SELECT encode(prefix,'hex') FROM private_blob_uploads WHERE conversation_id='{group}' AND blob_id='{blob_id}'"
+    staged = bytes.fromhex(postgres('psql','-U','securemesh','-d',source,'-XAtqc',sql,
+                                    stdout=subprocess.PIPE, text=True).stdout.strip())
+    assert staged == sealed[:CHUNK]
+    (snapshot / 'staged-prefix').write_bytes(staged)
     put(0, 409, bytes(CHUNK))
     position(member, 404)
     position(outsider, 403)
     blob(route, member, 'GET', 404)
     blob(route, member, 'DELETE', 404)
     # A stage reserves the full declared size and one slot against legacy and new writes.
-    group = route.split('/')[3]
     fill = f"""INSERT INTO private_blobs
         SELECT conversation_id,gen_random_uuid(),owner_id,decode(repeat('00',17),'hex'),digest
         FROM private_blob_uploads CROSS JOIN generate_series(1,1023) WHERE conversation_id='{group}'"""
@@ -204,13 +212,19 @@ def dart_transfer(receiver, group, mid, blob_id, route, token, sealed, clear):
     print('PASS: two separate Dart VMs used SessionBlobs, native SQLCipher FFI and HTTPS; restarted both transfers at 32768; original plaintext digest verified.')
 
 
-def verify(a, b, outsider, group, server, source, restored):
+def verify(a, b, outsider, group, server, source, restored, snapshot):
     sender, receiver = a['device'], b['device']
     at, bt, ot = [user['session']['accessToken'] for user in (a, b, outsider)]
     tiny_png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP8z/CfgYEBAAoEAgDdrjB4AAAAAElFTkSuQmCC')
-    marker = b'SecureMesh private attachment control'
+    markers = dict(private_text='msg-' + uuid.uuid4().hex, content_marker='file-' + uuid.uuid4().hex,
+                   filename='private-' + uuid.uuid4().hex + '.txt')
+    text_id = str(uuid.uuid4())
+    text_envelope = sender.call('queue', group=group, id=text_id, text=markers['private_text'])
+    text_ack = d.request('/v1/messages', d.envelope(text_envelope, group), token=at)
+    sender.call('saved', group=group, id=text_id, seq=text_ack['serverSequence'])
+    marker = markers['content_marker'].encode()
     content = marker + os.urandom(4 * 1024 * 1024 - len(marker))
-    for name, media, plain in [('private-control-12345.txt', 'file', content), ('portrait-secret.png', 'photo', tiny_png)]:
+    for name, media, plain in [(markers['filename'], 'file', content), ('portrait-secret.png', 'photo', tiny_png)]:
         mid = str(uuid.uuid4())
         args = dict(group=group, id=mid, data=base64.b64encode(plain).decode(), name=name, media=media)
         sender.call('attachment_prepare', reject=True, **{**args, 'name': '../escape'})
@@ -225,7 +239,7 @@ def verify(a, b, outsider, group, server, source, restored):
         blob(route, ot, 'PUT', 403, sealed[:17])
         blob(route, at, 'PUT', 415, sealed[:17], 'text/plain')
         if media == 'file':
-            resumable_upload(route, at, bt, ot, sealed, server, source)
+            resumable_upload(route, at, bt, ot, sealed, server, source, snapshot)
         else:
             blob(route, at, 'PUT', 201, sealed)
         blob(route, at, 'PUT', 204, sealed)
@@ -244,13 +258,21 @@ def verify(a, b, outsider, group, server, source, restored):
         sender.call('saved', group=group, id=mid, seq=saved['serverSequence'])
         if media == 'file':
             quota(group, route, at, sealed, source)
-            restore(server, source, restored, sealed, envelope, [marker, name.encode()])
+            witness = dict(sender=str(sender.path), password=sender.password, group=group,
+                           message_id=mid, blob_id=staged['blobId'], **markers)
+            (snapshot / 'witness.json').write_text(json.dumps(witness))
+            restore(server, source, restored, sealed, envelope, text_envelope, [marker, name.encode()], snapshot)
         else:
             server.restart()
         d.sync(receiver, bt, group)
         event = next(e for e in receiver.call('timeline', group=group)['messages'] if e['id'] == mid)
         assert event['attachment'] == dict(name=name, media=media, size=len(plain), blobId=staged['blobId'])
         if media == 'file':
+            history = receiver.call('timeline', group=group)['messages']
+            assert any(row['id'] == text_id and row['text'] == markers['private_text'] for row in history)
+            relay = blob(route, bt, 'GET', 200)
+            assert relay == sealed
+            (snapshot / 'relay-object').write_bytes(relay)
             dart_transfer(receiver, group, mid, staged['blobId'], route, bt, sealed, plain)
         received = (resumable_download(receiver, group, mid, route, bt, sealed)
                     if media == 'file' else blob(route, bt, 'GET', 200))
@@ -272,12 +294,26 @@ def verify(a, b, outsider, group, server, source, restored):
 
 def main():
     d.BASE = 'https://127.0.0.1:5102'
-    with database() as source, database() as restored:
-        with d.Server(database=source, legacy_bootstrap=False) as server, tempfile.TemporaryDirectory(dir=d.ROOT / '.local') as tmp:
+    diagnostics = {'Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics': 'Information'}
+    with database() as source, database() as restored, tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
+        snapshot = Path(tmp)/'operator-witness'
+        snapshot.mkdir(mode=0o700)
+        with patch.dict(os.environ, diagnostics), d.Server(database=source, legacy_bootstrap=False) as server:
             a, b, outsider = [d.account(Path(tmp)) for _ in range(3)]
             a['device'].pin(b['device'])
             b['device'].pin(a['device'])
-            verify(a, b, outsider, establish(a, b), server, source, restored)
+            verify(a, b, outsider, establish(a, b), server, source, restored, snapshot)
+            log_marker = 'at006-observer-' + uuid.uuid4().hex
+            d.request('/health/ready?' + log_marker)
+            log_path = Path(server.log.name)
+        logs = log_path.read_bytes()
+        assert log_marker.encode() in logs, 'Missing benign observation in API console log'
+        (snapshot/'api.log').write_bytes(logs)
+        subprocess.run(['cargo', 'test', '--locked', '--manifest-path', str(d.ROOT/'src/crypto_core/Cargo.toml'),
+                        '--test','at006_privacy','--','--include-ignored'], cwd=d.ROOT, check=True,
+                       env={**os.environ,'SECUREMESH_AT006_FIXTURE':str(snapshot)})
+        print('PASS AT-006 fixture: recipient text and attachment verified; logical dump, staged prefix, '
+              'served encrypted object and API console checked for four client markers including the actual media key.')
 
 
 if __name__ == '__main__':

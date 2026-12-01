@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,7 @@ import 'src/rust/api.dart';
 import 'local_client.dart';
 import 'session.dart';
 import 'session_inactivity.dart';
+import 'vault_lifecycle.dart';
 import 'security_email_tile.dart';
 import 'delivery_client.dart';
 import 'conversation_drafts.dart';
@@ -64,6 +66,12 @@ class ClientApp extends StatefulWidget {
 }
 
 class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
+  final vaultEvents = const MethodChannel('securemesh/vault-events');
+  late final vaultLifecycle = VaultLifecycle(lock);
+  final archiveEvents = StreamController<ArchiveEvent>.broadcast(sync: true);
+  bool concealed = false;
+  int systemLockEpoch = 0;
+  bool nativeLockFailed = false;
   final navigator = GlobalKey<NavigatorState>();
   bool savingBackgroundLock = false;
   bool backgroundLockSaveFailed = false;
@@ -99,6 +107,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    vaultEvents.setMethodCallHandler((call) async {
+      if (call.method == 'lock') {
+        systemLockEpoch++;
+        lock();
+      }
+    });
     unawaited(restoreAppearance());
     if (supportsVideoMessages) {
       unawaited(
@@ -109,11 +123,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) vaultLifecycle.resume();
+    final hide = state != AppLifecycleState.resumed;
+    if (mounted && concealed != hide) setState(() => concealed = hide);
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       closeInlineMedia();
       if (directCall?.active == true) unawaited(directCall!.end());
+    }
+    if (store != null && state == AppLifecycleState.detached) lock();
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      vaultLifecycle.hide();
     }
     if ((state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused) &&
@@ -135,6 +157,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   bool showUnlockPassword = false;
   ProfileFileInfo? selectedProfile;
   final composer = TextEditingController();
+  final composerFocus = FocusNode();
   ConversationDrafts? drafts;
   PrivateAttachments? attachments;
   VoicePlaybackPositions? voicePlaybackPositions;
@@ -284,10 +307,21 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final pending = drafts?.close();
     drafts = null;
     store = null;
-    if (pending == null) {
-      current?.dispose();
-    } else {
-      closingStore = pending.whenComplete(() => current?.dispose());
+    vaultLifecycle.close();
+    if (current != null) {
+      closingStore = () async {
+        try {
+          await pending;
+        } finally {
+          try {
+            await current.execute(request: '{"op":"lock"}');
+          } catch (_) {
+            nativeLockFailed = true;
+          } finally {
+            current.dispose();
+          }
+        }
+      }();
     }
   }
 
@@ -341,6 +375,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    vaultEvents.setMethodCallHandler(null);
+    unawaited(archiveEvents.close());
     WidgetsBinding.instance.removeObserver(this);
     desktopNotifications.cancel();
     timer?.cancel();
@@ -351,6 +387,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     releaseLocalStore();
     path.dispose();
     pass.dispose();
+    composerFocus.dispose();
     composer.dispose();
     chatScroll.dispose();
     super.dispose();
@@ -363,6 +400,17 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (loading || store != null || removingLocal) return;
     NativeClient? opening;
     final selectedPath = path.text.trim();
+    final lockEpoch = systemLockEpoch;
+    bool canFinishUnlock() {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      return mounted &&
+          selectedPath == path.text.trim() &&
+          lockEpoch == systemLockEpoch &&
+          lifecycle != AppLifecycleState.paused &&
+          lifecycle != AppLifecycleState.hidden &&
+          lifecycle != AppLifecycleState.detached;
+    }
+
     var secret = pass.text;
     String? boundDevice;
     setState(() {
@@ -371,6 +419,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     });
     try {
       await closingStore;
+      if (nativeLockFailed) throw StateError('VAULT_CLOSE_FAILED');
+      if (Platform.isIOS) await localProfileDirectory();
       if (!mounted) return;
       if (selectedPath.isEmpty || !await File(selectedPath).exists()) {
         throw const FileSystemException('PROFILE_FILE_MISSING');
@@ -395,10 +445,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         secret = wrapped?['passphrase'] ?? '';
         if (boundDevice == null || secret.isEmpty) throw CryptoFailure();
       }
-      if (!mounted || selectedPath != path.text.trim()) return;
+      if (!canFinishUnlock()) return;
       await initializeNativeBridge();
       opening = await NativeClient.open(path: selectedPath, passphrase: secret);
-      if (!mounted) {
+      if (!canFinishUnlock()) {
         opening.dispose();
         opening = null;
         return;
@@ -412,7 +462,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         opening.dispose();
         opening = null;
         pass.clear();
-        if (!mounted || !pageContext.mounted) return;
+        if (!canFinishUnlock() || !pageContext.mounted) return;
         setState(() => loading = false);
         await showAccount(
           pageContext,
@@ -424,10 +474,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       final saved = jsonDecode(
         await opening.execute(request: jsonEncode({'op': 'profile'})),
       ) as Map<String, dynamic>;
-      if (!mounted) {
+      if (!canFinishUnlock()) {
         opening.dispose();
         opening = null;
         return;
+      }
+      if (!supportsLocalProfile(saved)) {
+        throw UnsupportedError('PROFILE_POLICY_UNAVAILABLE');
       }
       if (boundDevice != null && saved['deviceId'] != boundDevice) {
         throw CryptoFailure();
@@ -448,13 +501,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           });
         }
       }
-      final lifecycle = WidgetsBinding.instance.lifecycleState;
-      if (!mounted ||
-          selectedPath != path.text.trim() ||
-          (biometric != null &&
-              (lifecycle == AppLifecycleState.paused ||
-                  lifecycle == AppLifecycleState.hidden ||
-                  lifecycle == AppLifecycleState.detached))) {
+      if (!canFinishUnlock()) {
         opening.dispose();
         opening = null;
         return;
@@ -462,6 +509,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       profile = saved;
       final unlocked = opening;
       store = unlocked;
+      vaultLifecycle.open();
       voicePlaybackPositions = VoicePlaybackPositions();
       opening = null;
       drafts = ConversationDrafts(
@@ -519,6 +567,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (!mounted || !identical(unlocked, store)) return;
       unawaited(refreshPeerLabel());
       await reload();
+      if (!mounted || !identical(unlocked, store)) return;
       timer?.cancel();
       unawaited(pump());
     } catch (cause) {
@@ -532,9 +581,18 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       releaseLocalStore();
       store = null;
       profile = null;
-      error =
-          cause is FileSystemException &&
-              cause.message == 'PROFILE_FILE_MISSING'
+      error = cause is UnsupportedError
+          ? tr(
+              'Режим защиты этого профиля недоступен в этой сборке.',
+              'This build cannot open the security mode required by this profile.',
+            )
+          : nativeLockFailed
+          ? tr(
+              'Перезапустите приложение для закрытия хранилища.',
+              'Restart the app to finish closing the vault.',
+            )
+          : cause is FileSystemException &&
+                cause.message == 'PROFILE_FILE_MISSING'
           ? tr(
               'Файл профиля не найден. Выберите существующее хранилище.',
               'Profile file not found. Select an existing profile.',
@@ -563,23 +621,29 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     bool signIn = false,
     String? resumePath,
     String? resumePassphrase,
-  }) => Navigator.of(pageContext).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => AccountOnboarding(
-        russian: ru,
-        signIn: signIn,
-        resumePath: resumePath,
-        resumePassphrase: resumePassphrase,
-        onReady: (created, secret) async {
-          selectedProfile = null;
-          path.text = created;
-          pass.text = secret;
-          await unlock(pageContext);
-          if (store == null) throw CryptoFailure();
-        },
+  }) {
+    final openingEpoch = systemLockEpoch;
+    return Navigator.of(pageContext).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AccountOnboarding(
+          russian: ru,
+          signIn: signIn,
+          resumePath: resumePath,
+          resumePassphrase: resumePassphrase,
+          onReady: (created, secret) async {
+            if (!mounted || systemLockEpoch != openingEpoch) {
+              throw CryptoFailure();
+            }
+            selectedProfile = null;
+            path.text = created;
+            pass.text = secret;
+            await unlock(pageContext);
+            if (store == null) throw CryptoFailure();
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   int profileSelection = 0;
   void backToWelcome() {
@@ -1219,6 +1283,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 
   void lock() {
+    archiveEvents.add(ArchiveEvent.lock);
     closeInlineMedia();
     generation++;
     directoryLabels.clear();
@@ -1241,6 +1306,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       showLocalUnlock = true;
       profile = null;
       messages = [];
+      olderHistory = pinnedMessage = null;
       devices = [];
       composer.clear();
       showUnlockPassword = false;
@@ -1489,13 +1555,25 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     darkTheme: messengerTheme(Brightness.dark),
     builder: (context, child) => SessionActivityBoundary(
       onActivity: () {
+        vaultLifecycle.activity();
+        archiveEvents.add(ArchiveEvent.activity);
         if (store != null &&
             connectionState != 'auth' &&
             profile?['trustState'] != 'DEVICE_PENDING_TRUST') {
           unawaited(sessionInactivity?.recordActivity());
         }
       },
-      child: child!,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: concealed,
+            child: Offstage(offstage: concealed, child: child!),
+          ),
+          if (concealed)
+            ColoredBox(color: Theme.of(context).colorScheme.surface),
+        ],
+      ),
     ),
     home: Builder(
       builder: (ctx) {
@@ -1729,7 +1807,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                     ),
                   ),
                   actions: [
-                    ProfileArchiveAction(russian: ru),
+                    ProfileArchiveAction(
+                      russian: ru,
+                      events: archiveEvents.stream,
+                    ),
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
                       child: Text(tr('Закрыть', 'Close')),
@@ -1796,7 +1877,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   tr('Файл и метка профиля', 'Profile file and label'),
                 ),
                 children: [
-                  ProfileArchiveAction(russian: ru),
+                  ProfileArchiveAction(
+                    russian: ru,
+                    events: archiveEvents.stream,
+                  ),
                   if (selectedProfile != null)
                     TextButton.icon(
                       icon: const Icon(Icons.edit_outlined),
@@ -2531,9 +2615,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 onReply:
                     !sending &&
                         drafts?.readyFor(profile?['group'] as String?) == true
-                    ? (id, sender) => setState(
-                        () => drafts!.setReply((id: id, sender: sender)),
-                      )
+                    ? (id, sender) {
+                        setState(
+                          () => drafts!.setReply((id: id, sender: sender)),
+                        );
+                        composerFocus.requestFocus();
+                      }
                     : null,
                 tr: tr,
               ),
@@ -2586,6 +2673,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ? const LinearProgressIndicator()
               : MessageComposer(
                   controller: composer,
+                  focusNode: composerFocus,
                   tr: tr,
                   onSubmitted: (_) => send(),
                 ),
@@ -3114,6 +3202,21 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
         ],
         SettingsSection.privacy => [
+          ListTile(
+            leading: const Icon(Icons.shield_outlined),
+            title: Text(
+              tr(
+                'Режим защиты устройства · Стандартный',
+                'Device security mode · Standard',
+              ),
+            ),
+            subtitle: Text(
+              tr(
+                'Блокировка через 5 минут без действий или через 30 секунд в фоне. Повышенный и максимальный режимы недоступны в этой сборке: аппаратная защита ключей и сроки хранения истории ещё не подтверждены.',
+                'Locks after 5 minutes idle or 30 seconds in the background. High and Maximum are unavailable in this build pending verification of hardware key protection and history retention.',
+              ),
+            ),
+          ),
           SwitchListTile(
             title: Text(
               tr(

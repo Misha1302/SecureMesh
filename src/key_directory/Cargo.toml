@@ -8,7 +8,7 @@ license = "MIT"
 [dependencies]
 uuid = "=1.29.3"
 base64 = "=0.22.1"
-ed25519-dalek = "=2.2.0"
+ed25519-dalek = "=3.0.0"
 tempfile = "=3.27.0"
 async-trait = "=0.1.92"
 serde_json = "=1.0.154"
@@ -27,6 +27,7 @@ securemesh-crypto = { path = "../crypto_core" }
 
 # Keep the profile codec identical to crypto_core's SQLCipher 4.20.0 pin.
 [patch.crates-io]
+akd_core = { path = "vendor/akd_core" }
 libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "0f1ab7393ae5d62d44a94a5a5107c00b23d4ed58" }
 
 [[example]]

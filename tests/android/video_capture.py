@@ -1,9 +1,11 @@
 """Record the virtual camera and microphone in the installed, unmodified APK."""
 import array
+import contextlib
 import base64
 import hashlib
 import json
 import math
+import re
 import subprocess
 import sys
 import time
@@ -32,49 +34,209 @@ def green_pixels(rgb):
         rgb[::3], rgb[1::3], rgb[2::3]))
 
 
-def contains_tone(raw):
-    # Input is mono s16le, 8 kHz. Compare the energy of the applied 733-Hz
-    # signal to total energy in successive 200-ms windows, ignoring lead-in.
+def tone_windows(raw, frequencies):
+    # Mono s16le at 8 kHz. Count disjoint 200-ms windows whose strongest
+    # candidate explains over 30% of total energy, above the silence floor.
+    counts = dict.fromkeys(frequencies, 0)
     pcm = array.array('h')
+    if len(raw) % pcm.itemsize:
+        return counts
     pcm.frombytes(raw)
     if sys.byteorder != 'little':
         pcm.byteswap()
     size = 1600
-    angle = 2 * math.pi * 733 / 8000
-    sine = [math.sin(angle * i) for i in range(size)]
-    cosine = [math.cos(angle * i) for i in range(size)]
+    references = {}
+    for frequency in counts:
+        angle = 2 * math.pi * frequency / 8000
+        references[frequency] = ([math.sin(angle * i) for i in range(size)],
+                                 [math.cos(angle * i) for i in range(size)])
     for offset in range(0, len(pcm) - size + 1, size):
         samples = pcm[offset:offset + size]
         power = sum(v*v for v in samples)
         if power < size * 25**2:
             continue
-        a = sum(v*w for v, w in zip(samples, sine))
-        b = sum(v*w for v, w in zip(samples, cosine))
-        if 2 * (a*a + b*b) > 0.30 * size * power:
-            return True
-    return False
+        energies = {}
+        for frequency, (sine, cosine) in references.items():
+            a = sum(v*w for v, w in zip(samples, sine))
+            b = sum(v*w for v, w in zip(samples, cosine))
+            energies[frequency] = 2 * (a*a + b*b)
+        best = max(energies, key=energies.get)
+        if energies[best] > 0.30 * size * power:
+            counts[best] += 1
+    return counts
 
 
-def capture(root, report, peer, token, group, delivery):
+def contains_tone(raw):
+    return tone_windows(raw, [733])[733] > 0
+
+
+@contextlib.contextmanager
+def speaker_monitor(path):
+    with path.open('wb') as output:
+        listen = subprocess.Popen(['parec', '--device=mesh_speaker.monitor',
+                                   '--rate=8000', '--channels=1', '--format=s16le',
+                                   '--raw'], stdout=output)
+        try:
+            yield
+        finally:
+            listen.terminate()
+            listen.wait(timeout=10)
+
+
+def speaker_reference(root):
+    # Exercise Android's system player and the same virtual output. A distinct
+    # frequency played after the private sample cannot satisfy the private oracle.
+    clip = root / 'speaker-control.wav'
+    run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+        'sine=frequency=997:duration=5:sample_rate=48000', '-ac', '2', str(clip))
+    return system_playback_sample(clip, root / 'speaker-control.pcm')
+
+
+def system_playback_sample(clip, sample):
+    # Both files are synthetic fixtures on our disposable, calibrated emulator.
+    remote = '/data/local/tmp/securemesh-observer-' + clip.name
+    ui.adb('push', str(clip), remote)
+    try:
+        with speaker_monitor(sample):
+            ui.adb('shell', 'stagefright', '-a', '-o', remote)
+            time.sleep(.5)
+        return sample.read_bytes()
+    finally:
+        ui.adb('shell', 'rm', '-f', remote)
+
+
+def assess_speaker(sample, reference, evidence, duration):
+    # A 200-ms window resolves 5 Hz. Learn the virtual output clock from the
+    # independent 997-Hz reference, limited to two bins (about one percent).
+    controls = tone_windows(reference, (987, 992, 997, 1002, 1007))
+    observed = [hz for hz, windows in controls.items() if windows >= 2]
+    evidence.update(speakerObserver='PASS' if observed else 'INSUFFICIENT_EVIDENCE',
+                    speakerControlHz=997, speakerControlSamples=len(reference) // 2,
+                    speakerControlObservedHz=observed,
+                    speakerSamples=len(sample) // 2)
+    if not observed or len(sample) // 2 < int(duration * 8000):
+        evidence['speakerTone'] = 'INSUFFICIENT_EVIDENCE'
+        return
+    candidates = {733, *(733 * hz / 997 for hz in observed)}
+    matches = sum(tone_windows(sample, candidates).values())
+    evidence.update(speakerMatchedWindows=matches, speakerTone='PASS' if matches >= 2 else 'FAIL')
+
+
+def capture(root, report, peer, token, group, delivery, open_profile):
     if ui.adb('shell', 'getprop', 'ro.kernel.qemu').strip() != '1':
         raise RuntimeError('Virtual media test requires a disposable emulator')
-    ui.adb('shell', 'pm', 'grant', ui.PACKAGE, 'android.permission.CAMERA')
-    ui.adb('shell', 'pm', 'grant', ui.PACKAGE, 'android.permission.RECORD_AUDIO')
-    if 'OK' not in ui.adb('emu', 'avd', 'hostmicon'):
-        raise RuntimeError('Unable to enable the virtual microphone')
+    path = report / 'interop.json'
+    data = json.loads(path.read_text())
+    evidence = dict(syntheticLens='green', microphoneAndSpeakerHz=733,
+                    linuxRecipientOpened=False, androidPlaybackVerified=False,
+                    linuxDecode='NOT_RUN', speakerTone='NOT_RUN', screenPrivacy='NOT_RUN',
+                    screenObserver='NOT_RUN', speakerObserver='NOT_RUN', physicalPlayback='BLOCKED',
+                    automatedVideo='NOT_RUN')
+    data['videoCapture'] = evidence
+
+    def save():
+        pending = path.with_suffix('.json.tmp')
+        pending.write_text(json.dumps(data, indent=2) + '\n')
+        pending.replace(path)
+
+    save()
     try:
-        exercise(root, report, peer, token, group, delivery)
+        # The media case requires an interactive display throughout recording.
+        # Screen-off behavior has a separate fixture and this AVD is disposable.
+        ui.adb('shell', 'svc', 'power', 'stayon', 'true')
+        ui.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+        open_profile()
+        ui.adb('shell', 'pm', 'grant', ui.PACKAGE, 'android.permission.CAMERA')
+        ui.adb('shell', 'pm', 'grant', ui.PACKAGE, 'android.permission.RECORD_AUDIO')
+        if 'OK' not in ui.adb('emu', 'avd', 'hostmicon'):
+            raise RuntimeError('Unable to enable the virtual microphone')
+        exercise(root, report, peer, token, group, delivery, evidence, save)
     except Exception:
-        (report / 'android-video-failure.png').write_bytes(
-            run('adb', 'exec-out', 'screencap', '-p'))
-        (report / 'android-video-logcat.txt').write_text(ui.adb(
-            'logcat', '-d', '-t', '2500', 'CameraX:V', 'Camera2CameraImpl:V',
-            'Recorder:V', 'VideoCapture:V', 'MediaCodec:W', 'AndroidRuntime:E',
-            '*:S', check=False))
+        evidence['automatedVideo'] = 'FAIL'
+        with contextlib.suppress(RuntimeError, TimeoutError, OSError):
+            (report / 'android-video-logcat.txt').write_text(ui.adb(
+                'logcat', '-d', '-t', '2500', 'CameraX:V', 'Camera2CameraImpl:V',
+                'Recorder:V', 'VideoCapture:V', 'MediaCodec:W', 'AndroidRuntime:E',
+                '*:S', check=False))
         raise
+    finally:
+        save()
 
 
-def exercise(root, report, peer, token, group, delivery):
+def foreground(package):
+    state = ui.adb('shell', 'dumpsys', 'window')
+    return any('mCurrentFocus=' in line and re.search(r'\s' + re.escape(package) + '/', line)
+               for line in state.splitlines())
+
+
+def read_screen(package):
+    # Reject captures spanning an activity transition. Keep raw pixels in memory only.
+    try:
+        if not foreground(package):
+            return b''
+        png = run('adb', 'exec-out', 'screencap', '-p')
+        pixels = subprocess.run(['convert', 'png:-', '-resize', '240x320!', '-depth', '8', 'rgb:-'],
+                                input=png, capture_output=True, check=True, timeout=10).stdout
+        return pixels if len(pixels) == 240 * 320 * 3 and foreground(package) else b''
+    except (subprocess.SubprocessError, OSError, RuntimeError, TimeoutError):
+        return b''
+
+
+def observer_status(rgb):
+    # Require contrast and multiple populated luminance bands in the content area.
+    if len(rgb) != 240 * 320 * 3:
+        return 'INSUFFICIENT_EVIDENCE'
+    bands = [0] * 16
+    for y in range(32, 288, 2):
+        for x in range(24, 216, 2):
+            i = 3 * (240 * y + x)
+            r, g, b = rgb[i:i + 3]
+            bands[((r + 2*g + b) // 4) // 16] += 1
+    visible = [i for i, count in enumerate(bands) if count >= 16]
+    if len(visible) >= 3 and visible[-1] - visible[0] >= 6:
+        return 'PASS'
+    return 'INSUFFICIENT_EVIDENCE'
+
+
+def check_observer():
+    if ui.adb('shell', 'getprop', 'ro.kernel.qemu').strip() != '1':
+        raise RuntimeError('Screenshot control requires a disposable emulator')
+    ui.adb('shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS')
+    # Cold start can briefly expose the launch splash before settings is drawn.
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        if observer_status(read_screen('com.android.settings')) == 'PASS':
+            return 'PASS'
+        time.sleep(.4)
+    return 'INSUFFICIENT_EVIDENCE'
+
+
+def assess_screen(pixels, evidence):
+    if len(pixels) != 240 * 320 * 3:
+        status, reason = 'INSUFFICIENT_EVIDENCE', 'unreadable-or-unfocused-window'
+    else:
+        count = green_pixels(pixels)
+        evidence['screenGreenPixels'] = count
+        if count >= 800:
+            status, reason = 'FAIL', 'private-lens-visible'
+        elif evidence['screenObserver'] != 'PASS':
+            status, reason = 'INSUFFICIENT_EVIDENCE', 'positive-control-missing'
+        elif any(pixels):
+            status, reason = 'INSUFFICIENT_EVIDENCE', 'incomplete-blackout'
+        else:
+            status, reason = 'PASS', 'protected-window-black'
+    evidence.update(screenPrivacy=status, screenPrivacyReason=reason)
+
+
+def verify_playback(evidence):
+    if any(evidence[k] != 'PASS' for k in ('linuxDecode', 'speakerTone', 'speakerObserver', 'screenObserver', 'screenPrivacy')):
+        raise RuntimeError(f"Android video: Linux={evidence['linuxDecode']}, speaker={evidence['speakerTone']}, "
+                           f"speaker control={evidence['speakerObserver']}, screen control={evidence['screenObserver']}, "
+                           f"privacy={evidence['screenPrivacyReason']}")
+    evidence['automatedVideo'] = 'PASS'
+
+
+def exercise(root, report, peer, token, group, delivery, evidence, save):
     stim = subprocess.Popen([
         'ffmpeg', '-nostdin', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i',
         'sine=frequency=733:sample_rate=48000', '-f', 'pulse', '-device',
@@ -83,8 +245,8 @@ def exercise(root, report, peer, token, group, delivery):
     try:
         ui.tap(ui.composer_button('video'))
         ui.tap(exact('Record', 'Записать'))
-        exact('Stop', 'Стоп')
-        # Wait for the application's own 12-second stop and native preview.
+        # A busy UIAutomator can miss the transient recording button. The
+        # preview and the subsequently decrypted clip prove capture completed.
         ui.tap(exact('Send', 'Отправить'))
         if stim.poll() is not None:
             raise RuntimeError('Synthetic microphone source stopped unexpectedly')
@@ -118,9 +280,14 @@ def exercise(root, report, peer, token, group, delivery):
                        ciphertext=base64.b64encode(cipher).decode())
     clip = root / 'emulated-camera.mp4'
     clip.write_bytes(base64.b64decode(opened['data'], validate=True))
+    evidence.update(linuxRecipientOpened=True, bytes=clip.stat().st_size,
+                    sha256=hashlib.sha256(clip.read_bytes()).hexdigest(), linuxDecode='FAIL')
+    save()
     probe = json.loads(run('ffprobe', '-v', 'error', '-show_streams', '-show_format',
                            '-of', 'json', str(clip)))
     duration = float(probe['format']['duration'])
+    evidence['durationSeconds'] = duration
+    evidence['audioCodec'] = next((t['codec_name'] for t in probe['streams'] if t['codec_type'] == 'audio'), None)
     kinds = {stream['codec_type'] for stream in probe['streams']}
     if kinds != {'audio', 'video'} or not 9 <= duration <= 14:
         raise RuntimeError('Recorded video missing its sound track or duration bound')
@@ -128,35 +295,47 @@ def exercise(root, report, peer, token, group, delivery):
               '-vf', 'crop=iw/2:ih/2,scale=48:48', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
     pcm = run('ffmpeg', '-v', 'error', '-i', str(clip), '-vn', '-ac', '1',
               '-ar', '8000', '-f', 's16le', '-')
-    if green_pixels(rgb) < 1000 or not contains_tone(pcm):
+    input_windows = tone_windows(pcm, (733,))[733]
+    evidence.update(linuxGreenPixels=green_pixels(rgb), linuxMicrophoneTone=input_windows > 0,
+                    linuxMicrophoneWindows=input_windows)
+    if evidence['linuxGreenPixels'] < 1000 or not evidence['linuxMicrophoneTone']:
         raise RuntimeError('Decoded media does not reproduce the synthetic lens and microphone')
+
+    evidence['linuxDecode'] = 'PASS'
+    save()
 
     ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', '10')
     ui.tap(ui.text_node('Play video', 'Смотреть видео'))
     play = exact('Play', 'Смотреть')
     # Monitor ONLY the Android speaker sink: input and output are isolated.
     speaker = root / 'speaker.pcm'
-    with speaker.open('wb') as output:
-        listen = subprocess.Popen(['parec', '--device=mesh_speaker.monitor',
-                                   '--rate=8000', '--channels=1', '--format=s16le',
-                                   '--raw'], stdout=output)
+    with speaker_monitor(speaker):
+        ui.tap(play)
+        deadline = time.monotonic() + duration + 1
+        time.sleep(4)
+        pixels = read_screen(ui.PACKAGE)
+        time.sleep(max(0, deadline - time.monotonic()))
+    sample = speaker.read_bytes()
+    evidence['speakerSamples'] = len(sample) // 2
+    # Public controls run after sampling, with the private player backgrounded.
+    # This releases its audio focus before Android's independent reference player.
+    evidence['screenObserver'] = check_observer()
+    assess_screen(pixels, evidence)
+    save()
+    evidence.update(speakerObserver='INSUFFICIENT_EVIDENCE', speakerTone='INSUFFICIENT_EVIDENCE')
+    reference = speaker_reference(root)
+    assess_speaker(sample, reference, evidence, duration)
+    if evidence['speakerTone'] == 'FAIL':
+        # Compare exactly the freshly captured, recipient-decrypted MP4 before
+        # fixture teardown. A reference-player result never changes the app verdict.
+        save()
+        reference_playback = {'speakerTone': 'INSUFFICIENT_EVIDENCE'}
+        evidence['sameClipSystemPlayer'] = reference_playback
         try:
-            ui.tap(play)
-            time.sleep(4)
-            shot = run('adb', 'exec-out', 'screencap', '-p')
-        finally:
-            listen.terminate()
-            listen.wait(timeout=10)
-    pixels = subprocess.run(['convert', 'png:-', '-resize', '240x320!', '-depth', '8', 'rgb:-'],
-                            input=shot, capture_output=True, check=True, timeout=10).stdout
-    if green_pixels(pixels) < 800 or not contains_tone(speaker.read_bytes()):
-        raise RuntimeError('Native Android playback did not render the synthetic image and tone')
-    (report / 'android-video-playback.png').write_bytes(shot)
-    data = json.loads((report / 'interop.json').read_text())
-    data['videoCapture'] = dict(durationSeconds=duration, bytes=clip.stat().st_size,
-                                sha256=hashlib.sha256(clip.read_bytes()).hexdigest(),
-                                syntheticLens='green', microphoneAndSpeakerHz=733,
-                                linuxRecipientOpened=True, androidPlaybackVerified=True)
-    (report / 'interop.json').write_text(json.dumps(data, indent=2) + '\n')
-    print('PASS: installed APK recorded synthetic lens and microphone, Linux decrypted both tracks, '
-          'and Android rendered the authenticated clip to its screen and virtual speaker.')
+            system_sample = system_playback_sample(clip, root / 'same-clip-speaker.pcm')
+            assess_speaker(system_sample, reference, reference_playback, duration)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            reference_playback['error'] = type(error).__name__
+    verify_playback(evidence)
+    print('PASS: Linux decoded the recorded tracks, Android played the test tone, '
+          'and its protected window was black in a calibrated screenshot.')

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Account-only email recovery over the real API, PostgreSQL and Mailpit."""
 import json
+import shutil
 import subprocess
 import concurrent.futures
 import tempfile
@@ -10,6 +11,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 import delivery as d
+from directory import establish
+from process_spike import BIN as CRYPTO
 
 
 def mail_token(email):
@@ -77,6 +80,40 @@ def recovery_lock_race(database, username, account, replacement, pending_session
     assert blocker.returncode == 0, blocker.stderr.read()
 
 
+def check_archive_on_replacement(snapshot, store_passphrase, replacement, account_passwords,
+                                 token, peer, group, marker):
+    def archive_read(**fields):
+        return subprocess.run([str(CRYPTO), str(snapshot)], text=True, capture_output=True,
+                              input=json.dumps(dict(op='archive_read', **fields)))
+
+    # The account and store credentials were generated independently.
+    for secret in (None, *account_passwords, replacement.password):
+        denied = archive_read() if secret is None else archive_read(passphrase=secret)
+        assert denied.returncode == 1 and not denied.stdout
+        assert denied.stderr.splitlines()[-1] == 'CRYPTO_OR_STORE_REJECTED'
+        assert marker not in denied.stderr and (secret is None or secret not in denied.stderr)
+
+    opened = archive_read(passphrase=store_passphrase)
+    opened.check_returncode()
+    index = json.loads(opened.stdout)
+    cursor, = [chat['cursor'] for chat in index['chats'] if chat['cursor']['group'] == group]
+    page = archive_read(passphrase=store_passphrase, group=group, cursor=cursor)
+    page.check_returncode()
+    assert [message['text'] for message in json.loads(page.stdout)['messages']] == [marker]
+
+    # Viewing local history must grant neither a server sync nor MLS membership.
+    assert d.request('/v1/users/me', token=token)['trustState'] == 'DEVICE_PENDING_TRUST'
+    future_marker = 'after-archive-' + uuid.uuid4().hex
+    future = peer['device'].call('queue', group=group, id=str(uuid.uuid4()), text=future_marker)
+    d.request('/v1/messages', d.envelope(future, group), token=peer['session']['accessToken'])
+    denial = d.request('/v1/sync?conversationId=' + group, token=token, expected=403)
+    assert denial['code'] == 'DEVICE_PENDING_TRUST'
+    replacement.call('process', reject=True, group=group, ciphertext=future['ciphertext'])
+    assert replacement.call('history', group=group)['events'] == []
+    assert replacement.call('identity')['public_key'] == replacement.public
+    return future['ciphertext'], future_marker
+
+
 def main():
     d.BASE = 'https://127.0.0.1:5197'
     database = 'securemesh_recovery_' + uuid.uuid4().hex
@@ -92,6 +129,22 @@ def main():
             old_device = account['device']
             old_session = account['session']
             replacement = d.Device(root)
+            peer = d.account(root)
+            old_device.pin(peer['device'])
+            peer['device'].pin(old_device)
+            group = establish(peer, account)
+            marker = 'pre-reset-' + uuid.uuid4().hex
+            queued = peer['device'].call('queue', group=group, id=str(uuid.uuid4()), text=marker)
+            d.request('/v1/messages', d.envelope(queued, group), token=peer['session']['accessToken'])
+            rows = d.request('/v1/sync?conversationId=' + group, token=old_session['accessToken'])['messages']
+            stored = next(row['ciphertext'] for row in rows if row['clientMessageId'] == queued['id'])
+            assert old_device.call('process', group=group, ciphertext=stored)['text'] == marker
+
+            # Each Device command closes its SQLCipher handle before the snapshot is copied.
+            old_device.call('profile_put', profile=dict(username=username, securityProfile='standard'))
+            snapshot = root / 'closed-snapshot.db'
+            shutil.copyfile(old_device.path, snapshot)
+            offline = old_device.path.rename(root / 'disconnected-original.db')
 
             # A pre-recovery one-time challenge is invalidated together with bearer grants.
             stale = d.request('/v1/auth/challenge', dict(username=username, deviceId=replacement.identity))
@@ -118,6 +171,16 @@ def main():
             d.request('/v1/users/me', token=pending['accessToken'])
             d.request('/v1/devices', token=pending['accessToken'], expected=403)
 
+            # Even when handed the actual old envelope, the recovered login has no MLS state.
+            replacement.call('process', reject=True, group=group, ciphertext=stored)
+            assert not old_device.path.exists() and old_device.public != replacement.public
+            future, future_marker = check_archive_on_replacement(
+                snapshot, old_device.password, replacement, [account['password'], new_password],
+                pending['accessToken'], peer, group, marker)
+            # Bring the original device back as the positive control for the same envelope.
+            offline.rename(old_device.path)
+            assert old_device.call('process', group=group, ciphertext=future)['text'] == future_marker
+
             # An already enrolled device can prove its key and independently approve a replacement.
             trusted = d.login(username, new_password, old_device)
             enroll = d.request('/v1/devices/enrollment', {}, token=pending['accessToken'])
@@ -136,6 +199,9 @@ def main():
             d.request(f"/v1/devices/enrollment/{enroll['id']}/activate",
                       dict(signature=accepted['activation_signature']), token=pending['accessToken'], expected=204)
             assert d.request('/v1/users/me', token=pending['accessToken'])['trustState'] == 'DEVICE_TRUSTED'
+
+            # Server trust alone still does not install an MLS Welcome or group secret.
+            replacement.call('process', reject=True, group=group, ciphertext=future)
 
             # Exercise the browser's opaque v2 credential route and token purpose separation.
             v2_name = 'recover_' + uuid.uuid4().hex[:16]
@@ -169,7 +235,7 @@ def main():
             assert pending_v2['trustState'] == 'DEVICE_PENDING_TRUST'
             assert d.request('/v1/users/me', token=pending_v2['accessToken'])['userId'] == v2_user
             d.request('/v1/devices', token=pending_v2['accessToken'], expected=403)
-            print('PASS: real Postgres/Mailpit recovery token, single use, access/refresh revocation, stale challenge removal, pending-device isolation, and separate two-key enrollment. Recovery does not transfer local MLS history.')
+            print('PASS: real Postgres/Mailpit recovery token, single use, access/refresh revocation, stale challenge removal, read-only SQLCipher history with the old store passphrase, pending sync denied, and fresh MLS ciphertext rejected before and after separate two-key enrollment.')
     finally:
         subprocess.run(['dropdb', database], env=pg, check=True)
 

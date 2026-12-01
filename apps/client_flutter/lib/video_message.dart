@@ -119,7 +119,7 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     with WidgetsBindingObserver {
   CameraController? camera;
   List<CameraDescription> cameras = const [];
-  final elapsed = Stopwatch();
+  final elapsed = WidgetsBinding.instance.samplingClock.stopwatch();
   bool paused = false, pauseUnavailable = false;
   Route<void>? fullscreen;
   VideoPlayerController? player;
@@ -130,40 +130,47 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
   bool recording = false;
   bool closed = false;
   bool failed = false;
+  bool canRetake = false;
   Future<void> pending = Future.value();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    pending = run(() async {
-      final received = widget.received;
-      if (received != null && !isLocalVideo(received)) {
-        throw const FormatException();
-      }
-      cameras = received == null
-          ? await widget.listCameras()
-          : const <CameraDescription>[];
-      if (closed) return;
-      folder = await (await VideoScratch.root()).createTemp('clip-');
-      if (closed) return;
-      if (received != null) {
-        await file.writeAsBytes(received, flush: true);
-        await preview();
-        return;
-      }
-      final front = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
-      camera = CameraController(
-        front,
-        ResolutionPreset.medium,
-        videoBitrate: 750000,
-        audioBitrate: 48000,
-      );
-      await camera!.initialize();
-    });
+    pending = run(openMedia);
+  }
+
+  Future<void> openMedia() async {
+    failed = false;
+    canRetake = false;
+    paused = false;
+    pauseUnavailable = false;
+    final received = widget.received;
+    if (received != null && !isLocalVideo(received)) {
+      throw const FormatException();
+    }
+    cameras = received == null
+        ? await widget.listCameras()
+        : const <CameraDescription>[];
+    if (closed) return;
+    folder = await (await VideoScratch.root()).createTemp('clip-');
+    if (closed) return;
+    if (received != null) {
+      await file.writeAsBytes(received, flush: true);
+      await preview();
+      return;
+    }
+    final front = cameras.firstWhere(
+      (c) => c.lensDirection == CameraLensDirection.front,
+      orElse: () => cameras.first,
+    );
+    camera = CameraController(
+      front,
+      ResolutionPreset.medium,
+      videoBitrate: 750000,
+      audioBitrate: 48000,
+    );
+    await camera!.initialize();
   }
 
   Future<void> run(Future<void> Function() action) async {
@@ -183,6 +190,11 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
   }
 
   Future<void> start() async {
+    // CameraX acknowledges startup after it has seen recorded bytes or time.
+    // Charge that interval to the same budget as the rest of the recording.
+    elapsed
+      ..reset()
+      ..start();
     await CameraPlatform.instance.startVideoCapturing(
       VideoCaptureOptions(
         camera!.cameraId,
@@ -191,10 +203,11 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
       ),
     );
     recording = true;
-    elapsed
-      ..reset()
-      ..start();
     if (!closed) {
+      if (elapsed.elapsed >= videoRecordLimit) {
+        await stop();
+        return;
+      }
       timer = Timer.periodic(const Duration(milliseconds: 200), (_) {
         if (!mounted || closed || !recording) return;
         if (elapsed.elapsed >= videoRecordLimit && !busy) {
@@ -242,14 +255,20 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     );
     recording = false;
     if (closed) return;
-    if (result.path != file.path || await file.length() > attachmentLimit) {
-      throw const FormatException();
+    try {
+      if (result.path != file.path || await file.length() > attachmentLimit) {
+        throw const FormatException();
+      }
+      final captured = await file.readAsBytes();
+      if (!isLocalVideo(captured)) throw const FormatException();
+      await camera!.dispose();
+      camera = null;
+      await preview();
+    } catch (_) {
+      await releaseMedia();
+      canRetake = true;
+      rethrow;
     }
-    final captured = await file.readAsBytes();
-    if (!isLocalVideo(captured)) throw const FormatException();
-    await camera!.dispose();
-    camera = null;
-    await preview();
   }
 
   Future<void> preview() async {
@@ -309,22 +328,30 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
               }
             } catch (_) {
             } finally {
-              try {
-                await camera?.dispose();
-              } finally {
-                try {
-                  await player?.dispose();
-                } finally {
-                  if (await folder?.exists() == true) {
-                    await folder!.delete(recursive: true);
-                  }
-                }
-              }
+              await releaseMedia();
             }
           })
           .catchError((Object _) {}),
     );
     super.dispose();
+  }
+
+  Future<void> releaseMedia() async {
+    try {
+      await camera?.dispose();
+    } finally {
+      camera = null;
+      try {
+        await player?.dispose();
+      } finally {
+        player = null;
+        final scratch = folder;
+        if (scratch != null && await scratch.exists()) {
+          await scratch.delete(recursive: true);
+        }
+        folder = null;
+      }
+    }
   }
 
   void openFullscreen(VideoPlayerController playback) {
@@ -403,10 +430,15 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     }
     final content = failed
         ? Text(
-            tr(
-              'Видео недоступно. Проверьте разрешения камеры и микрофона или выберите другой файл.',
-              'Video unavailable. Check camera and microphone permissions or choose another file.',
-            ),
+            canRetake
+                ? tr(
+                    'Не удалось подготовить запись. Запишите видео ещё раз.',
+                    'Could not prepare this recording. Record the video again.',
+                  )
+                : tr(
+                    'Видео недоступно. Проверьте разрешения камеры и микрофона или выберите другой файл.',
+                    'Video unavailable. Check camera and microphone permissions or choose another file.',
+                  ),
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -514,6 +546,11 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
             ],
           );
     final actions = <Widget>[
+      if (failed && canRetake)
+        FilledButton(
+          onPressed: busy ? null : () => perform(openMedia),
+          child: Text(tr('Записать ещё раз', 'Record again')),
+        ),
       TextButton(onPressed: dismiss, child: Text(tr('Закрыть', 'Close'))),
       if (!failed && playback == null)
         FilledButton(

@@ -14,12 +14,34 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
       - uses: dtolnay/rust-toolchain@1.94.1
       - run: dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true
+      - name: Compare key-directory sources with the pinned AKD distribution
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://static.crates.io/crates/akd_core/akd_core-0.13.0.crate -o "$RUNNER_TEMP/akd_core.crate"
+          python3 tests/quality/akd_vendor.py "$RUNNER_TEMP/akd_core.crate"
+          python3 tests/quality/akd_vendor_regression.py "$RUNNER_TEMP/akd_core.crate"
       - run: cargo build --locked --manifest-path src/crypto_core/Cargo.toml
+      - name: Trace interrupted archive recovery through the pinned framework
+        run: |
+          python3 -m venv "$RUNNER_TEMP/archive-trace"
+          "$RUNNER_TEMP/archive-trace/bin/pip" install -r tooling/compilationlab/requirements-trace.txt
+          "$RUNNER_TEMP/archive-trace/bin/python" tests/quality/archive_trace.py
+          python3 tests/quality/profile_signatures.py
+          python3 tests/quality/requirements_inventory.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-recovery-receipt
+          path: .local/quality/archive-trace-receipt.json
+          include-hidden-files: true
+          if-no-files-found: error
       - name: Measure readiness across an isolated PostgreSQL restart
         run: |
           docker pull 'postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994'
@@ -73,6 +95,15 @@ jobs:
           name: trial-${{ matrix.profile }}-${{ matrix.seed }}
           path: reports/evidence/native-netem-${{ matrix.profile }}-${{ matrix.seed }}-200.json
           if-no-files-found: error
+      - name: Compete with a real private upload on the GPRS link
+        if: matrix.profile == 'gprs' && matrix.seed == 7
+        run: .local/venv/bin/python tests/chaos-2g/native_run.py --media-priority --seeds 7
+      - if: always() && matrix.profile == 'gprs' && matrix.seed == 7
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-media-priority
+          path: reports/evidence/native-netem-media-gprs-7-2.json
+          if-no-files-found: error
       - if: always()
         run: make down
   linux:
@@ -99,6 +130,8 @@ jobs:
       - run: make bootstrap
       - run: bash scripts/install-flutter.sh
       - run: cargo install cargo-audit --version 0.23.0 --locked --root .local/security
+      - name: Install the disposable Secret Service for native account removal
+        run: sudo apt-get update && sudo apt-get install -y dbus-daemon gnome-keyring libsecret-tools
       - run: make verify
       - if: always()
         uses: actions/upload-artifact@v4

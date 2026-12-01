@@ -30,6 +30,7 @@ let opened,
   hasLocal = false,
   directory = {};
 const codes = {
+  "security-profile": "Требуемый режим защиты недоступен в этом браузере.",
   password: "Введите не менее 16 видимых символов.",
   authentication: "Проверьте пароль. Открыть зашифрованные данные не удалось.",
   conflict: "Профиль изменился в другой вкладке. Откройте его заново.",
@@ -102,6 +103,7 @@ function attach(handle, worker) {
     muteWrites: new Set(),
   };
   opened = instance;
+  renewIdleLock();
   let tail = Promise.resolve();
   let timer;
   const edited = new Map();
@@ -149,7 +151,7 @@ function attach(handle, worker) {
     });
   };
   function state() {
-    if (opened !== instance) throw failure("locked");
+    if (opened !== instance || lockIfIdle()) throw failure("locked");
     return handle.state;
   }
   function handleConflict(error) {
@@ -445,7 +447,29 @@ byId("dm-block").onclick = () => {
     void messageBlockControl(view, view.messageBlockOwn !== undefined);
 };
 
+const idleLockMs = 5 * 60 * 1000;
+let idleTimeout, idleDeadline, idleWallDeadline;
+
+function renewIdleLock() {
+  clearTimeout(idleTimeout);
+  idleDeadline = performance.now() + idleLockMs;
+  idleWallDeadline = Date.now() + idleLockMs;
+  idleTimeout = setTimeout(lock, idleLockMs);
+}
+
+// Browser timers may be suspended. Check before vault use and before accepting
+// input so a delayed key event cannot revive an expired session.
+function lockIfIdle() {
+  if (idleDeadline === undefined ||
+      (performance.now() < idleDeadline && Date.now() < idleWallDeadline)) return false;
+  lock();
+  return true;
+}
+
 function lock() {
+  clearTimeout(idleTimeout);
+  idleDeadline = undefined;
+  idleWallDeadline = undefined;
   generation++;
   linkedPeer = undefined;
   offerLinkedPeer();
@@ -680,6 +704,9 @@ function layout() {
   show("lock", !!state);
   show("account", !!state && !trusted);
   show("backup", !!state);
+  show("security-mode", !!state);
+  show("archives", !!state || !hasLocal);
+  if (!state) byId("security-mode").open = false;
   show("conversations", trusted);
   show("profile-text", trusted);
   if (!trusted) {
@@ -1224,7 +1251,7 @@ function bind(form, action) {
   form.onsubmit = async (event) => {
     event.preventDefault();
     const button = form.querySelector("button");
-    if (button.disabled) return;
+    if (button.disabled || lockIfIdle()) return;
     button.disabled = true;
     const before = generation;
     notice("");
@@ -1433,7 +1460,7 @@ bind(byId("export"), async () => {
     type: "securemesh-text-archive-v1",
     chats,
   });
-  if (opened !== current) return;
+  if (opened !== current || lockIfIdle()) return;
   const url = URL.createObjectURL(
     new Blob([bytes], { type: "application/octet-stream" }),
   );
@@ -1450,9 +1477,11 @@ bind(byId("restore"), async () => {
     before = generation;
   form.reset();
   byId("archive-view").replaceChildren();
+  if (hasLocal && !opened) throw failure("denied");
   if (!file || file.size > maxBackupLength) throw failure("size");
   const archive = await readBackup(secret, await file.text(), archiveValid);
-  if (before !== generation) return;
+  if (before !== generation || lockIfIdle()) return;
+  renewIdleLock();
   byId("archive-view").append(element("p", "Архив для чтения"));
   for (const chat of archive.chats) {
     const section = element("details");
@@ -1482,16 +1511,26 @@ byId("refresh").onclick = () => {
   });
 };
 window.addEventListener("pagehide", lock);
+window.addEventListener("pageshow", lockIfIdle);
+window.addEventListener("focus", lockIfIdle);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) lock();
+  else lockIfIdle();
 });
-for (const name of ["pointerdown", "keydown"])
+for (const name of ["pointerdown", "keydown", "wheel", "input"])
   document.addEventListener(
     name,
     (e) => {
-      if (e.isTrusted && opened) opened.account.activity().catch(() => {});
+      if (!e.isTrusted) return;
+      if (lockIfIdle()) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (idleDeadline !== undefined) renewIdleLock();
+      if (opened && (name === "pointerdown" || name === "keydown"))
+        opened.account.activity().catch(() => {});
     },
-    { passive: true },
+    { passive: true, capture: true },
   );
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {

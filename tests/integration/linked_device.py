@@ -80,6 +80,8 @@ def run(request, devices, tokens):
     send(last)
     assert ingest(b,sync(bt)[-1])['event']['text']=='after removal'
     c.call('process',reject=True,group=group,ciphertext=last['ciphertext'])
+    # A revoked device keeps messages it successfully decrypted before eviction.
+    assert 'new device future only' in [row['text'] for row in c.call('timeline', group=group)['messages']]
     print('PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.')
 
 

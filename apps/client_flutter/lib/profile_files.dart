@@ -2,11 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 Future<Directory> localProfileDirectory() async {
   final location = Platform.environment['SECUREMESH_PROFILE_DIRECTORY'];
+  if (Platform.isIOS && location == null) {
+    const channel = MethodChannel('securemesh/profile-storage');
+    final path = await channel.invokeMethod<String>('directory');
+    if (path == null || path.isEmpty) {
+      throw StateError('PROFILE_STORAGE_UNAVAILABLE');
+    }
+    return Directory(path);
+  }
   return location == null
       ? getApplicationSupportDirectory()
       : Directory(location);

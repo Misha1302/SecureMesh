@@ -3,6 +3,10 @@
 #include "file_drop.h"
 #include "profile_credential_channel.h"
 
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+#include <wtsapi32.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -32,6 +36,7 @@ bool FlutterWindow::OnCreate() {
   RegisterProfileCredential(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   DragAcceptFiles(GetHandle(), TRUE);
+  RegisterSessionEvents(GetHandle());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -45,7 +50,17 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::RegisterSessionEvents(HWND window) {
+  if (!session_window_ && WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION)) {
+    session_window_ = window;
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  if (session_window_) {
+    WTSUnRegisterSessionNotification(session_window_);
+    session_window_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -57,6 +72,19 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // WTS may still be starting when the window is created.
+  if (message == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE && flutter_controller_) {
+    RegisterSessionEvents(hwnd);
+  }
+  if (message == WM_WTSSESSION_CHANGE && flutter_controller_ &&
+      (wparam == WTS_SESSION_LOCK || wparam == WTS_CONSOLE_DISCONNECT ||
+       wparam == WTS_REMOTE_DISCONNECT)) {
+    flutter::MethodChannel<> channel(flutter_controller_->engine()->messenger(),
+                                     "securemesh/vault-events",
+                                     &flutter::StandardMethodCodec::GetInstance());
+    channel.InvokeMethod("lock", nullptr);
+    return 0;
+  }
   if (message == WM_DROPFILES && flutter_controller_) {
     ReceiveFileDrop(flutter_controller_->engine()->messenger(), reinterpret_cast<HDROP>(wparam));
     return 0;
