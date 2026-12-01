@@ -32,7 +32,7 @@ class ProfileSignatures(unittest.TestCase):
             rule[role+"_key"] = " ".join(Path(str(key)+".pub").read_text().split()[:2])
             self.checks[name] = {"artifact":name+".json"}
         self.policy = self.root / "policy.json"
-        pin = subprocess.check_output(["git","rev-parse",":tooling/compilationlab"], cwd=Path(__file__).resolve().parents[2], text=True).strip()
+        pin = subprocess.check_output(["git","rev-parse",":.engineering/framework"], cwd=Path(__file__).resolve().parents[2], text=True).strip()
         self.policy.write_text(json.dumps({"framework_commit":pin, "platforms":{"ios":{"standard":rule}}}))
         self.matrix = {"spec_sha256":spec,"platforms":{"ios":{"profiles":{"standard":{"checks":self.checks}}}}}
         self.sign("build","signed-build",dict(self.scope, platform_signature_verified=True, distribution_identity="Lab"))

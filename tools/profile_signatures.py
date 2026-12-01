@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-FRAMEWORK = Path(__file__).resolve().parents[1] / "tooling/compilationlab/scripts"
+FRAMEWORK = Path(__file__).resolve().parents[1] / ".engineering/framework/scripts"
 
 
 def verify_release(root, matrix, platform, profile, candidate, bundle, policy_path):

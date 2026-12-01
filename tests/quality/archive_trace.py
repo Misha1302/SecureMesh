@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-FRAMEWORK = ROOT / "tooling/compilationlab"
+FRAMEWORK = ROOT / ".engineering/framework"
 CORE = ROOT / "src/crypto_core"
 TARGET = "interrupted_archive_copy_retries_without_changing_original_or_pending_message"
 
@@ -52,7 +52,7 @@ def main():
     payload = {
         "requirements": [row["id"]], "status":"PASS", "exit_code":result.returncode,
         "executed_tests":[row["test"]], "runner":"tests/quality/archive_trace.py",
-        "product_commit":revision, "modified_inputs":dirty, "framework_commit":git("rev-parse",":tooling/compilationlab"),
+        "product_commit":revision, "modified_inputs":dirty, "framework_commit":git("rev-parse",":.engineering/framework"),
         "platform":platform.platform(), "toolchain":subprocess.check_output(
             ["rustc","+1.94.1","--version"], text=True).strip(),
         "trace_digests":{row["id"]:sha256(json.dumps(row, sort_keys=True, ensure_ascii=False,
