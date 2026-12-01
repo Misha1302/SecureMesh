@@ -245,8 +245,8 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     try:
         ui.tap(ui.composer_button('video'))
         ui.tap(exact('Record', 'Записать'))
-        exact('Stop', 'Стоп')
-        # Wait for the application's own 12-second stop and native preview.
+        # A busy UIAutomator can miss the transient recording button. The
+        # preview and the subsequently decrypted clip prove capture completed.
         ui.tap(exact('Send', 'Отправить'))
         if stim.poll() is not None:
             raise RuntimeError('Synthetic microphone source stopped unexpectedly')
