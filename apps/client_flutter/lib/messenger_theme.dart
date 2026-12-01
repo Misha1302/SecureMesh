@@ -1,5 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+bool usesDesktopConversationLayout(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return MediaQuery.sizeOf(context).width >= 760 &&
+      (platform == TargetPlatform.linux ||
+          platform == TargetPlatform.windows ||
+          platform == TargetPlatform.macOS);
+}
+
 ThemeData messengerTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final colors =

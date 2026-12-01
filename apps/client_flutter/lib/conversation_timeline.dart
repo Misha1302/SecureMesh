@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'message_markup.dart';
+import 'messenger_theme.dart';
 
 typedef _MessageKey = (String, String);
 _MessageKey _key(dynamic message) =>
@@ -79,6 +80,76 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
   _MessageKey? firstUnread;
   bool away = false;
   bool movingToBottom = false;
+
+  double? viewportWidth;
+  bool pinDuringReflow = false;
+  late final resizePhysics = _TimelineResizePhysics(() => pinDuringReflow);
+
+  PageStorageBucket? routeStorage;
+  Object get bookmarkId => (ConversationTimeline, widget.key);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final storage = PageStorage.maybeOf(context);
+    if (identical(storage, routeStorage)) return;
+    routeStorage = storage;
+    if (widget.key is! PageStorageKey) return;
+    final bookmark = storage?.readState(context, identifier: bookmarkId);
+    if (bookmark case (double offset, bool atEnd)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.scroll.hasClients) return;
+        final position = widget.scroll.position;
+        if (position.isScrollingNotifier.value) return;
+        final target = atEnd
+            ? position.maxScrollExtent
+            : offset.clamp(position.minScrollExtent, position.maxScrollExtent);
+        if (position.pixels != target) {
+          if (atEnd) pinForLayout();
+          position.jumpTo(target);
+        }
+      });
+    }
+  }
+
+  @override
+  void deactivate() {
+    // Capture the last visible frame before the viewport is detached. Its
+    // pixel extent can be different when a lazy timeline is rebuilt.
+    if (widget.key is PageStorageKey && widget.scroll.positions.length == 1) {
+      final position = widget.scroll.position;
+      if (position.hasContentDimensions && position.keepScrollOffset) {
+        routeStorage?.writeState(context, (
+          position.pixels,
+          position.extentAfter <= 1,
+        ), identifier: bookmarkId);
+      }
+    }
+    super.deactivate();
+  }
+
+  void pinForLayout() {
+    pinDuringReflow = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => pinDuringReflow = false,
+    );
+  }
+
+  void prepareLayout(double width) {
+    final oldWidth = viewportWidth;
+    viewportWidth = width;
+    if (oldWidth == null || oldWidth == width || !widget.scroll.hasClients) {
+      return;
+    }
+    final position = widget.scroll.position;
+    if (position.hasContentDimensions &&
+        !position.isScrollingNotifier.value &&
+        !position.outOfRange &&
+        position.extentAfter <= 1) {
+      // Capture the reader's position before the slivers rewrap their text.
+      pinForLayout();
+    }
+  }
 
   @override
   void didUpdateWidget(ConversationTimeline oldWidget) {
@@ -350,11 +421,13 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         ? colors.tertiaryContainer
         : own
         ? (dark
-              ? Color.lerp(
-                  const Color(0xff763cb7),
-                  const Color(0xff2e62b9),
-                  recentPosition,
-                )!
+              ? usesDesktopConversationLayout(ctx)
+                    ? const Color(0xff2b5278)
+                    : Color.lerp(
+                        const Color(0xff763cb7),
+                        const Color(0xff2e62b9),
+                        recentPosition,
+                      )!
               : const Color(0xffdbf2d5))
         : (dark ? const Color(0xff242e3a) : colors.surfaceContainerLowest);
     final metaColor = own && !selectedHere && !highlighted
@@ -911,56 +984,66 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   }
                   return false;
                 },
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: CustomScrollView(
-                    // Only measure histories that can fit on screen. Large
-                    // histories keep the ordinary lazily laid-out viewport.
-                    shrinkWrap:
-                        widget.messages.length * 18 <
-                        MediaQuery.sizeOf(context).height,
-                    controller: widget.scroll,
-                    slivers: [
-                      if (widget.onOlder != null)
-                        SliverToBoxAdapter(
-                          child: Center(
-                            child: TextButton.icon(
-                              onPressed: widget.onOlder,
-                              icon: const Icon(Icons.history),
-                              label: Text(
-                                tr(
-                                  'Более ранние сообщения',
-                                  'Earlier messages',
+                child: LayoutBuilder(
+                  builder: (_, constraints) {
+                    prepareLayout(constraints.maxWidth);
+                    return Align(
+                      alignment: Alignment.bottomCenter,
+                      child: CustomScrollView(
+                        // Only measure histories that can fit on screen. Large
+                        // histories keep the ordinary lazily laid-out viewport.
+                        shrinkWrap:
+                            widget.messages.length * 18 <
+                            MediaQuery.sizeOf(context).height,
+                        controller: widget.scroll,
+                        physics: resizePhysics,
+                        slivers: [
+                          if (widget.onOlder != null)
+                            SliverToBoxAdapter(
+                              child: Center(
+                                child: TextButton.icon(
+                                  onPressed: widget.onOlder,
+                                  icon: const Icon(Icons.history),
+                                  label: Text(
+                                    tr(
+                                      'Более ранние сообщения',
+                                      'Earlier messages',
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                            sliver: rows(
+                              0,
+                              boundary < 0 ? widget.messages.length : boundary,
+                            ),
                           ),
-                        ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                        sliver: rows(
-                          0,
-                          boundary < 0 ? widget.messages.length : boundary,
-                        ),
+                          if (boundary >= 0) ...[
+                            SliverToBoxAdapter(
+                              child: Center(
+                                key: unreadMarker,
+                                child: Text(
+                                  tr('Новые сообщения', 'New messages'),
+                                ),
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              sliver: rows(
+                                boundary,
+                                widget.messages.length - boundary,
+                              ),
+                            ),
+                          ],
+                          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                        ],
                       ),
-                      if (boundary >= 0) ...[
-                        SliverToBoxAdapter(
-                          child: Center(
-                            key: unreadMarker,
-                            child: Text(tr('Новые сообщения', 'New messages')),
-                          ),
-                        ),
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          sliver: rows(
-                            boundary,
-                            widget.messages.length - boundary,
-                          ),
-                        ),
-                      ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
               if (away)
@@ -1053,6 +1136,32 @@ class _BackdropPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BackdropPainter oldDelegate) =>
       oldDelegate.bubble != bubble;
+}
+
+/// Corrects the offset during layout, before painting a narrower or wider pane.
+class _TimelineResizePhysics extends ScrollPhysics {
+  const _TimelineResizePhysics(this.pinToEnd, {super.parent});
+  final bool Function() pinToEnd;
+
+  @override
+  _TimelineResizePhysics applyTo(ScrollPhysics? ancestor) =>
+      _TimelineResizePhysics(pinToEnd, parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    if (pinToEnd() && !isScrolling) return newPosition.maxScrollExtent;
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
+    );
+  }
 }
 
 class _EmojiReplies extends StatefulWidget {

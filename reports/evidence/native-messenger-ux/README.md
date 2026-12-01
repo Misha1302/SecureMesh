@@ -1,4 +1,12 @@
-# Экраны мобильного мессенджера
+# Интерфейс мессенджера
+
+## Настольное окно
+
+[![Открытая переписка, список чатов, строка поиска и папки](after/desktop-linux.png)](after/desktop-linux.png)
+
+Снимки области приложения 1280 × 800 px и [760 × 800 px](after/desktop-linux-760.png) получены на Linux в виджетном стенде Flutter. Сценарий проверяет ширину 1280 и 760 dp для целевых платформ Linux и Windows. В каждом окне пользователь вводит имя в поиск, очищает строку, открывает папку «Работа» и переходит из главного меню в контакты и обратно к чатам. Проверки сверяют видимые контакты, границы панелей и последнее сообщение открытой переписки. Для Windows виджетный стенд подставляет Roboto в качестве системной гарнитуры. Системные шрифты и работу нативной сборки нужно проверить на самой Windows.
+
+## Мобильный экран
 
 [![Четыре вкладки новой версии](overview.png)](overview.png)
 
@@ -23,6 +31,13 @@ flutter pub get --enforce-lockfile
 export MESH_CAPTURE_EMOJI_FONT="$(fc-match -f '%{file}' 'Noto Color Emoji')"
 export MESH_CAPTURE_MONO_FONT="$(fc-match -f '%{file}' monospace)"
 MESH_CAPTURE_SECTIONS=1 MESH_CAPTURE_DIR="$PWD/../../reports/evidence/native-messenger-ux/after" \
+  flutter test --no-pub --reporter expanded tool/messenger_capture_test.dart
+```
+
+Настольный сценарий выполняется в том же каталоге с установленной переменной `FLUTTER_ROOT`. Он сохраняет оба размера для Linux и повторяет проверки для Windows.
+
+```sh
+MESH_CAPTURE_DESKTOP=1 MESH_CAPTURE_DIR="$PWD/../../reports/evidence/native-messenger-ux/after" \
   flutter test --no-pub --reporter expanded tool/messenger_capture_test.dart
 ```
 

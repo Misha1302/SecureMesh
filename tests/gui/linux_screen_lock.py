@@ -77,6 +77,20 @@ def exercise(client, folder):
             click_word(window, 'passphrase')
             subprocess.run(['xdotool', 'type', '--file', '-'], input=device.password, text=True, check=True)
             subprocess.run(['xdotool', 'key', 'Return'], check=True)
+            # The first unlock opens the two-pane inbox. Reopening retains
+            # Settings and its navigation rail. Match the visible state first.
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                words = screenshot(window)
+                if any('settings' in item['text'].lower() for item in words):
+                    break
+                search = next((item for item in words if item['text'].lower() == 'search'), None)
+                if search:
+                    y = int(search['top']) + int(search['height']) // 2
+                    subprocess.run(['xdotool', 'mousemove', '--window', window, '32', str(y),
+                                    'click', '1'], check=True)
+                    break
+                time.sleep(.15)
             click_word(window, 'settings')
             wait_word(window, 'meshfixture')
 

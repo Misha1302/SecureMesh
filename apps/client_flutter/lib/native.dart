@@ -23,6 +23,7 @@ import 'attachment_transfer.dart';
 import 'attachment_selection.dart';
 import 'clipboard_photo.dart';
 import 'desktop_file_drop.dart';
+import 'desktop_chat_split.dart';
 import 'voice_note.dart';
 import 'private_call.dart';
 import 'voice_wave.dart';
@@ -1434,7 +1435,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     }
   }
 
-  Widget directory({bool contactsOnly = false}) => AccountHub(
+  Widget directory({
+    bool contactsOnly = false,
+    bool desktopPane = false,
+  }) => AccountHub(
+    desktopPane: desktopPane,
     key: ValueKey(contactsOnly),
     contactsOnly: contactsOnly,
     russian: ru,
@@ -1528,15 +1533,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       profile?['group'] as String?,
       scheme.brightness == Brightness.dark,
     );
-    final background = chatBackgroundColor(
-      scheme,
-      wallpaper,
-      dimming: chatDimming(
-        profile,
-        profile?['group'] as String?,
-        scheme.brightness == Brightness.dark,
-      ),
-    );
+    final desktop = usesDesktopConversationLayout(context);
+    final dark = scheme.brightness == Brightness.dark;
+    final dimming = chatDimming(profile, profile?['group'] as String?, dark);
+    final background = desktop && dark && wallpaper == 'default'
+        ? Color.alphaBlend(
+            Colors.black.withValues(alpha: dimming / 100),
+            const Color(0xff0e1621),
+          )
+        : chatBackgroundColor(scheme, wallpaper, dimming: dimming);
     final factor = switch (profile?['chatTextSize']) {
       'larger' => 1.15,
       'largest' => 1.3,
@@ -1551,7 +1556,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         color: background,
         child: CustomPaint(
           painter:
-              wallpaper == 'default' &&
+              !desktop &&
+                  wallpaper == 'default' &&
                   !lite &&
                   !MediaQuery.highContrastOf(context)
               ? ChatContours(scheme.onSurface.withValues(alpha: .055))
@@ -1609,7 +1615,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       builder: (ctx) {
         final width = MediaQuery.sizeOf(ctx).width;
         final inChat = store != null && profile?['group'] != null && tab == 0;
-        final wide = width >= 980;
+        final desktopSplit = usesDesktopConversationLayout(ctx);
+        final wide = desktopSplit || width >= 980;
         final rail = width >= 760 && store != null;
         final compactChat = inChat && !rail;
         final floatingTabs = store != null && !rail && !compactChat;
@@ -1650,6 +1657,32 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           },
           child: Scaffold(
             extendBody: floatingTabs,
+            drawer: desktopSplit && tab == 0 && store != null
+                ? Drawer(
+                    child: SafeArea(
+                      child: ListView(
+                        children: [
+                          ListTile(
+                            title: const Text('SecureMesh'),
+                            subtitle: Text('@${profile?['username'] ?? ''}'),
+                          ),
+                          const Divider(),
+                          for (final (index, destination)
+                              in destinations.indexed)
+                            ListTile(
+                              leading: Icon(destination.$1),
+                              title: Text(destination.$3),
+                              selected: tab == index,
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                selectTab(index);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  )
+                : null,
             appBar: store == null
                 ? AppBar(
                     title: const Text('SecureMesh'),
@@ -1669,7 +1702,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   ? (showLocalUnlock ? unlockScreen(ctx) : welcomeScreen(ctx))
                   : Row(
                       children: [
-                        if (rail)
+                        if (rail && !(desktopSplit && tab == 0))
                           NavigationRail(
                             selectedIndex: tab,
                             onDestinationSelected: selectTab,
@@ -1729,28 +1762,25 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                                         ),
                                       )
                                     : wide
-                                    ? Row(
-                                        children: [
-                                          SizedBox(
-                                            width: (width * .31)
-                                                .clamp(310.0, 410.0)
-                                                .toDouble(),
-                                            child: directory(),
-                                          ),
-                                          const VerticalDivider(width: 1),
-                                          Expanded(
-                                            child: inChat
-                                                ? conversationPane(ctx)
-                                                : Center(
-                                                    child: Text(
-                                                      tr(
-                                                        'Выберите переписку',
-                                                        'Select a conversation',
-                                                      ),
-                                                    ),
+                                    ? DesktopChatSplit(
+                                        adjustable: desktopSplit,
+                                        directory: directory(
+                                          desktopPane: desktopSplit,
+                                        ),
+                                        conversation: inChat
+                                            ? conversationPane(ctx)
+                                            : Center(
+                                                child: Text(
+                                                  tr(
+                                                    'Выберите переписку',
+                                                    'Select a conversation',
                                                   ),
-                                          ),
-                                        ],
+                                                ),
+                                              ),
+                                        resizeLabel: tr(
+                                          'Ширина списка чатов',
+                                          'Chat list width',
+                                        ),
                                       )
                                     : inChat
                                     ? conversationPane(ctx)
@@ -2614,7 +2644,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 ),
               )
             : ConversationTimeline(
-                key: ValueKey(profile!['group']),
+                key: PageStorageKey((generation, profile!['group'])),
                 messages: messages,
                 scroll: chatScroll,
                 replyPreview: replyPreview,
@@ -3532,7 +3562,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 }
 
-enum _ChatAction { audio, video, search, verify, saved }
+enum _ChatAction { audio, video, search, verify, saved, back }
 
 class ConversationHeader extends StatelessWidget {
   const ConversationHeader({
@@ -3579,6 +3609,110 @@ class ConversationHeader extends StatelessWidget {
             ? tr('Ключи проверены', 'Keys verified')
             : tr('Проверьте ключи', 'Check keys');
         const radius = BorderRadius.all(Radius.circular(28));
+        final desktop = usesDesktopConversationLayout(context);
+        final back = tr('Все чаты', 'All chats');
+        final menu = PopupMenuButton<_ChatAction>(
+          tooltip: tr('Действия чата', 'Chat actions'),
+          icon: const Icon(Icons.more_vert),
+          itemBuilder: (_) => [
+            if (desktop)
+              PopupMenuItem(
+                enabled: onBack != null,
+                value: _ChatAction.back,
+                child: Text(back),
+              ),
+            if (onSaved != null)
+              PopupMenuItem(value: _ChatAction.saved, child: Text(saved)),
+            PopupMenuItem(value: _ChatAction.search, child: Text(search)),
+            PopupMenuItem(
+              value: _ChatAction.audio,
+              enabled: canCall,
+              child: Text(audio),
+            ),
+            PopupMenuItem(
+              value: _ChatAction.video,
+              enabled: canCall,
+              child: Text(video),
+            ),
+            PopupMenuItem(value: _ChatAction.verify, child: Text(verify)),
+          ],
+          onSelected: (action) {
+            switch (action) {
+              case _ChatAction.back:
+                onBack?.call();
+              case _ChatAction.saved:
+                onSaved?.call();
+              case _ChatAction.search:
+                onSearch();
+              case _ChatAction.audio:
+                onCall(false);
+              case _ChatAction.video:
+                onCall(true);
+              case _ChatAction.verify:
+                onVerify();
+            }
+          },
+        );
+        if (desktop) {
+          return Material(
+            color: colors.surfaceContainerLow,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 4, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Tooltip(
+                      message: '$verify · $peerName',
+                      child: InkWell(
+                        onTap: onVerify,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 50),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                peerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: colors.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                smallStatus,
+                                semanticsLabel: status,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: search,
+                    onPressed: onSearch,
+                    icon: const Icon(Icons.search_rounded, size: 21),
+                  ),
+                  IconButton(
+                    tooltip: audio,
+                    onPressed: canCall ? () => onCall(false) : null,
+                    icon: const Icon(Icons.call_outlined, size: 20),
+                  ),
+                  menu,
+                ],
+              ),
+            ),
+          );
+        }
         return Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(6, 5, 6, 4),
           child: Row(
@@ -3678,49 +3812,7 @@ class ConversationHeader extends StatelessWidget {
                                 onPressed: canCall ? () => onCall(false) : null,
                                 icon: const Icon(Icons.call_rounded),
                               ),
-                            PopupMenuButton<_ChatAction>(
-                              tooltip: tr('Действия чата', 'Chat actions'),
-                              icon: const Icon(Icons.more_vert),
-                              itemBuilder: (_) => [
-                                if (onSaved != null)
-                                  PopupMenuItem(
-                                    value: _ChatAction.saved,
-                                    child: Text(saved),
-                                  ),
-                                PopupMenuItem(
-                                  value: _ChatAction.search,
-                                  child: Text(search),
-                                ),
-                                PopupMenuItem(
-                                  value: _ChatAction.audio,
-                                  enabled: canCall,
-                                  child: Text(audio),
-                                ),
-                                PopupMenuItem(
-                                  value: _ChatAction.video,
-                                  enabled: canCall,
-                                  child: Text(video),
-                                ),
-                                PopupMenuItem(
-                                  value: _ChatAction.verify,
-                                  child: Text(verify),
-                                ),
-                              ],
-                              onSelected: (action) {
-                                switch (action) {
-                                  case _ChatAction.saved:
-                                    onSaved?.call();
-                                  case _ChatAction.search:
-                                    onSearch();
-                                  case _ChatAction.audio:
-                                    onCall(false);
-                                  case _ChatAction.video:
-                                    onCall(true);
-                                  case _ChatAction.verify:
-                                    onVerify();
-                                }
-                              },
-                            ),
+                            menu,
                           ],
                         )
                       : Row(

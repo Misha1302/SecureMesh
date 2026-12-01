@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'message_markup.dart';
+import 'messenger_theme.dart';
 import 'voice_note.dart';
 
 class ConversationComposer extends StatelessWidget {
@@ -51,6 +52,7 @@ class ConversationComposer extends StatelessWidget {
       (voice, Icons.mic_none, onVoice),
     ];
     final dark = colors.brightness == Brightness.dark;
+    final desktop = usesDesktopConversationLayout(context);
     // Keep the mic in place when recording temporarily disables attachments.
     final cameraAtEnd = videoSupported && editor == null;
     Widget mic({required bool filled}) => _HoldMicButton(
@@ -65,22 +67,58 @@ class ConversationComposer extends StatelessWidget {
         MessageComposer(
           controller: controller,
           focusNode: focusNode,
+          toolbarAtEnd: desktop,
           tr: tr,
           leadingWhenEmpty: cameraAtEnd ? mic(filled: false) : null,
           onSubmitted: (_) => onSend?.call(),
         );
+    final attachment = PopupMenuButton<int>(
+      tooltip: attachments,
+      icon: Transform.rotate(
+        angle: .48,
+        child: Icon(Icons.attach_file_rounded, semanticLabel: attachments),
+      ),
+      itemBuilder: (_) => [
+        for (var i = 0; i < media.length; i++)
+          PopupMenuItem(
+            value: i,
+            enabled: media[i].$3 != null,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(media[i].$2),
+                const SizedBox(width: 12),
+                Flexible(child: Text(media[i].$1)),
+              ],
+            ),
+          ),
+      ],
+      onSelected: (i) => media[i].$3?.call(),
+    );
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(6, 3, 6, 5),
+      padding: desktop
+          ? EdgeInsets.zero
+          : const EdgeInsetsDirectional.fromSTEB(6, 3, 6, 5),
       child: Material(
-        color: dark ? const Color(0xff202d39) : colors.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(26),
-          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .28)),
-        ),
+        color: desktop
+            ? colors.surfaceContainerLow
+            : dark
+            ? const Color(0xff202d39)
+            : colors.surfaceContainerLowest,
+        shape: desktop
+            ? null
+            : RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(26),
+                side: BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: .28),
+                ),
+              ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (desktop) attachment,
             Expanded(
+              key: const ValueKey('composer-editor'),
               child: CallbackShortcuts(
                 bindings: {
                   if (onFile != null) ...{
@@ -103,32 +141,7 @@ class ConversationComposer extends StatelessWidget {
                 child: editorWidget,
               ),
             ),
-            PopupMenuButton<int>(
-              tooltip: attachments,
-              icon: Transform.rotate(
-                angle: .48,
-                child: Icon(
-                  Icons.attach_file_rounded,
-                  semanticLabel: attachments,
-                ),
-              ),
-              itemBuilder: (_) => [
-                for (var i = 0; i < media.length; i++)
-                  PopupMenuItem(
-                    value: i,
-                    enabled: media[i].$3 != null,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(media[i].$2),
-                        const SizedBox(width: 12),
-                        Flexible(child: Text(media[i].$1)),
-                      ],
-                    ),
-                  ),
-              ],
-              onSelected: (i) => media[i].$3?.call(),
-            ),
+            if (!desktop) attachment,
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 1),
               child: SizedBox.square(
@@ -136,10 +149,14 @@ class ConversationComposer extends StatelessWidget {
                 child: IconButtonTheme(
                   data: IconButtonThemeData(
                     style: IconButton.styleFrom(
-                      backgroundColor: dark
+                      backgroundColor: desktop
+                          ? Colors.transparent
+                          : dark
                           ? const Color(0xff2188c6)
                           : const Color(0xff1579b5),
-                      foregroundColor: Colors.white,
+                      foregroundColor: desktop
+                          ? colors.onSurfaceVariant
+                          : Colors.white,
                       minimumSize: const Size.square(40),
                       maximumSize: const Size.square(40),
                       // A 40dp painted disc keeps a 48dp touch target.
@@ -153,7 +170,13 @@ class ConversationComposer extends StatelessWidget {
                         return IconButton.filled(
                           tooltip: send,
                           onPressed: onSend,
-                          icon: Icon(Icons.send_rounded, semanticLabel: send),
+                          icon: Icon(
+                            Icons.send_rounded,
+                            semanticLabel: send,
+                            color: desktop && onSend != null
+                                ? colors.primary
+                                : null,
+                          ),
                         );
                       }
                       if (cameraAtEnd) {
@@ -166,7 +189,7 @@ class ConversationComposer extends StatelessWidget {
                           ),
                         );
                       }
-                      return mic(filled: true);
+                      return mic(filled: !desktop);
                     },
                   ),
                 ),

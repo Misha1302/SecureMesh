@@ -4,12 +4,15 @@ import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:securemesh_client/account_hub.dart';
 import 'package:securemesh_client/attachment_transfer.dart';
 import 'package:securemesh_client/conversation_drafts.dart';
+import 'package:securemesh_client/conversation_timeline.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/session.dart';
 import 'package:securemesh_client/src/rust/api.dart';
@@ -19,7 +22,7 @@ import 'messenger_capture_camera.dart';
 const userName = 'alex_morozov';
 const displayName = 'Алексей Морозов';
 const bio = 'Фотографирую города и собираю маршруты для прогулок.';
-const contacts = [
+final contacts = [
   ('alina', 'Алина Соколова', 'Отлично, встречаемся у входа!', 0),
   ('misha', 'Миша Орлов', 'Посмотри, какой свет на набережной', 2),
   ('lera', 'Лера', 'Поставила в календарь', 1),
@@ -30,6 +33,13 @@ const contacts = [
   ('tema', 'Артём', 'Нашёл маршрут покороче', 3),
   ('vera', 'Вера Литвинова', 'Прислала тебе эскиз', 0),
   ('anton', 'Антон', 'Это было здорово!', 0),
+  if (Platform.environment['MESH_CAPTURE_DESKTOP'] == '1') ...[
+    ('zoya', 'Зоя Белова', 'Буду у цветочного киоска', 0),
+    ('igor', 'Игорь Павлов', 'Нужен снимок в полном размере?', 1),
+    ('katya', 'Катя', 'Пришлю маршрут вечером', 0),
+    ('tanya', 'Таня Котова', 'Наконец нашла эту книгу', 0),
+    ('roma', 'Роман', 'Запомним это место', 0),
+  ],
 ];
 const conversation = [
   (false, 'Привет! Ты уже видел программу выставки?'),
@@ -191,13 +201,25 @@ class CaptureBinding extends AutomatedTestWidgetsFlutterBinding {
 
 void main() {
   CaptureBinding();
-  testWidgets('capture Russian inbox and conversation', (tester) async {
+  final desktop = Platform.environment['MESH_CAPTURE_DESKTOP'] == '1';
+  final testName = desktop
+      ? 'desktop search and conversation coexist'
+      : 'capture Russian inbox and conversation';
+  final variant = desktop
+      ? const TargetPlatformVariant({
+          TargetPlatform.linux,
+          TargetPlatform.windows,
+        })
+      : TargetPlatformVariant.only(TargetPlatform.android);
+  testWidgets(testName, (tester) async {
     final env = Platform.environment;
     final target = Directory(env['MESH_CAPTURE_DIR']!);
     final fonts = Directory(
       '${env['FLUTTER_ROOT']!}/bin/cache/artifacts/material_fonts',
     );
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = desktop
+        ? const Size(1280, 800)
+        : const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -219,7 +241,13 @@ void main() {
           )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
         }
       }
-      for (final family in ['Roboto', 'Ahem', 'MaterialIcons']) {
+      for (final family in [
+        'Roboto',
+        'Ahem',
+        if (desktop && defaultTargetPlatform == TargetPlatform.windows)
+          'Segoe UI',
+        'MaterialIcons',
+      ]) {
         final loader = FontLoader(family);
         for (final name
             in family == 'MaterialIcons'
@@ -240,7 +268,7 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: captureKey,
-        child: const ClientApp(videoCaptureAvailable: true),
+        child: ClientApp(videoCaptureAvailable: !desktop),
       ),
     );
     final dynamic state = tester.state(find.byType(ClientApp));
@@ -281,7 +309,7 @@ void main() {
           captureKey.currentContext!.findRenderObject()!
               as RenderRepaintBoundary;
       await tester.runAsync(() async {
-        final image = await boundary.toImage(pixelRatio: 2);
+        final image = await boundary.toImage(pixelRatio: desktop ? 1 : 2);
         final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
         await File('${target.path}/$name.png').writeAsBytes(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
@@ -317,8 +345,8 @@ void main() {
       hasLength(3),
     );
     await waitForAvatars();
-    await save('inbox');
-    if (env['MESH_CAPTURE_SECTIONS'] == '1') {
+    if (!desktop) await save('inbox');
+    if (!desktop && env['MESH_CAPTURE_SECTIONS'] == '1') {
       await tester.tap(find.byTooltip('Профиль · ${contacts.first.$2}'));
       await tester.pumpAndSettle();
       expect(find.text('Профиль собеседника'), findsOneWidget);
@@ -385,6 +413,22 @@ void main() {
         'text': conversation[5].$2,
       };
       state.messages = [
+        if (desktop)
+          for (final (i, text) in [
+            'В прошлом году мы пропустили эту выставку.',
+            'Помню. Тогда мы как раз были в поездке.',
+            'На этот раз уже есть афиша. В субботу после обеда будет открыта и мастерская во втором корпусе.',
+            'Посмотрю завтра, спасибо!',
+          ].indexed)
+            {
+              'id': 'earlier-$i',
+              'sender': i.isOdd ? 'local' : groupId(100),
+              'own': i.isOdd,
+              'text': text,
+              'status': i.isOdd ? 'delivered' : 'received',
+              'localTimeMs':
+                  chatTime(20 + i) - const Duration(days: 1).inMilliseconds,
+            },
         for (final (i, m) in conversation.indexed)
           <String, dynamic>{
             'id': 'message-$i',
@@ -402,7 +446,93 @@ void main() {
     scroll.jumpTo(scroll.position.maxScrollExtent);
     await tester.pumpAndSettle();
     await waitForAvatars();
-    expect(find.text(conversation.last.$2).hitTestable(), findsOneWidget);
+    final lastBubble = find.descendant(
+      of: find.byType(ConversationTimeline),
+      matching: find.text(conversation.last.$2),
+    );
+    expect(lastBubble.hitTestable(), findsOneWidget);
+    if (desktop) {
+      final sidebar = find.byType(AccountHub);
+      final search = find.byKey(const ValueKey('search-chats'));
+      final folder = find.descendant(
+        of: sidebar,
+        matching: find.text('Работа'),
+      );
+      final visiblePeer = find.descendant(
+        of: sidebar,
+        matching: find.text(contacts[1].$2),
+      );
+      final otherPeer = find.descendant(
+        of: sidebar,
+        matching: find.text(contacts[3].$2),
+      );
+      for (final width in [1280.0, 760.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+        expect(search.hitTestable(), findsOneWidget);
+        expect(folder.hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(folder).center.dx,
+          lessThan(tester.getRect(search).left),
+        );
+        expect(
+          tester.getRect(search).right,
+          lessThanOrEqualTo(
+            tester.getRect(find.byType(ConversationTimeline)).left,
+          ),
+        );
+        expect(
+          lastBubble.hitTestable(),
+          findsOneWidget,
+          reason:
+              '${defaultTargetPlatform.name} at $width, offset ${scroll.offset}/${scroll.position.maxScrollExtent}',
+        );
+        if (defaultTargetPlatform == TargetPlatform.linux) {
+          await save(width == 1280 ? 'desktop-linux' : 'desktop-linux-760');
+        }
+        await tester.enterText(search, 'Миша');
+        await tester.pumpAndSettle();
+        expect(visiblePeer.hitTestable(), findsOneWidget);
+        expect(otherPeer, findsNothing);
+        expect(lastBubble.hitTestable(), findsOneWidget);
+        await tester.enterText(search, '');
+        await tester.pumpAndSettle();
+        expect(otherPeer.hitTestable(), findsOneWidget);
+        await tester.tap(folder);
+        await tester.pumpAndSettle();
+        expect(visiblePeer, findsNothing);
+        expect(otherPeer.hitTestable(), findsOneWidget);
+        expect(lastBubble.hitTestable(), findsOneWidget);
+        await tester.tap(
+          find.descendant(of: sidebar, matching: find.text('Все')),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Главное меню'));
+      await tester.pumpAndSettle();
+      final contactsDestination = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text('Контакты'),
+      );
+      await tester.tap(contactsDestination);
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsNothing);
+      final globalRail = find.byType(NavigationRail);
+      expect(globalRail, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: globalRail, matching: find.text('Чаты')),
+      );
+      await tester.pumpAndSettle();
+      expect(state.tab, 0);
+      expect(
+        lastBubble.hitTestable(),
+        findsOneWidget,
+        reason:
+            'after returning from Contacts, group=${state.profile['group']}, offset=${scroll.hasClients ? '${scroll.offset}/${scroll.position.maxScrollExtent}' : 'detached'}',
+      );
+      await tester.pumpWidget(const SizedBox());
+      return;
+    }
     await save('conversation');
     if (env['MESH_CAPTURE_SECTIONS'] == '1') {
       await captureVideoStates(tester, save);
@@ -412,5 +542,5 @@ void main() {
       await save('message-menu');
     }
     await tester.pumpWidget(const SizedBox());
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  }, variant: variant);
 }

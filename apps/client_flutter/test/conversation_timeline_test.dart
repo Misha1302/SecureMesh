@@ -485,6 +485,136 @@ void main() {
     },
   );
 
+  testWidgets(
+    'narrowing a conversation keeps its bottom or the reader’s own scroll position',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      Future<void> switchTabs() async {
+        visible.value = false;
+        await tester.pumpAndSettle();
+        expect(scroll.hasClients, isFalse);
+        visible.value = true;
+        await tester.pumpAndSettle();
+      }
+
+      final rows = List.generate(
+        14,
+        (i) => message(i)
+          ..['text'] =
+              'Message $i. ${'Wide lines wrap differently in a narrow chat column. ' * 3}',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                const SizedBox(width: 440),
+                Expanded(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: visible,
+                    builder: (_, shown, chat) =>
+                        shown ? chat! : const SizedBox(),
+                    child: ConversationTimeline(
+                      key: const PageStorageKey((1, 'this-chat')),
+                      messages: rows,
+                      scroll: scroll,
+                      onReply: null,
+                      tr: en,
+                      replyPreview: (_, _) => '',
+                      attachment: (_, _, _) => const SizedBox(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      Future<void> resize(double width) async {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+      }
+
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final oldEnd = scroll.position.maxScrollExtent;
+      await resize(760);
+      expect(scroll.position.maxScrollExtent, greaterThan(oldEnd + 100));
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+      expect(find.text(rows.last['text']).hitTestable(), findsOneWidget);
+      await switchTabs();
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+      await resize(1280);
+      scroll.jumpTo(scroll.position.maxScrollExtent - 40);
+      await tester.pumpAndSettle();
+      final readerOffset = scroll.offset;
+      await resize(760);
+      expect(scroll.offset, readerOffset);
+      await switchTabs();
+      expect(scroll.offset, readerOffset);
+      expect(scroll.position.extentAfter, greaterThan(100));
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
+    'dragging a split divider keeps the newest lazily built message in view',
+    (tester) async {
+      final scroll = ScrollController();
+      final paneWidth = ValueNotifier<double>(680);
+      addTearDown(scroll.dispose);
+      addTearDown(paneWidth.dispose);
+      final rows = List.generate(
+        85,
+        (i) => message(i)
+          ..['text'] =
+              'Row $i. ${'Long message with wrapping text. ' * (1 + i % 4)}',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: ValueListenableBuilder<double>(
+                valueListenable: paneWidth,
+                builder: (_, width, child) =>
+                    SizedBox(width: width, child: child),
+                child: ConversationTimeline(
+                  messages: rows,
+                  scroll: scroll,
+                  onReply: null,
+                  tr: en,
+                  replyPreview: (_, _) => '',
+                  attachment: (_, _, _) => const SizedBox(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 4 && scroll.position.extentAfter > 0; i++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+      for (final width in [530.0, 420.0, 310.0]) {
+        paneWidth.value = width;
+        await tester.pumpAndSettle();
+        expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+        expect(find.text(rows.last['text']).hitTestable(), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('short histories sit above the composer in light and dark', (
     tester,
   ) async {

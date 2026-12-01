@@ -207,12 +207,14 @@ class MessageComposer extends StatelessWidget {
     required this.onSubmitted,
     this.focusNode,
     this.leadingWhenEmpty,
+    this.toolbarAtEnd = false,
   });
   final TextEditingController controller;
   final TranslateMarkup tr;
   final ValueChanged<String> onSubmitted;
   final FocusNode? focusNode;
   final Widget? leadingWhenEmpty;
+  final bool toolbarAtEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +226,36 @@ class MessageComposer extends StatelessWidget {
       }
     }
 
+    final toolbar = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (_, value, formatting) =>
+          value.text.trim().isEmpty && leadingWhenEmpty != null
+          ? leadingWhenEmpty!
+          : formatting!,
+      child: PopupMenuButton<MessageFormat>(
+        tooltip: tr('Форматирование', 'Formatting'),
+        icon: toolbarAtEnd
+            ? const Icon(Icons.text_fields_rounded, size: 20)
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    width: 1.4,
+                  ),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: const SizedBox.square(
+                  dimension: 21,
+                  child: Icon(Icons.text_fields_rounded, size: 16),
+                ),
+              ),
+        onSelected: apply,
+        itemBuilder: (_) => [
+          for (final format in MessageFormat.values)
+            PopupMenuItem(value: format, child: Text(tr(format.ru, format.en))),
+        ],
+      ),
+    );
     return CallbackShortcuts(
       bindings: {
         for (final meta in [false, true])
@@ -274,37 +306,8 @@ class MessageComposer extends StatelessWidget {
           focusedBorder: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
           counterText: '',
-          prefixIcon: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: controller,
-            builder: (_, value, formatting) =>
-                value.text.trim().isEmpty && leadingWhenEmpty != null
-                ? leadingWhenEmpty!
-                : formatting!,
-            child: PopupMenuButton<MessageFormat>(
-              tooltip: tr('Форматирование', 'Formatting'),
-              icon: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    width: 1.4,
-                  ),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: const SizedBox.square(
-                  dimension: 21,
-                  child: Icon(Icons.text_fields_rounded, size: 16),
-                ),
-              ),
-              onSelected: apply,
-              itemBuilder: (_) => [
-                for (final format in MessageFormat.values)
-                  PopupMenuItem(
-                    value: format,
-                    child: Text(tr(format.ru, format.en)),
-                  ),
-              ],
-            ),
-          ),
+          prefixIcon: toolbarAtEnd ? null : toolbar,
+          suffixIcon: toolbarAtEnd ? toolbar : null,
         ),
       ),
     );

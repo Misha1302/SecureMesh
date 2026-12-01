@@ -126,6 +126,132 @@ void main() {
     },
   );
 
+  testWidgets(
+    'desktop pane keeps search, folders and the verified active row independent',
+    (tester) async {
+      var trusted = true, desktop = true, activeKey = 'key-a';
+      late StateSetter update;
+      final calls = <String>[];
+      final chats = [
+        for (final name in ['a', 'b'])
+          {
+            'id': name,
+            'peerName': name == 'a' ? 'alice' : 'bob',
+            'peerDevice': 'device-$name',
+            'peerKey': 'key-$name',
+          },
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            drawer: const Drawer(child: Text('Menu destinations')),
+            body: StatefulBuilder(
+              builder: (_, rebuild) {
+                update = rebuild;
+                return Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 350,
+                    child: AccountHub(
+                      desktopPane: desktop,
+                      russian: false,
+                      profile: {
+                        'trustState': 'DEVICE_TRUSTED',
+                        'group': 'a',
+                        'peerName': 'alice',
+                        'peerDevice': 'device-a',
+                        'peerKey': activeKey,
+                        'chatFolders': {
+                          'Team': ['b'],
+                        },
+                      },
+                      api: (route, {data}) async {
+                        calls.add(route);
+                        return switch (route) {
+                          '/v1/users/me' => {
+                            'trustState': trusted
+                                ? 'DEVICE_TRUSTED'
+                                : 'DEVICE_PENDING_TRUST',
+                            'userId': 'u',
+                          },
+                          '/v1/conversations' => chats,
+                          _ => [],
+                        };
+                      },
+                      crypto: (_, [args = const {}]) async => {},
+                      openChat: (_, _, _, _) async =>
+                          fail('Filtering cannot open a chat'),
+                      saveProfile: (_) async {},
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final search = find.byKey(const ValueKey('search-chats'));
+      final active = find.byKey(const ValueKey('chat-a'));
+      expect(find.byType(InboxFolderTab), findsNothing);
+      expect(tester.widget<ListTile>(active).selected, isTrue);
+      expect(tester.getSize(active).height, lessThan(61));
+      expect(
+        tester.getCenter(find.text('Team')).dx,
+        lessThan(tester.getTopLeft(search).dx),
+      );
+      final initial = calls.length;
+      await tester.enterText(search, 'no_match');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching chats'), findsOneWidget);
+      await tester.enterText(search, '@BOB');
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      expect(find.text('bob'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(active).selected, isTrue);
+      await tester.tap(find.text('Team'));
+      await tester.pumpAndSettle();
+      expect(active, findsNothing);
+      await tester.tap(find.text('All'));
+      await tester.pumpAndSettle();
+      update(() => activeKey = 'changed');
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListTile>(active).selected, isFalse);
+      expect(calls.length, initial);
+      await tester.tap(find.byTooltip('Chats menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New chat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Main menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Menu destinations'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'bob');
+      update(() => desktop = false);
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+      expect(find.text('alice'), findsOneWidget);
+      update(() => desktop = true);
+      await tester.pumpAndSettle();
+      trusted = false;
+      await tester.tap(find.byTooltip('Chats menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Refresh'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Main menu'), findsOneWidget);
+      expect(find.text('Team'), findsNothing);
+      expect(search, findsNothing);
+      expect(find.text('alice'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('narrow inbox supports large text and system back from search', (
     tester,
   ) async {
