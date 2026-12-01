@@ -223,8 +223,8 @@ class _ArchivePageState extends State<_ArchivePage>
                 children: [
                   Text(
                     tr(
-                      'Выберите копию .db, сделанную после закрытия SecureMesh на исходном устройстве. Новые сообщения могут остаться в отдельном журнале WAL. По одному файлу полноту снимка проверить невозможно.',
-                      'Choose a .db copy made after closing SecureMesh on the source device. Recent messages may still be in a separate WAL journal. One file alone cannot establish completeness.',
+                      'Выберите копию .db стандартного профиля, сделанную после закрытия SecureMesh на исходном устройстве. Новые сообщения могут остаться в отдельном журнале WAL. По одному файлу полноту снимка проверить невозможно.',
+                      'Choose a Standard profile .db copy made after closing SecureMesh on the source device. Recent messages may still be in a separate WAL journal. One file alone cannot establish completeness.',
                     ),
                   ),
                   const SizedBox(height: 12),

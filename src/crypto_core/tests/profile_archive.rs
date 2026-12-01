@@ -114,3 +114,59 @@ fn interrupted_archive_copy_retries_without_changing_original_or_pending_message
     drop(reopened);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn archive_index_and_saved_page_cursor_require_a_supported_profile() {
+    let path = std::env::temp_dir().join(format!("securemesh-policy-{}.db", Uuid::new_v4()));
+    let file = path.to_str().unwrap();
+    let pass = "fixture-only-policy-passphrase";
+    let read = |request: Value| securemesh_crypto::api::command(file.into(), request.to_string());
+    let index = json!({"op":"archive_read","passphrase":pass});
+
+    let client = NativeClient::open(file.into(), pass.into()).unwrap();
+    client
+        .execute(json!({"op":"init","identity":"policy-fixture"}).to_string())
+        .unwrap();
+    let set_profile = |profile: Value| {
+        client
+            .execute(json!({"op":"profile_put","profile":profile}).to_string())
+            .unwrap();
+    };
+    set_profile(json!({"username":"archive-fixture","securityProfile":"standard"}));
+    let db = Connection::open(file).unwrap();
+    db.pragma_update(None, "key", pass).unwrap();
+    db.execute(
+        "INSERT INTO authored(group_id,id,event) VALUES('g','one',?)",
+        [json!({"text":"fixture body","localTimeMs":501}).to_string()],
+    )
+    .unwrap();
+    drop(db);
+    let list: Value = serde_json::from_str(&read(index.clone()).unwrap()).unwrap();
+    let page = json!({"op":"archive_read","passphrase":pass,"group":"g","cursor":list["chats"][0]["cursor"]});
+    let history: Value = serde_json::from_str(&read(page.clone()).unwrap()).unwrap();
+    assert_eq!(history["messages"][0]["text"], "fixture body");
+
+    // Model snapshots supplied by other versions. Reuse an already issued
+    // cursor so each independent read must apply the current file's policy.
+    for profile in [
+        json!({"securityProfile":"high"}),
+        json!({"securityProfile":"maximum"}),
+        json!({"securityProfile":"future"}),
+        json!({"securityProfile":null}),
+        json!([]),
+    ] {
+        set_profile(profile);
+        let before = std::fs::read(&path).unwrap();
+        let outcomes = [read(index.clone()).err(), read(page.clone()).err()];
+        assert_eq!(
+            outcomes,
+            [
+                Some("CRYPTO_OR_STORE_REJECTED".into()),
+                Some("CRYPTO_OR_STORE_REJECTED".into())
+            ]
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+    drop(client);
+    std::fs::remove_file(path).unwrap();
+}

@@ -7,7 +7,7 @@ use serde_json::json;
 pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     let pass = s(request, "passphrase")?;
     ensure!(pass.len() >= 16, "passphrase too short");
-    let db = Connection::open_with_flags(
+    let mut db = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
@@ -15,12 +15,21 @@ pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY;")?;
     let version: String = db.query_row("PRAGMA cipher_version", [], |r| r.get(0))?;
     ensure!(!version.is_empty(), "SQLCipher required");
+    // Bind the policy check and history projection to the same SQLCipher snapshot.
+    let snapshot = db.transaction()?;
+    let profile: Value = serde_json::from_str(&meta(&snapshot, "local_profile")?)?;
+    ensure!(
+        profile.is_object()
+            && profile
+                .get("securityProfile")
+                .is_none_or(|mode| mode == "standard"),
+        "unsupported archive security profile"
+    );
     if request.get("cursor").is_some() {
-        return Ok(history_page::read(&db, request)?.to_string());
+        return Ok(history_page::read(&snapshot, request)?.to_string());
     }
-    let profile: Value = serde_json::from_str(&meta(&db, "local_profile")?)?;
     let mut chats = Vec::new();
-    let mut query = db.prepare(
+    let mut query = snapshot.prepare(
         "SELECT group_id, max(own), max(incoming) FROM (
         SELECT group_id,max(rowid) AS own,0 AS incoming FROM authored GROUP BY group_id
         UNION ALL SELECT group_id,0,max(rowid) FROM incoming GROUP BY group_id
