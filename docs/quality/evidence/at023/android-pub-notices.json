@@ -1,0 +1,679 @@
+{
+  "apk_sha256": "da2f35b8587168af0931e7f8141cdf3a29e8bad80d2f088acfb7d96e38d85012",
+  "pubspec_lock_sha256": "8d2d239bfe45fa298a275607d02074604126775cb5ba23835372c3fdf665f9b9",
+  "decompressed_notices_sha256": "90553069ecbd1414895a38543a726d7d966c819cc658228ec6da90b2a6e7e60b",
+  "packages": {
+    "args": {
+      "version": "2.7.0",
+      "archive_hash_in_lock": "d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04",
+      "license_sha256": "dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791",
+      "notice_match": "named"
+    },
+    "async": {
+      "version": "2.13.1",
+      "archive_hash_in_lock": "e2eb0491ba5ddb6177742d2da23904574082139b07c1e33b8503b9f46f3e1a37",
+      "license_sha256": "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73",
+      "notice_match": "named"
+    },
+    "audioplayers": {
+      "version": "6.8.1",
+      "archive_hash_in_lock": "2ba4bb2944baacbdd5372ff8254a8e7feb8c10d7739545e392f5605a8f618745",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "audioplayers_android": {
+      "version": "5.3.0",
+      "archive_hash_in_lock": "f5ff5b15620fbab8cb0849e9636c48e2b96c3f0f71723bbbe2ad3c761b205f05",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "audioplayers_darwin": {
+      "version": "6.5.0",
+      "archive_hash_in_lock": "1ca553add991384ecf421b9569da850f3ab2472ffb83f6970b0416365abc51be",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "audioplayers_linux": {
+      "version": "4.3.0",
+      "archive_hash_in_lock": "15178b726b7cdee5364d0463c8d445630c4e0fb7d26612b73c767e7d25de9417",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "audioplayers_platform_interface": {
+      "version": "7.2.0",
+      "archive_hash_in_lock": "765f6f0e6dca55cb471c9483fc77700564b3484d19198aca4ebb5147c6c85acb",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "audioplayers_web": {
+      "version": "5.3.0",
+      "archive_hash_in_lock": "ae1e0103c865a03e273f6d13d97b93f5595eac09915729cd5e37ef96e2857319",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "audioplayers_windows": {
+      "version": "4.4.1",
+      "archive_hash_in_lock": "a70ae82bba2dfcb6eb03dd4815d737a2d46d33ea5a96a03f535cfcaac490e413",
+      "license_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "notice_match": "named"
+    },
+    "boolean_selector": {
+      "version": "2.1.2",
+      "archive_hash_in_lock": "8aab1771e1243a5063b8b0ff68042d67334e3feab9e95b9490f9a6ebf73b42ea",
+      "license_sha256": "b71519245009a3b8f126196a5408ec031e216e8e0d985085958c6543f82a8a2a",
+      "notice_match": "named"
+    },
+    "build_cli_annotations": {
+      "version": "2.1.1",
+      "archive_hash_in_lock": "e563c2e01de8974566a1998410d3f6f03521788160a02503b0b1f1a46c7b3d95",
+      "license_sha256": "2ba6b4fdfeda37720de46a37ebe5c654fc2f62f9e31a1f1c548f3df4c56e5553",
+      "notice_match": "named"
+    },
+    "camera": {
+      "version": "0.12.2",
+      "archive_hash_in_lock": "4a0863bc142f6fbfdca19161205574fd8a8f00d4753b48d214c4dfbdcc534c51",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "camera_android_camerax": {
+      "version": "0.7.6+2",
+      "archive_hash_in_lock": "daefacb4c2c575426772a83ac312b93e2c49c003224962cddab904426dc04dbc",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "camera_avfoundation": {
+      "version": "0.11.1",
+      "archive_hash_in_lock": "971f7b4938ae761797dd667c078af92f1b6a1bb7760774c0cbcf9c9d4a14bdf1",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "camera_platform_interface": {
+      "version": "2.15.1",
+      "archive_hash_in_lock": "c22b8403d7925c6cc6a37fc0cf01f645c1400bdfb0e765f81373a3ac080d93e3",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "camera_web": {
+      "version": "0.3.6",
+      "archive_hash_in_lock": "54183db5a296cf29478dd150d7685b761f9e8eeb4a11114bcbc2792adea7cb3b",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "characters": {
+      "version": "1.4.1",
+      "archive_hash_in_lock": "faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b",
+      "license_sha256": "0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744",
+      "notice_match": "named"
+    },
+    "charcode": {
+      "version": "1.4.0",
+      "archive_hash_in_lock": "fb0f1107cac15a5ea6ef0a6ef71a807b9e4267c713bb93e00e92d737cc8dbd8a",
+      "license_sha256": "8a4dbe6d3ddcf937b18d1768d13f9ba718b45bcb43bc00a3b63eb160d264acf7",
+      "notice_match": "named"
+    },
+    "clock": {
+      "version": "1.1.3",
+      "archive_hash_in_lock": "e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "notice_match": "named"
+    },
+    "code_assets": {
+      "version": "2.2.0",
+      "archive_hash_in_lock": "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9",
+      "license_sha256": "21ae23b0b9ff67a2dc75ab085d1e8db8ac548c5faf370af17f28dd2ef3b52b7b",
+      "notice_match": "named"
+    },
+    "collection": {
+      "version": "1.19.1",
+      "archive_hash_in_lock": "2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76",
+      "license_sha256": "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73",
+      "notice_match": "named"
+    },
+    "cross_file": {
+      "version": "0.3.5+5",
+      "archive_hash_in_lock": "f141ea4f277af142a0356955707f6556f37b03947d39d55585981a06ca437bd6",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "crypto": {
+      "version": "3.0.8",
+      "archive_hash_in_lock": "e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4",
+      "license_sha256": "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888",
+      "notice_match": "named"
+    },
+    "csslib": {
+      "version": "1.0.2",
+      "archive_hash_in_lock": "09bad715f418841f976c77db72d5398dc1253c21fb9c0c7f0b0b985860b2d58e",
+      "license_sha256": "dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791",
+      "notice_match": "named"
+    },
+    "cupertino_ui": {
+      "version": "1.1.7",
+      "archive_hash_in_lock": "c3eaf7f5bdfee36deb0b14a4cbf7602f1b6b8d8b8576b81f38fc08c25881c94c",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "dart_webrtc": {
+      "version": "1.9.0",
+      "archive_hash_in_lock": "bf1e7e199af4668f874b4e49fa3cecc5ef6cbc374966ea41668d1bab62c924a2",
+      "license_sha256": "c09fdb792d75d09680fd33e32f5ef73689e771e81c7456e2c1c68dd530fef271",
+      "notice_match": "named"
+    },
+    "fake_async": {
+      "version": "1.3.3",
+      "archive_hash_in_lock": "5368f224a74523e8d2e7399ea1638b37aecfca824a3cc4dfdf77bf1fa905ac44",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "notice_match": "named"
+    },
+    "ffi": {
+      "version": "2.2.0",
+      "archive_hash_in_lock": "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45",
+      "license_sha256": "0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744",
+      "notice_match": "named"
+    },
+    "file": {
+      "version": "7.0.1",
+      "archive_hash_in_lock": "a3b4f84adafef897088c160faf7dfffb7696046cb13ae90b508c2cbc95d3b8d4",
+      "license_sha256": "f6df86b1412172537273e8e80ee2fb8a66aa7307ce0b39ea5ddab47ca41b8c49",
+      "notice_match": "named"
+    },
+    "file_selector": {
+      "version": "1.1.0",
+      "archive_hash_in_lock": "bd15e43e9268db636b53eeaca9f56324d1622af30e5c34d6e267649758c84d9a",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "file_selector_android": {
+      "version": "0.5.2+11",
+      "archive_hash_in_lock": "d670cd0ce77a2e785b18d8b4d0a8d6a222d6a813ec9b7ddf2790a1b4fb6fa92c",
+      "license_sha256": "8e139d4c7faa5e7a76752e743a745113f46e658071733bfae4914a04da12ae0e",
+      "notice_match": "compound"
+    },
+    "file_selector_ios": {
+      "version": "0.5.3+7",
+      "archive_hash_in_lock": "5b42ec0ef7626124b4624ea244341e9df780406793c204e89fa68a2e71af115c",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "file_selector_linux": {
+      "version": "0.9.4+1",
+      "archive_hash_in_lock": "da76400e7872ce7637ffdce12749ec24169c25f6195c28372208e65a24bcd2ab",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "file_selector_macos": {
+      "version": "0.9.5+2",
+      "archive_hash_in_lock": "d785431f1910aac8a50e5c492cae912320158030a88703c67b9ef7f1f96fd7ba",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "file_selector_platform_interface": {
+      "version": "2.7.0",
+      "archive_hash_in_lock": "35e0bd61ebcdb91a3505813b055b09b79dfdc7d0aee9c09a7ba59ae4bb13dc85",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "file_selector_web": {
+      "version": "0.9.5",
+      "archive_hash_in_lock": "73181fbc5257776d8ecaa6a94ab3c8e920ad143b9132a6d984a9271dfc6928d3",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "file_selector_windows": {
+      "version": "0.9.3+6",
+      "archive_hash_in_lock": "fbefc5fb92c6d3cbe8d284a2cd971b593bb07d2cd6da8557b81a862250b4acec",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "fixnum": {
+      "version": "1.1.1",
+      "archive_hash_in_lock": "b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be",
+      "license_sha256": "ff0b91d4f3c32b25cb6ec84985e8da89b0ba2a2b2f7eef353cda5e5423a20390",
+      "notice_match": "named"
+    },
+    "flutter_lints": {
+      "version": "6.0.0",
+      "archive_hash_in_lock": "3105dc8492f6183fb076ccf1f351ac3d60564bff92e20bfc4af9cc1651f4e7e1",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "flutter_plugin_android_lifecycle": {
+      "version": "2.0.35",
+      "archive_hash_in_lock": "3854fe5e3bff0b113c658f260b90c95dea17c92db0f2addeac2e343dd9969785",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "flutter_rust_bridge": {
+      "version": "2.13.0",
+      "archive_hash_in_lock": "ec69331e2335ab4d456c0a9fc700892c2c85b72b9c0cb39df3ecfe8833d5d5c8",
+      "license_sha256": "d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390",
+      "notice_match": "named"
+    },
+    "flutter_webrtc": {
+      "version": "1.7.0",
+      "archive_hash_in_lock": "be21e23bface65e18ed01ee912c6f2d5619f3fcee630755a2d76a2c22509d1af",
+      "license_sha256": "11a88e16f8841bf63a968da35e951edc8a27b2cfb6cdc2a49b00198678dd502b",
+      "notice_match": "named"
+    },
+    "hooks": {
+      "version": "2.2.0",
+      "archive_hash_in_lock": "eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f",
+      "license_sha256": "21ae23b0b9ff67a2dc75ab085d1e8db8ac548c5faf370af17f28dd2ef3b52b7b",
+      "notice_match": "named"
+    },
+    "html": {
+      "version": "0.15.7",
+      "archive_hash_in_lock": "43b67b8f43321ab066817dfac5619596c98bb1b61624e77203bb4351785f9699",
+      "license_sha256": "6ed8a26ed0f30589422f86356eed53bb6dacffc3e2fd4feddc944c4331945151",
+      "notice_match": "named"
+    },
+    "http": {
+      "version": "1.6.0",
+      "archive_hash_in_lock": "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "http_parser": {
+      "version": "4.1.2",
+      "archive_hash_in_lock": "178d74305e7866013777bab2c3d8726205dc5a4dd935297175b19a23a2e66571",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "intl": {
+      "version": "0.20.3",
+      "archive_hash_in_lock": "1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867",
+      "license_sha256": "7e124af6a556f045cb3a20cafbdaa31602ac2c82cbcb3c3b15faaaf514b06028",
+      "notice_match": "named"
+    },
+    "jni": {
+      "version": "1.1.2",
+      "archive_hash_in_lock": "2e91e6087291affd10b31b6c872f3e3ac7dc5d93b51b5ba485d930c8f08bde6c",
+      "license_sha256": "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6",
+      "notice_match": "named"
+    },
+    "jni_flutter": {
+      "version": "1.0.4+1",
+      "archive_hash_in_lock": "0dd33d67797560f66e961a6053882d4df54bd345bf063b8fe7ea133f7ad8b191",
+      "license_sha256": "b1fcb475d67817411f335ac92872507011e574c4cb29cfdaaf7707b75641932c",
+      "notice_match": "named"
+    },
+    "jni_util": {
+      "version": "1.0.0",
+      "archive_hash_in_lock": "1ba86da04a5f2bf18fde2edb235587e70c5b0fc5bd4ba955f46b00942c3fc35f",
+      "license_sha256": "b1fcb475d67817411f335ac92872507011e574c4cb29cfdaaf7707b75641932c",
+      "notice_match": "named"
+    },
+    "leak_tracker": {
+      "version": "11.0.2",
+      "archive_hash_in_lock": "33e2e26bdd85a0112ec15400c8cbffea70d0f9c3407491f672a2fad47915e2de",
+      "license_sha256": "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6",
+      "notice_match": "named"
+    },
+    "leak_tracker_flutter_testing": {
+      "version": "3.0.10",
+      "archive_hash_in_lock": "1dbc140bb5a23c75ea9c4811222756104fbcd1a27173f0c34ca01e16bea473c1",
+      "license_sha256": "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6",
+      "notice_match": "named"
+    },
+    "leak_tracker_testing": {
+      "version": "3.0.2",
+      "archive_hash_in_lock": "8d5a2d49f4a66b49744b23b018848400d23e54caf9463f4eb20df3eb8acb2eb1",
+      "license_sha256": "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6",
+      "notice_match": "named"
+    },
+    "lints": {
+      "version": "6.1.0",
+      "archive_hash_in_lock": "12f842a479589fea194fe5c5a3095abc7be0c1f2ddfa9a0e76aed1dbd26a87df",
+      "license_sha256": "421fe78c3b5df297f8b4ab2c74f2450a274ee6d245a113091f6b9f90570af193",
+      "notice_match": "named"
+    },
+    "listen": {
+      "version": "1.0.1",
+      "archive_hash_in_lock": "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "logger": {
+      "version": "2.8.0",
+      "archive_hash_in_lock": "2a0dc097e7b01d942475bdd552356db2d0f768b05540bd4b2b53f1840f2239a7",
+      "license_sha256": "bea3c025a4d1ec393c6b458d0118374d4faf9a2ebc9d48f642394a32c0b625a0",
+      "notice_match": "named"
+    },
+    "logging": {
+      "version": "1.3.0",
+      "archive_hash_in_lock": "c8245ada5f1717ed44271ed1c26b8ce85ca3228fd2ffdb75468ab01979309d61",
+      "license_sha256": "dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791",
+      "notice_match": "named"
+    },
+    "matcher": {
+      "version": "0.12.20",
+      "archive_hash_in_lock": "31bd099b47c10cd1aeb55146a2d46ce0277630ecef3f7dae54ad7873f36696cd",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "material_color_utilities": {
+      "version": "0.13.0",
+      "archive_hash_in_lock": "9c337007e82b1889149c82ed242ed1cb24a66044e30979c44912381e9be4c48b",
+      "license_sha256": "d103f246ef4c18dab8af0c1dcf6a8af884e5cff554da7261a48ac43c17d98f2e",
+      "notice_match": "named"
+    },
+    "material_ui": {
+      "version": "1.11.1",
+      "archive_hash_in_lock": "a6b19012df437a356cbc01f8ea22a105e07194c47c9a6009da0032a0ce35c4ab",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "meta": {
+      "version": "1.19.0",
+      "archive_hash_in_lock": "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9",
+      "license_sha256": "b71519245009a3b8f126196a5408ec031e216e8e0d985085958c6543f82a8a2a",
+      "notice_match": "named"
+    },
+    "objective_c": {
+      "version": "9.6.4",
+      "archive_hash_in_lock": "c965d264fd4b0b4dd402dce9d049b70656bf98d3ca108b9bc55d2544ceadbe5e",
+      "license_sha256": "1cda25a8de6880c5338de0b4a06ee89e8537c213eb1379c16a4c035bfd198b5c",
+      "notice_match": "named"
+    },
+    "package_config": {
+      "version": "3.0.0",
+      "archive_hash_in_lock": "ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d",
+      "license_sha256": "0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744",
+      "notice_match": "named"
+    },
+    "path": {
+      "version": "1.9.1",
+      "archive_hash_in_lock": "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "path_provider": {
+      "version": "2.1.6",
+      "archive_hash_in_lock": "a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "path_provider_android": {
+      "version": "2.3.1",
+      "archive_hash_in_lock": "69cbd515a62b94d32a7944f086b2f82b4ac40a1d45bebfc00813a430ab2dabcd",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "path_provider_foundation": {
+      "version": "2.6.0",
+      "archive_hash_in_lock": "2a376b7d6392d80cd3705782d2caa734ca4727776db0b6ec36ef3f1855197699",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "path_provider_linux": {
+      "version": "2.2.2",
+      "archive_hash_in_lock": "58c2005f147315b11e9b4a7bc889cd5203e250cba8e3f012dae259b4972b5c16",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "path_provider_platform_interface": {
+      "version": "2.1.3",
+      "archive_hash_in_lock": "484838772624c3a4b94f1e44a3e19897fee738f2d5c4ce448443b0417f7c9dda",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "path_provider_windows": {
+      "version": "2.3.0",
+      "archive_hash_in_lock": "bd6f00dbd873bfb70d0761682da2b3a2c2fccc2b9e84c495821639601d81afe7",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "platform": {
+      "version": "3.2.0",
+      "archive_hash_in_lock": "a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec",
+      "license_sha256": "143839f62c9b7f88143ea9f688361c27050888acde7696b34e04414bd254fafc",
+      "notice_match": "named"
+    },
+    "plugin_platform_interface": {
+      "version": "2.1.8",
+      "archive_hash_in_lock": "4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "protobuf": {
+      "version": "6.1.0",
+      "archive_hash_in_lock": "13b6717366aa7ec3792dd62c19c7d33a785708224365f2db23c5ca01f1c1a0f2",
+      "license_sha256": "7e124af6a556f045cb3a20cafbdaa31602ac2c82cbcb3c3b15faaaf514b06028",
+      "notice_match": "named"
+    },
+    "pub_semver": {
+      "version": "2.2.1",
+      "archive_hash_in_lock": "261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "record": {
+      "version": "7.2.0",
+      "archive_hash_in_lock": "3bbb68002de8bb2fc7178b6c955254fa882e2fe4c33fa98db4b98dd662d8a1d6",
+      "license_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "notice_match": "named"
+    },
+    "record_android": {
+      "version": "2.3.0",
+      "archive_hash_in_lock": "68c8cb40628a460b2a8bdf746697bd798a71cca7b03b8dac20e752d50425900f",
+      "license_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "notice_match": "named"
+    },
+    "record_darwin": {
+      "version": "2.0.0",
+      "archive_hash_in_lock": "6ff6477febaa928ae3a294014f1254c766aaf6bb8f288f02cbe7cda1b9e9be87",
+      "license_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "notice_match": "named"
+    },
+    "record_linux": {
+      "version": "2.2.0",
+      "archive_hash_in_lock": "a2c1680b908c899e8198ad46e553adbfba4d66fe41c1314705cf3afb888f8033",
+      "license_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "notice_match": "named"
+    },
+    "record_platform_interface": {
+      "version": "2.2.0",
+      "archive_hash_in_lock": "970b2a2c4ac4dc666adca8a41fefc3c4b0c62ef1dfc3c46ba5400def7155ac1a",
+      "license_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "notice_match": "named"
+    },
+    "record_use": {
+      "version": "1.1.1",
+      "archive_hash_in_lock": "1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2",
+      "license_sha256": "1cda25a8de6880c5338de0b4a06ee89e8537c213eb1379c16a4c035bfd198b5c",
+      "notice_match": "named"
+    },
+    "record_web": {
+      "version": "2.2.0",
+      "archive_hash_in_lock": "15852c45e3ac621090d919373faa5400ddffaf28403525359041132526a02b1d",
+      "license_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "notice_match": "named"
+    },
+    "record_windows": {
+      "version": "2.4.0",
+      "archive_hash_in_lock": "c708162ff3195e4b8898242410b66233a5081699f519226c4afe985d1eb877e0",
+      "license_sha256": "b0cbe4a6717dc8286d44792bd905fdc49f179b80af8d1543e4194e61766803a3",
+      "notice_match": "named"
+    },
+    "source_span": {
+      "version": "1.10.2",
+      "archive_hash_in_lock": "56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "stack_trace": {
+      "version": "1.12.2",
+      "archive_hash_in_lock": "277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490",
+      "license_sha256": "ff0b91d4f3c32b25cb6ec84985e8da89b0ba2a2b2f7eef353cda5e5423a20390",
+      "notice_match": "named"
+    },
+    "stream_channel": {
+      "version": "2.1.4",
+      "archive_hash_in_lock": "969e04c80b8bcdf826f8f16579c7b14d780458bd97f56d107d3950fdbeef059d",
+      "license_sha256": "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73",
+      "notice_match": "named"
+    },
+    "stream_transform": {
+      "version": "2.1.2",
+      "archive_hash_in_lock": "a00e5f18bffc764f923e7dec1038527f7fe7a1791361a7117f0358193f13d53a",
+      "license_sha256": "ea97a7558a7bd7cee4e2355f7529e3cbebb0dcbb546ddb9a90f10c9eb6b08da5",
+      "notice_match": "named"
+    },
+    "string_scanner": {
+      "version": "1.4.1",
+      "archive_hash_in_lock": "921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43",
+      "license_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "notice_match": "named"
+    },
+    "synchronized": {
+      "version": "3.6.1+1",
+      "archive_hash_in_lock": "a77637ebe1460f3b48cac89a790d2eb634f0a8593cab0d3f340c6db174ba9b94",
+      "license_sha256": "6d07c6bb60afb906049d507e19fcc4c6b59e35c0dd0f8a7302e87b3fb0576900",
+      "notice_match": "named"
+    },
+    "term_glyph": {
+      "version": "1.2.2",
+      "archive_hash_in_lock": "7f554798625ea768a7518313e58f83891c7f5024f88e46e7182a4558850a4b8e",
+      "license_sha256": "ea97a7558a7bd7cee4e2355f7529e3cbebb0dcbb546ddb9a90f10c9eb6b08da5",
+      "notice_match": "named"
+    },
+    "test_api": {
+      "version": "0.7.14",
+      "archive_hash_in_lock": "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f",
+      "license_sha256": "ff1b9f0df9036c04be424b1e3ce12789bea880ad5ffc3a48e069ae2d40a087a4",
+      "notice_match": "named"
+    },
+    "typed_data": {
+      "version": "1.4.0",
+      "archive_hash_in_lock": "f9049c039ebfeb4cf7a7104a675823cd72dba8297f264b6637062516699fa006",
+      "license_sha256": "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73",
+      "notice_match": "named"
+    },
+    "url_launcher": {
+      "version": "6.3.2",
+      "archive_hash_in_lock": "f6a7e5c4835bb4e3026a04793a4199ca2d14c739ec378fdfe23fc8075d0439f8",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "url_launcher_android": {
+      "version": "6.3.33",
+      "archive_hash_in_lock": "611e87fb320b70d1dd721dc46af89c98aceccea9b31fde49e084591414e0c610",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "url_launcher_ios": {
+      "version": "6.4.2",
+      "archive_hash_in_lock": "8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "url_launcher_linux": {
+      "version": "3.2.3",
+      "archive_hash_in_lock": "10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "url_launcher_macos": {
+      "version": "3.2.6",
+      "archive_hash_in_lock": "5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "url_launcher_platform_interface": {
+      "version": "2.3.2",
+      "archive_hash_in_lock": "552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "url_launcher_web": {
+      "version": "2.4.3",
+      "archive_hash_in_lock": "85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "url_launcher_windows": {
+      "version": "3.1.6",
+      "archive_hash_in_lock": "6c5ad3f22cd4c38e089b81963b3cd7bb83b111b2df5dce008bb066162f42e429",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "uuid": {
+      "version": "4.6.0",
+      "archive_hash_in_lock": "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd",
+      "license_sha256": "ad3e5523e51004e94ba9ce728805b1b4242dbccdb65e62b523800e35a8a7cfdc",
+      "notice_match": "named"
+    },
+    "vector_math": {
+      "version": "2.4.3",
+      "archive_hash_in_lock": "92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "video_player": {
+      "version": "2.14.1",
+      "archive_hash_in_lock": "07ae1e03f2d4c8e2e9a75ee678f90acbc4506d4458a9c628512d119a1eee5754",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "video_player_android": {
+      "version": "2.13.0",
+      "archive_hash_in_lock": "dbae03b7d74b30f2265f0d0c97849b26d2763811bbe6440b93ccd2281041c03a",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "video_player_avfoundation": {
+      "version": "2.12.5",
+      "archive_hash_in_lock": "69782f89ed334b6a316d87ded16b07816d18e4c0952b69a88a1b502afb45fe3b",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "video_player_platform_interface": {
+      "version": "6.9.0",
+      "archive_hash_in_lock": "92c0fbabe20c788e71fd10d26cea998d0d253282e65d145aed0818731cf593ce",
+      "license_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "notice_match": "named"
+    },
+    "video_player_web": {
+      "version": "2.4.0",
+      "archive_hash_in_lock": "9f3c00be2ef9b76a95d94ac5119fb843dca6f2c69e6c9968f6f2b6c9e7afbdeb",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "vm_service": {
+      "version": "15.4.0",
+      "archive_hash_in_lock": "89b11d62e1040ee681af3b4f1c97a803ecbf010c6e8b9c5896ee5b08c3bf7b78",
+      "license_sha256": "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888",
+      "notice_match": "named"
+    },
+    "web": {
+      "version": "1.1.2",
+      "archive_hash_in_lock": "e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b",
+      "license_sha256": "aa913ff50d7542eb8cc35b9f48a80928ac6819ba9057f85d424655e3e8dc271c",
+      "notice_match": "named"
+    },
+    "webrtc_interface": {
+      "version": "1.6.0",
+      "archive_hash_in_lock": "f2ccdcb0a6f6cce9f202836dd5ddef3fc22b5e8506b25f92bb13c0a72bd16cc7",
+      "license_sha256": "9a3ad869cb4e3bc3ae6a0150c52245aaba87ea047fe97e53e698a4a40d097b90",
+      "notice_match": "named"
+    },
+    "xdg_directories": {
+      "version": "1.1.0",
+      "archive_hash_in_lock": "7a3f37b05d989967cdddcbb571f1ea834867ae2faa29725fd085180e0883aa15",
+      "license_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "notice_match": "named"
+    },
+    "yaml": {
+      "version": "3.1.4",
+      "archive_hash_in_lock": "f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea",
+      "license_sha256": "d47b93335401b052d79a2f5a3710e4cf7b5aed782faedf84d40fbdd6eb934ec7",
+      "notice_match": "named"
+    },
+    "zxing2": {
+      "version": "0.2.4",
+      "archive_hash_in_lock": "2677c49a3b9ca9457cb1d294fd4bd5041cac6aab8cdb07b216ba4e98945c684f",
+      "license_sha256": "d2bfc0fd9aae0a7d4cdab8ea024c75881c0ab38332683539f7f26ea88fec9ca2",
+      "notice_match": "named"
+    }
+  }
+}
