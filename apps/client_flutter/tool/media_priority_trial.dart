@@ -65,25 +65,43 @@ Future<Map<String, dynamic>> measureMediaPriority(
     final stagedEpoch = first['epoch'] as int;
     await crypto[0]('stage_rekey', {'group': group, 'id': rekey});
     int? firstReceived, epochQueued;
+    final reverse = newUuid();
+    var reverseOffered = false;
     int? foregroundBytes;
-    Future<void> tick() =>
-        Future.wait([for (final pump in pumps) pump.tick(group)]).then((_) {});
+    Future<void> tick() async {
+      await Future.wait([for (final pump in pumps) pump.tick(group)]);
+    }
+
+    Future<bool> received(int client, String id, String text) async {
+      final rows =
+          (await crypto[client]('history', {'group': group}))['events'] as List;
+      return rows
+              .where((row) => row['id'] == id && row['text'] == text)
+              .length ==
+          1;
+    }
+
+    Future<bool> delivered(int client, Set<String> ids) async {
+      final rows =
+          (await crypto[client]('timeline', {'group': group}))['messages']
+              as List;
+      return rows
+              .where(
+                (row) =>
+                    ids.contains(row['id']) && row['status'] == 'delivered',
+              )
+              .length ==
+          ids.length;
+    }
+
     for (;;) {
       if (clocks.elapsedMilliseconds - start >= 180000) {
         throw TimeoutException('Foreground did not drain');
       }
       await tick();
-      final timeline =
-          (await crypto[0]('timeline', {'group': group}))['messages'] as List;
-      final history =
-          (await crypto[1]('history', {'group': group}))['events'] as List;
-      bool received(String id, String text) =>
-          history
-              .where((row) => row['id'] == id && row['text'] == text)
-              .length ==
-          1;
-      if (received(firstText, 'Priority before rekey')) {
-        firstReceived ??= clocks.elapsedMilliseconds - start;
+      if (firstReceived == null &&
+          await received(1, firstText, 'Priority before rekey')) {
+        firstReceived = clocks.elapsedMilliseconds - start;
       }
       if (epochQueued == null &&
           (await crypto[0]('outbox_pending'))['pending'] == false) {
@@ -93,19 +111,24 @@ Future<Map<String, dynamic>> measureMediaPriority(
           'text': 'Priority after rekey',
         });
         epochQueued = next['epoch'] as int;
-        if (epochQueued != (stagedEpoch + 1)) {
+        if (epochQueued != stagedEpoch + 1) {
           throw StateError('Post-commit epoch was not used');
         }
       }
-      if (received(afterRekey, 'Priority after rekey') &&
-          timeline
-                  .where(
-                    (row) =>
-                        (row['id'] == firstText || row['id'] == afterRekey) &&
-                        row['status'] == 'delivered',
-                  )
-                  .length ==
-              2) {
+      if (!reverseOffered &&
+          await received(1, afterRekey, 'Priority after rekey')) {
+        await crypto[1]('queue', {
+          'group': group,
+          'id': reverse,
+          'text': 'Receiver reply',
+        });
+        reverseOffered = true;
+      }
+      // The reply needs a processed ACK from the device doing the upload.
+      if (reverseOffered &&
+          await received(0, reverse, 'Receiver reply') &&
+          await delivered(0, {firstText, afterRekey}) &&
+          await delivered(1, {reverse})) {
         foregroundBytes = acknowledgedBytes;
         break;
       }
@@ -151,7 +174,7 @@ Future<Map<String, dynamic>> measureMediaPriority(
     }
     return {
       'outcome': 'PASS',
-      'expected_server_ids': [firstText, rekey, afterRekey, fileId],
+      'expected_server_ids': [firstText, rekey, afterRekey, reverse, fileId],
       'file_bytes': file.length,
       'sealed_bytes': sealed.length,
       'upload_bytes_before_offer': SessionBlobs.block,

@@ -78,7 +78,7 @@ def check_media_order(postgres, database, group, expected):
     rows = postgres('psql', '-U', 'securemesh', '-d', database, '-v', 'ON_ERROR_STOP=1',
                     '-Atc', sql, capture_output=True, text=True).stdout.splitlines()
     return rows == [f'{uuid.UUID(message)}|{kind}' for message, kind in
-                    zip(expected, (1, 3, 1, 1), strict=True)]
+                    zip(expected, (1, 3, 1, 1, 1), strict=True)]
 
 
 def simulate_outage(root, process, setup, seed, check_server):
