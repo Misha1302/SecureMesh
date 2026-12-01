@@ -20,7 +20,7 @@ class InventoryTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         files = [p for _, origin, working, _, _ in inventory.REGISTERS for p in (origin, working)]
-        files += [inventory.SEC_DIR / "SEC_CRITERIA_RU.md", inventory.SEC_DIR / "RELEASE_MATRIX.json",
+        files += ["AGENTS.md", inventory.SEC_DIR / "SEC_CRITERIA_RU.md", inventory.SEC_DIR / "RELEASE_MATRIX.json",
                   "tools/check_requirements.py", "tools/check_profile_release.py", "tools/check_completion.py"]
         for filename in files:
             dest = self.root / filename
@@ -36,6 +36,11 @@ class InventoryTest(unittest.TestCase):
     def completion(self):
         return subprocess.run([sys.executable, str(self.root / "tools/check_completion.py")],
                               capture_output=True, text=True, check=False)
+
+    def test_owner_instructions_survive_engineering_additions(self):
+        path = self.root / "AGENTS.md"
+        path.write_bytes(path.read_bytes().replace(b"Never invent", b"Always invent", 1))
+        self.assertIn("AGENTS: owner instructions differ from baseline", inventory.audit(self.root))
 
     def test_completion_rejects_empty_working_matrix(self):
         path = self.root / "reports/ACCEPTANCE_MATRIX.csv"

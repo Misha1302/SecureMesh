@@ -62,6 +62,11 @@ def sec_lines(path):
 
 def audit(root, security_spec=None):
     errors = []
+    # The owner instructions through the V3 addendum are immutable. Engineering
+    # routes may be appended after those exact baseline bytes (6091e44).
+    owner_prefix = (root / "AGENTS.md").read_bytes()[:3674]
+    if hashlib.sha256(owner_prefix).hexdigest() != "6955e4693a9a3ca25974698e22ac61ebe64ec3f26b58bd2bc71cbe47236a854b":
+        errors.append("AGENTS: owner instructions differ from baseline")
     for family, origin, working, fields, digest in REGISTERS:
         if family == "V2":
             original = re.findall(r"^- (V2-\d+) \[(P\d+)\]: (.*)$", (root / origin).read_text(), re.M)
