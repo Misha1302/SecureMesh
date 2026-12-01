@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Cold replacement/rollback drill with two disposable PostgreSQL instances and real encrypted media."""
+import argparse
 import base64
 import hashlib
 import json
@@ -52,8 +53,8 @@ def postgres(cluster, tool, *args, **kwargs):
 
 
 class Host(d.Server):
-    def __init__(self, source, password, mail, app_root, state, discriminator=None):
-        super().__init__('securemesh', legacy_bootstrap=False)
+    def __init__(self, source, password, mail, app_root, state, discriminator=None, api_dll=None):
+        super().__init__('securemesh', legacy_bootstrap=False, api_dll=api_dll)
         app_root.mkdir(exist_ok=True)
         self.settings = dict(
             ConnectionStrings__Database=f'Host=127.0.0.1;Port={port(source, 5432)};Database=securemesh;Username=securemesh;Password={password}',
@@ -89,10 +90,10 @@ def sync_page(group, token, cursor=None, expected=200):
         return payload
 
 
-def exercise(root, source, target, password, mail):
+def exercise(root, source, target, password, mail, previous_api):
     original, replacement = root / 'original-install', root / 'different-install'
     old_state, new_state = root / 'original-state', root / 'replacement-state'
-    with Host(source, password, mail, original, old_state):
+    with Host(source, password, mail, original, old_state, api_dll=previous_api):
         a,b = [d.account(root) for _ in range(2)]
         a['device'].pin(b['device']); b['device'].pin(a['device'])
         group = establish(a, b)
@@ -149,14 +150,18 @@ def exercise(root, source, target, password, mail):
         retry = d.request('/v1/messages', d.envelope(envelope, group), token=owner)
         assert retry['alreadyCommitted'] and retry['serverSequence'] == 2
     # Return to the untouched source before allowing new user writes on the target.
-    with Host(source, password, mail, original, old_state):
+    with Host(source, password, mail, original, old_state, api_dll=previous_api):
         assert sync_page(group, peer, cursor)['messages'][0]['clientMessageId'] == attachment['id']
+        assert sync_page(group, peer, page['nextCursor'])['messages'] == []
         assert blob(route, peer, 'GET', 200) == sealed
     print('PASS: independent PostgreSQL restore, old cursor resumed at seq 2, encrypted media verified, '
           'retry deduplicated and pre-write rollback to source passed; wrong ring/domain/device denied.')
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-api', type=Path, help='optional previous trusted API DLL for source and rollback hosts')
+    args = parser.parse_args()
     os.umask(0o077)
     images = [docker('compose', '--profile', 'mail', 'config', '--images', name,
                      cwd=d.ROOT, capture_output=True, text=True).stdout.strip() for name in ('db', 'mailpit')]
@@ -180,7 +185,7 @@ def main():
         d.BASE = f'https://127.0.0.1:{api_port}'
         os.environ['SECUREMESH_TEST_URLS'] = d.BASE
         os.environ['SECUREMESH_TEST_MAIL_HTTP_PORT'] = str(port(mail,8025))
-        exercise(Path(tmp), source, target, password, mail)
+        exercise(Path(tmp), source, target, password, mail, args.source_api)
 
 
 if __name__ == '__main__':
