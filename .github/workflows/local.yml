@@ -89,6 +89,15 @@ jobs:
           name: trial-${{ matrix.profile }}-${{ matrix.seed }}
           path: reports/evidence/native-netem-${{ matrix.profile }}-${{ matrix.seed }}-200.json
           if-no-files-found: error
+      - name: Compete with a real private upload on the GPRS link
+        if: matrix.profile == 'gprs' && matrix.seed == 7
+        run: .local/venv/bin/python tests/chaos-2g/native_run.py --media-priority --seeds 7
+      - if: always() && matrix.profile == 'gprs' && matrix.seed == 7
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-media-priority
+          path: reports/evidence/native-netem-media-gprs-7-2.json
+          if-no-files-found: error
       - if: always()
         run: make down
   linux:
