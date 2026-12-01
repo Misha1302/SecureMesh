@@ -40,6 +40,12 @@ class VideoObservationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             verify_playback(evidence)
 
+    def test_system_player_success_cannot_qualify_failed_app_playback(self):
+        evidence = self.evaluate(self.black, self.control, speaker='FAIL')
+        evidence['sameClipSystemPlayer'] = {'speakerTone': 'PASS'}
+        with self.assertRaises(RuntimeError):
+            verify_playback(evidence)
+
     def test_blind_observer_unreadable_or_nonblack_capture_cannot_pass(self):
         for screen, control in [(self.black, self.black), (self.black, b''), (b'', self.control),
                                 (self.control, self.control)]:

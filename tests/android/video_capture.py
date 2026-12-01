@@ -89,10 +89,14 @@ def speaker_reference(root):
     clip = root / 'speaker-control.wav'
     run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
         'sine=frequency=997:duration=5:sample_rate=48000', '-ac', '2', str(clip))
-    remote = '/data/local/tmp/securemesh-speaker-control.wav'
+    return system_playback_sample(clip, root / 'speaker-control.pcm')
+
+
+def system_playback_sample(clip, sample):
+    # Both files are synthetic fixtures on our disposable, calibrated emulator.
+    remote = '/data/local/tmp/securemesh-observer-' + clip.name
     ui.adb('push', str(clip), remote)
     try:
-        sample = root / 'speaker-control.pcm'
         with speaker_monitor(sample):
             ui.adb('shell', 'stagefright', '-a', '-o', remote)
             time.sleep(.5)
@@ -283,6 +287,7 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
                            '-of', 'json', str(clip)))
     duration = float(probe['format']['duration'])
     evidence['durationSeconds'] = duration
+    evidence['audioCodec'] = next((t['codec_name'] for t in probe['streams'] if t['codec_type'] == 'audio'), None)
     kinds = {stream['codec_type'] for stream in probe['streams']}
     if kinds != {'audio', 'video'} or not 9 <= duration <= 14:
         raise RuntimeError('Recorded video missing its sound track or duration bound')
@@ -290,7 +295,9 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
               '-vf', 'crop=iw/2:ih/2,scale=48:48', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
     pcm = run('ffmpeg', '-v', 'error', '-i', str(clip), '-vn', '-ac', '1',
               '-ar', '8000', '-f', 's16le', '-')
-    evidence.update(linuxGreenPixels=green_pixels(rgb), linuxMicrophoneTone=contains_tone(pcm))
+    input_windows = tone_windows(pcm, (733,))[733]
+    evidence.update(linuxGreenPixels=green_pixels(rgb), linuxMicrophoneTone=input_windows > 0,
+                    linuxMicrophoneWindows=input_windows)
     if evidence['linuxGreenPixels'] < 1000 or not evidence['linuxMicrophoneTone']:
         raise RuntimeError('Decoded media does not reproduce the synthetic lens and microphone')
 
@@ -316,7 +323,19 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     assess_screen(pixels, evidence)
     save()
     evidence.update(speakerObserver='INSUFFICIENT_EVIDENCE', speakerTone='INSUFFICIENT_EVIDENCE')
-    assess_speaker(sample, speaker_reference(root), evidence, duration)
+    reference = speaker_reference(root)
+    assess_speaker(sample, reference, evidence, duration)
+    if evidence['speakerTone'] == 'FAIL':
+        # Compare exactly the freshly captured, recipient-decrypted MP4 before
+        # fixture teardown. A reference-player result never changes the app verdict.
+        save()
+        reference_playback = {'speakerTone': 'INSUFFICIENT_EVIDENCE'}
+        evidence['sameClipSystemPlayer'] = reference_playback
+        try:
+            system_sample = system_playback_sample(clip, root / 'same-clip-speaker.pcm')
+            assess_speaker(system_sample, reference, reference_playback, duration)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            reference_playback['error'] = type(error).__name__
     verify_playback(evidence)
     print('PASS: Linux decoded the recorded tracks, Android played the test tone, '
           'and its protected window was black in a calibrated screenshot.')
