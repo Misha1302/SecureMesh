@@ -22,7 +22,7 @@ from process_spike import Device, PersistentDevice
 
 def exercise(root, origin, port, pin):
     device = Device(root)
-    name = "history_" + uuid.uuid4().hex[:10]
+    name = "w" * 22 + uuid.uuid4().hex[:10]  # 32 characters, the longest supported peer handle.
     recipient = "reader_" + uuid.uuid4().hex[:10]
     email, password = name + "@securemesh.test", secrets.token_urlsafe(24)
     endpoint = f"https://127.0.0.1:{port}"
@@ -98,11 +98,16 @@ def exercise(root, origin, port, pin):
                     toggle.click()
                     query = page.locator("#chat-search-query")
                     expect(query).to_be_focused()
+                    # Offline polling can report a problem after the first layout pass.
+                    expect(page.locator("#notice")).to_contain_text("Нет соединения", timeout=25_000)
                     # Different system font metrics change wrapping at this viewport.
                     for family in ("", "DejaVu Sans, sans-serif"):
                         page.evaluate("family => document.documentElement.style.fontFamily = family", family)
                         height = page.locator("#timeline").bounding_box()["height"]
                         assert height >= 320, f"390×844 chat search ({family or 'default'}): {height}px"
+                        expect(page.locator("#notice")).to_be_in_viewport(ratio=1)
+                        query.scroll_into_view_if_needed()
+                        expect(query).to_be_in_viewport(ratio=1)
                         expect(page.locator("#compose button")).to_be_in_viewport(ratio=1)
                     page.evaluate("document.documentElement.style.removeProperty('font-family')")
                     query.fill("ИГЛА")
