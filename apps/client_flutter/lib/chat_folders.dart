@@ -124,7 +124,7 @@ class InboxFolderTab extends StatelessWidget {
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -132,7 +132,7 @@ class InboxFolderTab extends StatelessWidget {
                       label,
                       style: TextStyle(
                         color: fg,
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -152,7 +152,7 @@ class InboxFolderTab extends StatelessWidget {
                         child: Text(
                           '$count',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: selected
                                 ? colors.onPrimary

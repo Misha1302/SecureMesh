@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/account_hub.dart';
 import 'package:securemesh_client/chat_folders.dart';
+import 'package:securemesh_client/profile_photo.dart';
 
 void main() {
   testWidgets(
@@ -19,6 +20,7 @@ void main() {
         for (final name in ['bob', 'alice', 'eve'])
           {'id': name, 'peerName': name, 'peerKey': name, 'peerDevice': name},
       ];
+      var contactsOpened = 0, unreadFromDirectory = 0;
       final profile = {
         'trustState': 'DEVICE_TRUSTED',
         'group': 'bob',
@@ -64,6 +66,8 @@ void main() {
                 '/v1/conversations' => chats,
                 _ => [],
               },
+              onShowContacts: () => contactsOpened++,
+              onUnreadChats: (count) => unreadFromDirectory = count,
               saveProfile: (_) async {},
               openChat: (_, _, _, _) async => throw StateError('unexpected'),
             ),
@@ -71,6 +75,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final shortcut = find.byTooltip('Open contacts');
+      final faces = tester.widgetList<PeerAvatar>(
+        find.descendant(of: shortcut, matching: find.byType(PeerAvatar)),
+      );
+      expect(faces.map((a) => a.username), unorderedEquals(['alice', 'bob']));
+      await tester.tap(shortcut);
+      expect(contactsOpened, 1);
+      expect(unreadFromDirectory, 1);
       expect(calls, ['conversation_previews']);
       expect(find.text('You: hello'), findsOneWidget);
       expect(find.text('Message with a spoiler'), findsOneWidget);

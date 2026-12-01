@@ -15,8 +15,10 @@ class OwnerProfileHeader extends StatefulWidget {
     required this.trusted,
     required this.api,
     this.expanded = false,
+    this.onPhotoEdited,
   });
   final bool russian, trusted, expanded;
+  final VoidCallback? onPhotoEdited;
   final String username, endpoint;
   final DisplayNameApi api;
 
@@ -115,8 +117,14 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
     }
     void editName() =>
         edit(DisplayNameEditor(api: widget.api, russian: widget.russian));
-    void editPhoto() =>
-        edit(ProfilePhotoEditor(api: widget.api, russian: widget.russian));
+    Future<void> editPhoto() async {
+      final owner = widget.api;
+      await edit(ProfilePhotoEditor(api: owner, russian: widget.russian));
+      if (mounted && widget.api == owner && widget.trusted) {
+        widget.onPhotoEdited?.call();
+      }
+    }
+
     void editText() =>
         edit(ProfileTextEditor(api: widget.api, russian: widget.russian));
 
@@ -136,13 +144,58 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
               width: double.infinity,
               child: Column(
                 children: [
-                  ExcludeSemantics(
-                    child: ChatAvatar(
-                      name: identity,
-                      image: photo,
-                      radius: widget.expanded ? 45 : 40,
+                  if (!widget.expanded && widget.trusted)
+                    Tooltip(
+                      message: tr('Фото профиля', 'Profile photo'),
+                      child: Semantics(
+                        button: true,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: editPhoto,
+                          child: ExcludeSemantics(
+                            child: Stack(
+                              children: [
+                                ChatAvatar(
+                                  name: identity,
+                                  image: photo,
+                                  radius: 45,
+                                ),
+                                PositionedDirectional(
+                                  end: 0,
+                                  bottom: 0,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: colors.primary,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: colors.surfaceContainerLow,
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: Icon(
+                                        Icons.camera_alt_rounded,
+                                        size: 15,
+                                        color: colors.onPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    ExcludeSemantics(
+                      child: ChatAvatar(
+                        name: identity,
+                        image: photo,
+                        radius: 45,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 10),
                   Text(
                     identity,
@@ -161,9 +214,9 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
             ),
             if (qr != null)
               PositionedDirectional(
-                end: 0,
+                start: 0,
                 top: 0,
-                child: IconButton(
+                child: IconButton.filledTonal(
                   icon: const Icon(Icons.qr_code_rounded),
                   tooltip: tr('QR-код профиля', 'Profile QR code'),
                   onPressed: () => showDialog<void>(

@@ -82,7 +82,7 @@ Color chatBackgroundColor(ColorScheme scheme, String value, {int dimming = 0}) {
     ),
     _ =>
       scheme.brightness == Brightness.dark
-          ? const Color(0xff111a23)
+          ? const Color(0xff141c29)
           : const Color(0xffe6eeed),
   };
   return Color.alphaBlend(Colors.black.withValues(alpha: dimming / 100), base);
@@ -93,19 +93,56 @@ class ChatContours extends CustomPainter {
   const ChatContours(this.ink);
   final Color ink;
 
+  // One staggered tile. All motifs are original, local vector outlines.
   static final _contours = Path()
-    ..moveTo(-28, 54)
-    ..cubicTo(4, 42, 18, 63, 39, 43)
-    ..cubicTo(56, 26, 73, 21, 94, 29)
-    ..moveTo(-26, 62)
-    ..cubicTo(9, 49, 21, 69, 45, 48)
-    ..cubicTo(64, 32, 77, 29, 90, 34)
-    ..moveTo(126, 111)
-    ..cubicTo(148, 97, 158, 105, 179, 87)
-    ..cubicTo(195, 72, 196, 60, 209, 54)
-    ..moveTo(132, 115)
-    ..cubicTo(155, 103, 166, 109, 185, 90)
-    ..cubicTo(199, 78, 201, 65, 212, 60);
+    // Orbit and crescent.
+    ..addOval(const Rect.fromLTWH(12, 14, 17, 17))
+    ..moveTo(13, 19)
+    ..cubicTo(-1, 21, 6, 32, 24, 27)
+    ..cubicTo(39, 23, 39, 16, 29, 17)
+    ..moveTo(69, 48)
+    ..cubicTo(51, 53, 56, 75, 74, 69)
+    ..cubicTo(63, 67, 60, 59, 69, 48)
+    // Camera, lens and viewfinder.
+    ..addRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(91, 13, 24, 16),
+        const Radius.circular(4),
+      ),
+    )
+    ..addOval(const Rect.fromLTWH(99, 17, 8, 8))
+    ..moveTo(95, 13)
+    ..lineTo(98, 9)
+    ..lineTo(104, 9)
+    ..lineTo(106, 13)
+    // Leaf and stem.
+    ..moveTo(18, 83)
+    ..quadraticBezierTo(12, 66, 34, 64)
+    ..quadraticBezierTo(35, 83, 18, 83)
+    ..moveTo(15, 88)
+    ..lineTo(29, 71)
+    // Envelope with folded flap.
+    ..addRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(102, 91, 22, 16),
+        const Radius.circular(3),
+      ),
+    )
+    ..moveTo(104, 94)
+    ..lineTo(113, 101)
+    ..lineTo(122, 94)
+    // Small glints between the larger shapes.
+    ..moveTo(55, 17)
+    ..lineTo(58, 12)
+    ..lineTo(60, 17)
+    ..lineTo(65, 19)
+    ..lineTo(60, 21)
+    ..lineTo(58, 26)
+    ..lineTo(55, 21)
+    ..lineTo(51, 19)
+    ..close()
+    ..addOval(const Rect.fromLTWH(113, 56, 4, 4))
+    ..addOval(const Rect.fromLTWH(62, 98, 3, 3));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -116,10 +153,10 @@ class ChatContours extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    for (var row = 0; row * 150.0 < size.height; row++) {
-      for (double x = row.isEven ? 0 : -104; x < size.width + 28; x += 224) {
+    for (var row = 0; row * 118.0 < size.height; row++) {
+      for (double x = row.isEven ? 0 : -68; x < size.width; x += 136) {
         canvas.save();
-        canvas.translate(x, row * 150.0);
+        canvas.translate(x, row * 118.0);
         canvas.drawPath(_contours, stroke);
         canvas.restore();
       }

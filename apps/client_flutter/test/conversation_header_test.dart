@@ -43,6 +43,16 @@ void main() {
         lessThan(105),
       );
       expect(tester.widget<Text>(find.text(name)).maxLines, 1);
+      final back = tester.getRect(find.byTooltip('Все чаты'));
+      final identity = tester.getRect(
+        find.byTooltip('Проверить ключи · $name'),
+      );
+      final actionsMenu = tester.getRect(find.byTooltip('Действия чата'));
+      expect(identity.left, greaterThan(back.right));
+      expect(identity.right, lessThan(actionsMenu.left));
+      expect(identity.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.text(name));
+      expect(actions.removeLast(), 'verify');
       expect(find.text('Ключи проверены'), findsOneWidget);
       await tester.tap(find.byTooltip('Все чаты'));
       for (final label in [

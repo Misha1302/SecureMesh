@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/conversation_composer.dart';
 import 'package:securemesh_client/conversation_timeline.dart';
-import 'package:securemesh_client/message_markup.dart';
 
 String en(String ru, String en) => en;
 
@@ -64,7 +63,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('message 45'), findsNothing);
-    final quote = find.text('In reply to: preview');
+    final quote = find.byTooltip('Show original message');
     await tester.tap(quote);
     await tester.pumpAndSettle();
     final original = find.text('message 45').hitTestable();
@@ -112,7 +111,7 @@ void main() {
       scroll.jumpTo(scroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
     }
-    final quote = find.text('In reply to: unavailable');
+    final quote = find.byTooltip('Show original message');
     await tester.tap(find.byTooltip('Message actions').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select'));
@@ -278,6 +277,8 @@ void main() {
       await tester.longPress(bubble);
       await tester.pumpAndSettle();
       final heart = find.byTooltip('Reply with Heart emoji');
+      final shade = find.byKey(const ValueKey('message-menu-shade'));
+      expect(tester.getSize(shade), const Size(320, 640));
       expect(heart, findsOneWidget);
       expect(tester.getRect(heart).left, inInclusiveRange(0, 320));
       expect(
@@ -290,6 +291,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(replies, [('id1', 'peer', '🙏')]);
       expect(heart, findsNothing);
+      expect(shade, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -554,12 +556,6 @@ void main() {
                 onVoice: () => actions.add('voice'),
                 onVideo: () => actions.add('video'),
                 videoSupported: true,
-                editor: MessageComposer(
-                  controller: controller,
-                  tr: en,
-                  onSubmitted: (_) {},
-                  onRecordVideo: () => actions.add('camera'),
-                ),
               ),
             ),
           ),
@@ -568,6 +564,12 @@ void main() {
       await render();
       final field = find.byType(TextField);
       expect(tester.getSize(field).width, greaterThan(195));
+      final mike = tester.getCenter(find.byTooltip('Record a voice note'));
+      final clip = tester.getCenter(find.byTooltip('Attachments'));
+      final camera = tester.getCenter(find.byTooltip('Record video message'));
+      expect(mike.dx, lessThan(tester.getCenter(field).dx));
+      expect(clip.dx, greaterThan(tester.getCenter(field).dx));
+      expect(camera.dx, greaterThan(clip.dx));
       for (final name in [
         'Attach file (up to 4 MiB)',
         'Record a voice note',
@@ -599,7 +601,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(actions, ['file', 'voice', 'video', 'camera', 'send', 'file']);
+      expect(actions, ['file', 'voice', 'video', 'video', 'send', 'file']);
       await tester.tap(field);
       final editable = tester.state<EditableTextState>(
         find.byType(EditableText),

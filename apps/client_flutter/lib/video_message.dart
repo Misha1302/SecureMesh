@@ -120,7 +120,7 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
   CameraController? camera;
   List<CameraDescription> cameras = const [];
   final elapsed = WidgetsBinding.instance.samplingClock.stopwatch();
-  bool paused = false, pauseUnavailable = false;
+  bool paused = false, pauseUnavailable = false, torchUnavailable = false;
   Route<void>? fullscreen;
   VideoPlayerController? player;
   Directory? folder;
@@ -148,6 +148,7 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
       ..reset();
     paused = false;
     pauseUnavailable = false;
+    torchUnavailable = false;
     final received = widget.received;
     if (received != null && !isLocalVideo(received)) {
       throw const FormatException();
@@ -248,6 +249,21 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
       orElse: () => cameras[(cameras.indexOf(current) + 1) % cameras.length],
     );
     await camera!.setDescription(next);
+    torchUnavailable = false;
+  }
+
+  Future<void> toggleTorch() async {
+    final cam = camera!;
+    try {
+      await cam.setFlashMode(
+        cam.value.flashMode == FlashMode.torch
+            ? FlashMode.off
+            : FlashMode.torch,
+      );
+    } catch (_) {
+      // A missing torch must leave camera recording and stop/review available.
+      torchUnavailable = cam.value.flashMode != FlashMode.torch;
+    }
   }
 
   Future<void> stop() async {
@@ -444,11 +460,18 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
         ? tr('Записать', 'Record')
         : tr('Отправить', 'Send');
     final cancel = tr('Отмена', 'Cancel');
-    final secondary = recording
-        ? (paused
-              ? tr('Продолжить запись', 'Resume recording')
-              : tr('Пауза записи', 'Pause recording'))
-        : tr('Переключить камеру', 'Switch camera');
+    final cam = camera;
+    final showTorch =
+        cam != null &&
+        cam.value.isInitialized &&
+        cam.description.lensDirection == CameraLensDirection.back &&
+        !torchUnavailable;
+    final torchOn = cam?.value.flashMode == FlashMode.torch;
+    final glassButton = IconButton.styleFrom(
+      backgroundColor: const Color(0xc5202c39),
+      foregroundColor: Colors.white,
+    );
+
     final elapsedTime = elapsed.elapsed;
     final recordProgress =
         (elapsedTime.inMilliseconds / videoRecordLimit.inMilliseconds).clamp(
@@ -458,7 +481,8 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
 
     Widget ring(double value, String label) => IgnorePointer(
       child: CircularProgressIndicator(
-        strokeWidth: 3,
+        strokeWidth: 2.5,
+        strokeCap: StrokeCap.round,
         value: value,
         color: Colors.white,
         backgroundColor: Colors.white24,
@@ -475,7 +499,7 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
               children: [
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(6),
                     child: Center(
                       child: AspectRatio(
                         aspectRatio: 1,
@@ -511,7 +535,7 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: Row(
                     children: [
                       if (preview != null)
@@ -538,30 +562,55 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
                             ],
                           ),
                         )
-                      else if (recording && !pauseUnavailable ||
-                          !recording && cameras.length > 1)
-                        IconButton(
-                          tooltip: secondary,
-                          onPressed: busy
-                              ? null
-                              : () => perform(
-                                  recording ? togglePause : switchCamera,
-                                ),
-                          icon: Icon(
-                            recording
-                                ? (paused
-                                      ? Icons.play_arrow_rounded
-                                      : Icons.pause_rounded)
-                                : Icons.cameraswitch_outlined,
+                      else ...[
+                        if (!recording && cameras.length > 1)
+                          IconButton(
+                            style: glassButton,
+                            tooltip: tr('Переключить камеру', 'Switch camera'),
+                            onPressed: busy
+                                ? null
+                                : () => perform(switchCamera),
+                            icon: const Icon(Icons.cameraswitch_outlined),
                           ),
-                        ),
-                      if (recording && pauseUnavailable)
-                        Expanded(
-                          child: Text(
-                            tr('Пауза недоступна', 'Pause unavailable'),
-                            style: const TextStyle(color: Colors.white),
+                        if (showTorch)
+                          IconButton(
+                            style: glassButton,
+                            tooltip: torchOn
+                                ? tr('Выключить фонарь', 'Turn torch off')
+                                : tr('Включить фонарь', 'Turn torch on'),
+                            onPressed: busy ? null : () => perform(toggleTorch),
+                            icon: Icon(
+                              torchOn
+                                  ? Icons.flash_on_rounded
+                                  : Icons.flash_off_rounded,
+                            ),
                           ),
-                        ),
+                        if (recording) ...[
+                          const Spacer(),
+                          if (pauseUnavailable)
+                            Flexible(
+                              child: Text(
+                                tr('Пауза недоступна', 'Pause unavailable'),
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            )
+                          else
+                            IconButton(
+                              style: glassButton,
+                              tooltip: paused
+                                  ? tr('Продолжить запись', 'Resume recording')
+                                  : tr('Пауза записи', 'Pause recording'),
+                              onPressed: busy
+                                  ? null
+                                  : () => perform(togglePause),
+                              icon: Icon(
+                                paused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                              ),
+                            ),
+                        ],
+                      ],
                       if (!recording && preview == null)
                         Expanded(
                           child: Text(
@@ -576,99 +625,114 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
-                  child: Material(
-                    color: const Color(0xff263544),
-                    borderRadius: BorderRadius.circular(28),
-                    child: Row(
-                      children: [
-                        if (preview != null) ...[
-                          IconButton(
-                            tooltip: cancel,
-                            onPressed: dismiss,
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                          Expanded(
-                            child: VideoProgressIndicator(
-                              preview,
-                              allowScrubbing: !busy,
-                              colors: const VideoProgressColors(
-                                playedColor: Color(0xff70c8ff),
-                                bufferedColor: Colors.white38,
-                                backgroundColor: Colors.white24,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 22,
-                              ),
+                  padding: const EdgeInsets.fromLTRB(8, 2, 6, 6),
+                  child: Stack(
+                    alignment: AlignmentDirectional.centerEnd,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 30),
+                        child: Material(
+                          color: const Color(0xf0202c39),
+                          borderRadius: BorderRadius.circular(26),
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 28),
+                            child: Row(
+                              children: [
+                                if (preview != null) ...[
+                                  IconButton(
+                                    tooltip: cancel,
+                                    onPressed: dismiss,
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
+                                  Expanded(
+                                    child: VideoProgressIndicator(
+                                      preview,
+                                      allowScrubbing: !busy,
+                                      colors: const VideoProgressColors(
+                                        playedColor: Color(0xff70c8ff),
+                                        bufferedColor: Colors.white38,
+                                        backgroundColor: Colors.white24,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 22,
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    child: Text(
+                                      clock(preview.value.duration),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ] else ...[
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      start: 14,
+                                      end: 6,
+                                    ),
+                                    child: Icon(
+                                      Icons.circle,
+                                      size: 9,
+                                      color: recording && !paused
+                                          ? const Color(0xffff666b)
+                                          : Colors.white54,
+                                    ),
+                                  ),
+                                  Text(
+                                    recording
+                                        ? "${clock(elapsedTime)}${tr(',', '.')}${elapsedTime.inMilliseconds ~/ 100 % 10}"
+                                        : clock(elapsedTime),
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                  Expanded(
+                                    child: TextButton(
+                                      onPressed: dismiss,
+                                      child: Text(
+                                        cancel,
+                                        style: const TextStyle(
+                                          color: Color(0xff8bd3ff),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Text(
-                              clock(preview.value.duration),
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                          ),
-                        ] else ...[
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              start: 14,
-                              end: 6,
-                            ),
-                            child: Icon(
-                              Icons.circle,
-                              size: 9,
-                              color: recording && !paused
-                                  ? const Color(0xffff666b)
-                                  : Colors.white54,
-                            ),
-                          ),
-                          Text(
-                            recording
-                                ? "${clock(elapsedTime)}${tr(',', '.')}${elapsedTime.inMilliseconds ~/ 100 % 10}"
-                                : clock(elapsedTime),
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          Expanded(
-                            child: TextButton(
-                              onPressed: dismiss,
-                              child: Text(
-                                cancel,
-                                style: const TextStyle(
-                                  color: Color(0xff8bd3ff),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        IconButton.filled(
-                          tooltip: primary,
-                          style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xff2588c9),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.square(50),
-                          ),
-                          onPressed: busy
-                              ? null
-                              : () => perform(
-                                  preview != null
-                                      ? () async =>
-                                            dismiss(await file.readAsBytes())
-                                      : recording
-                                      ? stop
-                                      : start,
-                                ),
-                          icon: Icon(
-                            preview != null
-                                ? Icons.send_rounded
-                                : recording
-                                ? Icons.stop_rounded
-                                : Icons.videocam_rounded,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      IconButton.filled(
+                        tooltip: primary,
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xff258bd0),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.square(66),
+                        ),
+                        onPressed: busy
+                            ? null
+                            : () => perform(
+                                preview != null
+                                    ? () async =>
+                                          dismiss(await file.readAsBytes())
+                                    : recording
+                                    ? stop
+                                    : start,
+                              ),
+                        icon: Icon(
+                          preview != null
+                              ? Icons.send_rounded
+                              : recording
+                              ? Icons.stop_rounded
+                              : Icons.videocam_rounded,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

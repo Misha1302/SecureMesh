@@ -356,7 +356,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   recentPosition,
                 )!
               : const Color(0xffdbf2d5))
-        : (dark ? const Color(0xff263342) : colors.surfaceContainerLowest);
+        : (dark ? const Color(0xff242e3a) : colors.surfaceContainerLowest);
     final metaColor = own && !selectedHere && !highlighted
         ? (dark ? const Color(0xffedf2ff) : const Color(0xff43694c))
         : colors.onSurfaceVariant;
@@ -398,247 +398,325 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
               label: own
                   ? '${tr('Ваше сообщение', 'Your message')}. $statusLabel'
                   : tr('Сообщение собеседника', 'Message from contact'),
-              child: MenuAnchor(
-                style: const MenuStyle(
-                  backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-                  surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
-                  elevation: WidgetStatePropertyAll(0),
-                  padding: WidgetStatePropertyAll(EdgeInsets.zero),
-                  alignment: AlignmentDirectional.bottomStart,
-                ),
-                consumeOutsideTap: true,
-                alignmentOffset: const Offset(0, 3),
-                menuChildren: [
-                  if (widget.onEmojiReply != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: _EmojiReplies(
-                        tr: tr,
-                        color: menuColor,
-                        onReply: (emoji) =>
-                            widget.onEmojiReply?.call(key.$2, key.$1, emoji),
-                      ),
+              child: _MessageBackdrop(
+                builder: (shade) => MenuAnchor(
+                  onClose: shade.hide,
+                  style: const MenuStyle(
+                    backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                    surfaceTintColor: WidgetStatePropertyAll(
+                      Colors.transparent,
                     ),
-                  Material(
-                    elevation: 3,
-                    color: menuColor,
-                    borderRadius: BorderRadius.circular(15),
-                    clipBehavior: Clip.antiAlias,
-                    child: SizedBox(
-                      width: math.min(232, MediaQuery.sizeOf(ctx).width - 32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (own) ...[
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(statusIcon, size: 18),
-                                  const SizedBox(width: 11),
-                                  Expanded(child: Text(statusLabel)),
-                                ],
-                              ),
-                            ),
-                            const Divider(height: 1),
-                          ],
-                          if (own &&
-                              m['status'] == 'queued' &&
-                              widget.onRetryQueue != null)
-                            MenuItemButton(
-                              autofocus: firstMenuAction(),
-                              leadingIcon: const Icon(Icons.refresh),
-                              onPressed: widget.onRetryQueue,
-                              child: Text(
-                                tr(
-                                  'Повторить отправку очереди',
-                                  'Retry sending queued messages',
+                    elevation: WidgetStatePropertyAll(0),
+                    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                    alignment: AlignmentDirectional.bottomStart,
+                  ),
+                  consumeOutsideTap: true,
+                  alignmentOffset: const Offset(0, 3),
+                  menuChildren: [
+                    if (widget.onEmojiReply != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: _EmojiReplies(
+                          tr: tr,
+                          color: menuColor,
+                          onReply: (emoji) =>
+                              widget.onEmojiReply?.call(key.$2, key.$1, emoji),
+                        ),
+                      ),
+                    Material(
+                      elevation: 3,
+                      color: menuColor,
+                      borderRadius: BorderRadius.circular(15),
+                      clipBehavior: Clip.antiAlias,
+                      child: SizedBox(
+                        width: math.min(232, MediaQuery.sizeOf(ctx).width - 32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (own) ...[
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
                                 ),
-                              ),
-                            ),
-                          if (widget.onReply != null)
-                            MenuItemButton(
-                              autofocus: firstMenuAction(),
-                              leadingIcon: const Icon(Icons.reply),
-                              onPressed: () =>
-                                  widget.onReply?.call(key.$2, key.$1),
-                              child: Text(tr('Ответить', 'Reply')),
-                            ),
-                          if (text != null)
-                            MenuItemButton(
-                              autofocus: firstMenuAction(),
-                              leadingIcon: const Icon(Icons.copy_outlined),
-                              onPressed: () =>
-                                  Clipboard.setData(ClipboardData(text: text)),
-                              child: Text(tr('Скопировать текст', 'Copy text')),
-                            ),
-                          if (text != null && touchMenu)
-                            MenuItemButton(
-                              autofocus: firstMenuAction(),
-                              leadingIcon: const Icon(Icons.select_all),
-                              onPressed: () => showDialog<void>(
-                                context: ctx,
-                                builder: (context) => AlertDialog(
-                                  title: Text(
-                                    tr('Выбрать текст', 'Select text'),
-                                  ),
-                                  content: SingleChildScrollView(
-                                    child: SelectableText(text),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(context),
-                                      child: Text(tr('Готово', 'Done')),
-                                    ),
+                                child: Row(
+                                  children: [
+                                    Icon(statusIcon, size: 18),
+                                    const SizedBox(width: 11),
+                                    Expanded(child: Text(statusLabel)),
                                   ],
                                 ),
                               ),
-                              child: Text(tr('Выбрать текст', 'Select text')),
-                            ),
-                          if (widget.onPin != null)
-                            MenuItemButton(
-                              autofocus: firstMenuAction(),
-                              leadingIcon: const Icon(Icons.push_pin_outlined),
-                              onPressed: () => setPin(m as Map, !isPinned),
-                              child: Text(
-                                isPinned
-                                    ? tr('Открепить', 'Unpin message')
-                                    : tr(
-                                        'Закрепить на устройстве',
-                                        'Pin on this device',
-                                      ),
+                              const Divider(height: 1),
+                            ],
+                            if (own &&
+                                m['status'] == 'queued' &&
+                                widget.onRetryQueue != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.refresh),
+                                onPressed: widget.onRetryQueue,
+                                child: Text(
+                                  tr(
+                                    'Повторить отправку очереди',
+                                    'Retry sending queued messages',
+                                  ),
+                                ),
                               ),
-                            ),
-                          if (widget.onSave != null)
+                            if (widget.onReply != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.reply),
+                                onPressed: () =>
+                                    widget.onReply?.call(key.$2, key.$1),
+                                child: Text(tr('Ответить', 'Reply')),
+                              ),
+                            if (text != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.copy_outlined),
+                                onPressed: () => Clipboard.setData(
+                                  ClipboardData(text: text),
+                                ),
+                                child: Text(
+                                  tr('Скопировать текст', 'Copy text'),
+                                ),
+                              ),
+                            if (text != null && touchMenu)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.select_all),
+                                onPressed: () => showDialog<void>(
+                                  context: ctx,
+                                  builder: (context) => AlertDialog(
+                                    title: Text(
+                                      tr('Выбрать текст', 'Select text'),
+                                    ),
+                                    content: SingleChildScrollView(
+                                      child: SelectableText(text),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: Text(tr('Готово', 'Done')),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                child: Text(tr('Выбрать текст', 'Select text')),
+                              ),
+                            if (widget.onPin != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(
+                                  Icons.push_pin_outlined,
+                                ),
+                                onPressed: () => setPin(m as Map, !isPinned),
+                                child: Text(
+                                  isPinned
+                                      ? tr('Открепить', 'Unpin message')
+                                      : tr(
+                                          'Закрепить на устройстве',
+                                          'Pin on this device',
+                                        ),
+                                ),
+                              ),
+                            if (widget.onSave != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(
+                                  Icons.bookmark_add_outlined,
+                                ),
+                                onPressed: () => save([m]),
+                                child: Text(tr('В избранное', 'Save message')),
+                              ),
                             MenuItemButton(
                               autofocus: firstMenuAction(),
                               leadingIcon: const Icon(
-                                Icons.bookmark_add_outlined,
+                                Icons.check_circle_outline,
                               ),
-                              onPressed: () => save([m]),
-                              child: Text(tr('В избранное', 'Save message')),
+                              onPressed: () => toggle(key),
+                              child: Text(
+                                selectedHere
+                                    ? tr('Снять выделение', 'Deselect')
+                                    : tr('Выделить', 'Select'),
+                              ),
                             ),
-                          MenuItemButton(
-                            autofocus: firstMenuAction(),
-                            leadingIcon: const Icon(Icons.check_circle_outline),
-                            onPressed: () => toggle(key),
-                            child: Text(
-                              selectedHere
-                                  ? tr('Снять выделение', 'Deselect')
-                                  : tr('Выделить', 'Select'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                builder: (context, controller, child) => GestureDetector(
-                  onTap: selected.isEmpty ? controller.open : null,
-                  onLongPress: controller.open,
-                  onSecondaryTapUp: (details) =>
-                      controller.open(position: details.localPosition),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(11, 5, 9, 5),
-                    child: Wrap(
-                      spacing: 6,
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      children: [
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (m['replyTo'] case {
-                              'id': String id,
-                              'sender': String sender,
-                            })
-                              Tooltip(
-                                message: tr(
-                                  'Перейти к оригиналу',
-                                  'Show original message',
-                                ),
-                                child: TextButton(
-                                  onPressed: selected.isEmpty
-                                      ? () => openQuote((sender, id))
-                                      : null,
-                                  style: TextButton.styleFrom(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    textStyle: Theme.of(ctx)
-                                        .textTheme
-                                        .labelMedium,
-                                  ),
-                                  child: Text(
-                                    tr('В ответ на: ', 'In reply to: ') +
-                                        widget.replyPreview(id, sender),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                            if (m['attachment']
-                                case final Map<String, dynamic> data)
-                              widget.attachment(ctx, key.$2, data)
-                            else
-                              MessageMarkup(
-                                text ?? '',
-                                tr: tr,
-                                selectable: !touchMenu,
-                                onContextMenu: controller.open,
-                              ),
                           ],
                         ),
-                        Tooltip(
-                          message: tr('Действия сообщения', 'Message actions'),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: selected.isEmpty
-                                ? controller.open
-                                : () => toggle(key),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 2,
-                                vertical: 3,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (clock != null)
-                                    Text(
-                                      clock,
-                                      style: Theme.of(ctx).textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: metaColor,
-                                            fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                  builder: (context, controller, child) {
+                    void openMenu({Offset? position}) {
+                      if (touchMenu && !controller.isOpen) shade.show();
+                      controller.open(position: position);
+                    }
+
+                    return GestureDetector(
+                      onTap: selected.isEmpty ? openMenu : null,
+                      onLongPress: openMenu,
+                      onSecondaryTapUp: (details) =>
+                          openMenu(position: details.localPosition),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          11,
+                          5,
+                          9,
+                          5,
+                        ),
+                        child: Wrap(
+                          spacing: 6,
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: [
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (m['replyTo'] case {
+                                  'id': String id,
+                                  'sender': String sender,
+                                })
+                                  Tooltip(
+                                    message: tr(
+                                      'Перейти к оригиналу',
+                                      'Show original message',
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 3),
+                                      child: Material(
+                                        color: Colors.black.withValues(
+                                          alpha: .1,
+                                        ),
+                                        borderRadius: BorderRadius.circular(5),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          onTap: selected.isEmpty
+                                              ? () => openQuote((sender, id))
+                                              : null,
+                                          child: Container(
+                                            padding:
+                                                const EdgeInsetsDirectional.fromSTEB(
+                                                  7,
+                                                  3,
+                                                  7,
+                                                  4,
+                                                ),
+                                            decoration: BoxDecoration(
+                                              border: BorderDirectional(
+                                                start: BorderSide(
+                                                  color: metaColor,
+                                                  width: 3,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  tr(
+                                                    'В ответ на сообщение',
+                                                    'In reply to',
+                                                  ),
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        color: metaColor,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  widget.replyPreview(
+                                                    id,
+                                                    sender,
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: metaColor,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
+                                        ),
+                                      ),
                                     ),
-                                  if (clock != null && (own || selectedHere))
-                                    const SizedBox(width: 3),
-                                  if (selectedHere || own || clock == null)
-                                    Icon(
-                                      selectedHere
-                                          ? Icons.check_circle
-                                          : own
-                                          ? statusIcon
-                                          : Icons.more_horiz,
-                                      size: 15,
-                                      color: metaColor,
-                                    ),
-                                ],
+                                  ),
+                                if (m['attachment']
+                                    case final Map<String, dynamic> data)
+                                  widget.attachment(ctx, key.$2, data)
+                                else
+                                  MessageMarkup(
+                                    text ?? '',
+                                    tr: tr,
+                                    selectable: !touchMenu,
+                                    onContextMenu: openMenu,
+                                  ),
+                              ],
+                            ),
+                            Tooltip(
+                              message: tr(
+                                'Действия сообщения',
+                                'Message actions',
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: selected.isEmpty
+                                    ? openMenu
+                                    : () => toggle(key),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                    vertical: 3,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (clock != null)
+                                        Text(
+                                          clock,
+                                          style: Theme.of(ctx)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: metaColor,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                      if (clock != null &&
+                                          (own || selectedHere))
+                                        const SizedBox(width: 3),
+                                      if (selectedHere || own || clock == null)
+                                        Icon(
+                                          selectedHere
+                                              ? Icons.check_circle
+                                              : own
+                                              ? statusIcon
+                                              : Icons.more_horiz,
+                                          size: 15,
+                                          color: metaColor,
+                                        ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -926,6 +1004,55 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
       ],
     );
   }
+}
+
+// The portal belongs to the message, so removing its row removes the shade too.
+class _MessageBackdrop extends StatefulWidget {
+  const _MessageBackdrop({required this.builder});
+
+  final Widget Function(OverlayPortalController) builder;
+
+  @override
+  State<_MessageBackdrop> createState() => _MessageBackdropState();
+}
+
+class _MessageBackdropState extends State<_MessageBackdrop> {
+  final controller = OverlayPortalController();
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: controller,
+    overlayChildBuilder: (_, layout) => IgnorePointer(
+      child: CustomPaint(
+        key: const ValueKey('message-menu-shade'),
+        painter: _BackdropPainter(
+          MatrixUtils.transformRect(
+            layout.childPaintTransform,
+            Offset.zero & layout.childSize,
+          ),
+        ),
+      ),
+    ),
+    child: widget.builder(controller),
+  );
+}
+
+class _BackdropPainter extends CustomPainter {
+  const _BackdropPainter(this.bubble);
+  final Rect bubble;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(RRect.fromRectAndRadius(bubble, const Radius.circular(8)));
+    canvas.drawPath(path, Paint()..color = const Color(0x70000000));
+  }
+
+  @override
+  bool shouldRepaint(_BackdropPainter oldDelegate) =>
+      oldDelegate.bubble != bubble;
 }
 
 class _EmojiReplies extends StatefulWidget {

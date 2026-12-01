@@ -19,6 +19,14 @@ class _SlowCamera extends CameraPlatform {
   late File output;
   int starts = 0, stops = 0, opens = 0;
 
+  FlashMode flash = FlashMode.off;
+  bool rejectTorch = false;
+  @override
+  Future<void> setFlashMode(int id, FlashMode mode) async {
+    if (rejectTorch) throw CameraException('UNSUPPORTED', 'Unsupported torch');
+    flash = mode;
+  }
+
   @override
   Future<int> createCameraWithSettings(
     CameraDescription camera,
@@ -196,8 +204,8 @@ void main() {
                       tr: (_, en) => en,
                       listCameras: () async => const [
                         CameraDescription(
-                          name: 'front',
-                          lensDirection: CameraLensDirection.front,
+                          name: 'rear',
+                          lensDirection: CameraLensDirection.back,
                           sensorOrientation: 0,
                         ),
                       ],
@@ -216,7 +224,13 @@ void main() {
       await waitFor('Record');
       final lens = tester.getSize(find.byType(ClipOval));
       expect(lens.width, lens.height);
-      expect(lens.width, greaterThan(340));
+      expect(lens.width, greaterThanOrEqualTo(365));
+      await tester.tap(find.byTooltip('Turn torch on'));
+      await tester.pump();
+      expect(camera.flash, FlashMode.torch);
+      await tester.tap(find.byTooltip('Turn torch off'));
+      await tester.pump();
+      expect(camera.flash, FlashMode.off);
       expect(find.textContaining('full frame is sent'), findsOneWidget);
       expect(find.byTooltip('Send'), findsNothing);
       await tester.tap(find.byTooltip('Record'));
@@ -225,6 +239,14 @@ void main() {
       camera.startReply.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 3800));
+      final pause = tester.getCenter(find.byTooltip('Pause recording'));
+      final stop = tester.getCenter(find.byTooltip('Stop'));
+      expect(pause.dx, greaterThan(300));
+      expect(pause.dy, lessThan(stop.dy));
+      expect(
+        tester.getCenter(find.byTooltip('Turn torch on')).dx,
+        lessThan(90),
+      );
       expect(find.text('0:11.8'), findsOneWidget);
       expect(find.byTooltip('Pause recording'), findsOneWidget);
       expect(find.byTooltip('Send'), findsNothing);
@@ -240,6 +262,10 @@ void main() {
       await tester.tap(find.text('Record again'));
       await waitFor('Record');
       expect(camera.opens, 2);
+      camera.rejectTorch = true;
+      await tester.tap(find.byTooltip('Turn torch on'));
+      await tester.pump();
+      expect(find.byTooltip('Turn torch on'), findsNothing);
       expect(find.text('0:00'), findsOneWidget);
       camera.startReply = Completer<void>();
       await tester.tap(find.byTooltip('Record'));

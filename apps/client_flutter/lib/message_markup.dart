@@ -206,13 +206,13 @@ class MessageComposer extends StatelessWidget {
     required this.tr,
     required this.onSubmitted,
     this.focusNode,
-    this.onRecordVideo,
+    this.leadingWhenEmpty,
   });
   final TextEditingController controller;
   final TranslateMarkup tr;
   final ValueChanged<String> onSubmitted;
   final FocusNode? focusNode;
-  final VoidCallback? onRecordVideo;
+  final Widget? leadingWhenEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -274,25 +274,27 @@ class MessageComposer extends StatelessWidget {
           focusedBorder: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
           counterText: '',
-          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          prefixIcon: ValueListenableBuilder<TextEditingValue>(
             valueListenable: controller,
-            builder: (_, value, formatting) {
-              if (value.text.isEmpty && onRecordVideo != null) {
-                final label = tr(
-                  'Записать видеосообщение',
-                  'Record video message',
-                );
-                return IconButton(
-                  tooltip: label,
-                  onPressed: onRecordVideo,
-                  icon: Icon(Icons.camera_alt_outlined, semanticLabel: label),
-                );
-              }
-              return formatting!;
-            },
+            builder: (_, value, formatting) =>
+                value.text.trim().isEmpty && leadingWhenEmpty != null
+                ? leadingWhenEmpty!
+                : formatting!,
             child: PopupMenuButton<MessageFormat>(
               tooltip: tr('Форматирование', 'Formatting'),
-              icon: const Icon(Icons.text_format_rounded, size: 20),
+              icon: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    width: 1.4,
+                  ),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: const SizedBox.square(
+                  dimension: 21,
+                  child: Icon(Icons.text_fields_rounded, size: 16),
+                ),
+              ),
               onSelected: apply,
               itemBuilder: (_) => [
                 for (final format in MessageFormat.values)

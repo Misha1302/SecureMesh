@@ -25,6 +25,48 @@ void main() {
     },
   );
 
+  testWidgets(
+    'settings search opens a matching section and restores the filtered menu',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsHierarchy(
+              russian: true,
+              sections: SettingsSection.values,
+              profileHeader: const SizedBox(height: 76),
+              summary: (section) =>
+                  section == SettingsSection.privacy ? 'Блокировка' : null,
+              content: (section) => [Text('detail-${section.name}')],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Поиск по настройкам'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'замки');
+      await tester.pumpAndSettle();
+      expect(find.text('Настроек не найдено'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'БЛОК');
+      await tester.pumpAndSettle();
+      expect(find.text('Язык'), findsNothing);
+      await tester.tap(find.text('Конфиденциальность'));
+      await tester.pumpAndSettle();
+      expect(find.text('detail-privacy'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'БЛОК',
+      );
+      expect(find.text('Язык'), findsNothing);
+      expect(find.text('Конфиденциальность'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Поиск по настройкам'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('own profile edits reload public fields on the current session', (
     tester,
   ) async {

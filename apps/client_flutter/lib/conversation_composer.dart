@@ -7,7 +7,8 @@ import 'voice_note.dart';
 class ConversationComposer extends StatelessWidget {
   const ConversationComposer({
     super.key,
-    required this.editor,
+    this.editor,
+    this.focusNode,
     required this.controller,
     required this.onSend,
     required this.onFile,
@@ -19,7 +20,10 @@ class ConversationComposer extends StatelessWidget {
     required this.videoSupported,
     required this.tr,
   });
-  final Widget editor;
+
+  /// Replaces the editor while a draft is loading or being recovered.
+  final Widget? editor;
+  final FocusNode? focusNode;
   final TextEditingController controller;
   final VoidCallback? onSend, onFile, onVoice, onVideo, onPastePhoto;
   final Future<void> Function(ValueNotifier<VoiceHold>)? onVoiceHold;
@@ -46,102 +50,130 @@ class ConversationComposer extends StatelessWidget {
         ),
       (voice, Icons.mic_none, onVoice),
     ];
+    final dark = colors.brightness == Brightness.dark;
+    // Keep the mic in place when recording temporarily disables attachments.
+    final cameraAtEnd = videoSupported && editor == null;
+    Widget mic({required bool filled}) => _HoldMicButton(
+      key: microphoneKey,
+      label: voice,
+      tap: onVoice,
+      hold: onVoiceHold,
+      filled: filled,
+    );
+    final editorWidget =
+        editor ??
+        MessageComposer(
+          controller: controller,
+          focusNode: focusNode,
+          tr: tr,
+          leadingWhenEmpty: cameraAtEnd ? mic(filled: false) : null,
+          onSubmitted: (_) => onSend?.call(),
+        );
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Material(
-              color: colors.brightness == Brightness.dark
-                  ? const Color(0xff22303e)
-                  : colors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(26),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  PopupMenuButton<int>(
-                    tooltip: attachments,
-                    icon: Icon(
-                      Icons.attach_file_rounded,
-                      semanticLabel: attachments,
+      padding: const EdgeInsetsDirectional.fromSTEB(6, 3, 6, 5),
+      child: Material(
+        color: dark ? const Color(0xff202d39) : colors.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .28)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: CallbackShortcuts(
+                bindings: {
+                  if (onFile != null) ...{
+                    const SingleActivator(
+                      LogicalKeyboardKey.keyO,
+                      control: true,
+                    ): onFile!,
+                    const SingleActivator(LogicalKeyboardKey.keyO, meta: true):
+                        onFile!,
+                  },
+                  if (onSend != null)
+                    for (final key in [
+                      LogicalKeyboardKey.enter,
+                      LogicalKeyboardKey.numpadEnter,
+                    ]) ...{
+                      SingleActivator(key, control: true): onSend!,
+                      SingleActivator(key, meta: true): onSend!,
+                    },
+                },
+                child: editorWidget,
+              ),
+            ),
+            PopupMenuButton<int>(
+              tooltip: attachments,
+              icon: Transform.rotate(
+                angle: .48,
+                child: Icon(
+                  Icons.attach_file_rounded,
+                  semanticLabel: attachments,
+                ),
+              ),
+              itemBuilder: (_) => [
+                for (var i = 0; i < media.length; i++)
+                  PopupMenuItem(
+                    value: i,
+                    enabled: media[i].$3 != null,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(media[i].$2),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text(media[i].$1)),
+                      ],
                     ),
-                    itemBuilder: (_) => [
-                      for (var i = 0; i < media.length; i++)
-                        PopupMenuItem(
-                          value: i,
-                          enabled: media[i].$3 != null,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(media[i].$2),
-                              const SizedBox(width: 12),
-                              Flexible(child: Text(media[i].$1)),
-                            ],
+                  ),
+              ],
+              onSelected: (i) => media[i].$3?.call(),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 1),
+              child: SizedBox.square(
+                dimension: 48,
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      backgroundColor: dark
+                          ? const Color(0xff2188c6)
+                          : const Color(0xff1579b5),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.square(40),
+                      maximumSize: const Size.square(40),
+                      // A 40dp painted disc keeps a 48dp touch target.
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                  ),
+                  child: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) {
+                      if (value.text.trim().isNotEmpty) {
+                        return IconButton.filled(
+                          tooltip: send,
+                          onPressed: onSend,
+                          icon: Icon(Icons.send_rounded, semanticLabel: send),
+                        );
+                      }
+                      if (cameraAtEnd) {
+                        return IconButton.filled(
+                          tooltip: video,
+                          onPressed: onVideo,
+                          icon: Icon(
+                            Icons.camera_alt_rounded,
+                            semanticLabel: video,
                           ),
-                        ),
-                    ],
-                    onSelected: (i) => media[i].$3?.call(),
+                        );
+                      }
+                      return mic(filled: true);
+                    },
                   ),
-                  Expanded(
-                    child: CallbackShortcuts(
-                      bindings: {
-                        if (onFile != null) ...{
-                          const SingleActivator(
-                            LogicalKeyboardKey.keyO,
-                            control: true,
-                          ): onFile!,
-                          const SingleActivator(
-                            LogicalKeyboardKey.keyO,
-                            meta: true,
-                          ): onFile!,
-                        },
-                        if (onSend != null)
-                          for (final key in [
-                            LogicalKeyboardKey.enter,
-                            LogicalKeyboardKey.numpadEnter,
-                          ]) ...{
-                            SingleActivator(key, control: true): onSend!,
-                            SingleActivator(key, meta: true): onSend!,
-                          },
-                      },
-                      child: editor,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 5),
-          SizedBox.square(
-            dimension: 48,
-            child: IconButtonTheme(
-              data: colors.brightness == Brightness.dark
-                  ? IconButtonThemeData(
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xff176fb5),
-                        foregroundColor: Colors.white,
-                      ),
-                    )
-                  : IconButtonTheme.of(context),
-              child: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: controller,
-                builder: (context, value, _) => value.text.trim().isEmpty
-                    ? _HoldMicButton(
-                        key: microphoneKey,
-                        label: voice,
-                        tap: onVoice,
-                        hold: onVoiceHold,
-                      )
-                    : IconButton.filled(
-                        tooltip: send,
-                        onPressed: onSend,
-                        icon: Icon(Icons.send_rounded, semanticLabel: send),
-                      ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -154,7 +186,9 @@ class _HoldMicButton extends StatefulWidget {
     required this.label,
     required this.tap,
     required this.hold,
+    required this.filled,
   });
+  final bool filled;
   final String label;
   final VoidCallback? tap;
   final Future<void> Function(ValueNotifier<VoiceHold>)? hold;
@@ -164,6 +198,9 @@ class _HoldMicButton extends StatefulWidget {
 
 class _HoldMicButtonState extends State<_HoldMicButton> {
   ValueNotifier<VoiceHold>? active;
+  int? pointer;
+  Offset origin = Offset.zero;
+
   Future<void> begin() async {
     final capture = widget.hold;
     if (capture == null || active != null) return;
@@ -179,7 +216,7 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
   void move(Offset delta) {
     final hold = active;
     if (hold == null || hold.value != VoiceHold.recording) return;
-    if (delta.dx <= -56 && delta.dx <= delta.dy) {
+    if (delta.dx.abs() >= 56 && delta.dx.abs() >= delta.dy.abs()) {
       hold.value = VoiceHold.cancelled;
     } else if (delta.dy <= -56) {
       hold.value = VoiceHold.locked;
@@ -198,7 +235,26 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
     message: widget.label,
     triggerMode: TooltipTriggerMode.manual,
     child: Listener(
-      onPointerCancel: (_) {
+      onPointerDown: (event) {
+        if (pointer != null) return;
+        pointer = event.pointer;
+        origin = event.position;
+      },
+      onPointerMove: (event) {
+        if (pointer == event.pointer) move(event.position - origin);
+      },
+      onPointerUp: (event) {
+        if (pointer != event.pointer) return;
+        pointer = null;
+        // A platform can coalesce the last movement and the lift. Apply
+        // its displacement before deciding whether to show the preview.
+        move(event.position - origin);
+        final hold = active;
+        if (hold?.value == VoiceHold.recording) hold!.value = VoiceHold.preview;
+      },
+      onPointerCancel: (event) {
+        if (pointer != event.pointer) return;
+        pointer = null;
         final hold = active;
         if (hold?.value == VoiceHold.recording) {
           hold!.value = VoiceHold.cancelled;
@@ -209,17 +265,15 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
         onLongPressStart: widget.hold == null && active == null
             ? null
             : (_) => begin(),
-        onLongPressMoveUpdate: (d) => move(d.offsetFromOrigin),
-        onLongPressEnd: (_) {
-          final hold = active;
-          if (hold?.value == VoiceHold.recording) {
-            hold!.value = VoiceHold.preview;
-          }
-        },
-        child: IconButton.filled(
-          onPressed: widget.tap,
-          icon: Icon(Icons.mic_none, semanticLabel: widget.label),
-        ),
+        child: widget.filled
+            ? IconButton.filled(
+                onPressed: widget.tap,
+                icon: Icon(Icons.mic_none_rounded, semanticLabel: widget.label),
+              )
+            : IconButton(
+                onPressed: widget.tap,
+                icon: Icon(Icons.mic_none_rounded, semanticLabel: widget.label),
+              ),
       ),
     ),
   );

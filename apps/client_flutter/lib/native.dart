@@ -58,7 +58,9 @@ import 'transport.dart';
 class CryptoFailure implements Exception {}
 
 class ClientApp extends StatefulWidget {
-  const ClientApp({super.key});
+  const ClientApp({super.key, this.videoCaptureAvailable});
+
+  final bool? videoCaptureAvailable;
   @override
   State<ClientApp> createState() => _ClientAppState();
 }
@@ -176,6 +178,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   bool sending = false;
   int generation = 0;
   int directoryRevision = 0;
+  int unreadChats = 0, ownerPhotoRevision = 0;
   final directoryLabels =
       <(Object?, Object?, Object?), ({String? name, String? photo})>{};
 
@@ -1294,6 +1297,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     archiveEvents.add(ArchiveEvent.lock);
     closeInlineMedia();
     generation++;
+    unreadChats = 0;
+    ownerPhotoRevision = 0;
     directoryLabels.clear();
     declinedRoster.clear();
     navigator.currentState?.popUntil((route) => route.isFirst);
@@ -1438,6 +1443,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     api: (route, {data}) => api(route, data: data),
     channelApi: session!.request,
     onDirectory: updateDirectoryLabels,
+    onShowContacts: () => selectTab(contactsTab),
+    onUnreadChats: (count) {
+      if (mounted && unreadChats != count) setState(() => unreadChats = count);
+    },
     onMute: (Platform.isAndroid || Platform.isLinux)
         ? (group, muted) =>
               changeNotificationPolicy((prefs) => prefs.setMute(group, muted))
@@ -1603,9 +1612,18 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         final wide = width >= 980;
         final rail = width >= 760 && store != null;
         final compactChat = inChat && !rail;
+        final floatingTabs = store != null && !rail && !compactChat;
+        final trustedOwner =
+            profile?['trustState'] == 'DEVICE_TRUSTED' &&
+            (profile?['requiresEnrollment'] != true ||
+                profile?['enrollmentVerified'] == true);
         final destinations = [
           (Icons.forum_outlined, Icons.forum, tr('Чаты', 'Chats')),
-          (Icons.contacts_outlined, Icons.contacts, tr('Контакты', 'Contacts')),
+          (
+            Icons.account_circle_outlined,
+            Icons.account_circle,
+            tr('Контакты', 'Contacts'),
+          ),
           (
             Icons.settings_outlined,
             Icons.settings,
@@ -1631,6 +1649,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             }
           },
           child: Scaffold(
+            extendBody: floatingTabs,
             appBar: store == null
                 ? AppBar(
                     title: const Text('SecureMesh'),
@@ -1645,6 +1664,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   )
                 : null,
             body: SafeArea(
+              bottom: !floatingTabs,
               child: store == null
                   ? (showLocalUnlock ? unlockScreen(ctx) : welcomeScreen(ctx))
                   : Row(
@@ -1702,9 +1722,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                                 child: tab == contactsTab
                                     ? directory(contactsOnly: true)
                                     : tab == profileTab || tab == settingsTab
-                                    ? settings(
-                                        ctx,
-                                        profileTab: tab == profileTab,
+                                    ? Builder(
+                                        builder: (pane) => settings(
+                                          pane,
+                                          profileTab: tab == profileTab,
+                                        ),
                                       )
                                     : wide
                                     ? Row(
@@ -1740,29 +1762,22 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       ],
                     ),
             ),
-            bottomNavigationBar: store != null && !rail && !compactChat
-                ? SafeArea(
-                    top: false,
-                    minimum: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(30),
-                      child: NavigationBar(
-                        selectedIndex: tab,
-                        labelBehavior:
-                            MediaQuery.textScalerOf(ctx).scale(12) > 17
-                            ? NavigationDestinationLabelBehavior
-                                  .onlyShowSelected
-                            : NavigationDestinationLabelBehavior.alwaysShow,
-                        onDestinationSelected: selectTab,
-                        destinations: [
-                          for (final (icon, active, label) in destinations)
-                            NavigationDestination(
-                              icon: Icon(icon),
-                              selectedIcon: Icon(active),
-                              label: label,
-                            ),
-                        ],
-                      ),
+            bottomNavigationBar: floatingTabs
+                ? MessengerTabBar(
+                    destinations: destinations,
+                    selected: tab,
+                    onSelect: selectTab,
+                    unreadChats: trustedOwner ? unreadChats : 0,
+                    unreadLabel: tr(
+                      'Непрочитанные чаты: $unreadChats',
+                      'Unread chats: $unreadChats',
+                    ),
+                    profileAvatar: PeerAvatar(
+                      key: ValueKey((session, ownerPhotoRevision)),
+                      route: trustedOwner ? '/v1/users/me/photo' : null,
+                      fetch: (route, {data}) =>
+                          session!.request(route, data: data),
+                      username: profile?['username'] as String? ?? '',
                     ),
                   )
                 : null,
@@ -2393,8 +2408,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return chatBody(context, replyPreview, drafts?.reply);
   }
 
+  bool get videoCaptureAvailable =>
+      widget.videoCaptureAvailable ?? supportsVideoMessages;
+
   VoidCallback? videoComposerAction(BuildContext context) =>
-      supportsVideoMessages &&
+      videoCaptureAvailable &&
           attachments?.busy == false &&
           profile?['trustConfirmed'] == true
       ? () => captureVideo(context)
@@ -2581,7 +2599,6 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
-      const Divider(height: 1),
       Expanded(
         child: messages.isEmpty
             ? Center(
@@ -2731,15 +2748,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 )
               : drafts?.readyFor(profile?['group'] as String?) != true
               ? const LinearProgressIndicator()
-              : MessageComposer(
-                  controller: composer,
-                  focusNode: composerFocus,
-                  onRecordVideo: videoComposerAction(context),
-                  tr: tr,
-                  onSubmitted: (_) => send(),
-                ),
+              : null,
+          focusNode: composerFocus,
           tr: tr,
-          videoSupported: supportsVideoMessages,
+          videoSupported: videoCaptureAvailable,
           onVideo: videoComposerAction(context),
           onFile:
               attachments?.busy == false && profile?['trustConfirmed'] == true
@@ -3122,6 +3134,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           trusted: trusted,
           russian: ru,
           expanded: expanded,
+          onPhotoEdited: () {
+            if (mounted && identical(session, ownerSession)) {
+              setState(() => ownerPhotoRevision++);
+            }
+          },
         );
     if (profileTab) {
       return Align(
@@ -3129,7 +3146,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              18,
+              12,
+              MediaQuery.paddingOf(context).bottom + 18,
+            ),
             children: [ownerHeader(expanded: true)],
           ),
         ),
@@ -3548,140 +3570,193 @@ class ConversationHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 480;
-        final colors = Theme.of(context).colorScheme;
-        return Material(
-          color: colors.surface,
-          child: ListTile(
-            contentPadding: EdgeInsetsDirectional.only(
-              start: compact ? 0 : 10,
-              end: compact ? 2 : 12,
-            ),
-            horizontalTitleGap: 8,
-            leading: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
+        final capsule = colors.brightness == Brightness.dark
+            ? const Color(0xff202b37)
+            : colors.surface;
+        final smallStatus = verified
+            ? tr('Ключи проверены', 'Keys verified')
+            : tr('Проверьте ключи', 'Check keys');
+        const radius = BorderRadius.all(Radius.circular(28));
+        return Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(6, 5, 6, 4),
+          child: Row(
+            children: [
+              Material(
+                color: capsule,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: IconButton(
                   tooltip: tr('Все чаты', 'All chats'),
                   onPressed: onBack,
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(Icons.arrow_back_rounded),
                 ),
-                ExcludeSemantics(
-                  child: avatar ?? ChatAvatar(name: peerName, radius: 19),
-                ),
-              ],
-            ),
-            titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: colors.onSurface,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-            ),
-            subtitleTextStyle: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.onSurfaceVariant, fontSize: 13),
-            title: Tooltip(
-              message: peerName,
-              excludeFromSemantics: true,
-              child: Text(
-                peerName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
-            subtitle: compact && verified
-                ? Tooltip(
-                    message: status,
-                    excludeFromSemantics: true,
-                    child: Text(
-                      tr('Ключи проверены', 'Keys verified'),
-                      semanticsLabel: status,
+              const SizedBox(width: 5),
+              Expanded(
+                child: Material(
+                  color: capsule,
+                  borderRadius: radius,
+                  clipBehavior: Clip.antiAlias,
+                  child: Tooltip(
+                    message: '$verify · $peerName',
+                    child: InkWell(
+                      onTap: onVerify,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            3,
+                            3,
+                            7,
+                            3,
+                          ),
+                          child: Row(
+                            children: [
+                              ExcludeSemantics(
+                                child:
+                                    avatar ??
+                                    ChatAvatar(name: peerName, radius: 19),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      peerName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            color: colors.onSurface,
+                                            fontSize: 16,
+                                            height: 1.15,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    Text(
+                                      compact ? smallStatus : status,
+                                      semanticsLabel: status,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                            fontSize: 12,
+                                            height: 1.2,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  )
-                : Text(status),
-            trailing: compact
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (constraints.maxWidth >= 360)
-                        IconButton(
-                          tooltip: audio,
-                          onPressed: canCall ? () => onCall(false) : null,
-                          icon: const Icon(Icons.call_outlined),
-                        ),
-                      PopupMenuButton<_ChatAction>(
-                        tooltip: tr('Действия чата', 'Chat actions'),
-                        icon: const Icon(Icons.more_vert),
-                        itemBuilder: (_) => [
-                          if (onSaved != null)
-                            PopupMenuItem(
-                              value: _ChatAction.saved,
-                              child: Text(saved),
-                            ),
-                          PopupMenuItem(
-                            value: _ChatAction.search,
-                            child: Text(search),
-                          ),
-                          PopupMenuItem(
-                            value: _ChatAction.audio,
-                            enabled: canCall,
-                            child: Text(audio),
-                          ),
-                          PopupMenuItem(
-                            value: _ChatAction.video,
-                            enabled: canCall,
-                            child: Text(video),
-                          ),
-                          PopupMenuItem(
-                            value: _ChatAction.verify,
-                            child: Text(verify),
-                          ),
-                        ],
-                        onSelected: (action) {
-                          switch (action) {
-                            case _ChatAction.saved:
-                              onSaved?.call();
-                            case _ChatAction.search:
-                              onSearch();
-                            case _ChatAction.audio:
-                              onCall(false);
-                            case _ChatAction.video:
-                              onCall(true);
-                            case _ChatAction.verify:
-                              onVerify();
-                          }
-                        },
-                      ),
-                    ],
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      PopupMenuButton<bool>(
-                        tooltip: tr('Позвонить', 'Call'),
-                        icon: const Icon(Icons.call_outlined),
-                        enabled: canCall,
-                        itemBuilder: (_) => [
-                          PopupMenuItem(value: false, child: Text(audio)),
-                          PopupMenuItem(value: true, child: Text(video)),
-                        ],
-                        onSelected: onCall,
-                      ),
-                      if (onSaved != null)
-                        IconButton(
-                          tooltip: saved,
-                          onPressed: onSaved,
-                          icon: const Icon(Icons.bookmark_outline),
-                        ),
-                      IconButton(
-                        tooltip: search,
-                        icon: const Icon(Icons.search),
-                        onPressed: onSearch,
-                      ),
-                      IconButton(
-                        tooltip: verify,
-                        icon: const Icon(Icons.key_outlined),
-                        onPressed: onVerify,
-                      ),
-                    ],
                   ),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Material(
+                color: capsule,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: IconTheme.merge(
+                  data: const IconThemeData(size: 21),
+                  child: compact
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (constraints.maxWidth >= 360)
+                              IconButton(
+                                tooltip: audio,
+                                iconSize: 21,
+                                onPressed: canCall ? () => onCall(false) : null,
+                                icon: const Icon(Icons.call_rounded),
+                              ),
+                            PopupMenuButton<_ChatAction>(
+                              tooltip: tr('Действия чата', 'Chat actions'),
+                              icon: const Icon(Icons.more_vert),
+                              itemBuilder: (_) => [
+                                if (onSaved != null)
+                                  PopupMenuItem(
+                                    value: _ChatAction.saved,
+                                    child: Text(saved),
+                                  ),
+                                PopupMenuItem(
+                                  value: _ChatAction.search,
+                                  child: Text(search),
+                                ),
+                                PopupMenuItem(
+                                  value: _ChatAction.audio,
+                                  enabled: canCall,
+                                  child: Text(audio),
+                                ),
+                                PopupMenuItem(
+                                  value: _ChatAction.video,
+                                  enabled: canCall,
+                                  child: Text(video),
+                                ),
+                                PopupMenuItem(
+                                  value: _ChatAction.verify,
+                                  child: Text(verify),
+                                ),
+                              ],
+                              onSelected: (action) {
+                                switch (action) {
+                                  case _ChatAction.saved:
+                                    onSaved?.call();
+                                  case _ChatAction.search:
+                                    onSearch();
+                                  case _ChatAction.audio:
+                                    onCall(false);
+                                  case _ChatAction.video:
+                                    onCall(true);
+                                  case _ChatAction.verify:
+                                    onVerify();
+                                }
+                              },
+                            ),
+                          ],
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PopupMenuButton<bool>(
+                              tooltip: tr('Позвонить', 'Call'),
+                              icon: const Icon(Icons.call_outlined),
+                              enabled: canCall,
+                              itemBuilder: (_) => [
+                                PopupMenuItem(value: false, child: Text(audio)),
+                                PopupMenuItem(value: true, child: Text(video)),
+                              ],
+                              onSelected: onCall,
+                            ),
+                            if (onSaved != null)
+                              IconButton(
+                                tooltip: saved,
+                                onPressed: onSaved,
+                                icon: const Icon(Icons.bookmark_outline),
+                              ),
+                            IconButton(
+                              tooltip: search,
+                              icon: const Icon(Icons.search),
+                              onPressed: onSearch,
+                            ),
+                            IconButton(
+                              tooltip: verify,
+                              icon: const Icon(Icons.key_outlined),
+                              onPressed: onVerify,
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
           ),
         );
       },

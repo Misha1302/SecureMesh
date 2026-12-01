@@ -40,6 +40,8 @@ class AccountHub extends StatefulWidget {
     required this.openChat,
     this.channelApi,
     this.onDirectory,
+    this.onUnreadChats,
+    this.onShowContacts,
     this.russian = true,
     this.contactsOnly = false,
   });
@@ -48,6 +50,8 @@ class AccountHub extends StatefulWidget {
   final LocalCrypto crypto;
   final Future<void> Function(String group, bool muted)? onMute;
   final ValueChanged<List<dynamic>>? onDirectory;
+  final ValueChanged<int>? onUnreadChats;
+  final VoidCallback? onShowContacts;
   final PrivateAttachments Function(String group)? mediaAttachments;
   final HttpsRequest api;
   final Future<void> Function(Map<String, dynamic>) saveProfile;
@@ -356,18 +360,21 @@ class _AccountHubState extends State<AccountHub> {
       ..removeWhere((key, _) => removed.contains(key));
   }
 
+  bool locallyKnownIdentity(Map chat) {
+    final entry = (account['verifiedChats'] as Map?)?[chat['id']];
+    return entry is Map &&
+        entry['key'] is String &&
+        entry['device'] is String &&
+        entry['key'] == chat['peerKey'] &&
+        entry['device'] == chat['peerDevice'] &&
+        entry['name'] == chat['peerName'];
+  }
+
   Future<Map<String, ChatPreview>> localPreviews(List<dynamic> existing) async {
-    final saved = account['verifiedChats'] as Map?;
-    if (saved == null || existing.isEmpty) return {};
-    final identities = existing.whereType<Map>().where((chat) {
-      final entry = saved[chat['id']];
-      return entry is Map &&
-          entry['key'] is String &&
-          entry['device'] is String &&
-          entry['key'] == chat['peerKey'] &&
-          entry['device'] == chat['peerDevice'] &&
-          entry['name'] == chat['peerName'];
-    }).toList();
+    final identities = existing
+        .whereType<Map>()
+        .where(locallyKnownIdentity)
+        .toList();
     if (identities.isEmpty) return {};
     try {
       final result = await widget.crypto('conversation_previews');
@@ -393,6 +400,7 @@ class _AccountHubState extends State<AccountHub> {
           (account['requiresEnrollment'] != true ||
               account['enrollmentVerified'] == true);
       if (!canUse && mounted) {
+        widget.onUnreadChats?.call(0);
         selectionEntry?.remove();
         inboxPage?.remove();
         setState(() {
@@ -431,6 +439,14 @@ class _AccountHubState extends State<AccountHub> {
             trusted = true;
             refreshError = null;
           });
+          if (!widget.contactsOnly) {
+            final archived = ids('archivedChats');
+            widget.onUnreadChats?.call(
+              summaries.entries
+                  .where((e) => e.value.unread > 0 && !archived.contains(e.key))
+                  .length,
+            );
+          }
           widget.onDirectory?.call(existing);
         }
       } else {
@@ -1117,10 +1133,15 @@ class _AccountHubState extends State<AccountHub> {
   @override
   Widget build(BuildContext context) =>
       channelsOpen && trusted && widget.channelApi != null
-      ? PublicChannels(
-          api: widget.channelApi!,
-          russian: widget.russian,
-          close: () => setState(() => channelsOpen = false),
+      ? SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: PublicChannels(
+            api: widget.channelApi!,
+            russian: widget.russian,
+            close: () => setState(() => channelsOpen = false),
+          ),
         )
       : _hub(context);
 
@@ -1452,7 +1473,12 @@ class _AccountHubState extends State<AccountHub> {
             children: [
               if (deviceTools && trusted)
                 ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    16,
+                    16,
+                    MediaQuery.paddingOf(context).bottom + 16,
+                  ),
                   children: [
                     if (error != null)
                       Semantics(
@@ -1470,7 +1496,11 @@ class _AccountHubState extends State<AccountHub> {
                   onRefresh: refresh,
                   child: ListView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.only(bottom: listPage ? 88 : 20),
+                    padding: EdgeInsets.only(
+                      bottom:
+                          MediaQuery.paddingOf(context).bottom +
+                          (listPage ? 88 : 20),
+                    ),
                     itemCount:
                         header.length +
                         visible.length +
@@ -1550,7 +1580,7 @@ class _AccountHubState extends State<AccountHub> {
               if (listPage && !searching && selectedChats.isEmpty)
                 PositionedDirectional(
                   end: 16,
-                  bottom: 16,
+                  bottom: MediaQuery.paddingOf(context).bottom + 12,
                   child: FloatingActionButton(
                     heroTag: null,
                     shape: const CircleBorder(),
@@ -1607,6 +1637,20 @@ class _AccountHubState extends State<AccountHub> {
 
   Widget _inboxBar() {
     final inner = inboxPage != null;
+    final seenPeers = <String>{};
+    final faces = !inner && trusted && !widget.contactsOnly
+        ? chats
+              .whereType<Map>()
+              .where(
+                (c) =>
+                    locallyKnownIdentity(c) &&
+                    !locallyBlockedAvatars.contains(c['peerName']) &&
+                    seenPeers.add(c['peerName'] as String),
+              )
+              .take(2)
+              .toList()
+        : const <Map>[];
+    final colors = Theme.of(context).colorScheme;
     final title = composing
         ? (widget.contactsOnly
               ? tr('Новый контакт', 'New contact')
@@ -1619,7 +1663,7 @@ class _AccountHubState extends State<AccountHub> {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 50),
       child: Padding(
-        padding: EdgeInsetsDirectional.only(start: inner ? 4 : 16, end: 4),
+        padding: EdgeInsetsDirectional.only(start: inner ? 4 : 10, end: 4),
         child: Row(
           children: [
             if (inner)
@@ -1627,6 +1671,61 @@ class _AccountHubState extends State<AccountHub> {
                 tooltip: tr('Назад', 'Back'),
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => inboxPage?.remove(),
+              ),
+            if (faces.isNotEmpty)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 7),
+                child: Builder(
+                  builder: (_) {
+                    final stack = SizedBox(
+                      width: 30 + (faces.length - 1) * 18.0,
+                      height: 48,
+                      child: Stack(
+                        alignment: AlignmentDirectional.centerStart,
+                        children: [
+                          for (final (index, c) in faces.indexed)
+                            PositionedDirectional(
+                              start: index * 18.0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.surface,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: colors.primary,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: SizedBox.square(
+                                    dimension: 24,
+                                    child: FittedBox(child: contactAvatar(c)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (widget.onShowContacts == null) {
+                      return ExcludeSemantics(child: stack);
+                    }
+                    return Semantics(
+                      button: true,
+                      child: Tooltip(
+                        message: tr('Открыть контакты', 'Open contacts'),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: widget.onShowContacts,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 48),
+                            child: ExcludeSemantics(child: stack),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             Expanded(
               child: searching
@@ -1657,6 +1756,8 @@ class _AccountHubState extends State<AccountHub> {
                     )
                   : Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
@@ -2058,6 +2159,9 @@ class _AccountHubState extends State<AccountHub> {
                       ),
                     ),
                   ),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+                ),
               ],
             ),
           ),

@@ -60,13 +60,18 @@ void main() {
     await tester.tap(find.text('RU / EN'));
     await tester.pump();
     final passwordField = find.widgetWithText(TextField, 'Store passphrase');
+    // The active destination uses a different icon after reopening the vault.
+    final settings = find.widgetWithText(NavigationRail, 'Settings');
+    final settingsLabel = find.descendant(
+      of: settings,
+      matching: find.text('Settings'),
+    );
     for (int cycle = 0; cycle < 2; cycle++) {
       await waitFor(passwordField);
       await tester.enterText(passwordField, password);
       await tester.tap(find.text('Unlock profile'));
-      final settings = find.byIcon(Icons.settings_outlined);
-      await waitFor(settings);
-      await tester.tap(settings);
+      await waitFor(settingsLabel);
+      await tester.tap(settingsLabel);
       await tester.pumpAndSettle();
       await waitFor(find.text('@$canary'));
       if (cycle == 0) {
@@ -107,7 +112,7 @@ void main() {
         'This build cannot open the security mode required by this profile.',
       ),
     );
-    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+    expect(settingsLabel, findsNothing);
     expect(find.text('@$canary', skipOffstage: false), findsNothing);
     await tester.pumpWidget(const SizedBox());
     if (Platform.isLinux) {

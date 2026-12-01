@@ -14,6 +14,8 @@ import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/session.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 
+import 'messenger_capture_camera.dart';
+
 const userName = 'alex_morozov';
 const displayName = 'Алексей Морозов';
 const bio = 'Фотографирую города и собираю маршруты для прогулок.';
@@ -236,7 +238,10 @@ void main() {
 
     final captureKey = GlobalKey();
     await tester.pumpWidget(
-      RepaintBoundary(key: captureKey, child: const ClientApp()),
+      RepaintBoundary(
+        key: captureKey,
+        child: const ClientApp(videoCaptureAvailable: true),
+      ),
     );
     final dynamic state = tester.state(find.byType(ClientApp));
     final profile = <String, dynamic>{
@@ -287,13 +292,12 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text(contacts.first.$2), findsOneWidget);
-    Future<void> waitForAvatars({int? expectedCount}) async {
+    Future<void> waitForAvatars() async {
       final faces = <ImageProvider>[
         for (final avatar in tester.widgetList<CircleAvatar>(
           find.byType(CircleAvatar),
         )) ...[?avatar.foregroundImage, ?avatar.backgroundImage],
       ];
-      if (expectedCount != null) expect(faces, hasLength(expectedCount));
       await tester.runAsync(() async {
         final context = tester.element(find.byType(Scaffold).first);
         await Future.wait(faces.map((image) => precacheImage(image, context)))
@@ -302,7 +306,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await waitForAvatars(expectedCount: 3);
+    final rowAvatars = find.descendant(
+      of: find.byType(ListTile),
+      matching: find.byType(CircleAvatar),
+    );
+    expect(
+      tester
+          .widgetList<CircleAvatar>(rowAvatars)
+          .where((avatar) => avatar.foregroundImage != null),
+      hasLength(3),
+    );
+    await waitForAvatars();
     await save('inbox');
     if (env['MESH_CAPTURE_SECTIONS'] == '1') {
       await tester.tap(find.byTooltip('Профиль · ${contacts.first.$2}'));
@@ -364,6 +378,12 @@ void main() {
         UnusedBlobTransport(),
         () {},
       );
+      state.pinnedMessage = <String, dynamic>{
+        'group': groupId(0),
+        'id': 'message-5',
+        'own': true,
+        'text': conversation[5].$2,
+      };
       state.messages = [
         for (final (i, m) in conversation.indexed)
           <String, dynamic>{
@@ -371,6 +391,7 @@ void main() {
             'sender': m.$1 ? 'local' : groupId(100),
             'own': m.$1,
             'text': m.$2,
+            if (i == 7) 'replyTo': {'id': 'message-6', 'sender': groupId(100)},
             'status': m.$1 ? 'delivered' : 'received',
             'localTimeMs': chatTime(30 + i),
           },
@@ -384,6 +405,7 @@ void main() {
     expect(find.text(conversation.last.$2).hitTestable(), findsOneWidget);
     await save('conversation');
     if (env['MESH_CAPTURE_SECTIONS'] == '1') {
+      await captureVideoStates(tester, save);
       await tester.longPress(find.text(conversation.last.$2));
       await tester.pumpAndSettle();
       expect(find.text('Выделить').hitTestable(), findsOneWidget);
