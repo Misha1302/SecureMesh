@@ -1,0 +1,171 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:securemesh_client/attachment_transport.dart';
+import 'package:securemesh_client/delivery_client.dart';
+import 'package:securemesh_client/local_client.dart';
+import 'package:securemesh_client/session.dart';
+
+/// Uses the production chunk uploader, durable store and foreground delivery
+/// cycle. No hook pauses an in-flight PUT or makes extra network capacity.
+Future<Map<String, dynamic>> measureMediaPriority(
+  String group,
+  List<AccountSession> sessions,
+  List<NativeDelivery> pumps,
+  List<CryptoCommand> crypto,
+) async {
+  final clocks = Stopwatch()..start();
+  final upload = SessionBlobs(sessions[0], group, crypto[0]);
+  final download = SessionBlobs(sessions[1], group, crypto[1]);
+  final fileId = newUuid();
+  final random = Random(7);
+  final file = List<int>.generate(128 * 1024, (_) => random.nextInt(256));
+  final media = {'group': group, 'id': fileId};
+  final firstText = newUuid(), rekey = newUuid(), afterRekey = newUuid();
+  var acknowledgedBytes = 0, deferrals = 0, resumeOffset = 0;
+  final firstPart = Completer<void>();
+  try {
+    final staged = await crypto[0]('attachment_prepare', {
+      ...media,
+      'name': 'priority.bin',
+      'media': 'file',
+      'data': base64Encode(file),
+    });
+    final blob = staged['blobId'] as String;
+    final sealed = base64Decode(
+      (await crypto[0]('attachment_ciphertext', media))['ciphertext'] as String,
+    );
+    void progress(double fraction) {
+      acknowledgedBytes = (fraction * sealed.length).round();
+      if (acknowledgedBytes > 0 && !firstPart.isCompleted) firstPart.complete();
+    }
+
+    Future<void> put() async {
+      try {
+        await upload.put(blob, sealed, progress);
+      } on AttachmentDeferredForMessages {
+        deferrals++;
+      }
+    }
+
+    final competing = put();
+    // A transfer error before the first part must propagate to the caller.
+    await Future.any([firstPart.future, competing]);
+    if (acknowledgedBytes != SessionBlobs.block) {
+      throw StateError('Expected first committed upload chunk');
+    }
+    final start = clocks.elapsedMilliseconds;
+    final first = await crypto[0]('queue', {
+      'group': group,
+      'id': firstText,
+      'text': 'Priority before rekey',
+    });
+    final stagedEpoch = first['epoch'] as int;
+    await crypto[0]('stage_rekey', {'group': group, 'id': rekey});
+    int? firstReceived, epochQueued;
+    int? foregroundBytes;
+    Future<void> tick() =>
+        Future.wait([for (final pump in pumps) pump.tick(group)]).then((_) {});
+    for (;;) {
+      if (clocks.elapsedMilliseconds - start >= 180000) {
+        throw TimeoutException('Foreground did not drain');
+      }
+      await tick();
+      final timeline =
+          (await crypto[0]('timeline', {'group': group}))['messages'] as List;
+      final history =
+          (await crypto[1]('history', {'group': group}))['events'] as List;
+      bool received(String id, String text) =>
+          history
+              .where((row) => row['id'] == id && row['text'] == text)
+              .length ==
+          1;
+      if (received(firstText, 'Priority before rekey')) {
+        firstReceived ??= clocks.elapsedMilliseconds - start;
+      }
+      if (epochQueued == null &&
+          (await crypto[0]('outbox_pending'))['pending'] == false) {
+        final next = await crypto[0]('queue', {
+          'group': group,
+          'id': afterRekey,
+          'text': 'Priority after rekey',
+        });
+        epochQueued = next['epoch'] as int;
+        if (epochQueued != (stagedEpoch + 1)) {
+          throw StateError('Post-commit epoch was not used');
+        }
+      }
+      if (received(afterRekey, 'Priority after rekey') &&
+          timeline
+                  .where(
+                    (row) =>
+                        (row['id'] == firstText || row['id'] == afterRekey) &&
+                        row['status'] == 'delivered',
+                  )
+                  .length ==
+              2) {
+        foregroundBytes = acknowledgedBytes;
+        break;
+      }
+    }
+    final foregroundMs = clocks.elapsedMilliseconds - start;
+    if (firstReceived == null || foregroundBytes >= sealed.length) {
+      throw StateError(
+        'Media completed before foreground message, epoch and peer receipts',
+      );
+    }
+    await competing;
+    if (acknowledgedBytes < sealed.length) {
+      resumeOffset = acknowledgedBytes;
+      var firstProgress = true;
+      await upload.put(blob, sealed, (fraction) {
+        if (firstProgress &&
+            (fraction * sealed.length).round() != resumeOffset) {
+          throw StateError('Media resume offset differs from confirmed prefix');
+        }
+        firstProgress = false;
+        progress(fraction);
+      });
+    }
+    await crypto[0]('attachment_queue', media);
+    final deadline = clocks.elapsed + const Duration(minutes: 2);
+    while (true) {
+      if (clocks.elapsed > deadline) {
+        throw TimeoutException('Recipient attachment metadata missing');
+      }
+      await tick();
+      final events =
+          (await crypto[1]('history', {'group': group}))['events'] as List;
+      if (events.any((row) => row['id'] == fileId)) break;
+    }
+    final bytes = await download.get(fileId, blob, sealed.length, (_) {});
+    final opened = await crypto[1]('attachment_open', {
+      ...media,
+      'ciphertext': base64Encode(bytes),
+    });
+    if (sha256.convert(base64Decode(opened['data'] as String)) !=
+        sha256.convert(file)) {
+      throw StateError('Recipient plaintext digest differs');
+    }
+    return {
+      'outcome': 'PASS',
+      'expected_server_ids': [firstText, rekey, afterRekey, fileId],
+      'file_bytes': file.length,
+      'sealed_bytes': sealed.length,
+      'upload_bytes_before_offer': SessionBlobs.block,
+      'upload_bytes_at_foreground_completion': foregroundBytes,
+      'upload_deferrals': deferrals,
+      'resume_offset': resumeOffset,
+      'first_decrypt_ms': firstReceived,
+      'foreground_with_rekey_and_peer_receipts_ms': foregroundMs,
+      'verified_epoch': epochQueued,
+      'recipient_file_sha256': sha256.convert(file).toString(),
+      'total_ms': clocks.elapsedMilliseconds,
+    };
+  } finally {
+    upload.close();
+    download.close();
+  }
+}

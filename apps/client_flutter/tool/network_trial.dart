@@ -12,6 +12,8 @@ import 'package:securemesh_client/src/rust/frb_generated.dart';
 import 'package:securemesh_client/tls_client.dart';
 import 'package:securemesh_client/transport.dart';
 
+import 'media_priority_trial.dart';
+
 Future<Map<String, dynamic>> command(
   NativeClient store,
   String op, [
@@ -139,6 +141,15 @@ Future<void> main(List<String> args) async {
     stdout.writeln('WARM_READY');
     await stdout.flush();
     await stdin.transform(utf8.decoder).transform(const LineSplitter()).first;
+    if (fixture['media_priority'] == true) {
+      final result = await measureMediaPriority(group, sessions, pumps, [
+        for (final store in stores)
+          (String op, [Map<String, dynamic> args = const {}]) =>
+              command(store, op, args),
+      ]);
+      File(fixture['output'] as String).writeAsStringSync(jsonEncode(result));
+      return;
+    }
     final initialCpuTicks = processCpuTicks();
     clock.start();
     reporting = Timer.periodic(const Duration(seconds: 10), (_) {
