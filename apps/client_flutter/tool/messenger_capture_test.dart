@@ -51,6 +51,9 @@ int chatTime(int minutes) {
   ).millisecondsSinceEpoch;
 }
 
+String fixturePeerKey(int index) =>
+    base64Encode(List.generate(32, (n) => (index + n) % 256));
+
 String groupId(int index) =>
     '00000000-0000-4000-8000-${(index + 1).toString().padLeft(12, '0')}';
 
@@ -100,6 +103,7 @@ class FixtureStore extends Fake implements NativeClient {
         },
       });
     }
+    if (op == 'peer_key_status') return jsonEncode({'status': 'matches'});
     if (op == 'lock' || op == 'profile_put' || op == 'mark_seen') return '{}';
     throw StateError('Unexpected fixture command $op');
   }
@@ -117,6 +121,10 @@ class FixtureSession extends Fake implements AccountSession {
     String? notFoundCode,
     bool retried = false,
   }) async {
+    if (route ==
+        '/v1/conversations/${groupId(0)}/profile-text/${groupId(100)}') {
+      return {'bio': 'Люблю пешие прогулки и выставки.'};
+    }
     if (route.contains('/photo/')) {
       final group = route.split('/')[3];
       final index = contacts.indexed
@@ -154,8 +162,8 @@ class FixtureSession extends Fake implements AccountSession {
             if (i == 0 || i == 2 || i == 4) 'peerPhotoVersion': groupId(20 + i),
             'peerName': c.$1,
             'peerDisplayName': c.$2,
-            'peerKey': c.$1,
-            'peerDevice': c.$1,
+            'peerKey': fixturePeerKey(i),
+            'peerDevice': groupId(100 + i),
           },
       ],
       '/v1/chat-requests' ||
@@ -196,6 +204,19 @@ void main() {
 
     await tester.runAsync(() async {
       await target.create(recursive: true);
+      if (env['MESH_CAPTURE_SECTIONS'] == '1') {
+        for (final (family, variable) in [
+          ('Noto Color Emoji', 'MESH_CAPTURE_EMOJI_FONT'),
+          ('monospace', 'MESH_CAPTURE_MONO_FONT'),
+        ]) {
+          final path = env[variable];
+          if (path == null) throw StateError('Set $variable to a font file');
+          final bytes = await File(path).readAsBytes();
+          await (FontLoader(
+            family,
+          )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+        }
+      }
       for (final family in ['Roboto', 'Ahem', 'MaterialIcons']) {
         final loader = FontLoader(family);
         for (final name
@@ -228,7 +249,11 @@ void main() {
       'trustState': 'DEVICE_TRUSTED',
       'verifiedChats': {
         for (final (i, c) in contacts.indexed)
-          groupId(i): {'name': c.$1, 'key': c.$1, 'device': c.$1},
+          groupId(i): {
+            'name': c.$1,
+            'key': fixturePeerKey(i),
+            'device': groupId(100 + i),
+          },
       },
       'pinnedChats': [groupId(0)],
       'chatFolders': {
@@ -280,6 +305,22 @@ void main() {
     await waitForAvatars(expectedCount: 3);
     await save('inbox');
     if (env['MESH_CAPTURE_SECTIONS'] == '1') {
+      await tester.tap(find.byTooltip('Профиль · ${contacts.first.$2}'));
+      await tester.pumpAndSettle();
+      expect(find.text('Профиль собеседника'), findsOneWidget);
+      expect(find.text('Ключ устройства проверен'), findsOneWidget);
+      await waitForAvatars();
+      await save('contact-profile');
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text(contacts.first.$2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(contacts[1].$2));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Отменить выбор'), findsOneWidget);
+      await save('inbox-selection');
+      await tester.tap(find.byTooltip('Отменить выбор'));
+      await tester.pumpAndSettle();
       for (final (label, filename, index) in [
         ('Контакты', 'contacts', 1),
         ('Настройки', 'settings', 2),
@@ -312,8 +353,8 @@ void main() {
       state.profile = <String, dynamic>{
         ...profile,
         'group': groupId(0),
-        'peerDevice': 'alina',
-        'peerKey': 'alina',
+        'peerDevice': groupId(100),
+        'peerKey': fixturePeerKey(0),
         'peerName': contacts.first.$1,
         'trustConfirmed': true,
       };
@@ -327,7 +368,7 @@ void main() {
         for (final (i, m) in conversation.indexed)
           <String, dynamic>{
             'id': 'message-$i',
-            'sender': m.$1 ? 'local' : 'alina',
+            'sender': m.$1 ? 'local' : groupId(100),
             'own': m.$1,
             'text': m.$2,
             'status': m.$1 ? 'delivered' : 'received',
@@ -342,6 +383,12 @@ void main() {
     await waitForAvatars();
     expect(find.text(conversation.last.$2).hitTestable(), findsOneWidget);
     await save('conversation');
+    if (env['MESH_CAPTURE_SECTIONS'] == '1') {
+      await tester.longPress(find.text(conversation.last.$2));
+      await tester.pumpAndSettle();
+      expect(find.text('Выделить').hitTestable(), findsOneWidget);
+      await save('message-menu');
+    }
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }
