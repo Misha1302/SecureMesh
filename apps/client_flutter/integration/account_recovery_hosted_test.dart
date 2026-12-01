@@ -11,7 +11,9 @@ class _LocalHttp extends HttpOverrides {}
 Future<String> recoveryCode(String email) async {
   final client = HttpClient();
   try {
-    final mail = Uri.http('127.0.0.1:58028', '/api/v1/search', {
+    final mailPort =
+        Platform.environment['SECUREMESH_TEST_MAILPIT_PORT'] ?? '58028';
+    final mail = Uri.http('127.0.0.1:$mailPort', '/api/v1/search', {
       'query': 'to:$email',
     });
     final deadline = DateTime.now().add(const Duration(seconds: 10));
