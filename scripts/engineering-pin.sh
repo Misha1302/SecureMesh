@@ -3,8 +3,12 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 framework=.engineering/framework
 expected=$(git rev-parse ":$framework")
-if [[ ! -e "$framework/.git" ]] || [[ "$(git -C "$framework" rev-parse HEAD)" != "$expected" ]]; then
+if [[ ! -e "$framework/.git" ]]; then
   echo 'Restore the pinned checkout with git submodule update --init .engineering/framework.' >&2
+  exit 1
+fi
+if [[ "$(git -C "$framework" rev-parse HEAD)" != "$expected" ]]; then
+  echo 'Framework HEAD differs from the indexed gitlink. Review git diff --submodule before selecting a revision.' >&2
   exit 1
 fi
 if [[ -n "$(git -C "$framework" status --porcelain --untracked-files=all)" ]]; then
