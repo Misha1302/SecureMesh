@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/account_hub.dart';
+import 'package:securemesh_client/chat_folders.dart';
 
 void main() {
   testWidgets(
@@ -90,10 +91,170 @@ void main() {
             .selected,
         isTrue,
       );
+      final unreadTab = find.widgetWithText(InboxFolderTab, 'Unread');
+      expect(tester.widget<InboxFolderTab>(unreadTab).count, 1);
+      expect(
+        tester
+            .widget<InboxFolderTab>(find.widgetWithText(InboxFolderTab, 'All'))
+            .count,
+        3,
+      );
+      await tester.tap(unreadTab);
+      await tester.pumpAndSettle();
+      expect(find.text('alice'), findsOneWidget);
+      expect(find.text('bob'), findsNothing);
+      expect(find.text('eve'), findsNothing);
       expect(find.text('Verify device'), findsNothing);
+      await tester.tap(find.byTooltip('Chats menu'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Link devices'));
       await tester.pumpAndSettle();
       expect(find.text('Verify device'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('narrow inbox supports large text and system back from search', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const name = 'Александра Сергеевна Иванова';
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.7)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: AccountHub(
+            profile: {'trustState': 'DEVICE_TRUSTED'},
+            crypto: (_, [args = const {}]) async => {},
+            api: (route, {data}) async => switch (route) {
+              '/v1/users/me' => {
+                'trustState': 'DEVICE_TRUSTED',
+                'userId': 'me',
+              },
+              '/v1/conversations' => [
+                {'id': 'g', 'peerName': 'alice', 'peerDisplayName': name},
+              ],
+              _ => [],
+            },
+            saveProfile: (_) async {},
+            openChat: (_, _, _, _) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(CircleAvatar)).width,
+      greaterThanOrEqualTo(48),
+    );
+    await tester.tap(find.byTooltip('Поиск по чатам'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('search-chats')),
+      'нет совпадений',
+    );
+    await tester.pump();
+    expect(find.text('Чатов не найдено'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    expect(find.byTooltip('Новый чат'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'contacts include archived peers, sort, filter and verify the peer before opening',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final opened = <String>[];
+      final cryptoCalls = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccountHub(
+              russian: false,
+              contactsOnly: true,
+              profile: {
+                'trustState': 'DEVICE_TRUSTED',
+                'archivedChats': ['a'],
+                'verifiedChats': {
+                  'a': {'device': 'd', 'key': 'k', 'name': 'alina'},
+                },
+              },
+              api: (route, {data}) async => switch (route) {
+                '/v1/users/me' => {
+                  'trustState': 'DEVICE_TRUSTED',
+                  'userId': 'me',
+                },
+                '/v1/conversations' => [
+                  {
+                    'id': 's',
+                    'peerName': 'sasha',
+                    'peerDisplayName': 'Саша',
+                    'peerKey': 's1',
+                    'peerDevice': 'sd',
+                  },
+                  {
+                    'id': 'a',
+                    'peerName': 'alina',
+                    'peerDisplayName': 'Алина',
+                    'peerKey': 'k',
+                    'peerDevice': 'd',
+                  },
+                ],
+                _ => [],
+              },
+              crypto: (op, [args = const {}]) async {
+                cryptoCalls.add(op);
+                return op == 'peer_key_status' ? {'status': 'matches'} : {};
+              },
+              saveProfile: (_) async {},
+              openChat: (group, device, name, key) async {
+                opened.add([group, device, name, key].join('/'));
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Алина')).dy,
+        lessThan(tester.getTopLeft(find.text('Саша')).dy),
+      );
+      expect(find.text('Add contact'), findsOneWidget);
+      await tester.tap(find.byTooltip('Search contacts'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('search-chats')),
+        '@alin',
+      );
+      await tester.pump();
+      expect(find.text('Саша'), findsNothing);
+      await tester.tap(find.text('@alina'));
+      await tester.pumpAndSettle();
+      expect(opened, ['a/d/alina/k']);
+      expect(cryptoCalls, contains('peer_key_status'));
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add contact'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(TextField, 'Contact username'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -202,7 +363,9 @@ void main() {
     );
     expect(find.byKey(const ValueKey('chat-$group')), findsOneWidget);
     failRefresh = false;
-    await tester.tap(find.byTooltip('Refresh'));
+    await tester.tap(find.byTooltip('Chats menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();
     expect(
       tester

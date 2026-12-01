@@ -80,9 +80,55 @@ Color chatBackgroundColor(ColorScheme scheme, String value, {int dimming = 0}) {
       const Color(0xff439779).withValues(alpha: .13),
       scheme.surface,
     ),
-    _ => scheme.surface,
+    _ =>
+      scheme.brightness == Brightness.dark
+          ? const Color(0xff111a23)
+          : const Color(0xffe6eeed),
   };
   return Color.alphaBlend(Colors.black.withValues(alpha: dimming / 100), base);
+}
+
+/// Static line art drawn in logical pixels; no image fetch or animation.
+class ChatContours extends CustomPainter {
+  const ChatContours(this.ink);
+  final Color ink;
+
+  static final _contours = Path()
+    ..moveTo(-28, 54)
+    ..cubicTo(4, 42, 18, 63, 39, 43)
+    ..cubicTo(56, 26, 73, 21, 94, 29)
+    ..moveTo(-26, 62)
+    ..cubicTo(9, 49, 21, 69, 45, 48)
+    ..cubicTo(64, 32, 77, 29, 90, 34)
+    ..moveTo(126, 111)
+    ..cubicTo(148, 97, 158, 105, 179, 87)
+    ..cubicTo(195, 72, 196, 60, 209, 54)
+    ..moveTo(132, 115)
+    ..cubicTo(155, 103, 166, 109, 185, 90)
+    ..cubicTo(199, 78, 201, 65, 212, 60);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (var row = 0; row * 150.0 < size.height; row++) {
+      for (double x = row.isEven ? 0 : -104; x < size.width + 28; x += 224) {
+        canvas.save();
+        canvas.translate(x, row * 150.0);
+        canvas.drawPath(_contours, stroke);
+        canvas.restore();
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(ChatContours oldDelegate) => oldDelegate.ink != ink;
 }
 
 class ChatBackgroundSettings extends StatelessWidget {

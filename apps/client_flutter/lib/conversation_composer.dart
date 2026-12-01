@@ -8,6 +8,7 @@ class ConversationComposer extends StatelessWidget {
   const ConversationComposer({
     super.key,
     required this.editor,
+    required this.controller,
     required this.onSend,
     required this.onFile,
     this.onPastePhoto,
@@ -19,6 +20,7 @@ class ConversationComposer extends StatelessWidget {
     required this.tr,
   });
   final Widget editor;
+  final TextEditingController controller;
   final VoidCallback? onSend, onFile, onVoice, onVideo, onPastePhoto;
   final Future<void> Function(ValueNotifier<VoiceHold>)? onVoiceHold;
   final Key? microphoneKey;
@@ -31,109 +33,115 @@ class ConversationComposer extends StatelessWidget {
     final voice = tr('Записать голосовое сообщение', 'Record a voice note');
     final video = tr('Записать видеосообщение', 'Record video message');
     final send = tr('Поставить сообщение в очередь', 'Queue message');
+    final colors = Theme.of(context).colorScheme;
+    final attachments = tr('Вложения', 'Attachments');
     final media = [
+      (file, Icons.insert_drive_file_outlined, onFile),
       if (videoSupported) (video, Icons.videocam_outlined, onVideo),
-      (file, Icons.attach_file, onFile),
       if (onPastePhoto != null)
         (
           tr('Вставить изображение', 'Paste image'),
-          Icons.content_paste_outlined,
+          Icons.content_paste,
           onPastePhoto,
         ),
       (voice, Icons.mic_none, onVoice),
     ];
-    Widget action(
-      String label,
-      IconData glyph,
-      VoidCallback? callback, {
-      bool filled = false,
-    }) {
-      final icon = Icon(glyph, semanticLabel: label);
-      return filled
-          ? IconButton.filled(tooltip: label, onPressed: callback, icon: icon)
-          : IconButton(tooltip: label, onPressed: callback, icon: icon);
-    }
-
-    // Scaffold may consume the IME inset while resizing its body. Subscribe
-    // to the original view metrics so the compact toolbar follows the IME.
-    return MediaQuery.fromView(
-      view: View.of(context),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 480;
-          final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-          final buttons = [
-            for (final (label, icon, callback) in media)
-              if (icon == Icons.mic_none)
-                _HoldMicButton(
-                  key: microphoneKey,
-                  label: label,
-                  tap: callback,
-                  hold: onVoiceHold,
-                )
-              else
-                action(label, icon, callback),
-          ];
-          final sendButton = action(
-            send,
-            Icons.arrow_upward,
-            onSend,
-            filled: true,
-          );
-          final input = CallbackShortcuts(
-            bindings: {
-              if (onSend != null)
-                for (final key in [
-                  LogicalKeyboardKey.enter,
-                  LogicalKeyboardKey.numpadEnter,
-                ]) ...{
-                  SingleActivator(key, control: true): onSend!,
-                  SingleActivator(key, meta: true): onSend!,
-                },
-            },
-            child: editor,
-          );
-          return Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: narrow ? 8 : 16,
-              vertical: 4,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (!narrow) ...buttons,
-                    if (narrow && keyboard)
-                      PopupMenuButton<int>(
-                        tooltip: tr('Вложения', 'Attachments'),
-                        icon: const Icon(Icons.attach_file),
-                        itemBuilder: (_) => [
-                          for (var i = 0; i < media.length; i++)
-                            PopupMenuItem(
-                              value: i,
-                              enabled: media[i].$3 != null,
-                              child: Text(media[i].$1),
-                            ),
-                        ],
-                        onSelected: (i) => media[i].$3?.call(),
-                      ),
-                    // Keep the IME connection when compact actions move into the input row.
-                    Expanded(
-                      key: const ValueKey('message-editor'),
-                      child: input,
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Material(
+              color: colors.brightness == Brightness.dark
+                  ? const Color(0xff22303e)
+                  : colors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(26),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  PopupMenuButton<int>(
+                    tooltip: attachments,
+                    icon: Icon(
+                      Icons.attach_file_rounded,
+                      semanticLabel: attachments,
                     ),
-                    if (narrow && keyboard) buttons.last,
-                    const SizedBox(width: 4),
-                    sendButton,
-                  ],
-                ),
-                if (narrow && !keyboard) Row(children: buttons),
-              ],
+                    itemBuilder: (_) => [
+                      for (var i = 0; i < media.length; i++)
+                        PopupMenuItem(
+                          value: i,
+                          enabled: media[i].$3 != null,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(media[i].$2),
+                              const SizedBox(width: 12),
+                              Flexible(child: Text(media[i].$1)),
+                            ],
+                          ),
+                        ),
+                    ],
+                    onSelected: (i) => media[i].$3?.call(),
+                  ),
+                  Expanded(
+                    child: CallbackShortcuts(
+                      bindings: {
+                        if (onFile != null) ...{
+                          const SingleActivator(
+                            LogicalKeyboardKey.keyO,
+                            control: true,
+                          ): onFile!,
+                          const SingleActivator(
+                            LogicalKeyboardKey.keyO,
+                            meta: true,
+                          ): onFile!,
+                        },
+                        if (onSend != null)
+                          for (final key in [
+                            LogicalKeyboardKey.enter,
+                            LogicalKeyboardKey.numpadEnter,
+                          ]) ...{
+                            SingleActivator(key, control: true): onSend!,
+                            SingleActivator(key, meta: true): onSend!,
+                          },
+                      },
+                      child: editor,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          );
-        },
+          ),
+          const SizedBox(width: 5),
+          SizedBox.square(
+            dimension: 48,
+            child: IconButtonTheme(
+              data: colors.brightness == Brightness.dark
+                  ? IconButtonThemeData(
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xff176fb5),
+                        foregroundColor: Colors.white,
+                      ),
+                    )
+                  : IconButtonTheme.of(context),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, value, _) => value.text.trim().isEmpty
+                    ? _HoldMicButton(
+                        key: microphoneKey,
+                        label: voice,
+                        tap: onVoice,
+                        hold: onVoiceHold,
+                      )
+                    : IconButton.filled(
+                        tooltip: send,
+                        onPressed: onSend,
+                        icon: Icon(Icons.send_rounded, semanticLabel: send),
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -208,7 +216,7 @@ class _HoldMicButtonState extends State<_HoldMicButton> {
             hold!.value = VoiceHold.preview;
           }
         },
-        child: IconButton(
+        child: IconButton.filled(
           onPressed: widget.tap,
           icon: Icon(Icons.mic_none, semanticLabel: widget.label),
         ),

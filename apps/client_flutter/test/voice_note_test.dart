@@ -251,6 +251,8 @@ void main() {
       final results = <Uint8List?>[];
       var taps = 0;
       late Mic mic;
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -258,6 +260,7 @@ void main() {
               builder: (ctx) => Align(
                 alignment: Alignment.bottomCenter,
                 child: ConversationComposer(
+                  controller: controller,
                   editor: const SizedBox(),
                   tr: en,
                   videoSupported: false,

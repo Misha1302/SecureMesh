@@ -144,11 +144,8 @@ class Desktop:
                        capture_output=True, text=True).stdout.splitlines()
         dimensions = dict(line.split('=', 1) for line in geometry)
         width, height = int(dimensions['WIDTH']), int(dimensions['HEIGHT'])
-        mx, my = self.word('Message', region=(0, height - 48, width, 32))
-        # The wide Linux composer places Attach, Paste image and Voice in
-        # consecutive 48 px targets. From the editor label center to the
-        # attach target center is 52 px inside the editor plus 2.5 targets.
-        self.click((mx - 172, my))
+        self.click(self.word('Message', region=(0, height - 60, width, 54)))
+        self.key('ctrl+o')
         self.chooser_path(path, 'Open File')
         self.word('this')
         self.word(path.name)

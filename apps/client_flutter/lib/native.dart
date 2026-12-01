@@ -17,7 +17,6 @@ import 'security_email_tile.dart';
 import 'delivery_client.dart';
 import 'conversation_drafts.dart';
 import 'chat_background.dart';
-import 'identity_qr.dart' show ProfileQr;
 import 'conversation_composer.dart';
 import 'conversation_timeline.dart';
 import 'attachment_transfer.dart';
@@ -54,7 +53,6 @@ import 'device_tile.dart';
 import 'other_sessions.dart';
 import 'settings_hierarchy.dart';
 import 'profile_photo.dart';
-import 'profile_text.dart';
 import 'transport.dart';
 
 class CryptoFailure implements Exception {}
@@ -178,28 +176,31 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   bool sending = false;
   int generation = 0;
   int directoryRevision = 0;
-  final directoryLabels = <(Object?, Object?, Object?), String>{};
+  final directoryLabels =
+      <(Object?, Object?, Object?), ({String? name, String? photo})>{};
 
-  String get currentPeerLabel =>
+  ({String? name, String? photo})? get currentPeerDetails =>
       directoryLabels[(
         profile?['group'],
         profile?['peerDevice'],
         profile?['peerKey'],
-      )] ??
-      profile!['peerName'] as String;
+      )];
+
+  String get currentPeerLabel =>
+      currentPeerDetails?.name ?? profile!['peerName'] as String;
 
   void updateDirectoryLabels(List<dynamic> rows) {
     if (!mounted || profile == null) return;
-    final previous = profile?['group'] == null ? null : currentPeerLabel;
+    final previous = currentPeerDetails;
     directoryRevision++;
     directoryLabels.clear();
     for (final row in rows.whereType<Map>()) {
-      final name = peerDisplayName(row['peerDisplayName']);
-      if (name != null) {
-        directoryLabels[(row['id'], row['peerDevice'], row['peerKey'])] = name;
-      }
+      directoryLabels[(row['id'], row['peerDevice'], row['peerKey'])] = (
+        name: peerDisplayName(row['peerDisplayName']),
+        photo: peerPhotoRoute(row['id'], row['peerPhotoVersion']),
+      );
     }
-    if (previous != null && previous != currentPeerLabel) setState(() {});
+    if (previous != currentPeerDetails) setState(() {});
   }
 
   Future<void> refreshPeerLabel() async {
@@ -243,6 +244,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       lite = false,
       ru = true;
   String? error;
+  static const contactsTab = 1, settingsTab = 2, profileTab = 3;
   int tab = 0, failures = 0;
   Future<void> profileWrites = Future.value();
   ThemeMode theme = ThemeMode.system;
@@ -1056,7 +1058,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     } finally {
       if (mounted && epoch == generation) {
         setState(() => reauthenticating = false);
-        if (signedIn && tab == 1) unawaited(loadDevices());
+        if (signedIn && tab == settingsTab) unawaited(loadDevices());
         unawaited(pump());
       }
     }
@@ -1421,7 +1423,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     }
   }
 
-  Widget directory() => AccountHub(
+  Widget directory({bool contactsOnly = false}) => AccountHub(
+    key: ValueKey(contactsOnly),
+    contactsOnly: contactsOnly,
     russian: ru,
     profile: profile!,
     crypto: crypto,
@@ -1461,6 +1465,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           profile?['peerDevice'] == peer &&
           profile?['peerKey'] == key &&
           profile?['trustConfirmed'] == true) {
+        if (tab != 0) selectTab(0);
         return;
       }
       if (sending || attachments?.busy == true || directCall?.active == true) {
@@ -1478,6 +1483,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           group: {'device': peer, 'key': key, 'name': name},
         },
       });
+      if (mounted && tab != 0) selectTab(0);
       unawaited(refreshPeerLabel());
       await reload();
       if (mounted) setState(() {});
@@ -1502,13 +1508,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (context.mounted) markConversationSeen(context);
     });
     final scheme = Theme.of(context).colorScheme;
+    final wallpaper = chatBackground(
+      profile,
+      profile?['group'] as String?,
+      scheme.brightness == Brightness.dark,
+    );
     final background = chatBackgroundColor(
       scheme,
-      chatBackground(
-        profile,
-        profile?['group'] as String?,
-        scheme.brightness == Brightness.dark,
-      ),
+      wallpaper,
       dimming: chatDimming(
         profile,
         profile?['group'] as String?,
@@ -1527,14 +1534,22 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       },
       child: ColoredBox(
         color: background,
-        child: MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: ChatTextScaler(
-              MediaQuery.textScalerOf(context),
-              factor,
+        child: CustomPaint(
+          painter:
+              wallpaper == 'default' &&
+                  !lite &&
+                  !MediaQuery.highContrastOf(context)
+              ? ChatContours(scheme.onSurface.withValues(alpha: .055))
+              : null,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: ChatTextScaler(
+                MediaQuery.textScalerOf(context),
+                factor,
+              ),
             ),
+            child: Builder(builder: chat),
           ),
-          child: Builder(builder: chat),
         ),
       ),
     );
@@ -1542,7 +1557,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   void selectTab(int value) {
     setState(() => tab = value);
-    if (value == 1) unawaited(loadDevices());
+    if (value == settingsTab) unawaited(loadDevices());
   }
 
   @override
@@ -1582,6 +1597,16 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         final wide = width >= 980;
         final rail = width >= 760 && store != null;
         final compactChat = inChat && !rail;
+        final destinations = [
+          (Icons.forum_outlined, Icons.forum, tr('Чаты', 'Chats')),
+          (Icons.contacts_outlined, Icons.contacts, tr('Контакты', 'Contacts')),
+          (
+            Icons.settings_outlined,
+            Icons.settings,
+            tr('Настройки', 'Settings'),
+          ),
+          (Icons.person_outline, Icons.person, tr('Профиль', 'Profile')),
+        ];
         return PopScope(
           canPop:
               !compactChat && tab == 0 && (store != null || !showLocalUnlock),
@@ -1590,34 +1615,29 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             if (compactChat) {
               unawaited(leaveConversation());
             } else if (tab != 0) {
-              if (settingsNavigation.currentState?.backToMenu() == true) return;
+              if (tab == settingsTab &&
+                  settingsNavigation.currentState?.backToMenu() == true) {
+                return;
+              }
               selectTab(0);
             } else if (store == null) {
               backToWelcome();
             }
           },
           child: Scaffold(
-            appBar: compactChat
-                ? null
-                : AppBar(
+            appBar: store == null
+                ? AppBar(
                     title: const Text('SecureMesh'),
                     actions: [
-                      if (store == null)
-                        TextButton(
-                          onPressed: loading
-                              ? null
-                              : () => changeAppearance(russian: !ru),
-                          child: const Text('RU / EN'),
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.only(right: 16),
-                          child: Center(
-                            child: Text(tr('Локальная альфа', 'Local alpha')),
-                          ),
-                        ),
+                      TextButton(
+                        onPressed: loading
+                            ? null
+                            : () => changeAppearance(russian: !ru),
+                        child: const Text('RU / EN'),
+                      ),
                     ],
-                  ),
+                  )
+                : null,
             body: SafeArea(
               child: store == null
                   ? (showLocalUnlock ? unlockScreen(ctx) : welcomeScreen(ctx))
@@ -1629,14 +1649,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                             onDestinationSelected: selectTab,
                             labelType: NavigationRailLabelType.all,
                             destinations: [
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.forum_outlined),
-                                label: Text(tr('Чаты', 'Chats')),
-                              ),
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.settings_outlined),
-                                label: Text(tr('Настройки', 'Settings')),
-                              ),
+                              for (final (icon, active, label) in destinations)
+                                NavigationRailDestination(
+                                  icon: Icon(icon),
+                                  selectedIcon: Icon(active),
+                                  label: Text(label),
+                                ),
                             ],
                           ),
                         Expanded(
@@ -1675,8 +1693,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                               if (directCall case final PrivateCall current)
                                 CallPanel(current, tr),
                               Expanded(
-                                child: tab == 1
-                                    ? settings(ctx)
+                                child: tab == contactsTab
+                                    ? directory(contactsOnly: true)
+                                    : tab == profileTab || tab == settingsTab
+                                    ? settings(
+                                        ctx,
+                                        profileTab: tab == profileTab,
+                                      )
                                     : wide
                                     ? Row(
                                         children: [
@@ -1712,19 +1735,29 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                     ),
             ),
             bottomNavigationBar: store != null && !rail && !compactChat
-                ? NavigationBar(
-                    selectedIndex: tab,
-                    onDestinationSelected: selectTab,
-                    destinations: [
-                      NavigationDestination(
-                        icon: const Icon(Icons.forum_outlined),
-                        label: tr('Чаты', 'Chats'),
+                ? SafeArea(
+                    top: false,
+                    minimum: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(30),
+                      child: NavigationBar(
+                        selectedIndex: tab,
+                        labelBehavior:
+                            MediaQuery.textScalerOf(ctx).scale(12) > 17
+                            ? NavigationDestinationLabelBehavior
+                                  .onlyShowSelected
+                            : NavigationDestinationLabelBehavior.alwaysShow,
+                        onDestinationSelected: selectTab,
+                        destinations: [
+                          for (final (icon, active, label) in destinations)
+                            NavigationDestination(
+                              icon: Icon(icon),
+                              selectedIcon: Icon(active),
+                              label: label,
+                            ),
+                        ],
                       ),
-                      NavigationDestination(
-                        icon: const Icon(Icons.settings_outlined),
-                        label: tr('Настройки', 'Settings'),
-                      ),
-                    ],
+                    ),
                   )
                 : null,
           ),
@@ -2358,6 +2391,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return chatBody(context, replyPreview, drafts?.reply);
   }
 
+  VoidCallback? videoComposerAction(BuildContext context) =>
+      supportsVideoMessages &&
+          attachments?.busy == false &&
+          profile?['trustConfirmed'] == true
+      ? () => captureVideo(context)
+      : null;
+
   Widget chatBody(
     BuildContext context,
     String Function(String, String) replyPreview,
@@ -2367,6 +2407,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     children: [
       ConversationHeader(
         peerName: currentPeerLabel,
+        avatar: PeerAvatar(
+          key: ValueKey(profile!['group']),
+          username: currentPeerLabel,
+          radius: 19,
+          route: currentPeerDetails?.photo,
+          fetch: (route, {data}) => api(route, data: data),
+        ),
         verified: profile!['trustConfirmed'] == true,
         canCall:
             online &&
@@ -2662,6 +2709,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ? (paths) => chooseAttachment(context, droppedPaths: paths)
             : null,
         child: ConversationComposer(
+          controller: composer,
           editor: draftLoadFailed
               ? TextButton(
                   onPressed: () => restoreDraft(profile?['group'] as String?),
@@ -2674,15 +2722,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               : MessageComposer(
                   controller: composer,
                   focusNode: composerFocus,
+                  onRecordVideo: videoComposerAction(context),
                   tr: tr,
                   onSubmitted: (_) => send(),
                 ),
           tr: tr,
           videoSupported: supportsVideoMessages,
-          onVideo:
-              attachments?.busy == false && profile?['trustConfirmed'] == true
-              ? () => captureVideo(context)
-              : null,
+          onVideo: videoComposerAction(context),
           onFile:
               attachments?.busy == false && profile?['trustConfirmed'] == true
               ? () => chooseAttachment(context)
@@ -3049,9 +3095,34 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return appearanceWrites;
   }
 
-  Widget settings(BuildContext context) {
+  Widget settings(BuildContext context, {bool profileTab = false}) {
     final ownerSession = session!;
-    final trusted = profile?['trustState'] == 'DEVICE_TRUSTED';
+    final trusted =
+        profile?['trustState'] == 'DEVICE_TRUSTED' &&
+        (profile?['requiresEnrollment'] != true ||
+            profile?['enrollmentVerified'] == true);
+    OwnerProfileHeader ownerHeader({required bool expanded}) =>
+        OwnerProfileHeader(
+          key: ObjectKey(ownerSession),
+          api: ownerSession.request,
+          username: profile?['username'] as String? ?? '',
+          endpoint: profile?['endpoint'] as String? ?? '',
+          trusted: trusted,
+          russian: ru,
+          expanded: expanded,
+        );
+    if (profileTab) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+            children: [ownerHeader(expanded: true)],
+          ),
+        ),
+      );
+    }
     final modeLabels = {
       ThemeMode.system: tr('Системная', 'System'),
       ThemeMode.light: tr('Светлая', 'Light'),
@@ -3075,6 +3146,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return SettingsHierarchy(
       key: settingsNavigation,
       russian: ru,
+      profileHeader: ownerHeader(expanded: false),
       sections: [
         for (final section in SettingsSection.values)
           if ((section != SettingsSection.profile || trusted) &&
@@ -3084,65 +3156,26 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             section,
       ],
       summary: (section) => switch (section) {
-        SettingsSection.profile => '@${profile?['username'] ?? ''}',
+        SettingsSection.profile => tr(
+          'Имя, фото и сведения о себе',
+          'Name, photo and bio',
+        ),
         SettingsSection.appearance => modeLabels[theme],
         SettingsSection.language => ru ? 'Русский' : 'English',
-        _ => null,
+        SettingsSection.privacy => tr(
+          'Блокировка и доступ',
+          'Profile lock and access',
+        ),
+        SettingsSection.devices => tr('Устройства аккаунта', 'Account devices'),
+        SettingsSection.storage => tr('Локальные данные', 'Local data'),
+        SettingsSection.notifications => tr(
+          'Оповещения и тихие часы',
+          'Alerts and quiet hours',
+        ),
+        SettingsSection.advanced => tr('Помощь и версия', 'Help and version'),
       },
       content: (section) => switch (section) {
-        SettingsSection.profile => [
-          if (profile case {
-            'endpoint': final String endpoint,
-            'username': final String name,
-          })
-            ListTile(
-              leading: const Icon(Icons.qr_code),
-              title: Text(tr('QR-код профиля', 'Profile QR code')),
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('@$name'),
-                  content: SizedBox.square(
-                    dimension: 240,
-                    child: CustomPaint(painter: ProfileQr(endpoint, name)),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(tr('Закрыть', 'Close')),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ListTile(
-            leading: const Icon(Icons.notes_outlined),
-            title: Text(tr('О себе и статус', 'Bio and status')),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) =>
-                  ProfileTextEditor(api: ownerSession.request, russian: ru),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.badge_outlined),
-            title: Text(tr('Отображаемое имя', 'Display name')),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) =>
-                  DisplayNameEditor(api: ownerSession.request, russian: ru),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.account_circle_outlined),
-            title: Text(tr('Фото профиля', 'Profile photo')),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) =>
-                  ProfilePhotoEditor(api: ownerSession.request, russian: ru),
-            ),
-          ),
-        ],
+        SettingsSection.profile => [ownerHeader(expanded: true)],
         SettingsSection.notifications => [
           SwitchListTile(
             title: Text(
@@ -3471,6 +3504,7 @@ class ConversationHeader extends StatelessWidget {
   const ConversationHeader({
     super.key,
     required this.peerName,
+    this.avatar,
     required this.verified,
     required this.canCall,
     required this.tr,
@@ -3482,6 +3516,7 @@ class ConversationHeader extends StatelessWidget {
   });
 
   final String peerName;
+  final Widget? avatar;
   final bool verified, canCall;
   final String Function(String, String) tr;
   final VoidCallback? onBack, onSaved;
@@ -3501,104 +3536,141 @@ class ConversationHeader extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 480;
-        return ListTile(
-          contentPadding: EdgeInsets.symmetric(horizontal: compact ? 4 : 16),
-          horizontalTitleGap: compact ? 4 : 16,
-          leading: IconButton(
-            tooltip: tr('Все чаты', 'All chats'),
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
-          ),
-          title: Tooltip(
-            message: peerName,
-            excludeFromSemantics: true,
-            child: Text(peerName, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          subtitle: compact && verified
-              ? Tooltip(
-                  message: status,
-                  excludeFromSemantics: true,
-                  child: Text(
-                    tr('Ключи проверены', 'Keys verified'),
-                    semanticsLabel: status,
-                  ),
-                )
-              : Text(status),
-          trailing: compact
-              ? PopupMenuButton<_ChatAction>(
-                  tooltip: tr('Действия чата', 'Chat actions'),
-                  icon: const Icon(Icons.more_vert),
-                  itemBuilder: (_) => [
-                    if (onSaved != null)
-                      PopupMenuItem(
-                        value: _ChatAction.saved,
-                        child: Text(saved),
-                      ),
-                    PopupMenuItem(
-                      value: _ChatAction.search,
-                      child: Text(search),
-                    ),
-                    PopupMenuItem(
-                      value: _ChatAction.audio,
-                      enabled: canCall,
-                      child: Text(audio),
-                    ),
-                    PopupMenuItem(
-                      value: _ChatAction.video,
-                      enabled: canCall,
-                      child: Text(video),
-                    ),
-                    PopupMenuItem(
-                      value: _ChatAction.verify,
-                      child: Text(verify),
-                    ),
-                  ],
-                  onSelected: (action) {
-                    switch (action) {
-                      case _ChatAction.saved:
-                        onSaved?.call();
-                      case _ChatAction.search:
-                        onSearch();
-                      case _ChatAction.audio:
-                        onCall(false);
-                      case _ChatAction.video:
-                        onCall(true);
-                      case _ChatAction.verify:
-                        onVerify();
-                    }
-                  },
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PopupMenuButton<bool>(
-                      tooltip: tr('Позвонить', 'Call'),
-                      icon: const Icon(Icons.call_outlined),
-                      enabled: canCall,
-                      itemBuilder: (_) => [
-                        PopupMenuItem(value: false, child: Text(audio)),
-                        PopupMenuItem(value: true, child: Text(video)),
-                      ],
-                      onSelected: onCall,
-                    ),
-                    if (onSaved != null)
-                      IconButton(
-                        tooltip: saved,
-                        onPressed: onSaved,
-                        icon: const Icon(Icons.bookmark_outline),
-                      ),
-                    IconButton(
-                      tooltip: search,
-                      icon: const Icon(Icons.search),
-                      onPressed: onSearch,
-                    ),
-                    IconButton(
-                      tooltip: verify,
-                      icon: const Icon(Icons.key_outlined),
-                      onPressed: onVerify,
-                    ),
-                  ],
+        final colors = Theme.of(context).colorScheme;
+        return Material(
+          color: colors.surface,
+          child: ListTile(
+            contentPadding: EdgeInsetsDirectional.only(
+              start: compact ? 0 : 10,
+              end: compact ? 2 : 12,
+            ),
+            horizontalTitleGap: 8,
+            leading: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: tr('Все чаты', 'All chats'),
+                  onPressed: onBack,
+                  icon: const Icon(Icons.arrow_back),
                 ),
+                ExcludeSemantics(
+                  child: avatar ?? ChatAvatar(name: peerName, radius: 19),
+                ),
+              ],
+            ),
+            titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: colors.onSurface,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+            subtitleTextStyle: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.onSurfaceVariant, fontSize: 13),
+            title: Tooltip(
+              message: peerName,
+              excludeFromSemantics: true,
+              child: Text(
+                peerName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            subtitle: compact && verified
+                ? Tooltip(
+                    message: status,
+                    excludeFromSemantics: true,
+                    child: Text(
+                      tr('Ключи проверены', 'Keys verified'),
+                      semanticsLabel: status,
+                    ),
+                  )
+                : Text(status),
+            trailing: compact
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (constraints.maxWidth >= 360)
+                        IconButton(
+                          tooltip: audio,
+                          onPressed: canCall ? () => onCall(false) : null,
+                          icon: const Icon(Icons.call_outlined),
+                        ),
+                      PopupMenuButton<_ChatAction>(
+                        tooltip: tr('Действия чата', 'Chat actions'),
+                        icon: const Icon(Icons.more_vert),
+                        itemBuilder: (_) => [
+                          if (onSaved != null)
+                            PopupMenuItem(
+                              value: _ChatAction.saved,
+                              child: Text(saved),
+                            ),
+                          PopupMenuItem(
+                            value: _ChatAction.search,
+                            child: Text(search),
+                          ),
+                          PopupMenuItem(
+                            value: _ChatAction.audio,
+                            enabled: canCall,
+                            child: Text(audio),
+                          ),
+                          PopupMenuItem(
+                            value: _ChatAction.video,
+                            enabled: canCall,
+                            child: Text(video),
+                          ),
+                          PopupMenuItem(
+                            value: _ChatAction.verify,
+                            child: Text(verify),
+                          ),
+                        ],
+                        onSelected: (action) {
+                          switch (action) {
+                            case _ChatAction.saved:
+                              onSaved?.call();
+                            case _ChatAction.search:
+                              onSearch();
+                            case _ChatAction.audio:
+                              onCall(false);
+                            case _ChatAction.video:
+                              onCall(true);
+                            case _ChatAction.verify:
+                              onVerify();
+                          }
+                        },
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PopupMenuButton<bool>(
+                        tooltip: tr('Позвонить', 'Call'),
+                        icon: const Icon(Icons.call_outlined),
+                        enabled: canCall,
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: false, child: Text(audio)),
+                          PopupMenuItem(value: true, child: Text(video)),
+                        ],
+                        onSelected: onCall,
+                      ),
+                      if (onSaved != null)
+                        IconButton(
+                          tooltip: saved,
+                          onPressed: onSaved,
+                          icon: const Icon(Icons.bookmark_outline),
+                        ),
+                      IconButton(
+                        tooltip: search,
+                        icon: const Icon(Icons.search),
+                        onPressed: onSearch,
+                      ),
+                      IconButton(
+                        tooltip: verify,
+                        icon: const Icon(Icons.key_outlined),
+                        onPressed: onVerify,
+                      ),
+                    ],
+                  ),
+          ),
         );
       },
     );

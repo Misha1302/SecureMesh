@@ -42,12 +42,27 @@ class ChatPreview {
     return own ? '${russian ? 'Вы' : 'You'}: $label' : label;
   }
 
-  String? timeLabel(BuildContext context) {
+  String? timeLabel(BuildContext context, {required bool russian}) {
     if (timeMs <= 0 || timeMs > 8640000000000000) return null;
     final time = DateTime.fromMillisecondsSinceEpoch(timeMs);
-    if (DateUtils.isSameDay(time, DateTime.now())) {
-      return TimeOfDay.fromDateTime(time).format(context);
+    final today = DateTime.now();
+    final localizations = MaterialLocalizations.of(context);
+    if (DateUtils.isSameDay(time, today)) {
+      return localizations.formatTimeOfDay(
+        TimeOfDay.fromDateTime(time),
+        alwaysUse24HourFormat:
+            russian || MediaQuery.alwaysUse24HourFormatOf(context),
+      );
     }
-    return MaterialLocalizations.of(context).formatShortDate(time);
+    if (DateUtils.isSameDay(
+      time,
+      DateTime(today.year, today.month, today.day - 1),
+    )) {
+      return russian ? 'Вчера' : 'Yesterday';
+    }
+    if (!russian) return localizations.formatShortDate(time);
+    final day = time.day.toString().padLeft(2, '0');
+    final month = time.month.toString().padLeft(2, '0');
+    return time.year == today.year ? '$day.$month' : '$day.$month.${time.year}';
   }
 }

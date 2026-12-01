@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'profile_files.dart';
 
+export 'owner_profile_header.dart';
+
 /// Only these two installation preferences are readable before profile unlock.
 class AppearancePreferences {
   AppearancePreferences({this.directory = localProfileDirectory});
@@ -72,8 +74,10 @@ class SettingsHierarchy extends StatefulWidget {
     required this.sections,
     required this.content,
     required this.summary,
+    this.profileHeader,
   });
   final bool russian;
+  final Widget? profileHeader;
   final List<SettingsSection> sections;
   final List<Widget> Function(SettingsSection) content;
   final String? Function(SettingsSection) summary;
@@ -94,6 +98,31 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
   @override
   Widget build(BuildContext context) {
     final current = widget.sections.contains(selected) ? selected : null;
+    final colors = Theme.of(context).colorScheme;
+    const groups = [
+      [
+        SettingsSection.profile,
+        SettingsSection.appearance,
+        SettingsSection.privacy,
+        SettingsSection.notifications,
+        SettingsSection.storage,
+      ],
+      [
+        SettingsSection.devices,
+        SettingsSection.language,
+        SettingsSection.advanced,
+      ],
+    ];
+    const tints = {
+      SettingsSection.profile: Color(0xff1679c5),
+      SettingsSection.notifications: Color(0xffbc405c),
+      SettingsSection.privacy: Color(0xff318251),
+      SettingsSection.devices: Color(0xff168190),
+      SettingsSection.storage: Color(0xff526bc2),
+      SettingsSection.appearance: Color(0xffab601b),
+      SettingsSection.language: Color(0xff3976ad),
+      SettingsSection.advanced: Color(0xff7458a6),
+    };
     String label(SettingsSection section) =>
         widget.russian ? section.ru : section.en;
     final title = current == null
@@ -105,41 +134,80 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
         constraints: const BoxConstraints(maxWidth: 680),
         child: ListView(
           key: ValueKey(current),
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 16, 12),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Row(
                 children: [
                   if (current != null)
                     BackButton(onPressed: backToMenu)
                   else
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 12),
                   Expanded(
                     child: Semantics(
                       header: true,
                       child: Text(
                         title,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        textAlign: current == null
+                            ? TextAlign.center
+                            : TextAlign.start,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            if (current == null)
-              for (final section in widget.sections)
-                ListTile(
-                  leading: Icon(section.icon),
-                  title: Text(label(section)),
-                  subtitle: switch (widget.summary(section)) {
-                    final String value => Text(value),
-                    null => null,
-                  },
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => setState(() => selected = section),
-                )
-            else
+            if (current == null) ...[
+              if (widget.profileHeader != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: widget.profileHeader,
+                ),
+              for (final group in groups)
+                if (group.any(widget.sections.contains))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      elevation: 0,
+                      color: colors.surfaceContainer,
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: [
+                          for (final section in group.where(
+                            widget.sections.contains,
+                          ))
+                            ListTile(
+                              leading: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: tints[section],
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: SizedBox.square(
+                                  dimension: 32,
+                                  child: Icon(
+                                    section.icon,
+                                    size: 21,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              title: Text(label(section)),
+                              subtitle: switch (widget.summary(section)) {
+                                final String value => Text(value),
+                                null => null,
+                              },
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => setState(() => selected = section),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+            ] else
               ...widget.content(current),
           ],
         ),

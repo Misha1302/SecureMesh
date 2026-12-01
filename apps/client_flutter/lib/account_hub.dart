@@ -41,6 +41,7 @@ class AccountHub extends StatefulWidget {
     this.channelApi,
     this.onDirectory,
     this.russian = true,
+    this.contactsOnly = false,
   });
   final Map<String, dynamic> profile;
   final DisplayNameApi? channelApi;
@@ -57,9 +58,12 @@ class AccountHub extends StatefulWidget {
   saveChanges;
   final Future<void> Function(String, String, String, String) openChat;
   final bool russian;
+  final bool contactsOnly;
   @override
   State<AccountHub> createState() => _AccountHubState();
 }
+
+enum _InboxPage { chats, search, compose, devices }
 
 class _AccountHubState extends State<AccountHub> {
   late Map<String, dynamic> account;
@@ -73,7 +77,7 @@ class _AccountHubState extends State<AccountHub> {
   String chatQuery = '';
   Map<String, ChatPreview> previews = {};
   String? selectedFolder;
-  bool archiveOpen = false;
+  bool archiveOpen = false, unreadOnly = false;
   ChatFolderMap get folders => readChatFolders(account['chatFolders']);
 
   Future<void> chooseFolders(String id) async {
@@ -86,7 +90,33 @@ class _AccountHubState extends State<AccountHub> {
     if (!value.containsKey(selectedFolder)) selectedFolder = null;
   }
 
-  bool composing = false;
+  _InboxPage page = _InboxPage.chats;
+  bool get composing => page == _InboxPage.compose;
+  bool get deviceTools => page == _InboxPage.devices;
+  bool get searching => page == _InboxPage.search;
+  LocalHistoryEntry? inboxPage;
+
+  void openInboxPage(_InboxPage next) {
+    if (inboxPage != null) return;
+    final entry = LocalHistoryEntry(
+      impliesAppBarDismissal: false,
+      onRemove: () {
+        inboxPage = null;
+        if (!mounted || page == _InboxPage.chats) return;
+        chatSearch.clear();
+        setState(() {
+          page = _InboxPage.chats;
+          chatQuery = '';
+        });
+      },
+    );
+    ModalRoute.of(context)!.addLocalHistoryEntry(entry);
+    setState(() {
+      inboxPage = entry;
+      page = next;
+    });
+  }
+
   bool channelsOpen = false;
   Set<String> ids(String field) =>
       (account[field] as List? ?? const []).whereType<String>().toSet();
@@ -104,6 +134,9 @@ class _AccountHubState extends State<AccountHub> {
     final matches = chats.where(
       (chat) =>
           archived.contains(chat['id']) == archiveOpen &&
+          (archiveOpen ||
+              !unreadOnly ||
+              (previews[chat['id']]?.unread ?? 0) > 0) &&
           (archiveOpen || members == null || members.contains(chat['id'])) &&
           ((chat['peerName'] as String).toLowerCase().contains(chatQuery) ||
               (peerDisplayName(chat['peerDisplayName']) ?? '')
@@ -148,20 +181,25 @@ class _AccountHubState extends State<AccountHub> {
     return KeyEventResult.handled;
   }
 
-  Iterable<MapEntry<dynamic, dynamic>> get localOnly {
+  Iterable<MapEntry<dynamic, dynamic>> get offlineChats {
     final saved = account['verifiedChats'] as Map?;
     if (saved == null || (!directoryLoaded && refreshError == null)) {
       return const [];
     }
     final live = chats.map((c) => c['id']).toSet();
-    final members = folders[selectedFolder]?.toSet();
     return saved.entries.where(
+      (e) => e.key is String && e.value is Map && !live.contains(e.key),
+    );
+  }
+
+  Iterable<MapEntry<dynamic, dynamic>> get localOnly {
+    final members = folders[selectedFolder]?.toSet();
+    final archived = ids('archivedChats');
+    return offlineChats.where(
       (item) =>
-          item.key is String &&
-          item.value is Map &&
-          !live.contains(item.key) &&
+          (archiveOpen || !unreadOnly) &&
           (archiveOpen || members == null || members.contains(item.key)) &&
-          ids('archivedChats').contains(item.key) == archiveOpen &&
+          archived.contains(item.key) == archiveOpen &&
           (item.value['name']?.toString() ?? '').toLowerCase().contains(
             chatQuery,
           ),
@@ -246,6 +284,8 @@ class _AccountHubState extends State<AccountHub> {
 
   @override
   void dispose() {
+    page = _InboxPage.chats;
+    inboxPage?.remove();
     timer?.cancel();
     chatSearch.dispose();
     username.dispose();
@@ -314,6 +354,7 @@ class _AccountHubState extends State<AccountHub> {
           (account['requiresEnrollment'] != true ||
               account['enrollmentVerified'] == true);
       if (!canUse && mounted) {
+        inboxPage?.remove();
         setState(() {
           trusted = false;
           previews = {};
@@ -330,7 +371,9 @@ class _AccountHubState extends State<AccountHub> {
         final pending = await widget.api('/v1/crypto/welcomes') as List;
         final existing = await widget.api('/v1/conversations') as List;
         final linked = await widget.api('/v1/roster/welcomes') as List;
-        final summaries = await localPreviews(existing);
+        final summaries = widget.contactsOnly
+            ? <String, ChatPreview>{}
+            : await localPreviews(existing);
         if (mounted) {
           setState(() {
             previews = summaries;
@@ -510,7 +553,14 @@ class _AccountHubState extends State<AccountHub> {
     await widget.api('/v1/chat-requests', data: {'id': id, 'username': name});
     await save({...account}..remove('outgoingRequest'));
     username.clear();
-    if (mounted) setState(() => composing = false);
+    if (mounted && composing) {
+      inboxPage?.remove();
+      if (widget.contactsOnly) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('Запрос отправлен', 'Request sent'))),
+        );
+      }
+    }
   }
 
   Future<void> accept(Map request) async {
@@ -1030,33 +1080,12 @@ class _AccountHubState extends State<AccountHub> {
       : _hub(context);
 
   Widget _hub(BuildContext context) {
-    final visible = trusted ? visibleChats() : const [];
+    if (trusted && widget.contactsOnly && !composing && !deviceTools) {
+      return _contactsPane();
+    }
+    final visible = trusted && !composing ? visibleChats() : const [];
     final pinned = ids('pinnedChats');
     final header = <Widget>[
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              trusted ? tr('Чаты', 'Chats') : tr('Ваш аккаунт', 'Your account'),
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-          ),
-          IconButton(
-            tooltip: tr('Обновить', 'Refresh'),
-            onPressed: blocked ? null : refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-          if (trusted)
-            IconButton.filled(
-              tooltip: composing
-                  ? tr('Закрыть форму', 'Close composer')
-                  : tr('Новый чат', 'New chat'),
-              icon: Icon(composing ? Icons.close : Icons.edit_outlined),
-              onPressed: () => setState(() => composing = !composing),
-            ),
-        ],
-      ),
-      const SizedBox(height: 12),
       if (error != null)
         Semantics(
           liveRegion: true,
@@ -1193,122 +1222,63 @@ class _AccountHubState extends State<AccountHub> {
           ),
           const SizedBox(height: 12),
         ],
-        for (final welcome in rosterWelcomes)
-          ListTile(
-            title: Text(
-              tr(
-                'Приглашение для связанного устройства',
-                'Linked-device conversation invitation',
-              ),
-            ),
+        if (!composing) ...[
+          if (!searching)
+            for (final welcome in rosterWelcomes)
+              ListTile(
+                title: Text(
+                  tr(
+                    'Приглашение для связанного устройства',
+                    'Linked-device conversation invitation',
+                  ),
+                ),
 
-            onTap: blocked
-                ? null
-                : () => action(() => joinLinked(welcome as Map)),
-          ),
-        if (!directoryLoaded && fetching)
-          const LinearProgressIndicator()
-        else if (directoryLoaded &&
-            chats.isEmpty &&
-            localOnly.isEmpty &&
-            !composing &&
-            requests.isEmpty &&
-            welcomes.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Text(
-              tr(
-                'Пока нет чатов. Нажмите «Новый чат», чтобы найти собеседника по имени пользователя.',
-                'No chats yet. Choose New chat to start with a username.',
-              ),
-            ),
-          ),
-        if (chats.isNotEmpty ||
-            (account['verifiedChats'] as Map? ?? {}).isNotEmpty) ...[
-          Focus(
-            canRequestFocus: false,
-            onKeyEvent: handleSearchKey,
-            child: TextField(
-              key: const ValueKey('search-chats'),
-              controller: chatSearch,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: chatSearch.text.isEmpty
+                onTap: blocked
                     ? null
-                    : IconButton(
-                        tooltip: tr('Очистить поиск', 'Clear search'),
-                        icon: const Icon(Icons.close),
-                        onPressed: clearChatSearch,
-                      ),
-                labelText: tr('Поиск по чатам', 'Search chats'),
+                    : () => action(() => joinLinked(welcome as Map)),
               ),
-              onChanged: (value) => setState(() {
-                chatQuery = value
-                    .trim()
-                    .replaceFirst(RegExp(r'^@'), '')
-                    .toLowerCase();
-              }),
-            ),
-          ),
-          if (!archiveOpen && folders.isNotEmpty)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final folder in <String?>[null, ...folders.keys])
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: ChoiceChip(
-                        label: Text(folder ?? tr('Все', 'All')),
-                        selected: selectedFolder == folder,
-                        onSelected: (_) =>
-                            setState(() => selectedFolder = folder),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          if (archiveOpen || ids('archivedChats').isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: Icon(
-                  archiveOpen ? Icons.arrow_back : Icons.archive_outlined,
+          if (!directoryLoaded && fetching) const LinearProgressIndicator(),
+          if (chats.isNotEmpty ||
+              (account['verifiedChats'] as Map? ?? {}).isNotEmpty)
+            if (archiveOpen || ids('archivedChats').isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: Icon(
+                    archiveOpen ? Icons.arrow_back : Icons.archive_outlined,
+                  ),
+                  label: Text(
+                    archiveOpen
+                        ? tr('Все чаты', 'All chats')
+                        : tr('Архив', 'Archive'),
+                  ),
+                  onPressed: () => setState(() => archiveOpen = !archiveOpen),
                 ),
-                label: Text(
-                  archiveOpen
-                      ? tr('Все чаты', 'All chats')
-                      : tr('Архив', 'Archive'),
-                ),
-                onPressed: () => setState(() => archiveOpen = !archiveOpen),
               ),
-            ),
-          if (visible.isEmpty && localOnly.isEmpty)
-            Text(tr('Чатов не найдено', 'No matching chats')),
-        ],
-        for (final item in localOnly)
-          ListTile(
-            leading: const Icon(Icons.history),
-            title: Text(
-              item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
-            ),
-            subtitle: Text(
-              tr(
-                'Локальная история · только чтение',
-                'Local history · read only',
-              ),
-            ),
-            onTap: () => action(
-              () => readLocalHistory(
-                item.key as String,
+          for (final item in localOnly)
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: Text(
                 item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
               ),
+              subtitle: Text(
+                tr(
+                  'Локальная история · только чтение',
+                  'Local history · read only',
+                ),
+              ),
+              onTap: () => action(
+                () => readLocalHistory(
+                  item.key as String,
+                  item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
+                ),
+              ),
             ),
-          ),
+        ],
       ],
     ];
     final footer = <Widget>[
-      if (trusted) ...[
+      if (trusted && !composing && !searching) ...[
         for (final r in requests.where((r) => r['established'] != true))
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -1401,73 +1371,575 @@ class _AccountHubState extends State<AccountHub> {
             ),
             onTap: blocked ? null : () => action(() => join(w as Map)),
           ),
-        const Divider(),
-        if (widget.channelApi != null)
-          ListTile(
-            leading: const Icon(Icons.campaign_outlined),
-            title: Text(tr('Каналы', 'Channels')),
-            onTap: () => setState(() => channelsOpen = true),
-          ),
-
-        if (widget.channelApi != null)
-          ListTile(
-            leading: const Icon(Icons.block),
-            title: Text(tr('Заблокированные аккаунты', 'Blocked accounts')),
-            onTap: blocked ? null : () => action(manageContactBlocks),
-          ),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          leading: const Icon(Icons.devices_outlined),
-          title: Text(tr('Подключение устройств', 'Link devices')),
-          children: [
-            if (account['enrollmentVerified'] == true) ...[
-              SelectableText(account['enrollmentId'] as String? ?? ''),
-              TextButton(
-                onPressed: blocked ? null : () => action(publishLinkedPackage),
-                child: Text(
-                  tr(
-                    'Опубликовать пакет для чата',
-                    'Publish linked-device key package',
-                  ),
-                ),
-              ),
-            ],
-            localKeyButton(),
-            const SizedBox(height: 12),
-            TextField(
-              controller: enrollmentId,
-              enabled: !blocked,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: tr(
-                  'Номер заявки с нового устройства',
-                  'Request identifier from the new device',
-                ),
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                onPressed: blocked ? null : () => action(approveDevice),
-                child: Text(tr('Проверить устройство', 'Verify device')),
-              ),
-            ),
-          ],
-        ),
       ],
     ];
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: header.length + visible.length + footer.length,
-      itemBuilder: (context, index) {
-        if (index < header.length) return header[index];
-        final row = index - header.length;
-        if (row < visible.length) return _chatRow(visible[row] as Map, pinned);
-        return footer[row - visible.length];
-      },
+    final listPage = trusted && !composing && !deviceTools;
+    final empty =
+        listPage &&
+        directoryLoaded &&
+        visible.isEmpty &&
+        localOnly.isEmpty &&
+        footer.isEmpty &&
+        (searching || rosterWelcomes.isEmpty);
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        _inboxBar(),
+        if (listPage &&
+            !archiveOpen &&
+            (chats.isNotEmpty || offlineChats.isNotEmpty || folders.isNotEmpty))
+          _folderTabs(colors),
+        Divider(height: 1, thickness: 0.5, color: colors.outlineVariant),
+        Expanded(
+          child: Stack(
+            children: [
+              if (deviceTools && trusted)
+                ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (error != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error!,
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ),
+                    ..._deviceControls(),
+                  ],
+                )
+              else
+                RefreshIndicator(
+                  onRefresh: refresh,
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(bottom: listPage ? 88 : 20),
+                    itemCount:
+                        header.length +
+                        visible.length +
+                        footer.length +
+                        (empty ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index < header.length) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: header[index],
+                        );
+                      }
+                      final row = index - header.length;
+                      if (row < visible.length) {
+                        return _chatRow(visible[row] as Map, pinned);
+                      }
+                      final tail = row - visible.length;
+                      if (tail < footer.length) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: footer[tail],
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 64, 24, 24),
+                        child: Column(
+                          children: [
+                            Icon(
+                              searching
+                                  ? Icons.search
+                                  : Icons.chat_bubble_outline,
+                              size: 44,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              searching
+                                  ? tr('Чатов не найдено', 'No matching chats')
+                                  : archiveOpen
+                                  ? tr('Архив пуст', 'No archived chats')
+                                  : unreadOnly
+                                  ? tr(
+                                      'Все сообщения прочитаны',
+                                      'All messages read',
+                                    )
+                                  : selectedFolder != null
+                                  ? tr(
+                                      'В этой папке пока нет чатов',
+                                      'No chats in this folder',
+                                    )
+                                  : tr('Пока нет чатов', 'No chats yet'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (!searching &&
+                                !unreadOnly &&
+                                selectedFolder == null &&
+                                !archiveOpen) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                tr(
+                                  'Нажмите на карандаш, чтобы написать собеседнику.',
+                                  'Use the compose button to start a conversation.',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              if (listPage && !searching)
+                PositionedDirectional(
+                  end: 16,
+                  bottom: 16,
+                  child: FloatingActionButton(
+                    heroTag: null,
+                    shape: const CircleBorder(),
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    tooltip: tr('Новый чат', 'New chat'),
+                    onPressed: () => openInboxPage(_InboxPage.compose),
+                    child: const Icon(Icons.edit_outlined),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
+  }
+
+  List<Widget> _deviceControls() => [
+    if (account['enrollmentVerified'] == true) ...[
+      SelectableText(account['enrollmentId'] as String? ?? ''),
+      TextButton(
+        onPressed: blocked ? null : () => action(publishLinkedPackage),
+        child: Text(
+          tr(
+            'Опубликовать пакет для чата',
+            'Publish linked-device key package',
+          ),
+        ),
+      ),
+    ],
+    localKeyButton(),
+    const SizedBox(height: 12),
+    TextField(
+      controller: enrollmentId,
+      enabled: !blocked,
+      autocorrect: false,
+      decoration: InputDecoration(
+        labelText: tr(
+          'Номер заявки с нового устройства',
+          'Request identifier from the new device',
+        ),
+        border: const OutlineInputBorder(),
+      ),
+    ),
+    const SizedBox(height: 12),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton(
+        onPressed: blocked ? null : () => action(approveDevice),
+        child: Text(tr('Проверить устройство', 'Verify device')),
+      ),
+    ),
+  ];
+
+  Widget _inboxBar() {
+    final inner = inboxPage != null;
+    final title = composing
+        ? (widget.contactsOnly
+              ? tr('Новый контакт', 'New contact')
+              : tr('Новый чат', 'New chat'))
+        : deviceTools
+        ? tr('Подключение устройств', 'Link devices')
+        : trusted
+        ? (widget.contactsOnly ? tr('Контакты', 'Contacts') : 'SecureMesh')
+        : tr('Ваш аккаунт', 'Your account');
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(start: inner ? 4 : 16, end: 4),
+        child: Row(
+          children: [
+            if (inner)
+              IconButton(
+                tooltip: tr('Назад', 'Back'),
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => inboxPage?.remove(),
+              ),
+            Expanded(
+              child: searching
+                  ? Focus(
+                      canRequestFocus: false,
+                      onKeyEvent: handleSearchKey,
+                      child: TextField(
+                        key: const ValueKey('search-chats'),
+                        controller: chatSearch,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: (widget.contactsOnly
+                              ? tr('Поиск контактов', 'Search contacts')
+                              : tr('Поиск по чатам', 'Search chats')),
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
+                        onChanged: (value) => setState(
+                          () => chatQuery = value
+                              .trim()
+                              .replaceFirst(RegExp(r'^@'), '')
+                              .toLowerCase(),
+                        ),
+                      ),
+                    )
+                  : Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+            ),
+            if (searching && chatSearch.text.isNotEmpty)
+              IconButton(
+                tooltip: tr('Очистить поиск', 'Clear search'),
+                icon: const Icon(Icons.close),
+                onPressed: clearChatSearch,
+              ),
+            if (!inner && trusted) ...[
+              IconButton(
+                tooltip: (widget.contactsOnly
+                    ? tr('Поиск контактов', 'Search contacts')
+                    : tr('Поиск по чатам', 'Search chats')),
+                icon: const Icon(Icons.search),
+                onPressed: () => openInboxPage(_InboxPage.search),
+              ),
+              PopupMenuButton<String>(
+                tooltip: widget.contactsOnly
+                    ? tr('Меню контактов', 'Contacts menu')
+                    : tr('Меню чатов', 'Chats menu'),
+                icon: const Icon(Icons.more_vert),
+                onSelected: (choice) {
+                  switch (choice) {
+                    case 'refresh':
+                      unawaited(refresh());
+                    case 'channels':
+                      setState(() => channelsOpen = true);
+                    case 'blocked':
+                      unawaited(action(manageContactBlocks));
+                    case 'devices':
+                      openInboxPage(_InboxPage.devices);
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'refresh',
+                    enabled: !blocked,
+                    child: Text(tr('Обновить', 'Refresh')),
+                  ),
+                  if (widget.channelApi != null) ...[
+                    PopupMenuItem(
+                      value: 'channels',
+                      child: Text(tr('Каналы', 'Channels')),
+                    ),
+                    PopupMenuItem(
+                      value: 'blocked',
+                      enabled: !blocked,
+                      child: Text(
+                        tr('Заблокированные аккаунты', 'Blocked accounts'),
+                      ),
+                    ),
+                  ],
+                  PopupMenuItem(
+                    value: 'devices',
+                    child: Text(tr('Подключение устройств', 'Link devices')),
+                  ),
+                ],
+              ),
+            ] else if (!inner)
+              IconButton(
+                tooltip: tr('Обновить', 'Refresh'),
+                onPressed: blocked ? null : refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _folderTabs(ColorScheme colors) {
+    final archived = ids('archivedChats');
+    final active = <String>{
+      for (final c in chats) c['id'] as String,
+      for (final e in offlineChats) e.key as String,
+    }..removeAll(archived);
+    final unreadCount = active
+        .where((id) => (previews[id]?.unread ?? 0) > 0)
+        .length;
+    final options = [
+      (
+        label: tr('Все', 'All'),
+        count: active.length,
+        folder: null,
+        unread: false,
+      ),
+      (
+        label: tr('Непрочитанные', 'Unread'),
+        count: unreadCount,
+        folder: null,
+        unread: true,
+      ),
+      for (final entry in folders.entries)
+        (
+          label: entry.key,
+          count: entry.value.toSet().intersection(active).length,
+          folder: entry.key,
+          unread: false,
+        ),
+    ];
+    return ColoredBox(
+      color: colors.surface,
+      child: SizedBox(
+        width: double.infinity,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (final option in options)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: InboxFolderTab(
+                    label: option.label,
+                    count: option.count,
+                    selected:
+                        selectedFolder == option.folder &&
+                        unreadOnly == option.unread,
+                    onPressed: () => setState(() {
+                      selectedFolder = option.folder;
+                      unreadOnly = option.unread;
+                    }),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _contactsPane() {
+    final colors = Theme.of(context).colorScheme;
+    // The directory can include several established conversations for a peer.
+    final grouped = <String, List<Map>>{};
+    for (final c in chats.whereType<Map>()) {
+      final handle = c['peerName'] as String;
+      if (handle.toLowerCase().contains(chatQuery) ||
+          contactName(c).toLowerCase().contains(chatQuery)) {
+        (grouped[handle] ??= []).add(c);
+      }
+    }
+    String sortKey(Map c) => contactName(c).toLowerCase().replaceAll('ё', 'е');
+    final contacts = grouped.values.toList()
+      ..sort((a, b) {
+        final nameOrder = sortKey(a.first).compareTo(sortKey(b.first));
+        return nameOrder != 0
+            ? nameOrder
+            : (a.first['peerName'] as String).compareTo(
+                b.first['peerName'] as String,
+              );
+      });
+    String initial(List<Map> contact) =>
+        contactName(contact.first).characters.first.toUpperCase();
+    return Column(
+      children: [
+        _inboxBar(),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: refresh,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (!searching)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                      child: Material(
+                        color: colors.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            radius: 17,
+                            backgroundColor: colors.primaryContainer,
+                            child: Icon(
+                              Icons.person_add_alt_1,
+                              size: 20,
+                              color: colors.onPrimaryContainer,
+                            ),
+                          ),
+                          title: Text(tr('Добавить контакт', 'Add contact')),
+                          onTap: () => openInboxPage(_InboxPage.compose),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (error != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error!,
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!directoryLoaded && fetching)
+                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                if (contacts.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                    sliver: DecoratedSliver(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                              child: Text(
+                                tr('По алфавиту', 'By name'),
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(color: colors.primary),
+                              ),
+                            ),
+                          ),
+                          SliverList.builder(
+                            itemCount: contacts.length,
+                            itemBuilder: (context, index) {
+                              final group = contacts[index];
+                              final c = group.first;
+                              final letter = initial(group);
+                              final startsSection =
+                                  index == 0 ||
+                                  initial(contacts[index - 1]) != letter;
+                              return ListTile(
+                                key: ValueKey("contact-${c['peerName']}"),
+                                minTileHeight: 64,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                horizontalTitleGap: 12,
+                                leading: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 20,
+                                      child: ExcludeSemantics(
+                                        child: Text(
+                                          startsSection ? letter : '',
+                                          style: TextStyle(
+                                            color: colors.onSurfaceVariant,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox.square(
+                                      dimension: 44,
+                                      child: contactAvatar(c),
+                                    ),
+                                  ],
+                                ),
+                                title: Text(
+                                  contactName(c),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '@${c['peerName']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: blocked
+                                    ? null
+                                    : () => _selectContact(group),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (directoryLoaded)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 64, 20, 24),
+                      child: Text(
+                        searching
+                            ? tr('Контактов не найдено', 'No matching contacts')
+                            : tr(
+                                'Здесь появятся собеседники ваших чатов.',
+                                'People you chat with will appear here.',
+                              ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _selectContact(List<Map> conversations) async {
+    final c = conversations.length == 1
+        ? conversations.single
+        : await showModalBottomSheet<Map>(
+            context: context,
+            builder: (ctx) => SafeArea(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  ListTile(
+                    title: Text(
+                      tr('Выберите диалог', 'Choose conversation'),
+                      style: Theme.of(ctx).textTheme.titleMedium,
+                    ),
+                  ),
+                  for (final c in conversations)
+                    ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text(contactName(c)),
+                      subtitle: Text(
+                        '${tr('Устройство', 'Device')} · ${c['peerDevice']}',
+                      ),
+                      onTap: () => Navigator.pop(ctx, c),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (!mounted || c == null || blocked) return;
+    await action(() => _openConversation(c));
   }
 
   String contactName(Map chat) =>
@@ -1607,31 +2079,23 @@ class _AccountHubState extends State<AccountHub> {
       NotificationPreferences.fromProfile(widget.profile).mutedGroups
           .contains(chat['id']);
 
-  Widget _chatRow(Map c, Set<String> pinned) => ListTile(
-    key: ValueKey('chat-${c['id']}'),
-    selected: widget.profile['group'] == c['id'],
-    selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    contentPadding: const EdgeInsetsDirectional.only(start: 8),
-    leading: IconButton(
-      tooltip: '${tr('Профиль', 'Profile')} · ${contactName(c)}',
-      padding: EdgeInsets.zero,
-      onPressed: blocked ? null : () => action(() => inspectContact(c)),
-      icon: contactAvatar(c),
-    ),
-    trailing: PopupMenuButton<String>(
-      enabled: !blocked,
-      tooltip: tr('Действия с чатом', 'Chat actions'),
-      onSelected: (field) => action(
-        () => field == 'rosterAdd' || field == 'rosterRemove'
-            ? manageRoster(c, field == 'rosterAdd')
-            : field == 'mute'
-            ? widget.onMute!(c['id'] as String, !isMuted(c))
-            : field == 'folders'
-            ? chooseFolders(c['id'] as String)
-            : toggleChat(field, c['id'] as String),
+  Future<void> _chatActions(
+    BuildContext rowContext,
+    Map c,
+    Set<String> pinned,
+  ) async {
+    final box = rowContext.findRenderObject() as RenderBox;
+    final overlay =
+        Navigator.of(rowContext).overlay!.context.findRenderObject()
+            as RenderBox;
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final field = await showMenu<String>(
+      context: rowContext,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(origin.dx, origin.dy, box.size.width, box.size.height),
+        Offset.zero & overlay.size,
       ),
-      itemBuilder: (_) => [
+      items: [
         PopupMenuItem(
           value: 'pinnedChats',
           child: Text(
@@ -1673,85 +2137,180 @@ class _AccountHubState extends State<AccountHub> {
           ),
         ),
       ],
-    ),
-    title: Row(
-      children: [
-        Expanded(
-          child: Text(
-            peerDisplayName(c['peerDisplayName']) ?? c['peerName'] as String,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (previews[c['id']]?.timeLabel(context) case final label?) ...[
-          const SizedBox(width: 6),
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-        ],
-      ],
-    ),
-    subtitle: Row(
-      children: [
-        if (widget.onMute != null && isMuted(c)) ...[
-          Icon(
-            Icons.notifications_off_outlined,
-            size: 16,
-            semanticLabel: tr('Уведомления отключены', 'Notifications muted'),
-          ),
-          const SizedBox(width: 4),
-        ],
-        if (pinned.contains(c['id'])) ...[
-          Icon(
-            Icons.push_pin_outlined,
-            size: 16,
-            semanticLabel: tr('Закреплён', 'Pinned'),
-          ),
-          const SizedBox(width: 4),
-        ],
-        Expanded(
-          child: Text(
-            previews[c['id']]?.summary(widget.russian) ?? '@${c['peerName']}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if ((previews[c['id']]?.unread ?? 0) > 0) ...[
-          const SizedBox(width: 4),
-          Semantics(
-            label:
-                '${tr('Непрочитанные', 'Unread messages')}: ${previews[c['id']]!.unread}',
-            child: ExcludeSemantics(
-              child: Badge.count(
-                count: previews[c['id']]!.unread,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                textColor: Theme.of(context).colorScheme.onPrimary,
+    );
+    if (!mounted || field == null || blocked) return;
+    await action(
+      () => field == 'rosterAdd' || field == 'rosterRemove'
+          ? manageRoster(c, field == 'rosterAdd')
+          : field == 'mute'
+          ? widget.onMute!(c['id'] as String, !isMuted(c))
+          : field == 'folders'
+          ? chooseFolders(c['id'] as String)
+          : toggleChat(field, c['id'] as String),
+    );
+  }
+
+  Future<void> _openConversation(Map c) async {
+    if (rosterWelcomes.any((w) => w['group'] == c['id'])) {
+      await joinLinked(
+        rosterWelcomes.firstWhere((w) => w['group'] == c['id']) as Map,
+      );
+      return;
+    }
+    if (await compare(
+      c['peerDevice'] as String,
+      c['peerKey'] as String,
+      group: c['id'] as String,
+      name: c['peerName'] as String,
+    )) {
+      await widget.openChat(
+        c['id'] as String,
+        c['peerDevice'] as String,
+        c['peerName'] as String,
+        c['peerKey'] as String,
+      );
+    }
+  }
+
+  Widget _chatRow(Map c, Set<String> pinned) {
+    final colors = Theme.of(context).colorScheme;
+    final info = previews[c['id']];
+    final time = info?.timeLabel(context, russian: widget.russian);
+    final unread = info?.unread ?? 0;
+    final isPinned = pinned.contains(c['id']);
+    final muted = isMuted(c);
+    return Builder(
+      builder: (rowContext) => Column(
+        children: [
+          ListTile(
+            key: ValueKey('chat-${c['id']}'),
+            selected: widget.profile['group'] == c['id'],
+            selectedColor: colors.onSurface,
+            selectedTileColor: colors.primaryContainer.withValues(alpha: .42),
+            contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 0),
+            minTileHeight: 64,
+            horizontalTitleGap: 12,
+            leading: IconButton(
+              tooltip: '${tr('Профиль', 'Profile')} · ${contactName(c)}',
+              padding: EdgeInsets.zero,
+              iconSize: 48,
+              onPressed: blocked ? null : () => action(() => inspectContact(c)),
+              icon: contactAvatar(c),
+            ),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    contactName(c),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 17,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+                if (muted) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.notifications_off_outlined,
+                    size: 15,
+                    color: colors.onSurfaceVariant,
+                    semanticLabel: tr(
+                      'Уведомления отключены',
+                      'Notifications muted',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                info?.summary(widget.russian) ?? '@${c['peerName']}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant),
               ),
             ),
+            trailing: Tooltip(
+              message: tr('Действия с чатом', 'Chat actions'),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: blocked
+                    ? null
+                    : () => _chatActions(rowContext, c, pinned),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                    maxWidth: 90,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (time != null)
+                        Flexible(
+                          child: Text(
+                            time,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      if (unread > 0) ...[
+                        const SizedBox(height: 3),
+                        Semantics(
+                          label:
+                              '${tr('Непрочитанные', 'Unread messages')}: $unread',
+                          child: ExcludeSemantics(
+                            child: Badge.count(
+                              count: unread,
+                              largeSize: 20,
+                              backgroundColor: muted
+                                  ? colors.surfaceContainerHighest
+                                  : colors.primary,
+                              textColor: muted
+                                  ? colors.onSurfaceVariant
+                                  : colors.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ] else if (isPinned)
+                        Icon(
+                          Icons.push_pin,
+                          size: 15,
+                          color: colors.onSurfaceVariant,
+                          semanticLabel: tr('Закреплён', 'Pinned'),
+                        )
+                      else if (time == null)
+                        Icon(
+                          Icons.more_horiz,
+                          size: 18,
+                          color: colors.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            onLongPress: blocked
+                ? null
+                : () => _chatActions(rowContext, c, pinned),
+            onTap: blocked ? null : () => action(() => _openConversation(c)),
+          ),
+          Divider(
+            height: 1,
+            thickness: .5,
+            indent: 72,
+            color: colors.outlineVariant.withValues(alpha: .28),
           ),
         ],
-      ],
-    ),
-    onTap: blocked
-        ? null
-        : () => action(() async {
-            if (rosterWelcomes.any((w) => w['group'] == c['id'])) {
-              await joinLinked(
-                rosterWelcomes.firstWhere((w) => w['group'] == c['id']) as Map,
-              );
-              return;
-            }
-            if (await compare(
-              c['peerDevice'] as String,
-              c['peerKey'] as String,
-              group: c['id'] as String,
-              name: c['peerName'] as String,
-            )) {
-              await widget.openChat(
-                c['id'] as String,
-                c['peerDevice'] as String,
-                c['peerName'] as String,
-                c['peerKey'] as String,
-              );
-            }
-          }),
-  );
+      ),
+    );
+  }
 }

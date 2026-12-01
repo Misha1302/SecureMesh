@@ -18,6 +18,21 @@ DateTime? _localTime(dynamic message) {
   return DateTime.fromMillisecondsSinceEpoch(ms);
 }
 
+String _dateLabel(BuildContext context, DateTime date, TranslateMarkup tr) {
+  final today = DateTime.now();
+  if (DateUtils.isSameDay(date, today)) return tr('Сегодня', 'Today');
+  if (DateUtils.isSameDay(
+    date,
+    DateTime(today.year, today.month, today.day - 1),
+  )) {
+    return tr('Вчера', 'Yesterday');
+  }
+  return tr(
+    '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}',
+    MaterialLocalizations.of(context).formatMediumDate(date),
+  );
+}
+
 class ConversationTimeline extends StatefulWidget {
   const ConversationTimeline({
     super.key,
@@ -311,9 +326,42 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
       return true;
     }
 
-    final upper = Radius.circular(prevSame ? 5 : 16);
-    final lower = Radius.circular(nextSame ? 5 : 16);
-    const round = Radius.circular(16);
+    final dark = colors.brightness == Brightness.dark;
+    final highlighted = key == quoteTarget && quoteHighlight != null;
+    // Nearby outgoing messages share a hue, moving from violet to blue as
+    // the recent conversation unfolds. Recipients retain a neutral surface.
+    final recentSpan = math.min(8, widget.messages.length - 1);
+    final recentPosition = recentSpan == 0
+        ? 1.0
+        : (1 - (widget.messages.length - 1 - i) / recentSpan).clamp(0.0, 1.0);
+    final bubbleColor = selectedHere
+        ? colors.secondaryContainer
+        : highlighted
+        ? colors.tertiaryContainer
+        : own
+        ? (dark
+              ? Color.lerp(
+                  const Color(0xff763cb7),
+                  const Color(0xff2e62b9),
+                  recentPosition,
+                )!
+              : const Color(0xffdbf2d5))
+        : (dark ? const Color(0xff263342) : colors.surfaceContainerLowest);
+    final metaColor = own && !selectedHere && !highlighted
+        ? (dark ? const Color(0xffedf2ff) : const Color(0xff43694c))
+        : colors.onSurfaceVariant;
+    final clock = time == null
+        ? null
+        : tr(
+            '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+            MaterialLocalizations.of(ctx).formatTimeOfDay(
+              TimeOfDay.fromDateTime(time),
+              alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(ctx),
+            ),
+          );
+    final upper = Radius.circular(prevSame ? 6 : 17);
+    final lower = Radius.circular(nextSame ? 6 : 3);
+    const round = Radius.circular(17);
     final content = Padding(
       padding: EdgeInsets.only(top: prevSame ? 2 : 8),
       child: Align(
@@ -327,13 +375,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
             onReply: selected.isEmpty && widget.onReply != null
                 ? () => widget.onReply?.call(key.$2, key.$1)
                 : null,
-            color: selectedHere
-                ? colors.secondaryContainer
-                : key == quoteTarget && quoteHighlight != null
-                ? colors.tertiaryContainer
-                : own
-                ? colors.primaryContainer
-                : colors.surfaceContainerHigh,
+            color: bubbleColor,
             borderRadius: BorderRadius.only(
               topLeft: own ? round : upper,
               topRight: own ? upper : round,
@@ -411,78 +453,98 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   ),
                 ],
                 builder: (context, controller, child) => GestureDetector(
+                  onTap: selected.isEmpty ? controller.open : null,
                   onLongPress: controller.open,
                   onSecondaryTapUp: (details) =>
                       controller.open(position: details.localPosition),
                   child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 2, 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    padding: const EdgeInsetsDirectional.fromSTEB(11, 5, 9, 5),
+                    child: Wrap(
+                      spacing: 6,
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.end,
                       children: [
-                        Flexible(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (m['replyTo'] case {
-                                'id': String id,
-                                'sender': String sender,
-                              })
-                                Tooltip(
-                                  message: tr(
-                                    'Перейти к оригиналу',
-                                    'Show original message',
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (m['replyTo'] case {
+                              'id': String id,
+                              'sender': String sender,
+                            })
+                              Tooltip(
+                                message: tr(
+                                  'Перейти к оригиналу',
+                                  'Show original message',
+                                ),
+                                child: TextButton(
+                                  onPressed: selected.isEmpty
+                                      ? () => openQuote((sender, id))
+                                      : null,
+                                  style: TextButton.styleFrom(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    textStyle: Theme.of(ctx)
+                                        .textTheme
+                                        .labelMedium,
                                   ),
-                                  child: TextButton(
-                                    onPressed: selected.isEmpty
-                                        ? () => openQuote((sender, id))
-                                        : null,
-                                    style: TextButton.styleFrom(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                      ),
-                                      textStyle: Theme.of(ctx)
-                                          .textTheme
-                                          .labelMedium,
-                                    ),
-                                    child: Text(
-                                      tr('В ответ на: ', 'In reply to: ') +
-                                          widget.replyPreview(id, sender),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                  child: Text(
+                                    tr('В ответ на: ', 'In reply to: ') +
+                                        widget.replyPreview(id, sender),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                              if (m['attachment']
-                                  case final Map<String, dynamic> data)
-                                widget.attachment(ctx, key.$2, data)
-                              else
-                                MessageMarkup(text ?? '', tr: tr),
-                              if (time != null)
-                                Text(
-                                  MaterialLocalizations.of(ctx).formatTimeOfDay(
-                                    TimeOfDay.fromDateTime(time),
-                                    alwaysUse24HourFormat:
-                                        MediaQuery.alwaysUse24HourFormatOf(ctx),
-                                  ),
-                                  style: Theme.of(ctx).textTheme.labelSmall,
-                                ),
-                            ],
-                          ),
+                              ),
+                            if (m['attachment']
+                                case final Map<String, dynamic> data)
+                              widget.attachment(ctx, key.$2, data)
+                            else
+                              MessageMarkup(text ?? '', tr: tr),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: tr('Действия сообщения', 'Message actions'),
-                          onPressed: selected.isEmpty
-                              ? controller.open
-                              : () => toggle(key),
-                          iconSize: 16,
-                          icon: selectedHere
-                              ? const Icon(Icons.check_circle)
-                              : own
-                              ? Icon(statusIcon)
-                              : const Icon(Icons.more_horiz),
+                        Tooltip(
+                          message: tr('Действия сообщения', 'Message actions'),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: selected.isEmpty
+                                ? controller.open
+                                : () => toggle(key),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                                vertical: 3,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (clock != null)
+                                    Text(
+                                      clock,
+                                      style: Theme.of(ctx).textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: metaColor,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    ),
+                                  if (clock != null && (own || selectedHere))
+                                    const SizedBox(width: 3),
+                                  if (selectedHere || own || clock == null)
+                                    Icon(
+                                      selectedHere
+                                          ? Icons.check_circle
+                                          : own
+                                          ? statusIcon
+                                          : Icons.more_horiz,
+                                      size: 15,
+                                      color: metaColor,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -500,12 +562,25 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         if (showDate)
           Padding(
             padding: const EdgeInsets.only(top: 12, bottom: 4),
-            child: Text(
-              tr(
-                '${time.day.toString().padLeft(2, '0')}.${time.month.toString().padLeft(2, '0')}.${time.year}',
-                MaterialLocalizations.of(ctx).formatMediumDate(time),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xff273441) : const Color(0xffd0dbd9),
+                borderRadius: BorderRadius.circular(18),
               ),
-              style: Theme.of(ctx).textTheme.labelMedium,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 3,
+                ),
+                child: Text(
+                  _dateLabel(ctx, time, tr),
+                  style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                    color: dark
+                        ? const Color(0xffeff6f8)
+                        : const Color(0xff354b4a),
+                  ),
+                ),
+              ),
             ),
           ),
         content,
@@ -639,45 +714,56 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   }
                   return false;
                 },
-                child: CustomScrollView(
-                  controller: widget.scroll,
-                  slivers: [
-                    if (widget.onOlder != null)
-                      SliverToBoxAdapter(
-                        child: Center(
-                          child: TextButton.icon(
-                            onPressed: widget.onOlder,
-                            icon: const Icon(Icons.history),
-                            label: Text(
-                              tr('Более ранние сообщения', 'Earlier messages'),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: CustomScrollView(
+                    // Only measure histories that can fit on screen. Large
+                    // histories keep the ordinary lazily laid-out viewport.
+                    shrinkWrap:
+                        widget.messages.length * 18 <
+                        MediaQuery.sizeOf(context).height,
+                    controller: widget.scroll,
+                    slivers: [
+                      if (widget.onOlder != null)
+                        SliverToBoxAdapter(
+                          child: Center(
+                            child: TextButton.icon(
+                              onPressed: widget.onOlder,
+                              icon: const Icon(Icons.history),
+                              label: Text(
+                                tr(
+                                  'Более ранние сообщения',
+                                  'Earlier messages',
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                      sliver: rows(
-                        0,
-                        boundary < 0 ? widget.messages.length : boundary,
-                      ),
-                    ),
-                    if (boundary >= 0) ...[
-                      SliverToBoxAdapter(
-                        child: Center(
-                          key: unreadMarker,
-                          child: Text(tr('Новые сообщения', 'New messages')),
-                        ),
-                      ),
                       SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                         sliver: rows(
-                          boundary,
-                          widget.messages.length - boundary,
+                          0,
+                          boundary < 0 ? widget.messages.length : boundary,
                         ),
                       ),
+                      if (boundary >= 0) ...[
+                        SliverToBoxAdapter(
+                          child: Center(
+                            key: unreadMarker,
+                            child: Text(tr('Новые сообщения', 'New messages')),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          sliver: rows(
+                            boundary,
+                            widget.messages.length - boundary,
+                          ),
+                        ),
+                      ],
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
                     ],
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  ],
+                  ),
                 ),
               ),
               if (away)

@@ -199,11 +199,13 @@ class MessageComposer extends StatelessWidget {
     required this.tr,
     required this.onSubmitted,
     this.focusNode,
+    this.onRecordVideo,
   });
   final TextEditingController controller;
   final TranslateMarkup tr;
   final ValueChanged<String> onSubmitted;
   final FocusNode? focusNode;
+  final VoidCallback? onRecordVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -258,20 +260,41 @@ class MessageComposer extends StatelessWidget {
               ],
             ),
         decoration: InputDecoration(
-          labelText: tr('Сообщение', 'Message'),
-          border: const OutlineInputBorder(),
+          hintText: tr('Сообщение', 'Message'),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
           counterText: '',
-          suffixIcon: PopupMenuButton<MessageFormat>(
-            tooltip: tr('Форматирование', 'Formatting'),
-            icon: const Icon(Icons.text_format),
-            onSelected: apply,
-            itemBuilder: (_) => [
-              for (final format in MessageFormat.values)
-                PopupMenuItem(
-                  value: format,
-                  child: Text(tr(format.ru, format.en)),
-                ),
-            ],
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (_, value, formatting) {
+              if (value.text.isEmpty && onRecordVideo != null) {
+                final label = tr(
+                  'Записать видеосообщение',
+                  'Record video message',
+                );
+                return IconButton(
+                  tooltip: label,
+                  onPressed: onRecordVideo,
+                  icon: Icon(Icons.camera_alt_outlined, semanticLabel: label),
+                );
+              }
+              return formatting!;
+            },
+            child: PopupMenuButton<MessageFormat>(
+              tooltip: tr('Форматирование', 'Formatting'),
+              icon: const Icon(Icons.text_format_rounded, size: 20),
+              onSelected: apply,
+              itemBuilder: (_) => [
+                for (final format in MessageFormat.values)
+                  PopupMenuItem(
+                    value: format,
+                    child: Text(tr(format.ru, format.en)),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

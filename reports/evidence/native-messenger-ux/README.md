@@ -1,0 +1,25 @@
+# Экраны мобильного мессенджера
+
+[![Четыре вкладки новой версии](overview.png)](overview.png)
+
+| Экран | До, 12c2ecf | После |
+|---|---|---|
+| Чаты | [![Прежний список чатов](before/inbox.png)](before/inbox.png) | [![Обновлённый список чатов](after/inbox.png)](after/inbox.png) |
+| Переписка | [![Прежняя переписка](before/conversation.png)](before/conversation.png) | [![Обновлённая переписка](after/conversation.png)](after/conversation.png) |
+
+Дополнительные экраны новой версии — [контакты](after/contacts.png), [настройки](after/settings.png) и [профиль](after/profile.png). Сценарий открывает их нажатием на нижнюю панель.
+
+Обе версии отрисованы через Flutter `ClientApp` со штатными шапками, навигацией, списком, лентой и полем ввода. В обеих десять вымышленных контактов и девять одинаковых сообщений. Для воспроизведения состояния открытого профиля тест подставляет ответы локального хранилища и API. Запуск происходил на Linux с целевой платформой виджетов Android, тёмной темой, русскими подписями и шрифтами Roboto/Material Icons из Flutter SDK. Размер рабочей области 390 × 844 dp, снимка 780 × 1688 px. Системные панели, клавиатура и аппаратные возможности камеры в снимки не входят.
+
+## Повторить
+
+Запускайте из `apps/client_flutter` с версией Flutter SDK, закреплённой проектом.
+
+```sh
+export FLUTTER_ROOT="$(cd "$(dirname "$(command -v flutter)")/.." && pwd)"
+flutter pub get --enforce-lockfile
+MESH_CAPTURE_SECTIONS=1 MESH_CAPTURE_DIR="$PWD/../../reports/evidence/native-messenger-ux/after" \
+  flutter test --no-pub --reporter expanded tool/messenger_capture_test.dart
+```
+
+Для версии «до» создайте отдельную рабочую копию на `12c2ecf`, перенесите в неё только [сценарий снимков](../../../apps/client_flutter/tool/messenger_capture_test.dart) и повторите запуск без `MESH_CAPTURE_SECTIONS=1`, выбрав отдельный каталог результата. Календарная дата берётся со стенда, часы сообщений заданы в сценарии.

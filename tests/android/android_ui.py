@@ -54,36 +54,9 @@ def composer_button(action):
         'file': ('Прикрепить файл', 'Attach file'),
         'video': ('Записать видеосообщение', 'Record video message'),
     }
-    nodes = [n for n in snapshot() if n.get('package') == PACKAGE]
-    for n in nodes:
-        if n.get('enabled') == 'true' and any(
-            label in n.get(k, '') for label in captions[action]
-            for k in ('content-desc', 'text', 'tooltip-text', 'tooltip', 'hint')
-        ):
-            return n
-    # API 28's UIAutomator XML omits AccessibilityNodeInfo.tooltipText. The
-    # composer exposes three standalone action buttons left of its sole input
-    # and one submit button right of it. Refuse ambiguous layouts.
-    fields = [n for n in nodes if n.get('class') == 'android.widget.EditText']
-    if len(fields) != 1:
-        raise RuntimeError('Expected exactly one chat input')
-    x1, y1, x2, y2 = bounds(fields[0])
-    left, right = {}, {}
-    for n in nodes:
-        if n.get('clickable') != 'true' or n.get('enabled') != 'true':
-            continue
-        a, b, c, d = bounds(n)
-        if not y1 <= (b + d) // 2 <= y2:
-            continue
-        if c <= x1 + 1:
-            left[(a, c)] = n
-        if a >= x2 - 1:
-            right[(a, c)] = n
-    if action == 'send' and len(right) == 1:
-        return next(iter(right.values()))
-    if action != 'send' and len(left) == 3:
-        return left[sorted(left)[{'video': 0, 'file': 1}[action]]]
-    raise RuntimeError(f'Cannot uniquely locate {action} in composer with {len(left)} left and {len(right)} right actions')
+    if action in ('file', 'video'):
+        tap(text_node('Вложения', 'Attachments'))
+    return text_node(*captions[action])
 
 
 def type_challenge(value):

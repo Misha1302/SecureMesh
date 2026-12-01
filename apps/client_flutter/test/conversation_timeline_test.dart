@@ -72,7 +72,10 @@ void main() {
     final colors = Theme.of(tester.element(original)).colorScheme;
     expect(tester.widget<Material>(bubble).color, colors.tertiaryContainer);
     await tester.pump(const Duration(seconds: 2));
-    expect(tester.widget<Material>(bubble).color, colors.surfaceContainerHigh);
+    expect(
+      tester.widget<Material>(bubble).color,
+      colors.surfaceContainerLowest,
+    );
     await tester.tap(find.text('Pinned on this device'));
     await tester.pumpAndSettle();
     expect(find.text('message 90').hitTestable(), findsOneWidget);
@@ -395,6 +398,54 @@ void main() {
     },
   );
 
+  testWidgets('short histories sit above the composer in light and dark', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final today = DateTime.now();
+    final yesterday = DateTime(today.year, today.month, today.day - 1, 12);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: Scaffold(
+            body: Column(
+              children: [
+                Expanded(
+                  child: ConversationTimeline(
+                    tr: en,
+                    scroll: scroll,
+                    messages: [
+                      message(1, time: yesterday),
+                      message(2, time: today, own: true),
+                    ],
+                    replyPreview: (_, _) => '',
+                    attachment: (_, _, _) => const SizedBox(),
+                    onReply: null,
+                  ),
+                ),
+                const SizedBox(height: 52, key: ValueKey('input')),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Yesterday'), findsOneWidget);
+      final incoming = tester.getRect(find.text('message 1'));
+      final outgoing = tester.getRect(find.text('message 2'));
+      final input = tester.getRect(find.byKey(const ValueKey('input')));
+      expect(incoming.left, lessThan(outgoing.left));
+      expect(input.top - outgoing.bottom, inInclusiveRange(0, 30));
+    }
+  });
+
   testWidgets(
     '320dp leaves room for multiline input, attachment actions and keyboard send',
     (tester) async {
@@ -411,6 +462,7 @@ void main() {
             body: Align(
               alignment: Alignment.bottomCenter,
               child: ConversationComposer(
+                controller: controller,
                 tr: en,
                 onSend: () => actions.add('send'),
                 onFile: () => actions.add('file'),
@@ -421,6 +473,7 @@ void main() {
                   controller: controller,
                   tr: en,
                   onSubmitted: (_) {},
+                  onRecordVideo: () => actions.add('camera'),
                 ),
               ),
             ),
@@ -429,21 +482,39 @@ void main() {
       );
       await render();
       final field = find.byType(TextField);
-      expect(tester.getSize(field).width, greaterThan(235));
+      expect(tester.getSize(field).width, greaterThan(195));
       for (final name in [
         'Attach file (up to 4 MiB)',
         'Record a voice note',
         'Record video message',
       ]) {
-        await tester.tap(find.byTooltip(name));
+        if (name == 'Record a voice note') {
+          await tester.tap(find.byTooltip(name));
+        } else {
+          await tester.tap(find.byTooltip('Attachments'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(name));
+          await tester.pumpAndSettle();
+        }
       }
+      expect(find.byTooltip('Formatting'), findsNothing);
+      await tester.tap(find.byTooltip('Record video message'));
+      expect(find.byTooltip('Queue message'), findsNothing);
       await tester.enterText(field, 'line one\nline two');
+      await tester.pump();
       expect(controller.text, 'line one\nline two');
+      expect(find.byTooltip('Record video message'), findsNothing);
+      expect(find.byTooltip('Formatting'), findsOneWidget);
+      expect(find.byTooltip('Queue message'), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(actions, ['file', 'voice', 'video', 'send']);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(actions, ['file', 'voice', 'video', 'camera', 'send', 'file']);
       await tester.tap(field);
       final editable = tester.state<EditableTextState>(
         find.byType(EditableText),
