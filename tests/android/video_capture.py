@@ -34,29 +34,88 @@ def green_pixels(rgb):
         rgb[::3], rgb[1::3], rgb[2::3]))
 
 
-def contains_tone(raw):
-    # Input is mono s16le, 8 kHz. Compare the energy of the applied 733-Hz
-    # signal to total energy in successive 200-ms windows, ignoring lead-in.
+def tone_windows(raw, frequencies):
+    # Mono s16le at 8 kHz. Count disjoint 200-ms windows whose strongest
+    # candidate explains over 30% of total energy, above the silence floor.
+    counts = dict.fromkeys(frequencies, 0)
     pcm = array.array('h')
     if len(raw) % pcm.itemsize:
-        return False
+        return counts
     pcm.frombytes(raw)
     if sys.byteorder != 'little':
         pcm.byteswap()
     size = 1600
-    angle = 2 * math.pi * 733 / 8000
-    sine = [math.sin(angle * i) for i in range(size)]
-    cosine = [math.cos(angle * i) for i in range(size)]
+    references = {}
+    for frequency in counts:
+        angle = 2 * math.pi * frequency / 8000
+        references[frequency] = ([math.sin(angle * i) for i in range(size)],
+                                 [math.cos(angle * i) for i in range(size)])
     for offset in range(0, len(pcm) - size + 1, size):
         samples = pcm[offset:offset + size]
         power = sum(v*v for v in samples)
         if power < size * 25**2:
             continue
-        a = sum(v*w for v, w in zip(samples, sine))
-        b = sum(v*w for v, w in zip(samples, cosine))
-        if 2 * (a*a + b*b) > 0.30 * size * power:
-            return True
-    return False
+        energies = {}
+        for frequency, (sine, cosine) in references.items():
+            a = sum(v*w for v, w in zip(samples, sine))
+            b = sum(v*w for v, w in zip(samples, cosine))
+            energies[frequency] = 2 * (a*a + b*b)
+        best = max(energies, key=energies.get)
+        if energies[best] > 0.30 * size * power:
+            counts[best] += 1
+    return counts
+
+
+def contains_tone(raw):
+    return tone_windows(raw, [733])[733] > 0
+
+
+@contextlib.contextmanager
+def speaker_monitor(path):
+    with path.open('wb') as output:
+        listen = subprocess.Popen(['parec', '--device=mesh_speaker.monitor',
+                                   '--rate=8000', '--channels=1', '--format=s16le',
+                                   '--raw'], stdout=output)
+        try:
+            yield
+        finally:
+            listen.terminate()
+            listen.wait(timeout=10)
+
+
+def speaker_reference(root):
+    # Exercise Android's system player and the same virtual output. A distinct
+    # frequency played after the private sample cannot satisfy the private oracle.
+    clip = root / 'speaker-control.wav'
+    run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+        'sine=frequency=997:duration=5:sample_rate=48000', '-ac', '2', str(clip))
+    remote = '/data/local/tmp/securemesh-speaker-control.wav'
+    ui.adb('push', str(clip), remote)
+    try:
+        sample = root / 'speaker-control.pcm'
+        with speaker_monitor(sample):
+            ui.adb('shell', 'stagefright', '-a', '-o', remote)
+            time.sleep(.5)
+        return sample.read_bytes()
+    finally:
+        ui.adb('shell', 'rm', '-f', remote)
+
+
+def assess_speaker(sample, reference, evidence, duration):
+    # A 200-ms window resolves 5 Hz. Learn the virtual output clock from the
+    # independent 997-Hz reference, limited to two bins (about one percent).
+    controls = tone_windows(reference, (987, 992, 997, 1002, 1007))
+    observed = [hz for hz, windows in controls.items() if windows >= 2]
+    evidence.update(speakerObserver='PASS' if observed else 'INSUFFICIENT_EVIDENCE',
+                    speakerControlHz=997, speakerControlSamples=len(reference) // 2,
+                    speakerControlObservedHz=observed,
+                    speakerSamples=len(sample) // 2)
+    if not observed or len(sample) // 2 < int(duration * 8000):
+        evidence['speakerTone'] = 'INSUFFICIENT_EVIDENCE'
+        return
+    candidates = {733, *(733 * hz / 997 for hz in observed)}
+    matches = sum(tone_windows(sample, candidates).values())
+    evidence.update(speakerMatchedWindows=matches, speakerTone='PASS' if matches >= 2 else 'FAIL')
 
 
 def capture(root, report, peer, token, group, delivery, open_profile):
@@ -67,7 +126,7 @@ def capture(root, report, peer, token, group, delivery, open_profile):
     evidence = dict(syntheticLens='green', microphoneAndSpeakerHz=733,
                     linuxRecipientOpened=False, androidPlaybackVerified=False,
                     linuxDecode='NOT_RUN', speakerTone='NOT_RUN', screenPrivacy='NOT_RUN',
-                    screenObserver='NOT_RUN', physicalPlayback='BLOCKED',
+                    screenObserver='NOT_RUN', speakerObserver='NOT_RUN', physicalPlayback='BLOCKED',
                     automatedVideo='NOT_RUN')
     data['videoCapture'] = evidence
 
@@ -166,9 +225,10 @@ def assess_screen(pixels, evidence):
 
 
 def verify_playback(evidence):
-    if any(evidence[k] != 'PASS' for k in ('linuxDecode', 'speakerTone', 'screenObserver', 'screenPrivacy')):
+    if any(evidence[k] != 'PASS' for k in ('linuxDecode', 'speakerTone', 'speakerObserver', 'screenObserver', 'screenPrivacy')):
         raise RuntimeError(f"Android video: Linux={evidence['linuxDecode']}, speaker={evidence['speakerTone']}, "
-                           f"observer={evidence['screenObserver']}, privacy={evidence['screenPrivacyReason']}")
+                           f"speaker control={evidence['speakerObserver']}, screen control={evidence['screenObserver']}, "
+                           f"privacy={evidence['screenPrivacyReason']}")
     evidence['automatedVideo'] = 'PASS'
 
 
@@ -242,24 +302,21 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     play = exact('Play', 'Смотреть')
     # Monitor ONLY the Android speaker sink: input and output are isolated.
     speaker = root / 'speaker.pcm'
-    with speaker.open('wb') as output:
-        listen = subprocess.Popen(['parec', '--device=mesh_speaker.monitor',
-                                   '--rate=8000', '--channels=1', '--format=s16le',
-                                   '--raw'], stdout=output)
-        try:
-            ui.tap(play)
-            time.sleep(4)
-            pixels = read_screen(ui.PACKAGE)
-        finally:
-            listen.terminate()
-            listen.wait(timeout=10)
-    evidence['speakerSamples'] = speaker.stat().st_size // 2
-    evidence['speakerTone'] = 'PASS' if contains_tone(speaker.read_bytes()) else 'FAIL'
-    save()
-    # Check the public control after sampling the private surface. Opening
-    # Settings must not background the application during onboarding or playback.
+    with speaker_monitor(speaker):
+        ui.tap(play)
+        deadline = time.monotonic() + duration + 1
+        time.sleep(4)
+        pixels = read_screen(ui.PACKAGE)
+        time.sleep(max(0, deadline - time.monotonic()))
+    sample = speaker.read_bytes()
+    evidence['speakerSamples'] = len(sample) // 2
+    # Public controls run after sampling, with the private player backgrounded.
+    # This releases its audio focus before Android's independent reference player.
     evidence['screenObserver'] = check_observer()
     assess_screen(pixels, evidence)
+    save()
+    evidence.update(speakerObserver='INSUFFICIENT_EVIDENCE', speakerTone='INSUFFICIENT_EVIDENCE')
+    assess_speaker(sample, speaker_reference(root), evidence, duration)
     verify_playback(evidence)
     print('PASS: Linux decoded the recorded tracks, Android played the test tone, '
           'and its protected window was black in a calibrated screenshot.')

@@ -1,5 +1,9 @@
 """Synthetic controls for the protected Android video observation."""
+import array
 import json
+import math
+import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +21,7 @@ class VideoObservationTests(unittest.TestCase):
 
     def evaluate(self, screen, control, speaker='PASS'):
         evidence = dict(screenObserver=observer_status(control), linuxDecode='PASS', speakerTone=speaker,
+                        speakerObserver='PASS',
                         physicalPlayback='BLOCKED', androidPlaybackVerified=False)
         assess_screen(screen, evidence)
         return evidence
@@ -45,11 +50,39 @@ class VideoObservationTests(unittest.TestCase):
 
     def test_missing_speaker_or_linux_decode_cannot_pass(self):
         self.assertFalse(contains_tone(b''))
-        for key in ('linuxDecode', 'speakerTone'):
+        for key in ('linuxDecode', 'speakerTone', 'speakerObserver'):
             evidence = self.evaluate(self.black, self.control)
             evidence[key] = 'FAIL'
             with self.assertRaises(RuntimeError):
                 verify_playback(evidence)
+
+    def test_speaker_requires_calibrated_repeated_private_tone(self):
+        def pcm(values):
+            raw = array.array('h', values)
+            if sys.byteorder != 'little':
+                raw.byteswap()
+            return raw.tobytes()
+
+        def tone(hz, size=6400):
+            return pcm(int(6000 * math.sin(2 * math.pi * hz * i / 8000)) for i in range(size))
+
+        def assess(sample, reference):
+            evidence = {}
+            video.assess_speaker(sample, reference, evidence, duration=.8)
+            return evidence['speakerObserver'], evidence['speakerTone']
+
+        # One bin of virtual output clock drift cancels a point measurement.
+        shifted = tone(738)
+        self.assertFalse(contains_tone(shifted))
+        self.assertEqual(assess(shifted, tone(1002)), ('PASS', 'PASS'))
+        self.assertEqual(assess(shifted, tone(997)), ('PASS', 'FAIL'))
+        self.assertEqual(assess(tone(733), bytes(12800)),
+                         ('INSUFFICIENT_EVIDENCE', 'INSUFFICIENT_EVIDENCE'))
+        self.assertEqual(assess(tone(733, 1600), tone(997)), ('PASS', 'INSUFFICIENT_EVIDENCE'))
+        rng = random.Random(37)
+        for invalid in (bytes(12800), tone(997), tone(760), tone(733, 1600) + bytes(9600),
+                        pcm(rng.randrange(-6000, 6000) for _ in range(6400))):
+            self.assertEqual(assess(invalid, tone(997)), ('PASS', 'FAIL'))
 
     def test_partial_failure_persists_completed_stages_and_build_identity(self):
         def stop(*args):
