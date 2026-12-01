@@ -139,6 +139,18 @@ Future<Map<String, dynamic>> measureMediaPriority(
         'Media completed before foreground message, epoch and peer receipts',
       );
     }
+    final checkpoint = await sessions[0].request(
+      '/v1/conversations/$group/blobs/$blob/parts',
+    ) as Map;
+    final serverOffset = checkpoint['offset'] as int;
+    if (checkpoint['complete'] != false ||
+        checkpoint['digest'] != sha256.convert(sealed).toString() ||
+        serverOffset < foregroundBytes ||
+        serverOffset >= sealed.length) {
+      throw StateError(
+        'Server did not retain an incomplete upload after the foreground receipts',
+      );
+    }
     await competing;
     if (acknowledgedBytes < sealed.length) {
       resumeOffset = acknowledgedBytes;
@@ -179,6 +191,7 @@ Future<Map<String, dynamic>> measureMediaPriority(
       'sealed_bytes': sealed.length,
       'upload_bytes_before_offer': SessionBlobs.block,
       'upload_bytes_at_foreground_completion': foregroundBytes,
+      'server_bytes_after_foreground_receipts': serverOffset,
       'upload_deferrals': deferrals,
       'resume_offset': resumeOffset,
       'first_decrypt_ms': firstReceived,
