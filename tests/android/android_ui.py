@@ -130,6 +130,31 @@ def tap(node):
     adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def swipe_android28(x, end, y):
+    # Android 9's shell input swipe sets TOOL_TYPE_UNKNOWN. Drive the
+    # emulator touchscreen (console device 0) to produce actual finger events.
+    viewport = re.search(
+        r'Viewport: displayId=0, orientation=0, logicalFrame=\[0, 0, (\d+), (\d+)\], '
+        r'physicalFrame=\[(\d+), (\d+), (\d+), (\d+)\]', adb('shell', 'dumpsys', 'input'))
+    if not viewport:
+        raise RuntimeError('Expected portrait Android 28 emulator touchscreen')
+    width, height, left, top, right, bottom = map(int, viewport.groups())
+
+    def touch(px, pressed):
+        result = adb('emu', 'event', 'mouse', str(left + px * (right - left) // width),
+            str(top + y * (bottom - top) // height), '0', str(int(pressed)))
+        if result.strip() != 'OK':
+            raise RuntimeError('Android emulator touchscreen event rejected')
+
+    touch(x, True)
+    try:
+        for step in range(1, 7):
+            time.sleep(.025)
+            touch(x + (end - x) * step // 6, True)
+    finally:
+        touch(end, False)
+
+
 def swipe_reply(message):
     # Connection banners can arrive just after the message and move the row.
     previous = None
@@ -143,7 +168,11 @@ def swipe_reply(message):
         return stable
     x1, y1, x2, y2 = bounds(wait_node('stable reply target', stable_bubble))
     x, y = x1 + (x2 - x1) * 2 // 3, (y1 + y2) // 2
-    adb('shell', 'input', 'swipe', str(x), str(y), str(max(8, x - (x2 - x1) // 2)), str(y), '300')
+    end = max(8, x - (x2 - x1) // 2)
+    if adb('shell', 'getprop', 'ro.build.version.sdk').strip() == '28':
+        swipe_android28(x, end, y)
+    else:
+        adb('shell', 'input', 'swipe', str(x), str(y), str(end), str(y), '300')
     text_node('Ответ на сообщение', 'Replying to message', timeout=12)
     wait_node('focused reply editor', lambda n: n.get('class') == 'android.widget.EditText'
               and n.get('focused') == 'true', timeout=8)
