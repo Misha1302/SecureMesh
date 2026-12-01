@@ -11,5 +11,6 @@ with tempfile.TemporaryDirectory(prefix="securemesh-lock-") as folder:
                SECUREMESH_PROFILE_DIRECTORY=folder,
                SECUREMESH_CRYPTO_LIB=str(ROOT / "src/crypto_core/target/debug/libsecuremesh_crypto.so"))
     subprocess.run([str(ROOT / ".local/flutter/bin/flutter"), "test", "--no-pub",
-                    "--reporter", "expanded", "integration/vault_lock_hosted_test.dart"],
+                    "--reporter", "expanded", "integration/vault_lock_hosted_test.dart",
+                    "integration/archive_lock_hosted_test.dart"],
                    cwd=ROOT / "apps/client_flutter", env=env, check=True, timeout=120)
