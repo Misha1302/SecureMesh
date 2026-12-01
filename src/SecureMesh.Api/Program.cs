@@ -18,7 +18,14 @@ var connection = builder.Configuration.GetConnectionString("Database")
 builder.Services.AddDbContext<MeshDb>(o => o.UseNpgsql(connection));
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connection));
 var stateDirectory=builder.Configuration["StateDirectory"] ?? Path.Combine(Directory.GetCurrentDirectory(),".local");
-builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(stateDirectory,"cursor-keys")));
+var protection = builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(stateDirectory, "cursor-keys")));
+if (builder.Configuration["DataProtection:ApplicationDiscriminator"] is string discriminator)
+{
+    if (string.IsNullOrWhiteSpace(discriminator))
+        throw new InvalidOperationException("DataProtection:ApplicationDiscriminator must be nonempty when configured.");
+    protection.SetApplicationName(discriminator);
+}
 builder.Services.AddSingleton(new VerificationEmail(builder.Configuration));
 builder.Services.AddSingleton<VerificationEmailQueue>();
 builder.Services.AddHostedService(services => services.GetRequiredService<VerificationEmailQueue>());
