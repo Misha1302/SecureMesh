@@ -77,7 +77,7 @@ jobs:
           $profileDirectory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
           $env:SECUREMESH_PROFILE_DIRECTORY = $profileDirectory.FullName
           $env:SECUREMESH_PROFILE = Join-Path $profileDirectory.FullName 'profile.db'
-          flutter test --no-pub integration/vault_lock_hosted_test.dart
+          flutter test --no-pub integration/vault_lock_hosted_test.dart integration/archive_lock_hosted_test.dart
       - name: Open and close the packaged Windows client
         if: runner.os == 'Windows'
         shell: pwsh

@@ -68,6 +68,7 @@ class ClientApp extends StatefulWidget {
 class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   final vaultEvents = const MethodChannel('securemesh/vault-events');
   late final vaultLifecycle = VaultLifecycle(lock);
+  final archiveEvents = StreamController<ArchiveEvent>.broadcast(sync: true);
   bool concealed = false;
   int systemLockEpoch = 0;
   bool nativeLockFailed = false;
@@ -375,6 +376,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     vaultEvents.setMethodCallHandler(null);
+    unawaited(archiveEvents.close());
     WidgetsBinding.instance.removeObserver(this);
     desktopNotifications.cancel();
     timer?.cancel();
@@ -1281,6 +1283,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 
   void lock() {
+    archiveEvents.add(ArchiveEvent.lock);
     closeInlineMedia();
     generation++;
     directoryLabels.clear();
@@ -1553,6 +1556,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     builder: (context, child) => SessionActivityBoundary(
       onActivity: () {
         vaultLifecycle.activity();
+        archiveEvents.add(ArchiveEvent.activity);
         if (store != null &&
             connectionState != 'auth' &&
             profile?['trustState'] != 'DEVICE_PENDING_TRUST') {
@@ -1803,7 +1807,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                     ),
                   ),
                   actions: [
-                    ProfileArchiveAction(russian: ru),
+                    ProfileArchiveAction(
+                      russian: ru,
+                      events: archiveEvents.stream,
+                    ),
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
                       child: Text(tr('Закрыть', 'Close')),
@@ -1870,7 +1877,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   tr('Файл и метка профиля', 'Profile file and label'),
                 ),
                 children: [
-                  ProfileArchiveAction(russian: ru),
+                  ProfileArchiveAction(
+                    russian: ru,
+                    events: archiveEvents.stream,
+                  ),
                   if (selectedProfile != null)
                     TextButton.icon(
                       icon: const Icon(Icons.edit_outlined),
