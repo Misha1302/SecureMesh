@@ -9,6 +9,8 @@ on:
       - '.github/workflows/android-candidate.yml'
       - '.github/gradle/central-mirror.init.gradle'
       - 'tests/android/**'
+      - 'tools/check_apk_notices.py'
+      - 'tools/pub_lock.py'
 
 concurrency:
   group: android-candidate-${{ github.event.pull_request.number || github.run_id }}
@@ -160,6 +162,15 @@ jobs:
       - run: dotnet build src/SecureMesh.Api --no-restore
       - working-directory: apps/client_flutter
         run: flutter pub get --enforce-lockfile
+      - name: Match the candidate APK notices against locked hosted Pub licenses
+        run: |
+          python3 tools/check_apk_notices.py "$RUNNER_TEMP/android-candidate/app-release.apk" \
+            --pub-cache "${PUB_CACHE:-$HOME/.pub-cache}" > "$RUNNER_TEMP/apk-notices.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-candidate-pub-notices
+          path: ${{ runner.temp }}/apk-notices.json
+          if-no-files-found: error
       - name: Build the Linux desktop client for cross-device file exchange
         run: |
           sudo apt-get update

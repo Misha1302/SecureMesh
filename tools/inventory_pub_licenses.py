@@ -3,20 +3,14 @@
 import datetime
 import hashlib
 import json
-import re
 from pathlib import Path
+
+from pub_lock import hosted_packages
 
 ROOT = Path(__file__).resolve().parents[1]
 graph = ROOT / 'reports/evidence/v2-pub-deps.json'
 lock = ROOT / 'apps/client_flutter/pubspec.lock'
-locked = {}
-for match in re.finditer(r'^  ([a-zA-Z0-9_]+):\n(.*?)(?=^  [a-zA-Z0-9_]+:|^sdks:|\Z)', lock.read_text(), re.M | re.S):
-    if re.search(r'^    source: hosted$', match[2], re.M):
-        if 'url: "https://pub.dev"' not in match[2]:
-            raise SystemExit('Unsupported hosted source; inventory incomplete')
-        version = re.search(r'^    version: "([^"]+)"$', match[2], re.M)[1]
-        digest = re.search(r'^      sha256: "?([0-9a-f]{64})"?$', match[2], re.M)[1]
-        locked[match[1]] = (version, digest)
+locked = hosted_packages(lock)
 cache = (ROOT / '.local/pub-cache/hosted/pub.dev').resolve()
 target = ROOT / 'third_party/licenses/pub'
 target.mkdir(parents=True, exist_ok=True)
