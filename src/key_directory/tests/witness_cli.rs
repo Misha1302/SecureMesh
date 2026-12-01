@@ -112,6 +112,16 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         assert_eq!(vote.stdout, cli(at, &args, &k.to_bytes())?.stdout);
         fs::write(at.join(format!("v{i}")), vote.stdout)?;
     }
+    // Public outputs from the released AKD crate and the previous Dalek versions.
+    let previous: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("fixtures/witness-8b404d0.json"))?;
+    for name in ["cfg", "old", "next", "v0", "v1", "v2"] {
+        assert_eq!(fs::read_to_string(at.join(name))?, previous[name], "{name}");
+    }
+    fs::write(
+        at.join("previous-proof"),
+        hex::decode(&previous["proof_hex"])?,
+    )?;
     let path = at.join("profile");
     let owner = "fixture-device";
     let pw = "test cli profile credential\n";
@@ -134,7 +144,15 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
     assert!(!cli(at, &enroll, pw.trim_end().as_bytes())?.status.success());
     assert!(cli(at, &enroll, pw.as_bytes())?.status.success());
     let mut args = vec![
-        "advance", "cfg", "profile", owner, "old", "next", "proof", "v0", "v1",
+        "advance",
+        "cfg",
+        "profile",
+        owner,
+        "old",
+        "next",
+        "previous-proof",
+        "v0",
+        "v1",
     ];
     assert!(!cli(at, &args, pw.as_bytes())?.status.success());
     args.push("v1");
