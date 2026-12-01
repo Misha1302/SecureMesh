@@ -6,7 +6,7 @@
 
 Официальный AKD 0.13.0 и его upstream-ревизия 43a60cc требуют curve25519-dalek 4.x. Каталог использует локальную копию akd_core из опубликованного пакета 0.13.0 с собственным обозначением 0.13.0+securemesh.1. Все исходники, определения protobuf и тестовые векторы совпадают с опубликованными побайтно. Изменены зависимости в манифесте. Обе прямые зависимости Ed25519 используют 3.0.0, во всём графе одна копия curve25519-dalek 5.1.0. Для VRF upstream использует конструктор Scalar::from_bits. Соответствующая возможность включена только у curve25519-dalek. Проверка графа Cargo также отвергает включение legacy_compatibility у ed25519-dalek, поскольку это меняет правила проверки подписей. [Upstream](https://github.com/meta/akd/tree/43a60ccf7dfdd8f4b628186410e871192adaf65b/akd_core)
 
-CI сверяет SHA-256 исходного архива ce56523cc567545912841354a5efe22db939f87eb4e817372466491c7845053f, точный набор из 30 файлов, две лицензии и допустимые поля TOML. Каталоги и файлы лицензий входят в репозиторий. При выходе совместимого официального AKD следует вернуть registry-зависимость и повторить тесты ниже. До этого нужно отдельно просматривать новые сообщения о безопасности upstream AKD и Dalek, включая изменения в проверке доказательств.
+CI сверяет SHA-256 исходного архива ce56523cc567545912841354a5efe22db939f87eb4e817372466491c7845053f, точный набор из 30 файлов, две лицензии и допустимые поля TOML. Для x86_64-unknown-linux-gnu CI читает cargo metadata --locked, проверяет фактический путь манифеста akd_core, источники и версии зависимостей, их связи и включённые возможности Dalek. Регрессия через временную конфигурацию Cargo выбирает вторую копию тех же исходников и проверяет отказ проверки происхождения. При выходе совместимого официального AKD следует вернуть registry-зависимость и повторить тесты ниже. До этого нужно отдельно просматривать новые сообщения о безопасности upstream AKD и Dalek, включая изменения в проверке доказательств.
 
 ## Совместимость и границы результата
 
@@ -26,6 +26,7 @@ cargo audit --file src/key_directory/Cargo.lock
 tmp=$(mktemp -d)
 curl -fsSL https://static.crates.io/crates/akd_core/akd_core-0.13.0.crate -o "$tmp/akd.crate"
 python3 tests/quality/akd_vendor.py "$tmp/akd.crate"
+python3 tests/quality/akd_vendor_regression.py "$tmp/akd.crate"
 cp -R src/key_directory/vendor/akd_core "$tmp/akd_core"
 cargo +1.94.1 test --manifest-path "$tmp/akd_core/Cargo.toml" --lib --features public_tests,whatsapp_v1,serde_serialization,protobuf
 ```
