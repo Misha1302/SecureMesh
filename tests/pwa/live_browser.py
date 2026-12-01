@@ -514,6 +514,7 @@ def drop_first_message_ack(page, playwright, api_port, accepted):
     # Forward the browser's real envelope to its own disposable TLS endpoint.
     # Abort only after Kestrel returns the response following its DB transaction.
     endpoint = f"https://127.0.0.1:{api_port}/v1/messages"
+
     def intercept(route):
         request = route.request
         if request.method != "POST" or accepted:
@@ -529,6 +530,7 @@ def drop_first_message_ack(page, playwright, api_port, accepted):
             route.abort("connectionreset")
         finally:
             direct.dispose()
+
     page.route(API_ORIGIN + "/v1/messages", intercept)
 
 
@@ -673,6 +675,9 @@ def exercise(app_origin, api_port, pin, connection, engine="chromium", outage=No
             drop_first_message_ack(alice, playwright, api_port, accepted_before_disconnect)
         alice.locator("#compose textarea").fill(first)
         alice.locator("#compose button").click()
+        if engine == "chromium":
+            first_row = alice.locator("#messages li").filter(has_text=first)
+            expect(first_row).to_contain_text("Принято сервером", timeout=45_000)
         expect(badge).to_have_text("1", timeout=25_000)
         if engine == "chromium":
             assert bob.evaluate(notifications) == []
