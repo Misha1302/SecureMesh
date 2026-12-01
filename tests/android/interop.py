@@ -23,8 +23,6 @@ from video_capture import capture
 
 
 def setup_android(store):
-    if adb('shell', 'getprop', 'ro.kernel.qemu').strip() != '1':
-        raise RuntimeError('Interop fixture requires the disposable CI emulator')
     app_dir = f'/data/user/0/{PACKAGE}'
     uid = adb('shell', 'stat', '-c', '%u', app_dir).strip()
     if not uid.isdecimal() or int(uid) < 10000:
@@ -137,6 +135,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('phase', choices=('files', 'video'))
     phase = parser.parse_args().phase
+    selector = Path(__file__).with_name('emulator-serial.sh')
+    os.environ['ANDROID_SERIAL'] = subprocess.check_output(['bash', selector], text=True).strip()
     os.umask(0o077)
     d.TLS = ssl.create_default_context(cafile=str(ROOT / '.local/interop/root.pem'))
     with tempfile.TemporaryDirectory(dir=ROOT / '.local') as tmp, InteropServer(legacy_bootstrap=False):
