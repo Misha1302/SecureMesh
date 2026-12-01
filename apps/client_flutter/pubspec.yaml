@@ -26,6 +26,7 @@ dependencies:
   audioplayers: 6.8.1
 
 dev_dependencies:
+  video_player_platform_interface: 6.9.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
