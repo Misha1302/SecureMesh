@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cold replacement/rollback drill with two disposable PostgreSQL instances and real encrypted media."""
+"""Cold replacement/rollback drill with disposable PostgreSQL instances and real encrypted media."""
 import argparse
 import base64
 import hashlib
@@ -9,6 +9,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -21,6 +22,9 @@ from pathlib import Path
 import delivery as d
 from directory import establish
 from private_blobs import blob
+
+sys.path.insert(0, str(d.ROOT / 'scripts'))
+import recovery_bundle as backup
 
 
 def docker(*args, **kwargs):
@@ -90,7 +94,50 @@ def sync_page(group, token, cursor=None, expected=200):
         return payload
 
 
-def exercise(root, source, target, password, mail, previous_api):
+def backup_identity(vault, name):
+    key = vault / name
+    exe = backup.AGE_DIR / 'age-keygen'
+    subprocess.run([exe, '-o', key], check=True, capture_output=True)
+    public = subprocess.check_output([exe, '-y', key], text=True).strip()
+    return key, public
+
+
+def snapshot(cluster, state, domain, recipient, bundle):
+    with tempfile.TemporaryDirectory(dir=bundle.parent) as tmp:
+        dump = Path(tmp) / 'database.dump'
+        with dump.open('xb') as out:
+            postgres(cluster, 'pg_dump', '-Fc', stdout=out)
+        backup.seal(dump, state / 'cursor-keys', domain, recipient, bundle)
+
+
+def restore(cluster, bundle, key, state):
+    with tempfile.TemporaryDirectory(dir=state.parent) as tmp:
+        stage = Path(tmp) / 'authenticated'
+        backup.open_bundle(bundle, key, stage)
+        with (stage / 'database.dump').open('rb') as inp:
+            postgres(cluster, 'pg_restore', '--single-transaction', '--no-owner', stdin=inp)
+        state.mkdir()
+        shutil.move(stage / 'cursor-keys', state / 'cursor-keys')
+        return (stage / 'application-discriminator').read_bytes().decode('utf-8')
+
+
+def scalar(cluster, sql):
+    return postgres(cluster, 'psql', '-XAtc', sql, capture_output=True, text=True).stdout.strip()
+
+
+def check_rejected_backup(target, bundle, identity, state):
+    tables = "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'"
+    assert scalar(target, tables) == '0'
+    try:
+        restore(target, bundle, identity, state)
+    except subprocess.CalledProcessError as error:
+        assert error.cmd[:2] == [backup.AGE_DIR / 'age', '-d'] and error.returncode == 1
+    else:
+        raise AssertionError('Invalid recovery archive was accepted')
+    assert not state.exists() and scalar(target, tables) == '0'
+
+
+def exercise(root, source, target, onward, password, mail, previous_api):
     original, replacement = root / 'original-install', root / 'different-install'
     old_state, new_state = root / 'original-state', root / 'replacement-state'
     with Host(source, password, mail, original, old_state, api_dll=previous_api):
@@ -120,16 +167,22 @@ def exercise(root, source, target, password, mail, previous_api):
         second = d.request('/v1/messages', d.envelope(envelope, group), token=owner)
         assert second['durable'] and second['serverSequence'] == 2
 
-    # Quiesced source. Only the DB and server key ring cross this boundary.
-    archive = root / 'snapshot.dump'
-    with archive.open('wb') as out:
-        postgres(source, 'pg_dump', '-Fc', stdout=out)
-    with archive.open('rb') as inp:
-        postgres(target, 'pg_restore', '--single-transaction', '--no-owner', stdin=inp)
-    ring = old_state / 'cursor-keys'
-    assert list(ring.glob('key-*.xml')), 'source Data Protection ring missing'
-    shutil.copytree(ring, new_state / 'cursor-keys')
-    domain = str(original) + os.sep  # WebApplicationBuilder normalizes its content root.
+    vault = root / 'operator-identities'
+    vault.mkdir(mode=0o700)
+    key, recipient = backup_identity(vault, 'recovery.agekey')
+    unrelated, _ = backup_identity(vault, 'unrelated.agekey')
+    archive = root / 'cold-snapshot.age'
+    snapshot(source, old_state, str(original) + os.sep, recipient, archive)
+    check_rejected_backup(target, archive, unrelated, new_state)
+    damaged = root / 'damaged.age'
+    shutil.copyfile(archive, damaged)
+    with damaged.open('r+b') as out:
+        out.seek(-1, os.SEEK_END)
+        last = out.read(1)[0]
+        out.seek(-1, os.SEEK_END)
+        out.write(bytes([last ^ 1]))
+    check_rejected_backup(target, damaged, key, new_state)
+    domain = restore(target, archive, key, new_state)
 
     with Host(target, password, mail, replacement, new_state):
         assert sync_page(group, peer, cursor, 400)['code'] == 'INVALID_CURSOR'
@@ -154,8 +207,32 @@ def exercise(root, source, target, password, mail, previous_api):
         assert sync_page(group, peer, cursor)['messages'][0]['clientMessageId'] == attachment['id']
         assert sync_page(group, peer, page['nextCursor'])['messages'] == []
         assert blob(route, peer, 'GET', 200) == sealed
-    print('PASS: independent PostgreSQL restore, old cursor resumed at seq 2, encrypted media verified, '
-          'retry deduplicated and pre-write rollback to source passed; wrong ring/domain/device denied.')
+    # Admit a first new write. The original source now lacks acknowledged data.
+    with Host(target, password, mail, replacement, new_state, domain):
+        sender.call('saved', group=group, id=attachment['id'], seq=2)
+        fresh_id, fresh_text = str(uuid.uuid4()), 'post-cutover-' + uuid.uuid4().hex
+        fresh = sender.call('queue', group=group, id=fresh_id, text=fresh_text)
+        fresh_ack = d.request('/v1/messages', d.envelope(fresh, group), token=owner)
+        assert fresh_ack['durable'] and fresh_ack['serverSequence'] == 3
+        sender.call('saved', group=group, id=fresh_id, seq=3)
+    count_fresh = "SELECT count(*) FROM messages WHERE seq=3"
+    assert scalar(source, count_fresh) == '0' and scalar(target, count_fresh) == '1'
+    # Keep the stale source fenced. Recover forward into a third empty cluster.
+    current = root / 'post-cutover.age'
+    snapshot(target, new_state, domain, recipient, current)
+    third_state = root / 'onward-state'
+    third_domain = restore(onward, current, key, third_state)
+    with Host(onward, password, mail, root / 'onward-install', third_state, third_domain):
+        assert sync_page(group, peer, page['nextCursor'])['messages'][0]['clientMessageId'] == fresh_id
+        d.sync(receiver, peer, group)
+        assert receiver.call('cursor', group=group)['seq'] == 3
+        assert any(e.get('text') == fresh_text for e in receiver.call('history', group=group)['events'])
+        assert blob(route, peer, 'GET', 200) == sealed
+        replay = d.request('/v1/messages', d.envelope(fresh, group), token=owner)
+        assert replay['alreadyCommitted'] and replay['serverSequence'] == 3
+    print('PASS: wrong identity and corrupt tail rejected before SQL/key installation; previous cursor, '
+          'encrypted attachment and deduplication survived recipient-encrypted restore; pre-write rollback '
+          'and post-write recovery to a third cluster preserved acknowledged seq 3.')
 
 
 def main():
@@ -169,8 +246,8 @@ def main():
     pg_env = dict(POSTGRES_PASSWORD=password, POSTGRES_USER='securemesh')
     with tempfile.TemporaryDirectory(prefix='replacement-', dir=d.ROOT / '.local') as tmp, \
             container(images[0], [5432], pg_env) as source, container(images[0], [5432], pg_env) as target, \
-            container(images[1], [8025,1025]) as mail:
-        for cluster in (source, target):
+            container(images[0], [5432], pg_env) as onward, container(images[1], [8025,1025]) as mail:
+        for cluster in (source, target, onward):
             for _ in range(120):
                 ready = subprocess.run(['docker','exec',cluster,'pg_isready','-h','127.0.0.1','-U','securemesh'],
                                        capture_output=True)
@@ -185,7 +262,7 @@ def main():
         d.BASE = f'https://127.0.0.1:{api_port}'
         os.environ['SECUREMESH_TEST_URLS'] = d.BASE
         os.environ['SECUREMESH_TEST_MAIL_HTTP_PORT'] = str(port(mail,8025))
-        exercise(Path(tmp), source, target, password, mail, args.source_api)
+        exercise(Path(tmp), source, target, onward, password, mail, args.source_api)
 
 
 if __name__ == '__main__':
