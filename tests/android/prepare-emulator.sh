@@ -2,7 +2,8 @@
 # Provision a disposable emulator with the job's private TLS root.
 # The shipped APK, hostname verification and trust configuration are unchanged.
 set -euo pipefail
-[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+ANDROID_SERIAL=$(bash "$(dirname "$0")/emulator-serial.sh")
+export ANDROID_SERIAL
 api=${1:-28}
 [[ "$api" == 28 || "$api" == 35 ]]
 [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
