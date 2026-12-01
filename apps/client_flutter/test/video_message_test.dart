@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:securemesh_client/attachment_transfer.dart';
 import 'package:securemesh_client/video_message.dart';
+import 'package:video_player/video_player.dart' show VideoProgressIndicator;
 import 'package:video_player_platform_interface/video_player_platform_interface.dart'
     as video_platform;
 
@@ -72,6 +73,12 @@ class _SlowCamera extends CameraPlatform {
 
 class _Preview extends video_platform.VideoPlayerPlatform {
   int opened = 0, disposed = 0;
+  Duration? sought;
+  @override
+  Future<void> seekTo(int playerId, Duration position) async {
+    sought = position;
+  }
+
   @override
   Future<void> init() async {}
   @override
@@ -162,11 +169,20 @@ void main() {
               (w) => w is ButtonStyleButton && w.onPressed != null,
             ),
           );
-          if (enabled.evaluate().isNotEmpty) return;
+          final icon = tester
+              .widgetList<IconButton>(find.byType(IconButton))
+              .any(
+                (button) => button.tooltip == label && button.onPressed != null,
+              );
+          if (icon || enabled.evaluate().isNotEmpty) return;
         }
         fail('Did not reach $label');
       }
 
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       Uint8List? sent;
       await tester.pumpWidget(
         MaterialApp(
@@ -198,12 +214,20 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       await waitFor('Record');
-      await tester.tap(find.text('Record'));
+      final lens = tester.getSize(find.byType(ClipOval));
+      expect(lens.width, lens.height);
+      expect(lens.width, greaterThan(340));
+      expect(find.textContaining('full frame is sent'), findsOneWidget);
+      expect(find.byTooltip('Send'), findsNothing);
+      await tester.tap(find.byTooltip('Record'));
       await tester.pump(const Duration(seconds: 8));
       expect(camera.starts, 1);
       camera.startReply.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 3800));
+      expect(find.text('0:11.8'), findsOneWidget);
+      expect(find.byTooltip('Pause recording'), findsOneWidget);
+      expect(find.byTooltip('Send'), findsNothing);
       expect(camera.stops, 0);
       await tester.pump(const Duration(milliseconds: 200));
       expect(camera.stops, 1);
@@ -212,12 +236,13 @@ void main() {
       expect(rejected.existsSync(), isFalse);
       expect(preview.opened, 1);
       expect(preview.disposed, 1);
-      expect(find.text('Send'), findsNothing);
+      expect(find.byTooltip('Send'), findsNothing);
       await tester.tap(find.text('Record again'));
       await waitFor('Record');
       expect(camera.opens, 2);
+      expect(find.text('0:00'), findsOneWidget);
       camera.startReply = Completer<void>();
-      await tester.tap(find.text('Record'));
+      await tester.tap(find.byTooltip('Record'));
       await tester.pump();
       expect(camera.starts, 2);
       expect(camera.output.path, isNot(rejected.path));
@@ -227,9 +252,17 @@ void main() {
       await tester.pump();
       expect(camera.stops, 2);
       await waitFor('Send');
+      expect(find.byTooltip('Fullscreen'), findsOneWidget);
+      expect(find.byTooltip('Cancel'), findsOneWidget);
+      await tester.tap(find.byTooltip('Mute'));
+      await tester.pump();
+      expect(find.byTooltip('Unmute'), findsOneWidget);
+      await tester.tap(find.byType(VideoProgressIndicator));
+      await tester.pump();
+      expect(preview.sought!.inSeconds, inInclusiveRange(4, 7));
       final accepted = camera.output.readAsBytesSync();
       expect(accepted, isNot(orderedEquals(clip)));
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.byTooltip('Send'));
       for (
         var n = 0;
         n < 100 && (sent == null || camera.output.existsSync());
@@ -244,6 +277,51 @@ void main() {
       expect(camera.output.existsSync(), isFalse);
       expect(preview.disposed, 2);
       expect(find.text('Chat'), findsOneWidget);
+
+      // Stopping produces a reviewable clip. Deleting it never submits bytes.
+      sent = null;
+      await tester.tap(find.text('Chat'));
+      await tester.pump();
+      await waitFor('Record');
+      await tester.tap(find.byTooltip('Record'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.byTooltip('Stop'));
+      await waitFor('Send');
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pumpAndSettle();
+      for (var n = 0; n < 100 && camera.output.existsSync(); n++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(sent, isNull);
+      expect(camera.output.existsSync(), isFalse);
+      expect(preview.disposed, 3);
+
+      // Cancel remains usable while the native recorder is starting.
+      sent = null;
+      await tester.tap(find.text('Chat'));
+      await tester.pump();
+      await waitFor('Record');
+      camera.startReply = Completer<void>();
+      await tester.tap(find.byTooltip('Record'));
+      await tester.pump();
+      expect(camera.output.existsSync(), isTrue);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(VideoMessageDialog), findsNothing);
+      camera.startReply.complete();
+      for (var n = 0; n < 100 && camera.output.existsSync(); n++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
+      expect(sent, isNull);
+      expect(camera.stops, 4);
+      expect(camera.output.existsSync(), isFalse);
     },
   );
 
@@ -309,7 +387,7 @@ void main() {
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Video unavailable.'), findsOneWidget);
-    expect(find.text('Send'), findsNothing);
+    expect(find.byTooltip('Send'), findsNothing);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(returned, isTrue);

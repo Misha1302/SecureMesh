@@ -47,7 +47,11 @@ void main() {
             tr: en,
             scroll: scroll,
             messages: rows,
-            pin: rows[90],
+            pin: {
+              'own': rows[90]['own'],
+              'id': rows[90]['id'],
+              'text': '||private spoiler||',
+            },
             replyPreview: (_, _) => 'preview',
             attachment: (_, _, _) => const SizedBox(),
             onReply: null,
@@ -76,6 +80,8 @@ void main() {
       tester.widget<Material>(bubble).color,
       colors.surfaceContainerLowest,
     );
+    expect(find.text('Message with a spoiler'), findsOneWidget);
+    expect(find.textContaining('private spoiler'), findsNothing);
     await tester.tap(find.text('Pinned on this device'));
     await tester.pumpAndSettle();
     expect(find.text('message 90').hitTestable(), findsOneWidget);
@@ -236,6 +242,85 @@ void main() {
       await hit(LogicalKeyboardKey.enter);
       await hit(LogicalKeyboardKey.enter);
       expect(replied, 'id2');
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
+    'long press opens anchored quick replies and sends the selected emoji once',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final replies = <(String, String, String)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTimeline(
+              messages: [message(1), message(2, own: true)],
+              scroll: scroll,
+              replyPreview: (_, _) => '',
+              attachment: (_, _, _) => const SizedBox(),
+              tr: en,
+              onReply: null,
+              onEmojiReply: (id, sender, emoji) =>
+                  replies.add((id, sender, emoji)),
+            ),
+          ),
+        ),
+      );
+      final bubble = find.text('message 1');
+      await tester.longPress(bubble);
+      await tester.pumpAndSettle();
+      final heart = find.byTooltip('Reply with Heart emoji');
+      expect(heart, findsOneWidget);
+      expect(tester.getRect(heart).left, inInclusiveRange(0, 320));
+      expect(
+        tester.getRect(find.text('Select')).bottom,
+        lessThanOrEqualTo(tester.getRect(bubble).top),
+      );
+      await tester.tap(find.byTooltip('More emoji replies'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reply with Thanks emoji'));
+      await tester.pumpAndSettle();
+      expect(replies, [('id1', 'peer', '🙏')]);
+      expect(heart, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'secondary click on message text opens its actions',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTimeline(
+              messages: [message(1)],
+              scroll: scroll,
+              replyPreview: (_, _) => '',
+              attachment: (_, _, _) => const SizedBox(),
+              tr: en,
+              onReply: (_, _) {},
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('message 1')),
+        kind: PointerDeviceKind.mouse,
+        buttons: 2,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Reply'), findsOneWidget);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.linux,

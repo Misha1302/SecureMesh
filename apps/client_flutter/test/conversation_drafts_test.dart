@@ -93,6 +93,49 @@ void main() {
     },
   );
 
+  test(
+    'an emoji reply uses a separate queue entry and preserves the active draft',
+    () async {
+      final controller = TextEditingController();
+      final commands = <(String, Map<String, dynamic>)>[];
+      final drafts = ConversationDrafts(controller, (op, args) async {
+        commands.add((op, args));
+        return op == 'draft_get'
+            ? {
+                'text': 'existing draft',
+                'replyTo': {'id': 'earlier', 'sender': 'me'},
+              }
+            : {};
+      }, () => fail('write failed'));
+      await drafts.select('A');
+      await drafts.enqueueEmojiReply('A', 'new-id', (
+        id: 'latest',
+        sender: 'peer',
+        emoji: '👍',
+      ));
+      expect(commands.last.$1, 'queue');
+      expect(commands.last.$2, {
+        'group': 'A',
+        'id': 'new-id',
+        'replyTo': {'id': 'latest', 'sender': 'peer'},
+        'text': '👍',
+      });
+      expect(controller.text, 'existing draft');
+      expect(drafts.reply, (id: 'earlier', sender: 'me'));
+      await drafts.close();
+      await expectLater(
+        drafts.enqueueEmojiReply('A', 'after-lock', (
+          id: 'latest',
+          sender: 'peer',
+          emoji: '👍',
+        )),
+        throwsStateError,
+      );
+      expect(commands.length, 2);
+      controller.dispose();
+    },
+  );
+
   test('queue completion preserves edits made in flight and lock drains pending saves', () async {
     final controller = TextEditingController();
     final sent = Completer<void>();

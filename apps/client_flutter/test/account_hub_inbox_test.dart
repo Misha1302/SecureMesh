@@ -143,6 +143,7 @@ void main() {
               ],
               _ => [],
             },
+            onMute: (_, _) async {},
             saveProfile: (_) async {},
             openChat: (_, _, _, _) async {},
           ),
@@ -150,6 +151,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.longPress(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Отключить уведомления'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
     expect(find.text(name), findsOneWidget);
     expect(
       tester.getSize(find.byType(CircleAvatar)).width,

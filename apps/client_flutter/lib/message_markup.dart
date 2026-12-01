@@ -3,6 +3,13 @@ import 'package:flutter/services.dart';
 
 typedef TranslateMarkup = String Function(String russian, String english);
 
+String messagePreview(String text, TranslateMarkup tr) {
+  if (text.contains('||')) {
+    return tr('Сообщение со спойлером', 'Message with a spoiler');
+  }
+  return text.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 enum MessageFormat {
   bold('Жирный', 'Bold', '**', '**'),
   italic('Курсив', 'Italic', '*', '*'),
@@ -305,7 +312,15 @@ class MessageComposer extends StatelessWidget {
 // Only text widgets are constructed. Links require an explicit copy action.
 // No browser, HTML interpreter, URL launcher, image provider or HTTP client.
 class MessageMarkup extends StatelessWidget {
-  const MessageMarkup(this.text, {super.key, required this.tr});
+  const MessageMarkup(
+    this.text, {
+    super.key,
+    required this.tr,
+    this.selectable = true,
+    this.onContextMenu,
+  });
+  final bool selectable;
+  final VoidCallback? onContextMenu;
   final String text;
   final TranslateMarkup tr;
   static final _inline = RegExp(
@@ -477,10 +492,14 @@ class MessageMarkup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (text.length > 16000) return SelectableText(text);
+    if (text.length > 16000) {
+      return selectable ? SelectableText(text) : Text(text);
+    }
     final lines = text.split('\n');
     // A pathological message must not allocate a widget per newline.
-    if (lines.length > 200) return SelectableText(text);
+    if (lines.length > 200) {
+      return selectable ? SelectableText(text) : Text(text);
+    }
     final blocks = <Widget>[];
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
@@ -497,12 +516,32 @@ class MessageMarkup extends StatelessWidget {
         blocks.add(_line(context, line));
       }
     }
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: blocks,
+    );
+    if (!selectable) return content;
+    if (onContextMenu == null) return SelectionArea(child: content);
     return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: blocks,
-      ),
+      contextMenuBuilder: (menuContext, region) {
+        // Keep native Copy for a selected substring; a secondary click on
+        // ordinary text belongs to the message, just like its timestamp.
+        if (region.contextMenuButtonItems.any(
+          (item) => item.type == ContextMenuButtonType.copy,
+        )) {
+          return AdaptiveTextSelectionToolbar.selectableRegion(
+            selectableRegionState: region,
+          );
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!menuContext.mounted || !context.mounted) return;
+          region.hideToolbar();
+          onContextMenu!();
+        });
+        return const SizedBox.shrink();
+      },
+      child: content,
     );
   }
 }

@@ -134,42 +134,47 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
         constraints: const BoxConstraints(maxWidth: 680),
         child: ListView(
           key: ValueKey(current),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 20),
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                children: [
-                  if (current != null)
-                    BackButton(onPressed: backToMenu)
-                  else
-                    const SizedBox(width: 12),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        textAlign: current == null
-                            ? TextAlign.center
-                            : TextAlign.start,
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w700),
+            if (current != null || widget.profileHeader == null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    if (current != null)
+                      BackButton(onPressed: backToMenu)
+                    else
+                      const SizedBox(width: 12),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          textAlign: current == null
+                              ? TextAlign.center
+                              : TextAlign.start,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             if (current == null) ...[
               if (widget.profileHeader != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: widget.profileHeader,
+                  padding: const EdgeInsets.fromLTRB(2, 8, 2, 12),
+                  child: Semantics(
+                    header: true,
+                    label: title,
+                    child: widget.profileHeader,
+                  ),
                 ),
               for (final group in groups)
                 if (group.any(widget.sections.contains))
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       margin: EdgeInsets.zero,
                       elevation: 0,
@@ -181,6 +186,23 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
                             widget.sections.contains,
                           ))
                             ListTile(
+                              minTileHeight: 56,
+                              minVerticalPadding: 5,
+                              horizontalTitleGap: 12,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              titleTextStyle: Theme.of(context)
+                                  .textTheme
+                                  .bodyLarge
+                                  ?.copyWith(
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                              subtitleTextStyle: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
                               leading: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: tints[section],
@@ -200,7 +222,6 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
                                 final String value => Text(value),
                                 null => null,
                               },
-                              trailing: const Icon(Icons.chevron_right),
                               onTap: () => setState(() => selected = section),
                             ),
                         ],

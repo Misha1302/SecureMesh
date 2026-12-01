@@ -1241,8 +1241,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
-  Future<void> send() async {
-    final text = composer.text.trim();
+  Future<void> send({
+    ({String id, String sender, String emoji})? quickReply,
+  }) async {
+    final text = quickReply?.emoji ?? composer.text.trim();
     final epoch = generation;
     final group = profile?['group'] as String?;
     final active = drafts;
@@ -1260,7 +1262,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       sendError = null;
     });
     try {
-      await active.enqueue(group, messageId());
+      if (quickReply == null) {
+        await active.enqueue(group, messageId());
+      } else {
+        await active.enqueueEmojiReply(group, messageId(), quickReply);
+      }
       persisted = true;
       if (epoch != generation || profile?['group'] != group) return;
       unawaited(pump());
@@ -2381,11 +2387,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           'Original message unavailable',
         );
       }
-      final text = original['text'] as String;
-      if (text.contains('||')) {
-        return tr('Сообщение со спойлером', 'Message with a spoiler');
-      }
-      return text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      return messagePreview(original['text'] as String, tr);
     }
 
     return chatBody(context, replyPreview, drafts?.reply);
@@ -2659,6 +2661,16 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       }
                     : null,
                 attachment: attachmentMessage,
+                onEmojiReply:
+                    !sending &&
+                        profile?['trustConfirmed'] == true &&
+                        drafts?.readyFor(profile?['group'] as String?) == true
+                    ? (id, sender, emoji) => unawaited(
+                        send(
+                          quickReply: (id: id, sender: sender, emoji: emoji),
+                        ),
+                      )
+                    : null,
                 onReply:
                     !sending &&
                         drafts?.readyFor(profile?['group'] as String?) == true

@@ -143,6 +143,9 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
   Future<void> openMedia() async {
     failed = false;
     canRetake = false;
+    elapsed
+      ..stop()
+      ..reset();
     paused = false;
     pauseUnavailable = false;
     final received = widget.received;
@@ -403,6 +406,279 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     await playback.play();
   }
 
+  List<Widget> playbackTools(
+    VideoPlayerController playback,
+    VideoPlayerValue v,
+  ) {
+    final tr = widget.tr;
+    return [
+      IconButton(
+        tooltip: v.volume > 0
+            ? tr('Без звука', 'Mute')
+            : tr('Включить звук', 'Unmute'),
+        icon: Icon(
+          v.volume > 0 ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+        ),
+        onPressed: busy
+            ? null
+            : () => perform(() => playback.setVolume(v.volume > 0 ? 0 : 1)),
+      ),
+      IconButton(
+        tooltip: tr('Во весь экран', 'Fullscreen'),
+        icon: const Icon(Icons.fullscreen),
+        onPressed: busy ? null : () => openFullscreen(playback),
+      ),
+    ];
+  }
+
+  static final captureTheme = ThemeData.dark(useMaterial3: true);
+
+  String clock(Duration time) =>
+      '${time.inMinutes}:${time.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+
+  Widget captureOverlay(Widget surface, VideoPlayerController? preview) {
+    final tr = widget.tr;
+    final primary = recording
+        ? tr('Стоп', 'Stop')
+        : preview == null
+        ? tr('Записать', 'Record')
+        : tr('Отправить', 'Send');
+    final cancel = tr('Отмена', 'Cancel');
+    final secondary = recording
+        ? (paused
+              ? tr('Продолжить запись', 'Resume recording')
+              : tr('Пауза записи', 'Pause recording'))
+        : tr('Переключить камеру', 'Switch camera');
+    final elapsedTime = elapsed.elapsed;
+    final recordProgress =
+        (elapsedTime.inMilliseconds / videoRecordLimit.inMilliseconds).clamp(
+          0.0,
+          1.0,
+        );
+
+    Widget ring(double value, String label) => IgnorePointer(
+      child: CircularProgressIndicator(
+        strokeWidth: 3,
+        value: value,
+        color: Colors.white,
+        backgroundColor: Colors.white24,
+        semanticsLabel: label,
+      ),
+    );
+    return Dialog.fullscreen(
+      backgroundColor: const Color(0xb5101a29),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: Column(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: ClipOval(child: surface),
+                            ),
+                            if (preview == null)
+                              ring(
+                                recordProgress,
+                                tr('Длительность записи', 'Recording progress'),
+                              )
+                            else
+                              ValueListenableBuilder<VideoPlayerValue>(
+                                valueListenable: preview,
+                                builder: (_, v, _) => ring(
+                                  (v.position.inMilliseconds /
+                                          v.duration.inMilliseconds.clamp(
+                                            1,
+                                            14000,
+                                          ))
+                                      .clamp(0.0, 1.0),
+                                  tr('Позиция видео', 'Video progress'),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      if (preview != null)
+                        ValueListenableBuilder<VideoPlayerValue>(
+                          valueListenable: preview,
+                          builder: (_, v, _) => Row(
+                            children: [
+                              IconButton(
+                                tooltip: v.isPlaying
+                                    ? tr('Пауза', 'Pause')
+                                    : tr('Смотреть', 'Play'),
+                                icon: Icon(
+                                  v.isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                ),
+                                onPressed: busy
+                                    ? null
+                                    : () => perform(
+                                        () => togglePlayback(preview),
+                                      ),
+                              ),
+                              ...playbackTools(preview, v),
+                            ],
+                          ),
+                        )
+                      else if (recording && !pauseUnavailable ||
+                          !recording && cameras.length > 1)
+                        IconButton(
+                          tooltip: secondary,
+                          onPressed: busy
+                              ? null
+                              : () => perform(
+                                  recording ? togglePause : switchCamera,
+                                ),
+                          icon: Icon(
+                            recording
+                                ? (paused
+                                      ? Icons.play_arrow_rounded
+                                      : Icons.pause_rounded)
+                                : Icons.cameraswitch_outlined,
+                          ),
+                        ),
+                      if (recording && pauseUnavailable)
+                        Expanded(
+                          child: Text(
+                            tr('Пауза недоступна', 'Pause unavailable'),
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      if (!recording && preview == null)
+                        Expanded(
+                          child: Text(
+                            tr(
+                              'До 12 секунд · 4 МиБ. Отправляется весь кадр.',
+                              'Up to 12 seconds · 4 MiB. The full frame is sent.',
+                            ),
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                  child: Material(
+                    color: const Color(0xff263544),
+                    borderRadius: BorderRadius.circular(28),
+                    child: Row(
+                      children: [
+                        if (preview != null) ...[
+                          IconButton(
+                            tooltip: cancel,
+                            onPressed: dismiss,
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                          Expanded(
+                            child: VideoProgressIndicator(
+                              preview,
+                              allowScrubbing: !busy,
+                              colors: const VideoProgressColors(
+                                playedColor: Color(0xff70c8ff),
+                                bufferedColor: Colors.white38,
+                                backgroundColor: Colors.white24,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 22,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(
+                              clock(preview.value.duration),
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ] else ...[
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 14,
+                              end: 6,
+                            ),
+                            child: Icon(
+                              Icons.circle,
+                              size: 9,
+                              color: recording && !paused
+                                  ? const Color(0xffff666b)
+                                  : Colors.white54,
+                            ),
+                          ),
+                          Text(
+                            recording
+                                ? "${clock(elapsedTime)}${tr(',', '.')}${elapsedTime.inMilliseconds ~/ 100 % 10}"
+                                : clock(elapsedTime),
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          Expanded(
+                            child: TextButton(
+                              onPressed: dismiss,
+                              child: Text(
+                                cancel,
+                                style: const TextStyle(
+                                  color: Color(0xff8bd3ff),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        IconButton.filled(
+                          tooltip: primary,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xff2588c9),
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.square(50),
+                          ),
+                          onPressed: busy
+                              ? null
+                              : () => perform(
+                                  preview != null
+                                      ? () async =>
+                                            dismiss(await file.readAsBytes())
+                                      : recording
+                                      ? stop
+                                      : start,
+                                ),
+                          icon: Icon(
+                            preview != null
+                                ? Icons.send_rounded
+                                : recording
+                                ? Icons.stop_rounded
+                                : Icons.videocam_rounded,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tr = widget.tr;
@@ -421,10 +697,15 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     } else if (cam != null && cam.value.isInitialized) {
       surface = FittedBox(
         fit: BoxFit.cover,
-        child: SizedBox(
-          width: cam.value.aspectRatio * 200,
-          height: 200,
-          child: CameraPreview(cam),
+        child: SizedBox(width: 240, child: CameraPreview(cam)),
+      );
+    }
+    if (!failed && widget.received == null) {
+      return Theme(
+        data: captureTheme,
+        child: captureOverlay(
+          surface,
+          playback?.value.isInitialized == true ? playback : null,
         ),
       );
     }
@@ -478,38 +759,6 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
                   ),
                 ),
               ),
-              if (recording)
-                Text(
-                  '${elapsed.elapsed.inSeconds.clamp(0, 12)} / 12 ${tr('с', 's')}',
-                )
-              else if (widget.received == null && playback == null)
-                Text(tr('До 12 секунд · 4 МиБ', 'Up to 12 seconds · 4 MiB')),
-              if (cam != null &&
-                  cam.value.isInitialized &&
-                  !recording &&
-                  cameras.length > 1)
-                IconButton(
-                  tooltip: tr('Переключить камеру', 'Switch camera'),
-                  onPressed: busy ? null : () => perform(switchCamera),
-                  icon: const Icon(Icons.cameraswitch_outlined),
-                ),
-              if (recording && !pauseUnavailable)
-                TextButton.icon(
-                  onPressed: busy ? null : () => perform(togglePause),
-                  icon: Icon(paused ? Icons.videocam_outlined : Icons.pause),
-                  label: Text(
-                    paused
-                        ? tr('Продолжить запись', 'Resume recording')
-                        : tr('Пауза записи', 'Pause recording'),
-                  ),
-                ),
-              if (recording && pauseUnavailable)
-                Text(
-                  tr(
-                    'Пауза на этом устройстве недоступна.',
-                    'Recording pause is unavailable on this device.',
-                  ),
-                ),
               if (playback != null && playback.value.isInitialized)
                 ValueListenableBuilder<VideoPlayerValue>(
                   valueListenable: playback,
@@ -520,26 +769,7 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
                       Text(
                         '${v.position.inSeconds.clamp(0, v.duration.inSeconds)}/${v.duration.inSeconds} ${tr('с', 's')}',
                       ),
-                      IconButton(
-                        tooltip: v.volume > 0
-                            ? tr('Без звука', 'Mute')
-                            : tr('Включить звук', 'Unmute'),
-                        icon: Icon(
-                          v.volume > 0
-                              ? Icons.volume_up_outlined
-                              : Icons.volume_off_outlined,
-                        ),
-                        onPressed: busy
-                            ? null
-                            : () => perform(
-                                () => playback.setVolume(v.volume > 0 ? 0 : 1),
-                              ),
-                      ),
-                      IconButton(
-                        tooltip: tr('Во весь экран', 'Fullscreen'),
-                        icon: const Icon(Icons.fullscreen),
-                        onPressed: busy ? null : () => openFullscreen(playback),
-                      ),
+                      ...playbackTools(playback, v),
                     ],
                   ),
                 ),
@@ -552,13 +782,6 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
           child: Text(tr('Записать ещё раз', 'Record again')),
         ),
       TextButton(onPressed: dismiss, child: Text(tr('Закрыть', 'Close'))),
-      if (!failed && playback == null)
-        FilledButton(
-          onPressed: busy ? null : () => perform(recording ? stop : start),
-          child: Text(
-            recording ? tr('Стоп', 'Stop') : tr('Записать', 'Record'),
-          ),
-        ),
       if (!failed && playback != null && playback.value.isInitialized)
         ValueListenableBuilder<VideoPlayerValue>(
           valueListenable: playback,
@@ -570,12 +793,6 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
               v.isPlaying ? tr('Пауза', 'Pause') : tr('Смотреть', 'Play'),
             ),
           ),
-        ),
-      if (!failed && !busy && playback != null && widget.received == null)
-        FilledButton(
-          onPressed: () =>
-              perform(() async => dismiss(await file.readAsBytes())),
-          child: Text(tr('Отправить', 'Send')),
         ),
     ];
     if (widget.inline) {

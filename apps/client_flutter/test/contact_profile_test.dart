@@ -10,12 +10,14 @@ void main() {
   final peerKey = base64Encode(List.filled(32, 3));
   for (final scenario in [
     'verified',
+    'revoked-before-media',
     'unknown',
     'native-change',
     'directory-change',
   ]) {
     testWidgets('profile verification with $scenario identity', (tester) async {
       final calls = <String>[];
+      var revoked = false;
       var profile = <String, dynamic>{
         'trustState': 'DEVICE_TRUSTED',
         if (scenario != 'unknown')
@@ -39,11 +41,13 @@ void main() {
                   'conversation_previews' => {'previews': {}},
                   'conversation_media' => {'items': [], 'next': null},
                   'peer_key_status' => {
-                    'status': switch (scenario) {
-                      'unknown' => 'unknown',
-                      'native-change' => 'changed',
-                      _ => 'matches',
-                    },
+                    'status': revoked
+                        ? 'changed'
+                        : switch (scenario) {
+                            'unknown' => 'unknown',
+                            'native-change' => 'changed',
+                            _ => 'matches',
+                          },
                   },
                   'identity' => {'public_key': ownKey},
                   'pin' => {'saved': true},
@@ -77,6 +81,31 @@ void main() {
       await tester.tap(find.byTooltip('Profile · Алиса'));
       await tester.pumpAndSettle();
       expect(find.text('Contact profile'), findsOneWidget);
+      final page = find.ancestor(
+        of: find.text('Contact profile'),
+        matching: find.byType(Scaffold),
+      );
+      expect(
+        tester.getSize(page),
+        tester.view.physicalSize / tester.view.devicePixelRatio,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      if (scenario == 'revoked-before-media') {
+        revoked = true;
+        await tester.tap(find.text('Shared media'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Could not verify this contact’s device key.'),
+          findsOneWidget,
+        );
+        expect(calls, isNot(contains('conversation_media')));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Contact profile'), findsNothing);
+        expect(calls, isNot(contains('pin')));
+        await tester.pumpWidget(const SizedBox());
+        return;
+      }
       if (scenario != 'verified') {
         expect(find.text('Shared media'), findsNothing);
       }

@@ -41,6 +41,7 @@ class ConversationTimeline extends StatefulWidget {
     required this.replyPreview,
     required this.attachment,
     required this.onReply,
+    this.onEmojiReply,
     this.onOlder,
     this.onRetryQueue,
     this.onSave,
@@ -54,6 +55,7 @@ class ConversationTimeline extends StatefulWidget {
   final String Function(String, String) replyPreview;
   final Widget Function(BuildContext, String, Map<String, dynamic>) attachment;
   final void Function(String, String)? onReply;
+  final void Function(String id, String sender, String emoji)? onEmojiReply;
   final TranslateMarkup tr;
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
@@ -318,6 +320,14 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final selectedHere = selected.contains(key);
     final (statusIcon, statusLabel) = _deliveryStatus(m['status'], tr);
     final text = copyable(m);
+    final platform = Theme.of(ctx).platform;
+    final touchMenu =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final isPinned = widget.pin?['id'] == key.$2 && widget.pin?['own'] == own;
+    final menuColor = colors.brightness == Brightness.dark
+        ? const Color(0xff293949)
+        : colors.surfaceContainerLowest;
+
     // Give keyboard users an entry point at the first enabled menu action.
     var needsMenuFocus = true;
     bool firstMenuAction() {
@@ -389,66 +399,141 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   ? '${tr('Ваше сообщение', 'Your message')}. $statusLabel'
                   : tr('Сообщение собеседника', 'Message from contact'),
               child: MenuAnchor(
+                style: const MenuStyle(
+                  backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                  surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+                  elevation: WidgetStatePropertyAll(0),
+                  padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                  alignment: AlignmentDirectional.bottomStart,
+                ),
+                consumeOutsideTap: true,
+                alignmentOffset: const Offset(0, 3),
                 menuChildren: [
-                  if (own)
+                  if (widget.onEmojiReply != null)
                     Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(statusLabel),
-                    ),
-                  if (own &&
-                      m['status'] == 'queued' &&
-                      widget.onRetryQueue != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.refresh),
-                      onPressed: widget.onRetryQueue,
-                      child: Text(
-                        tr(
-                          'Повторить отправку очереди',
-                          'Retry sending queued messages',
-                        ),
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: _EmojiReplies(
+                        tr: tr,
+                        color: menuColor,
+                        onReply: (emoji) =>
+                            widget.onEmojiReply?.call(key.$2, key.$1, emoji),
                       ),
                     ),
-                  MenuItemButton(
-                    autofocus: widget.onReply != null && firstMenuAction(),
-                    leadingIcon: const Icon(Icons.reply),
-                    onPressed: widget.onReply == null
-                        ? null
-                        : () => widget.onReply!(key.$2, key.$1),
-                    child: Text(tr('Ответить', 'Reply')),
-                  ),
-                  if (text != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.copy_outlined),
-                      onPressed: () =>
-                          Clipboard.setData(ClipboardData(text: text)),
-                      child: Text(tr('Скопировать текст', 'Copy text')),
-                    ),
-                  if (widget.onPin != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.push_pin_outlined),
-                      onPressed: () => setPin(m as Map, true),
-                      child: Text(
-                        tr('Закрепить на устройстве', 'Pin on this device'),
+                  Material(
+                    elevation: 3,
+                    color: menuColor,
+                    borderRadius: BorderRadius.circular(15),
+                    clipBehavior: Clip.antiAlias,
+                    child: SizedBox(
+                      width: math.min(232, MediaQuery.sizeOf(ctx).width - 32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (own) ...[
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(statusIcon, size: 18),
+                                  const SizedBox(width: 11),
+                                  Expanded(child: Text(statusLabel)),
+                                ],
+                              ),
+                            ),
+                            const Divider(height: 1),
+                          ],
+                          if (own &&
+                              m['status'] == 'queued' &&
+                              widget.onRetryQueue != null)
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(Icons.refresh),
+                              onPressed: widget.onRetryQueue,
+                              child: Text(
+                                tr(
+                                  'Повторить отправку очереди',
+                                  'Retry sending queued messages',
+                                ),
+                              ),
+                            ),
+                          if (widget.onReply != null)
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(Icons.reply),
+                              onPressed: () =>
+                                  widget.onReply?.call(key.$2, key.$1),
+                              child: Text(tr('Ответить', 'Reply')),
+                            ),
+                          if (text != null)
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(Icons.copy_outlined),
+                              onPressed: () =>
+                                  Clipboard.setData(ClipboardData(text: text)),
+                              child: Text(tr('Скопировать текст', 'Copy text')),
+                            ),
+                          if (text != null && touchMenu)
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(Icons.select_all),
+                              onPressed: () => showDialog<void>(
+                                context: ctx,
+                                builder: (context) => AlertDialog(
+                                  title: Text(
+                                    tr('Выбрать текст', 'Select text'),
+                                  ),
+                                  content: SingleChildScrollView(
+                                    child: SelectableText(text),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: Text(tr('Готово', 'Done')),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              child: Text(tr('Выбрать текст', 'Select text')),
+                            ),
+                          if (widget.onPin != null)
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(Icons.push_pin_outlined),
+                              onPressed: () => setPin(m as Map, !isPinned),
+                              child: Text(
+                                isPinned
+                                    ? tr('Открепить', 'Unpin message')
+                                    : tr(
+                                        'Закрепить на устройстве',
+                                        'Pin on this device',
+                                      ),
+                              ),
+                            ),
+                          if (widget.onSave != null)
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(
+                                Icons.bookmark_add_outlined,
+                              ),
+                              onPressed: () => save([m]),
+                              child: Text(tr('В избранное', 'Save message')),
+                            ),
+                          MenuItemButton(
+                            autofocus: firstMenuAction(),
+                            leadingIcon: const Icon(Icons.check_circle_outline),
+                            onPressed: () => toggle(key),
+                            child: Text(
+                              selectedHere
+                                  ? tr('Снять выделение', 'Deselect')
+                                  : tr('Выделить', 'Select'),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  if (widget.onSave != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.bookmark_add_outlined),
-                      onPressed: () => save([m]),
-                      child: Text(tr('В избранное', 'Save message')),
-                    ),
-                  MenuItemButton(
-                    autofocus: firstMenuAction(),
-                    leadingIcon: const Icon(Icons.check_circle_outline),
-                    onPressed: () => toggle(key),
-                    child: Text(
-                      selectedHere
-                          ? tr('Снять выделение', 'Deselect')
-                          : tr('Выделить', 'Select'),
                     ),
                   ),
                 ],
@@ -502,7 +587,12 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                 case final Map<String, dynamic> data)
                               widget.attachment(ctx, key.$2, data)
                             else
-                              MessageMarkup(text ?? '', tr: tr),
+                              MessageMarkup(
+                                text ?? '',
+                                tr: tr,
+                                selectable: !touchMenu,
+                                onContextMenu: controller.open,
+                              ),
                           ],
                         ),
                         Tooltip(
@@ -642,11 +732,40 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
           Row(
             children: [
               Expanded(
-                child: TextButton.icon(
-                  onPressed: () => openPinned(pin),
-                  icon: const Icon(Icons.push_pin_outlined),
-                  label: Text(
-                    tr('Закреплено на устройстве', 'Pinned on this device'),
+                child: InkWell(
+                  onTap: () => openPinned(pin),
+                  child: Container(
+                    margin: const EdgeInsetsDirectional.fromSTEB(16, 5, 4, 5),
+                    padding: const EdgeInsetsDirectional.only(start: 10),
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        start: BorderSide(
+                          width: 3,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr(
+                            'Закреплено на устройстве',
+                            'Pinned on this device',
+                          ),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                        ),
+                        Text(
+                          pin['attachmentName'] as String? ??
+                              messagePreview(pin['text'] as String, tr),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -805,6 +924,95 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _EmojiReplies extends StatefulWidget {
+  const _EmojiReplies({
+    required this.tr,
+    required this.color,
+    required this.onReply,
+  });
+  final TranslateMarkup tr;
+  final Color color;
+  final ValueChanged<String> onReply;
+  @override
+  State<_EmojiReplies> createState() => _EmojiRepliesState();
+}
+
+class _EmojiRepliesState extends State<_EmojiReplies> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = widget.tr;
+    final emojis = [
+      ('🔥', 'Огонь', 'Fire'),
+      ('❤️', 'Сердце', 'Heart'),
+      ('👍', 'Нравится', 'Thumbs up'),
+      ('😂', 'Смех', 'Laugh'),
+      ('👏', 'Аплодисменты', 'Applause'),
+      if (expanded) ...[
+        ('🎉', 'Праздник', 'Celebrate'),
+        ('🤝', 'Рукопожатие', 'Handshake'),
+        ('🙏', 'Спасибо', 'Thanks'),
+        ('😮', 'Удивление', 'Surprise'),
+        ('💯', 'Сто баллов', 'Hundred points'),
+        ('🙂', 'Улыбка', 'Smile'),
+      ],
+    ];
+    return Material(
+      color: widget.color,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(expanded ? 18 : 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(288, MediaQuery.sizeOf(context).width - 32),
+        ),
+        child: Wrap(
+          children: [
+            for (final (emoji, ru, en) in emojis)
+              SizedBox.square(
+                dimension: 48,
+                child: IconButton(
+                  tooltip: tr('Ответить эмодзи «$ru»', 'Reply with $en emoji'),
+                  icon: ExcludeSemantics(
+                    child: Text(
+                      emoji,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontFamilyFallback: [
+                          'Noto Color Emoji',
+                          'Apple Color Emoji',
+                          'Segoe UI Emoji',
+                        ],
+                      ),
+                    ),
+                  ),
+                  onPressed: () {
+                    MenuController.maybeOf(context)?.close();
+                    widget.onReply(emoji);
+                  },
+                ),
+              ),
+            SizedBox.square(
+              dimension: 48,
+              child: IconButton(
+                tooltip: expanded
+                    ? tr('Свернуть эмодзи', 'Fewer emoji replies')
+                    : tr('Ещё эмодзи', 'More emoji replies'),
+                icon: Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                ),
+                onPressed: () => setState(() => expanded = !expanded),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

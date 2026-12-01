@@ -9,6 +9,8 @@ void main() {
     (tester) async {
       bool subscribed = false, revoked = false;
       String? search;
+      String? reaction;
+      final reactionMethods = <String>[];
       Future<dynamic> api(
         String route, {
         Map<String, dynamic>? data,
@@ -34,6 +36,17 @@ void main() {
           subscribed = method == 'PUT';
           return null;
         }
+        if (uri.path == '/v1/public-channels/public/posts/1/reaction' &&
+            subscribed) {
+          reactionMethods.add(method!);
+          reaction = data?['kind'] as String?;
+          return {
+            'like': 0,
+            'heart': reaction == 'heart' ? 1 : 0,
+            'smile': 0,
+            'mine': reaction,
+          };
+        }
         if (uri.path.endsWith('/posts') && subscribed) {
           if (revoked) throw ApiFailure(404, 'CHANNEL_NOT_FOUND');
           return {
@@ -43,6 +56,7 @@ void main() {
               {
                 'seq': 1,
                 'body': 'Team update',
+                'reactions': {'like': 0, 'heart': 0, 'smile': 0, 'mine': null},
                 'publishedAt': '2026-11-01T08:00:00Z',
               },
             ],
@@ -74,6 +88,17 @@ void main() {
       expect(find.text('Team update'), findsOneWidget);
       expect(find.text('Earlier announcement'), findsOneWidget);
       expect(find.byTooltip('Unpin'), findsNothing);
+      final heart = find.byKey(const ValueKey('reaction-public-1-heart'));
+      await tester.ensureVisible(heart);
+      await tester.tap(heart);
+      await tester.pumpAndSettle();
+      expect(reaction, 'heart');
+      expect(tester.widget<ChoiceChip>(heart).selected, isTrue);
+      await tester.tap(heart);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(heart).selected, isFalse);
+      expect(reactionMethods, ['PUT', 'DELETE']);
+      await tester.ensureVisible(find.text('Unsubscribe'));
       await tester.tap(find.text('Unsubscribe'));
       await tester.pumpAndSettle();
       expect(find.text('Team update'), findsNothing);
