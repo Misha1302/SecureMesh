@@ -15,7 +15,7 @@ An accepted login whose response never became durable can create another server 
 
 ## Returning to a trusted native device
 
-Choose **Sign in on this device** to unlock the saved profile. When the application directory contains several profiles, select the one you want. Unlock it with its existing local passphrase or a previously configured system credential. If the account session has expired, the app requests the account password and signs in with the signing key in that profile. **Forgot your account password?** opens recovery for its saved account and server. An email code resets the account password. The original local unlock method still opens the encrypted history.
+Choose **Sign in on this device** to unlock the saved profile. When the application directory contains several profiles, select the one you want. Unlock it with its existing local passphrase or a previously configured system credential. If the account session has expired, the app offers a configured passkey or the account password and proves possession of the signing key in that profile. **Forgot your account password?** opens recovery for its saved account and server. An email code resets the account password. The original local unlock method still opens the encrypted history.
 
 Signing out in Settings revokes the server session, clears the session credentials and locks the local profile. Returning to the same profile retains its identity and queued messages. **Connect a new device** starts enrollment with a separate identity. A new device on an existing account requires approval.
 
