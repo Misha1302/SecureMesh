@@ -6,12 +6,7 @@ use akd::{
 use anyhow::Result;
 use ed25519_dalek::SigningKey;
 use securemesh_crypto::api::NativeClient;
-use securemesh_key_directory::{
-    encode_consistency,
-    store::Store,
-    witness::{Policy, Witness},
-    Checkpoint,
-};
+use securemesh_key_directory::{encode_consistency, store::Store, witness::Policy, Checkpoint};
 use std::{
     fs,
     io::Write,
@@ -87,6 +82,13 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         assert!(cli(at, &["provision", "cfg", &ledger, &slot, "old"], &[])?
             .status
             .success());
+        let observe = ["observe", "cfg", &ledger, &slot];
+        let old_observation = cli(at, &observe, &k.to_bytes())?;
+        assert!(old_observation.status.success());
+        fs::write(
+            at.join(format!("old-observation{i}")),
+            old_observation.stdout,
+        )?;
         let args = ["vote", "cfg", &ledger, &slot, "old", "next", "proof"];
         let short = cli(at, &args, &[0x78; 33])?;
         assert!(!short.status.success() && short.stdout.is_empty());
@@ -110,6 +112,11 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         let vote = cli(at, &args, &k.to_bytes())?;
         assert!(vote.status.success());
         assert_eq!(vote.stdout, cli(at, &args, &k.to_bytes())?.stdout);
+        let wrong_key = cli(at, &observe, &keys[3].to_bytes())?;
+        assert!(!wrong_key.status.success() && wrong_key.stdout.is_empty());
+        let observation = cli(at, &observe, &k.to_bytes())?;
+        assert!(observation.status.success());
+        fs::write(at.join(format!("obs{i}")), observation.stdout)?;
         fs::write(at.join(format!("v{i}")), vote.stdout)?;
     }
     // Public outputs from the released AKD crate and the previous Dalek versions.
@@ -170,25 +177,44 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         epoch: next.epoch(),
         root: next.hash(),
     };
-    let observations = (0..3)
-        .map(|slot| {
-            let witness = Witness::open(
-                &at.join(format!("ledger{slot}")),
-                policy.clone(),
-                slot as u8,
-            )?;
-            witness.observe_current(&keys[slot])
-        })
-        .collect::<Result<Vec<_>>>()?;
-    assert!(observations
-        .iter()
-        .all(|observation| observation.checkpoint() == checkpoint));
-    let store = Store::open(&path, pw, owner, vrf)?;
-    let accepted = store.accept_checkpoint_freshness(&policy, &observations)?;
-    assert_eq!(accepted.checkpoint(), checkpoint);
-    assert_eq!(store.current_checkpoint_freshness(&policy)?, accepted);
-    drop(store);
+    let check = ["check-freshness", "cfg", "profile", owner];
+    assert!(!cli(at, &check, pw.as_bytes())?.status.success());
+    for inputs in [
+        ["old-observation0", "old-observation1", "old-observation2"],
+        ["obs0", "obs1", "obs1"],
+    ] {
+        let mut accept = vec!["accept-freshness", "cfg", "profile", owner];
+        accept.extend(inputs);
+        let rejected = cli(at, &accept, pw.as_bytes())?;
+        assert!(!rejected.status.success() && rejected.stdout.is_empty());
+    }
+    assert!(!cli(at, &check, pw.as_bytes())?.status.success());
+    let accept = [
+        "accept-freshness",
+        "cfg",
+        "profile",
+        owner,
+        "obs0",
+        "obs1",
+        "obs2",
+    ];
+    let receipt = cli(at, &accept, pw.as_bytes())?;
+    assert!(receipt.status.success());
+    let checked = cli(at, &check, pw.as_bytes())?;
+    assert!(checked.status.success());
+    assert_eq!(checked.stdout, receipt.stdout);
     let reopened = Store::open(&path, pw, owner, vrf)?;
-    assert_eq!(reopened.current_checkpoint_freshness(&policy)?, accepted);
+    let saved = reopened.current_checkpoint_freshness(&policy)?;
+    assert_eq!(saved.checkpoint(), checkpoint);
+    assert_eq!(
+        String::from_utf8(receipt.stdout)?,
+        format!(
+            "{} {} {} {}\n",
+            checkpoint.epoch,
+            hex::encode(checkpoint.root),
+            saved.observed_at_unix_secs(),
+            saved.valid_until_unix_secs()
+        )
+    );
     Ok(())
 }

@@ -2,7 +2,7 @@ use anyhow::{bail, ensure, Context, Result};
 use ed25519_dalek::SigningKey;
 use securemesh_key_directory::{
     store::Store,
-    witness::{Policy, Vote, Witness},
+    witness::{FreshnessReceipt, Observation, Policy, Vote, Witness},
     Checkpoint, MAX_PROOF_BYTES,
 };
 use std::{
@@ -80,6 +80,49 @@ fn votes(files: &[String]) -> Result<Vec<Vote>> {
         .collect()
 }
 
+fn signing_key() -> Result<SigningKey> {
+    let seed = secret(32)?;
+    Ok(SigningKey::from_bytes(
+        seed.as_slice()
+            .try_into()
+            .context("expected raw 32-byte signing seed")?,
+    ))
+}
+
+fn observations(files: &[String]) -> Result<Vec<Observation>> {
+    ensure!(
+        (3..=4).contains(&files.len()),
+        "expected three or four observation files"
+    );
+    files
+        .iter()
+        .map(|file| {
+            let [slot, epoch, root, time, signature] = fields(file)?;
+            let head = Checkpoint {
+                epoch: epoch.parse()?,
+                root: bytes(&root)?,
+            };
+            Ok(Observation::from_signature(
+                slot.parse()?,
+                head,
+                time.parse()?,
+                bytes(&signature)?,
+            ))
+        })
+        .collect()
+}
+
+fn print_receipt(receipt: FreshnessReceipt) {
+    let head = receipt.checkpoint();
+    println!(
+        "{} {} {} {}",
+        head.epoch,
+        hex::encode(head.root),
+        receipt.observed_at_unix_secs(),
+        receipt.valid_until_unix_secs()
+    );
+}
+
 fn open_store(profile: &str, owner: &str, vrf: [u8; 32]) -> Result<Store> {
     let data = secret(4096)?;
     ensure!(
@@ -103,8 +146,7 @@ async fn main() -> Result<()> {
         }
         [op, cfg, ledger, slot, old, next, proof] if op == "vote" => {
             let mut w = Witness::open(Path::new(ledger),config(cfg)?.0,slot.parse()?)?;
-            let seed = secret(32)?;
-            let key = SigningKey::from_bytes(seed.as_slice().try_into().context("expected raw 32-byte signing seed")?);
+            let key = signing_key()?;
             let vote = w.cosign(&key,checkpoint(old)?,checkpoint(next)?,&bounded(File::open(proof)?,MAX_PROOF_BYTES)?).await?;
             println!("{} {}", vote.slot, hex::encode(vote.signature));
         }
@@ -118,7 +160,31 @@ async fn main() -> Result<()> {
             let outcome = open_store(profile,owner,vrf)?.advance_witnessed(checkpoint(old)?,checkpoint(next)?,&bounded(File::open(proof)?,MAX_PROOF_BYTES)?,&policy,&votes).await?;
             println!("{outcome:?}");
         }
-        _ => bail!("usage: kt-witness provision CONFIG LEDGER SLOT PIN | vote CONFIG LEDGER SLOT PREVIOUS NEXT PROOF | enroll CONFIG PROFILE OWNER PIN | advance CONFIG PROFILE OWNER PREVIOUS NEXT PROOF VOTE1 VOTE2 VOTE3 [VOTE4]"),
+        [op, cfg, ledger, slot] if op == "observe" => {
+            let witness = Witness::open(Path::new(ledger), config(cfg)?.0, slot.parse()?)?;
+            let observation = witness.observe_current(&signing_key()?)?;
+            let head = observation.checkpoint();
+            println!(
+                "{} {} {} {} {}",
+                observation.slot(),
+                head.epoch,
+                hex::encode(head.root),
+                observation.observed_at_unix_secs(),
+                hex::encode(observation.signature())
+            );
+        }
+        [op, cfg, profile, owner, files @ ..] if op == "accept-freshness" => {
+            let (policy, vrf) = config(cfg)?;
+            let evidence = observations(files)?;
+            let store = open_store(profile, owner, vrf)?;
+            print_receipt(store.accept_checkpoint_freshness(&policy, &evidence)?);
+        }
+        [op, cfg, profile, owner] if op == "check-freshness" => {
+            let (policy, vrf) = config(cfg)?;
+            let store = open_store(profile, owner, vrf)?;
+            print_receipt(store.current_checkpoint_freshness(&policy)?);
+        }
+        _ => bail!("usage: kt-witness provision CONFIG LEDGER SLOT PIN | vote CONFIG LEDGER SLOT PREVIOUS NEXT PROOF | enroll CONFIG PROFILE OWNER PIN | advance CONFIG PROFILE OWNER PREVIOUS NEXT PROOF VOTE1 VOTE2 VOTE3 [VOTE4] | observe CONFIG LEDGER SLOT | accept-freshness CONFIG PROFILE OWNER OBS1 OBS2 OBS3 [OBS4] | check-freshness CONFIG PROFILE OWNER"),
     }
     Ok(())
 }
