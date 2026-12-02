@@ -122,8 +122,13 @@ def exercise(app_origin, api_port, pin):
         expect(original.locator("#login")).to_be_visible(timeout=25_000)
         original.locator("#different-password summary").click()
         original.locator("#login [name=accountPassword]").fill(new_password)
-        with original.expect_response(lambda r: r.url.endswith("/v2/auth/reauthenticate")) as reauth:
-            original.locator("#login button").click()
+        try:
+            with original.expect_response(lambda r: r.url.endswith("/v2/auth/reauthenticate")) as reauth:
+                original.locator("#login button").click()
+        except Exception:
+            print("Original profile after re-entry:", original.locator("#title").inner_text(),
+                  original.locator("#notice").inner_text(), flush=True)
+            raise
         assert reauth.value.ok, reauth.value.status
         resumed = reauth.value.json()
         assert resumed["deviceId"] == old_sessions[-1]["deviceId"] and resumed["trustState"] == "DEVICE_TRUSTED"
