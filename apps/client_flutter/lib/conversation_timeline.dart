@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'message_markup.dart';
+import 'messenger_theme.dart';
 
 typedef _MessageKey = (String, String);
 _MessageKey _key(dynamic message) =>
@@ -18,6 +19,21 @@ DateTime? _localTime(dynamic message) {
   return DateTime.fromMillisecondsSinceEpoch(ms);
 }
 
+String _dateLabel(BuildContext context, DateTime date, TranslateMarkup tr) {
+  final today = DateTime.now();
+  if (DateUtils.isSameDay(date, today)) return tr('Сегодня', 'Today');
+  if (DateUtils.isSameDay(
+    date,
+    DateTime(today.year, today.month, today.day - 1),
+  )) {
+    return tr('Вчера', 'Yesterday');
+  }
+  return tr(
+    '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}',
+    MaterialLocalizations.of(context).formatMediumDate(date),
+  );
+}
+
 class ConversationTimeline extends StatefulWidget {
   const ConversationTimeline({
     super.key,
@@ -26,6 +42,7 @@ class ConversationTimeline extends StatefulWidget {
     required this.replyPreview,
     required this.attachment,
     required this.onReply,
+    this.onEmojiReply,
     this.onOlder,
     this.onRetryQueue,
     this.onSave,
@@ -39,6 +56,7 @@ class ConversationTimeline extends StatefulWidget {
   final String Function(String, String) replyPreview;
   final Widget Function(BuildContext, String, Map<String, dynamic>) attachment;
   final void Function(String, String)? onReply;
+  final void Function(String id, String sender, String emoji)? onEmojiReply;
   final TranslateMarkup tr;
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
@@ -62,6 +80,76 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
   _MessageKey? firstUnread;
   bool away = false;
   bool movingToBottom = false;
+
+  double? viewportWidth;
+  bool pinDuringReflow = false;
+  late final resizePhysics = _TimelineResizePhysics(() => pinDuringReflow);
+
+  PageStorageBucket? routeStorage;
+  Object get bookmarkId => (ConversationTimeline, widget.key);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final storage = PageStorage.maybeOf(context);
+    if (identical(storage, routeStorage)) return;
+    routeStorage = storage;
+    if (widget.key is! PageStorageKey) return;
+    final bookmark = storage?.readState(context, identifier: bookmarkId);
+    if (bookmark case (double offset, bool atEnd)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.scroll.hasClients) return;
+        final position = widget.scroll.position;
+        if (position.isScrollingNotifier.value) return;
+        final target = atEnd
+            ? position.maxScrollExtent
+            : offset.clamp(position.minScrollExtent, position.maxScrollExtent);
+        if (position.pixels != target) {
+          if (atEnd) pinForLayout();
+          position.jumpTo(target);
+        }
+      });
+    }
+  }
+
+  @override
+  void deactivate() {
+    // Capture the last visible frame before the viewport is detached. Its
+    // pixel extent can be different when a lazy timeline is rebuilt.
+    if (widget.key is PageStorageKey && widget.scroll.positions.length == 1) {
+      final position = widget.scroll.position;
+      if (position.hasContentDimensions && position.keepScrollOffset) {
+        routeStorage?.writeState(context, (
+          position.pixels,
+          position.extentAfter <= 1,
+        ), identifier: bookmarkId);
+      }
+    }
+    super.deactivate();
+  }
+
+  void pinForLayout() {
+    pinDuringReflow = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => pinDuringReflow = false,
+    );
+  }
+
+  void prepareLayout(double width) {
+    final oldWidth = viewportWidth;
+    viewportWidth = width;
+    if (oldWidth == null || oldWidth == width || !widget.scroll.hasClients) {
+      return;
+    }
+    final position = widget.scroll.position;
+    if (position.hasContentDimensions &&
+        !position.isScrollingNotifier.value &&
+        !position.outOfRange &&
+        position.extentAfter <= 1) {
+      // Capture the reader's position before the slivers rewrap their text.
+      pinForLayout();
+    }
+  }
 
   @override
   void didUpdateWidget(ConversationTimeline oldWidget) {
@@ -303,6 +391,14 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final selectedHere = selected.contains(key);
     final (statusIcon, statusLabel) = _deliveryStatus(m['status'], tr);
     final text = copyable(m);
+    final platform = Theme.of(ctx).platform;
+    final touchMenu =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final isPinned = widget.pin?['id'] == key.$2 && widget.pin?['own'] == own;
+    final menuColor = colors.brightness == Brightness.dark
+        ? const Color(0xff293949)
+        : colors.surfaceContainerLowest;
+
     // Give keyboard users an entry point at the first enabled menu action.
     var needsMenuFocus = true;
     bool firstMenuAction() {
@@ -311,9 +407,44 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
       return true;
     }
 
-    final upper = Radius.circular(prevSame ? 5 : 16);
-    final lower = Radius.circular(nextSame ? 5 : 16);
-    const round = Radius.circular(16);
+    final dark = colors.brightness == Brightness.dark;
+    final highlighted = key == quoteTarget && quoteHighlight != null;
+    // Nearby outgoing messages share a hue, moving from violet to blue as
+    // the recent conversation unfolds. Recipients retain a neutral surface.
+    final recentSpan = math.min(8, widget.messages.length - 1);
+    final recentPosition = recentSpan == 0
+        ? 1.0
+        : (1 - (widget.messages.length - 1 - i) / recentSpan).clamp(0.0, 1.0);
+    final bubbleColor = selectedHere
+        ? colors.secondaryContainer
+        : highlighted
+        ? colors.tertiaryContainer
+        : own
+        ? (dark
+              ? usesDesktopConversationLayout(ctx)
+                    ? const Color(0xff2b5278)
+                    : Color.lerp(
+                        const Color(0xff763cb7),
+                        const Color(0xff2e62b9),
+                        recentPosition,
+                      )!
+              : const Color(0xffdbf2d5))
+        : (dark ? const Color(0xff242e3a) : colors.surfaceContainerLowest);
+    final metaColor = own && !selectedHere && !highlighted
+        ? (dark ? const Color(0xffedf2ff) : const Color(0xff43694c))
+        : colors.onSurfaceVariant;
+    final clock = time == null
+        ? null
+        : tr(
+            '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
+            MaterialLocalizations.of(ctx).formatTimeOfDay(
+              TimeOfDay.fromDateTime(time),
+              alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(ctx),
+            ),
+          );
+    final upper = Radius.circular(prevSame ? 6 : 17);
+    final lower = Radius.circular(nextSame ? 6 : 3);
+    const round = Radius.circular(17);
     final content = Padding(
       padding: EdgeInsets.only(top: prevSame ? 2 : 8),
       child: Align(
@@ -327,13 +458,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
             onReply: selected.isEmpty && widget.onReply != null
                 ? () => widget.onReply?.call(key.$2, key.$1)
                 : null,
-            color: selectedHere
-                ? colors.secondaryContainer
-                : key == quoteTarget && quoteHighlight != null
-                ? colors.tertiaryContainer
-                : own
-                ? colors.primaryContainer
-                : colors.surfaceContainerHigh,
+            color: bubbleColor,
             borderRadius: BorderRadius.only(
               topLeft: own ? round : upper,
               topRight: own ? upper : round,
@@ -346,147 +471,325 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
               label: own
                   ? '${tr('Ваше сообщение', 'Your message')}. $statusLabel'
                   : tr('Сообщение собеседника', 'Message from contact'),
-              child: MenuAnchor(
-                menuChildren: [
-                  if (own)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(statusLabel),
+              child: _MessageBackdrop(
+                builder: (shade) => MenuAnchor(
+                  onClose: shade.hide,
+                  style: const MenuStyle(
+                    backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                    surfaceTintColor: WidgetStatePropertyAll(
+                      Colors.transparent,
                     ),
-                  if (own &&
-                      m['status'] == 'queued' &&
-                      widget.onRetryQueue != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.refresh),
-                      onPressed: widget.onRetryQueue,
-                      child: Text(
-                        tr(
-                          'Повторить отправку очереди',
-                          'Retry sending queued messages',
+                    elevation: WidgetStatePropertyAll(0),
+                    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                    alignment: AlignmentDirectional.bottomStart,
+                  ),
+                  consumeOutsideTap: true,
+                  alignmentOffset: const Offset(0, 3),
+                  menuChildren: [
+                    if (widget.onEmojiReply != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: _EmojiReplies(
+                          tr: tr,
+                          color: menuColor,
+                          onReply: (emoji) =>
+                              widget.onEmojiReply?.call(key.$2, key.$1, emoji),
                         ),
                       ),
-                    ),
-                  MenuItemButton(
-                    autofocus: widget.onReply != null && firstMenuAction(),
-                    leadingIcon: const Icon(Icons.reply),
-                    onPressed: widget.onReply == null
-                        ? null
-                        : () => widget.onReply!(key.$2, key.$1),
-                    child: Text(tr('Ответить', 'Reply')),
-                  ),
-                  if (text != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.copy_outlined),
-                      onPressed: () =>
-                          Clipboard.setData(ClipboardData(text: text)),
-                      child: Text(tr('Скопировать текст', 'Copy text')),
-                    ),
-                  if (widget.onPin != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.push_pin_outlined),
-                      onPressed: () => setPin(m as Map, true),
-                      child: Text(
-                        tr('Закрепить на устройстве', 'Pin on this device'),
-                      ),
-                    ),
-                  if (widget.onSave != null)
-                    MenuItemButton(
-                      autofocus: firstMenuAction(),
-                      leadingIcon: const Icon(Icons.bookmark_add_outlined),
-                      onPressed: () => save([m]),
-                      child: Text(tr('В избранное', 'Save message')),
-                    ),
-                  MenuItemButton(
-                    autofocus: firstMenuAction(),
-                    leadingIcon: const Icon(Icons.check_circle_outline),
-                    onPressed: () => toggle(key),
-                    child: Text(
-                      selectedHere
-                          ? tr('Снять выделение', 'Deselect')
-                          : tr('Выделить', 'Select'),
-                    ),
-                  ),
-                ],
-                builder: (context, controller, child) => GestureDetector(
-                  onLongPress: controller.open,
-                  onSecondaryTapUp: (details) =>
-                      controller.open(position: details.localPosition),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 2, 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (m['replyTo'] case {
-                                'id': String id,
-                                'sender': String sender,
-                              })
-                                Tooltip(
-                                  message: tr(
-                                    'Перейти к оригиналу',
-                                    'Show original message',
-                                  ),
-                                  child: TextButton(
-                                    onPressed: selected.isEmpty
-                                        ? () => openQuote((sender, id))
-                                        : null,
-                                    style: TextButton.styleFrom(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                      ),
-                                      textStyle: Theme.of(ctx)
-                                          .textTheme
-                                          .labelMedium,
-                                    ),
-                                    child: Text(
-                                      tr('В ответ на: ', 'In reply to: ') +
-                                          widget.replyPreview(id, sender),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
+                    Material(
+                      elevation: 3,
+                      color: menuColor,
+                      borderRadius: BorderRadius.circular(15),
+                      clipBehavior: Clip.antiAlias,
+                      child: SizedBox(
+                        width: math.min(232, MediaQuery.sizeOf(ctx).width - 32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (own) ...[
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
                                 ),
-                              if (m['attachment']
-                                  case final Map<String, dynamic> data)
-                                widget.attachment(ctx, key.$2, data)
-                              else
-                                MessageMarkup(text ?? '', tr: tr),
-                              if (time != null)
-                                Text(
-                                  MaterialLocalizations.of(ctx).formatTimeOfDay(
-                                    TimeOfDay.fromDateTime(time),
-                                    alwaysUse24HourFormat:
-                                        MediaQuery.alwaysUse24HourFormatOf(ctx),
-                                  ),
-                                  style: Theme.of(ctx).textTheme.labelSmall,
+                                child: Row(
+                                  children: [
+                                    Icon(statusIcon, size: 18),
+                                    const SizedBox(width: 11),
+                                    Expanded(child: Text(statusLabel)),
+                                  ],
                                 ),
+                              ),
+                              const Divider(height: 1),
                             ],
-                          ),
+                            if (own &&
+                                m['status'] == 'queued' &&
+                                widget.onRetryQueue != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.refresh),
+                                onPressed: widget.onRetryQueue,
+                                child: Text(
+                                  tr(
+                                    'Повторить отправку очереди',
+                                    'Retry sending queued messages',
+                                  ),
+                                ),
+                              ),
+                            if (widget.onReply != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.reply),
+                                onPressed: () =>
+                                    widget.onReply?.call(key.$2, key.$1),
+                                child: Text(tr('Ответить', 'Reply')),
+                              ),
+                            if (text != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.copy_outlined),
+                                onPressed: () => Clipboard.setData(
+                                  ClipboardData(text: text),
+                                ),
+                                child: Text(
+                                  tr('Скопировать текст', 'Copy text'),
+                                ),
+                              ),
+                            if (text != null && touchMenu)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.select_all),
+                                onPressed: () => showDialog<void>(
+                                  context: ctx,
+                                  builder: (context) => AlertDialog(
+                                    title: Text(
+                                      tr('Выбрать текст', 'Select text'),
+                                    ),
+                                    content: SingleChildScrollView(
+                                      child: SelectableText(text),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: Text(tr('Готово', 'Done')),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                child: Text(tr('Выбрать текст', 'Select text')),
+                              ),
+                            if (widget.onPin != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(
+                                  Icons.push_pin_outlined,
+                                ),
+                                onPressed: () => setPin(m as Map, !isPinned),
+                                child: Text(
+                                  isPinned
+                                      ? tr('Открепить', 'Unpin message')
+                                      : tr(
+                                          'Закрепить на устройстве',
+                                          'Pin on this device',
+                                        ),
+                                ),
+                              ),
+                            if (widget.onSave != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(
+                                  Icons.bookmark_add_outlined,
+                                ),
+                                onPressed: () => save([m]),
+                                child: Text(tr('В избранное', 'Save message')),
+                              ),
+                            MenuItemButton(
+                              autofocus: firstMenuAction(),
+                              leadingIcon: const Icon(
+                                Icons.check_circle_outline,
+                              ),
+                              onPressed: () => toggle(key),
+                              child: Text(
+                                selectedHere
+                                    ? tr('Снять выделение', 'Deselect')
+                                    : tr('Выделить', 'Select'),
+                              ),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: tr('Действия сообщения', 'Message actions'),
-                          onPressed: selected.isEmpty
-                              ? controller.open
-                              : () => toggle(key),
-                          iconSize: 16,
-                          icon: selectedHere
-                              ? const Icon(Icons.check_circle)
-                              : own
-                              ? Icon(statusIcon)
-                              : const Icon(Icons.more_horiz),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
+                  builder: (context, controller, child) {
+                    void openMenu({Offset? position}) {
+                      if (touchMenu && !controller.isOpen) shade.show();
+                      controller.open(position: position);
+                    }
+
+                    return GestureDetector(
+                      onTap: selected.isEmpty ? openMenu : null,
+                      onLongPress: openMenu,
+                      onSecondaryTapUp: (details) =>
+                          openMenu(position: details.localPosition),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          11,
+                          5,
+                          9,
+                          5,
+                        ),
+                        child: Wrap(
+                          spacing: 6,
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: [
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (m['replyTo'] case {
+                                  'id': String id,
+                                  'sender': String sender,
+                                })
+                                  Tooltip(
+                                    message: tr(
+                                      'Перейти к оригиналу',
+                                      'Show original message',
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 3),
+                                      child: Material(
+                                        color: Colors.black.withValues(
+                                          alpha: .1,
+                                        ),
+                                        borderRadius: BorderRadius.circular(5),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          onTap: selected.isEmpty
+                                              ? () => openQuote((sender, id))
+                                              : null,
+                                          child: Container(
+                                            padding:
+                                                const EdgeInsetsDirectional.fromSTEB(
+                                                  7,
+                                                  3,
+                                                  7,
+                                                  4,
+                                                ),
+                                            decoration: BoxDecoration(
+                                              border: BorderDirectional(
+                                                start: BorderSide(
+                                                  color: metaColor,
+                                                  width: 3,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  tr(
+                                                    'В ответ на сообщение',
+                                                    'In reply to',
+                                                  ),
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        color: metaColor,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  widget.replyPreview(
+                                                    id,
+                                                    sender,
+                                                  ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: metaColor,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (m['attachment']
+                                    case final Map<String, dynamic> data)
+                                  widget.attachment(ctx, key.$2, data)
+                                else
+                                  MessageMarkup(
+                                    text ?? '',
+                                    tr: tr,
+                                    selectable: !touchMenu,
+                                    onContextMenu: openMenu,
+                                  ),
+                              ],
+                            ),
+                            Tooltip(
+                              message: tr(
+                                'Действия сообщения',
+                                'Message actions',
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: selected.isEmpty
+                                    ? openMenu
+                                    : () => toggle(key),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                    vertical: 3,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (clock != null)
+                                        Text(
+                                          clock,
+                                          style: Theme.of(ctx)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: metaColor,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                      if (clock != null &&
+                                          (own || selectedHere))
+                                        const SizedBox(width: 3),
+                                      if (selectedHere || own || clock == null)
+                                        Icon(
+                                          selectedHere
+                                              ? Icons.check_circle
+                                              : own
+                                              ? statusIcon
+                                              : Icons.more_horiz,
+                                          size: 15,
+                                          color: metaColor,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -500,12 +803,25 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         if (showDate)
           Padding(
             padding: const EdgeInsets.only(top: 12, bottom: 4),
-            child: Text(
-              tr(
-                '${time.day.toString().padLeft(2, '0')}.${time.month.toString().padLeft(2, '0')}.${time.year}',
-                MaterialLocalizations.of(ctx).formatMediumDate(time),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xff273441) : const Color(0xffd0dbd9),
+                borderRadius: BorderRadius.circular(18),
               ),
-              style: Theme.of(ctx).textTheme.labelMedium,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 3,
+                ),
+                child: Text(
+                  _dateLabel(ctx, time, tr),
+                  style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                    color: dark
+                        ? const Color(0xffeff6f8)
+                        : const Color(0xff354b4a),
+                  ),
+                ),
+              ),
             ),
           ),
         content,
@@ -567,11 +883,40 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
           Row(
             children: [
               Expanded(
-                child: TextButton.icon(
-                  onPressed: () => openPinned(pin),
-                  icon: const Icon(Icons.push_pin_outlined),
-                  label: Text(
-                    tr('Закреплено на устройстве', 'Pinned on this device'),
+                child: InkWell(
+                  onTap: () => openPinned(pin),
+                  child: Container(
+                    margin: const EdgeInsetsDirectional.fromSTEB(16, 5, 4, 5),
+                    padding: const EdgeInsetsDirectional.only(start: 10),
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        start: BorderSide(
+                          width: 3,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr(
+                            'Закреплено на устройстве',
+                            'Pinned on this device',
+                          ),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                        ),
+                        Text(
+                          pin['attachmentName'] as String? ??
+                              messagePreview(pin['text'] as String, tr),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -639,45 +984,66 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   }
                   return false;
                 },
-                child: CustomScrollView(
-                  controller: widget.scroll,
-                  slivers: [
-                    if (widget.onOlder != null)
-                      SliverToBoxAdapter(
-                        child: Center(
-                          child: TextButton.icon(
-                            onPressed: widget.onOlder,
-                            icon: const Icon(Icons.history),
-                            label: Text(
-                              tr('Более ранние сообщения', 'Earlier messages'),
+                child: LayoutBuilder(
+                  builder: (_, constraints) {
+                    prepareLayout(constraints.maxWidth);
+                    return Align(
+                      alignment: Alignment.bottomCenter,
+                      child: CustomScrollView(
+                        // Only measure histories that can fit on screen. Large
+                        // histories keep the ordinary lazily laid-out viewport.
+                        shrinkWrap:
+                            widget.messages.length * 18 <
+                            MediaQuery.sizeOf(context).height,
+                        controller: widget.scroll,
+                        physics: resizePhysics,
+                        slivers: [
+                          if (widget.onOlder != null)
+                            SliverToBoxAdapter(
+                              child: Center(
+                                child: TextButton.icon(
+                                  onPressed: widget.onOlder,
+                                  icon: const Icon(Icons.history),
+                                  label: Text(
+                                    tr(
+                                      'Более ранние сообщения',
+                                      'Earlier messages',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                            sliver: rows(
+                              0,
+                              boundary < 0 ? widget.messages.length : boundary,
                             ),
                           ),
-                        ),
+                          if (boundary >= 0) ...[
+                            SliverToBoxAdapter(
+                              child: Center(
+                                key: unreadMarker,
+                                child: Text(
+                                  tr('Новые сообщения', 'New messages'),
+                                ),
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              sliver: rows(
+                                boundary,
+                                widget.messages.length - boundary,
+                              ),
+                            ),
+                          ],
+                          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                        ],
                       ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                      sliver: rows(
-                        0,
-                        boundary < 0 ? widget.messages.length : boundary,
-                      ),
-                    ),
-                    if (boundary >= 0) ...[
-                      SliverToBoxAdapter(
-                        child: Center(
-                          key: unreadMarker,
-                          child: Text(tr('Новые сообщения', 'New messages')),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        sliver: rows(
-                          boundary,
-                          widget.messages.length - boundary,
-                        ),
-                      ),
-                    ],
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  ],
+                    );
+                  },
                 ),
               ),
               if (away)
@@ -719,6 +1085,170 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
           ),
         ),
       ],
+    );
+  }
+}
+
+// The portal belongs to the message, so removing its row removes the shade too.
+class _MessageBackdrop extends StatefulWidget {
+  const _MessageBackdrop({required this.builder});
+
+  final Widget Function(OverlayPortalController) builder;
+
+  @override
+  State<_MessageBackdrop> createState() => _MessageBackdropState();
+}
+
+class _MessageBackdropState extends State<_MessageBackdrop> {
+  final controller = OverlayPortalController();
+
+  @override
+  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+    controller: controller,
+    overlayChildBuilder: (_, layout) => IgnorePointer(
+      child: CustomPaint(
+        key: const ValueKey('message-menu-shade'),
+        painter: _BackdropPainter(
+          MatrixUtils.transformRect(
+            layout.childPaintTransform,
+            Offset.zero & layout.childSize,
+          ),
+        ),
+      ),
+    ),
+    child: widget.builder(controller),
+  );
+}
+
+class _BackdropPainter extends CustomPainter {
+  const _BackdropPainter(this.bubble);
+  final Rect bubble;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(RRect.fromRectAndRadius(bubble, const Radius.circular(8)));
+    canvas.drawPath(path, Paint()..color = const Color(0x70000000));
+  }
+
+  @override
+  bool shouldRepaint(_BackdropPainter oldDelegate) =>
+      oldDelegate.bubble != bubble;
+}
+
+/// Corrects the offset during layout, before painting a narrower or wider pane.
+class _TimelineResizePhysics extends ScrollPhysics {
+  const _TimelineResizePhysics(this.pinToEnd, {super.parent});
+  final bool Function() pinToEnd;
+
+  @override
+  _TimelineResizePhysics applyTo(ScrollPhysics? ancestor) =>
+      _TimelineResizePhysics(pinToEnd, parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    if (pinToEnd() && !isScrolling) return newPosition.maxScrollExtent;
+    return super.adjustPositionForNewDimensions(
+      oldPosition: oldPosition,
+      newPosition: newPosition,
+      isScrolling: isScrolling,
+      velocity: velocity,
+    );
+  }
+}
+
+class _EmojiReplies extends StatefulWidget {
+  const _EmojiReplies({
+    required this.tr,
+    required this.color,
+    required this.onReply,
+  });
+  final TranslateMarkup tr;
+  final Color color;
+  final ValueChanged<String> onReply;
+  @override
+  State<_EmojiReplies> createState() => _EmojiRepliesState();
+}
+
+class _EmojiRepliesState extends State<_EmojiReplies> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = widget.tr;
+    final emojis = [
+      ('🔥', 'Огонь', 'Fire'),
+      ('❤️', 'Сердце', 'Heart'),
+      ('👍', 'Нравится', 'Thumbs up'),
+      ('😂', 'Смех', 'Laugh'),
+      ('👏', 'Аплодисменты', 'Applause'),
+      if (expanded) ...[
+        ('🎉', 'Праздник', 'Celebrate'),
+        ('🤝', 'Рукопожатие', 'Handshake'),
+        ('🙏', 'Спасибо', 'Thanks'),
+        ('😮', 'Удивление', 'Surprise'),
+        ('💯', 'Сто баллов', 'Hundred points'),
+        ('🙂', 'Улыбка', 'Smile'),
+      ],
+    ];
+    return Material(
+      color: widget.color,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(expanded ? 18 : 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(288, MediaQuery.sizeOf(context).width - 32),
+        ),
+        child: Wrap(
+          children: [
+            for (final (emoji, ru, en) in emojis)
+              SizedBox.square(
+                dimension: 48,
+                child: IconButton(
+                  tooltip: tr('Ответить эмодзи «$ru»', 'Reply with $en emoji'),
+                  icon: ExcludeSemantics(
+                    child: Text(
+                      emoji,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontFamilyFallback: [
+                          'Noto Color Emoji',
+                          'Apple Color Emoji',
+                          'Segoe UI Emoji',
+                        ],
+                      ),
+                    ),
+                  ),
+                  onPressed: () {
+                    MenuController.maybeOf(context)?.close();
+                    widget.onReply(emoji);
+                  },
+                ),
+              ),
+            SizedBox.square(
+              dimension: 48,
+              child: IconButton(
+                tooltip: expanded
+                    ? tr('Свернуть эмодзи', 'Fewer emoji replies')
+                    : tr('Ещё эмодзи', 'More emoji replies'),
+                icon: Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                ),
+                onPressed: () => setState(() => expanded = !expanded),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

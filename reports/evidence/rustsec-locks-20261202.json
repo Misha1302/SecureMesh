@@ -1,0 +1,53 @@
+{
+  "source_commit": "72858f46ad38ce4521939ad6248eb88913cbc217",
+  "rustsec_commit": "9f3c50ad6a9b0dd1c74c5a15e16df52c7e29604c",
+  "tool": "cargo-audit 0.23.0",
+  "command": "cargo audit --db .local/advisory-db --no-fetch --file <lock> --json",
+  "results": [
+    {
+      "path": "src/crypto_core/Cargo.lock",
+      "sha256": "f9a3926e970672e5b7407ba2349caa5fb77d53fa696dfb79d4fc2cd16c04c75c",
+      "exit_code": 0,
+      "dependency_count": 295,
+      "vulnerability_count": 0,
+      "warnings": [
+        {
+          "kind": "unmaintained",
+          "package": "proc-macro-error2",
+          "version": "2.0.1",
+          "advisory": "RUSTSEC-2026-0173"
+        }
+      ]
+    },
+    {
+      "path": "src/browser_crypto/Cargo.lock",
+      "sha256": "0163065c2506b50d7f8c9236eecd6889c49c27e1e3244d9461c1f87ee75c9046",
+      "exit_code": 0,
+      "dependency_count": 187,
+      "vulnerability_count": 0,
+      "warnings": [
+        {
+          "kind": "unmaintained",
+          "package": "proc-macro-error2",
+          "version": "2.0.1",
+          "advisory": "RUSTSEC-2026-0173"
+        }
+      ]
+    },
+    {
+      "path": "src/key_directory/Cargo.lock",
+      "sha256": "6415bc17aff13e997ad43b5e646f403f52d5eb0ceab9384286fa3a425149b44d",
+      "exit_code": 0,
+      "dependency_count": 330,
+      "vulnerability_count": 0,
+      "warnings": [
+        {
+          "kind": "unmaintained",
+          "package": "proc-macro-error2",
+          "version": "2.0.1",
+          "advisory": "RUSTSEC-2026-0173"
+        }
+      ]
+    }
+  ]
+}

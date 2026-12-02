@@ -25,7 +25,7 @@ Future<void> main() async {
   final directory = await Directory.systemTemp.createTemp(
     'securemesh-keyring-',
   );
-  final a = '${directory.path}/first.db', b = '${directory.path}/second.db';
+  final a = '${directory.path}/first.DB', b = '${directory.path}/second.db';
   final random = Random.secure();
   final pass = base64Encode(List.generate(32, (_) => random.nextInt(256)));
   const first = '11c13356-bd4a-43cb-b368-b5ef7540af8b';

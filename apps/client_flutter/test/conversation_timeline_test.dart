@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/conversation_composer.dart';
 import 'package:securemesh_client/conversation_timeline.dart';
-import 'package:securemesh_client/message_markup.dart';
 
 String en(String ru, String en) => en;
 
@@ -47,7 +46,11 @@ void main() {
             tr: en,
             scroll: scroll,
             messages: rows,
-            pin: rows[90],
+            pin: {
+              'own': rows[90]['own'],
+              'id': rows[90]['id'],
+              'text': '||private spoiler||',
+            },
             replyPreview: (_, _) => 'preview',
             attachment: (_, _, _) => const SizedBox(),
             onReply: null,
@@ -60,7 +63,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('message 45'), findsNothing);
-    final quote = find.text('In reply to: preview');
+    final quote = find.byTooltip('Show original message');
     await tester.tap(quote);
     await tester.pumpAndSettle();
     final original = find.text('message 45').hitTestable();
@@ -72,7 +75,12 @@ void main() {
     final colors = Theme.of(tester.element(original)).colorScheme;
     expect(tester.widget<Material>(bubble).color, colors.tertiaryContainer);
     await tester.pump(const Duration(seconds: 2));
-    expect(tester.widget<Material>(bubble).color, colors.surfaceContainerHigh);
+    expect(
+      tester.widget<Material>(bubble).color,
+      colors.surfaceContainerLowest,
+    );
+    expect(find.text('Message with a spoiler'), findsOneWidget);
+    expect(find.textContaining('private spoiler'), findsNothing);
     await tester.tap(find.text('Pinned on this device'));
     await tester.pumpAndSettle();
     expect(find.text('message 90').hitTestable(), findsOneWidget);
@@ -103,7 +111,7 @@ void main() {
       scroll.jumpTo(scroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
     }
-    final quote = find.text('In reply to: unavailable');
+    final quote = find.byTooltip('Show original message');
     await tester.tap(find.byTooltip('Message actions').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Select'));
@@ -233,6 +241,88 @@ void main() {
       await hit(LogicalKeyboardKey.enter);
       await hit(LogicalKeyboardKey.enter);
       expect(replied, 'id2');
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
+    'long press opens anchored quick replies and sends the selected emoji once',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final replies = <(String, String, String)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTimeline(
+              messages: [message(1), message(2, own: true)],
+              scroll: scroll,
+              replyPreview: (_, _) => '',
+              attachment: (_, _, _) => const SizedBox(),
+              tr: en,
+              onReply: null,
+              onEmojiReply: (id, sender, emoji) =>
+                  replies.add((id, sender, emoji)),
+            ),
+          ),
+        ),
+      );
+      final bubble = find.text('message 1');
+      await tester.longPress(bubble);
+      await tester.pumpAndSettle();
+      final heart = find.byTooltip('Reply with Heart emoji');
+      final shade = find.byKey(const ValueKey('message-menu-shade'));
+      expect(tester.getSize(shade), const Size(320, 640));
+      expect(heart, findsOneWidget);
+      expect(tester.getRect(heart).left, inInclusiveRange(0, 320));
+      expect(
+        tester.getRect(find.text('Select')).bottom,
+        lessThanOrEqualTo(tester.getRect(bubble).top),
+      );
+      await tester.tap(find.byTooltip('More emoji replies'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reply with Thanks emoji'));
+      await tester.pumpAndSettle();
+      expect(replies, [('id1', 'peer', '🙏')]);
+      expect(heart, findsNothing);
+      expect(shade, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'secondary click on message text opens its actions',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTimeline(
+              messages: [message(1)],
+              scroll: scroll,
+              replyPreview: (_, _) => '',
+              attachment: (_, _, _) => const SizedBox(),
+              tr: en,
+              onReply: (_, _) {},
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('message 1')),
+        kind: PointerDeviceKind.mouse,
+        buttons: 2,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Reply'), findsOneWidget);
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.linux,
@@ -396,6 +486,184 @@ void main() {
   );
 
   testWidgets(
+    'narrowing a conversation keeps its bottom or the reader’s own scroll position',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      Future<void> switchTabs() async {
+        visible.value = false;
+        await tester.pumpAndSettle();
+        expect(scroll.hasClients, isFalse);
+        visible.value = true;
+        await tester.pumpAndSettle();
+      }
+
+      final rows = List.generate(
+        14,
+        (i) => message(i)
+          ..['text'] =
+              'Message $i. ${'Wide lines wrap differently in a narrow chat column. ' * 3}',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                const SizedBox(width: 440),
+                Expanded(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: visible,
+                    builder: (_, shown, chat) =>
+                        shown ? chat! : const SizedBox(),
+                    child: ConversationTimeline(
+                      key: const PageStorageKey((1, 'this-chat')),
+                      messages: rows,
+                      scroll: scroll,
+                      onReply: null,
+                      tr: en,
+                      replyPreview: (_, _) => '',
+                      attachment: (_, _, _) => const SizedBox(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      Future<void> resize(double width) async {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+      }
+
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final oldEnd = scroll.position.maxScrollExtent;
+      await resize(760);
+      expect(scroll.position.maxScrollExtent, greaterThan(oldEnd + 100));
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+      expect(find.text(rows.last['text']).hitTestable(), findsOneWidget);
+      await switchTabs();
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+      await resize(1280);
+      scroll.jumpTo(scroll.position.maxScrollExtent - 40);
+      await tester.pumpAndSettle();
+      final readerOffset = scroll.offset;
+      await resize(760);
+      expect(scroll.offset, readerOffset);
+      await switchTabs();
+      expect(scroll.offset, readerOffset);
+      expect(scroll.position.extentAfter, greaterThan(100));
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets(
+    'dragging a split divider keeps the newest lazily built message in view',
+    (tester) async {
+      final scroll = ScrollController();
+      final paneWidth = ValueNotifier<double>(680);
+      addTearDown(scroll.dispose);
+      addTearDown(paneWidth.dispose);
+      final rows = List.generate(
+        85,
+        (i) => message(i)
+          ..['text'] =
+              'Row $i. ${'Long message with wrapping text. ' * (1 + i % 4)}',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: ValueListenableBuilder<double>(
+                valueListenable: paneWidth,
+                builder: (_, width, child) =>
+                    SizedBox(width: width, child: child),
+                child: ConversationTimeline(
+                  messages: rows,
+                  scroll: scroll,
+                  onReply: null,
+                  tr: en,
+                  replyPreview: (_, _) => '',
+                  attachment: (_, _, _) => const SizedBox(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 4 && scroll.position.extentAfter > 0; i++) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+      }
+      expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+      for (final width in [530.0, 420.0, 310.0]) {
+        paneWidth.value = width;
+        await tester.pumpAndSettle();
+        expect(scroll.position.extentAfter, lessThanOrEqualTo(1));
+        expect(find.text(rows.last['text']).hitTestable(), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('short histories sit above the composer in light and dark', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final today = DateTime.now();
+    final yesterday = DateTime(today.year, today.month, today.day - 1, 12);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: Scaffold(
+            body: Column(
+              children: [
+                Expanded(
+                  child: ConversationTimeline(
+                    tr: en,
+                    scroll: scroll,
+                    messages: [
+                      message(1, time: yesterday),
+                      message(2, time: today, own: true),
+                    ],
+                    replyPreview: (_, _) => '',
+                    attachment: (_, _, _) => const SizedBox(),
+                    onReply: null,
+                  ),
+                ),
+                const SizedBox(height: 52, key: ValueKey('input')),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Yesterday'), findsOneWidget);
+      final incoming = tester.getRect(find.text('message 1'));
+      final outgoing = tester.getRect(find.text('message 2'));
+      final input = tester.getRect(find.byKey(const ValueKey('input')));
+      expect(incoming.left, lessThan(outgoing.left));
+      expect(input.top - outgoing.bottom, inInclusiveRange(0, 30));
+    }
+  });
+
+  testWidgets(
     '320dp leaves room for multiline input, attachment actions and keyboard send',
     (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -411,17 +679,13 @@ void main() {
             body: Align(
               alignment: Alignment.bottomCenter,
               child: ConversationComposer(
+                controller: controller,
                 tr: en,
                 onSend: () => actions.add('send'),
                 onFile: () => actions.add('file'),
                 onVoice: () => actions.add('voice'),
                 onVideo: () => actions.add('video'),
                 videoSupported: true,
-                editor: MessageComposer(
-                  controller: controller,
-                  tr: en,
-                  onSubmitted: (_) {},
-                ),
               ),
             ),
           ),
@@ -429,21 +693,45 @@ void main() {
       );
       await render();
       final field = find.byType(TextField);
-      expect(tester.getSize(field).width, greaterThan(235));
+      expect(tester.getSize(field).width, greaterThan(195));
+      final mike = tester.getCenter(find.byTooltip('Record a voice note'));
+      final clip = tester.getCenter(find.byTooltip('Attachments'));
+      final camera = tester.getCenter(find.byTooltip('Record video message'));
+      expect(mike.dx, lessThan(tester.getCenter(field).dx));
+      expect(clip.dx, greaterThan(tester.getCenter(field).dx));
+      expect(camera.dx, greaterThan(clip.dx));
       for (final name in [
         'Attach file (up to 4 MiB)',
         'Record a voice note',
         'Record video message',
       ]) {
-        await tester.tap(find.byTooltip(name));
+        if (name == 'Record a voice note') {
+          await tester.tap(find.byTooltip(name));
+        } else {
+          await tester.tap(find.byTooltip('Attachments'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(name));
+          await tester.pumpAndSettle();
+        }
       }
+      expect(find.byTooltip('Formatting'), findsNothing);
+      await tester.tap(find.byTooltip('Record video message'));
+      expect(find.byTooltip('Queue message'), findsNothing);
       await tester.enterText(field, 'line one\nline two');
+      await tester.pump();
       expect(controller.text, 'line one\nline two');
+      expect(find.byTooltip('Record video message'), findsNothing);
+      expect(find.byTooltip('Formatting'), findsOneWidget);
+      expect(find.byTooltip('Queue message'), findsOneWidget);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      expect(actions, ['file', 'voice', 'video', 'send']);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(actions, ['file', 'voice', 'video', 'video', 'send', 'file']);
       await tester.tap(field);
       final editable = tester.state<EditableTextState>(
         find.byType(EditableText),

@@ -1,6 +1,6 @@
 {
-  "source_head": "6b2aefc4233fbcc4fb2c5cf8f804bc4b07f151f3",
-  "source_tree_dirty": true,
+  "source_head": "294b2dbe21df9a67d8e085ef6263736b9e165528",
+  "source_tree_dirty": false,
   "cases": [
     "server challenge purpose/ID/device/username substitutions denied before signing/login POST; zero server sessions",
     "lost accepted login reply + SIGKILL + wrong-password retry preserves same trusted key and one server device",
@@ -10,9 +10,8 @@
   ],
   "production_approved": false,
   "source_sha256": {
-    "apps/client_flutter/lib/account_setup.dart": "78cf656a4a509e000e5e5f46ccaf8402b865465c91c2b739d285de62c23cb74e",
-    "src/crypto_core/src/onboarding.rs": "92b2d4e08787b9613fdebea1f027c27acef32178978e6997a9ffb91416a2e267",
-    "apps/client_flutter/tool/onboarding_trial.dart": "d29ed7cccf5d2611efa683e2cf999bedce58732712e4b32bf73c5600feb21e97"
-  },
-  "resolved_source_snapshot_commit": "1c086591518d05e92bb8b0517b9f0c6d2f149624"
+    "apps/client_flutter/lib/account_setup.dart": "dc7c1daaef9f69b686db691d23ff850a8f99af02c1e41f5611df75bb7ca1aa8d",
+    "src/crypto_core/src/onboarding.rs": "28f3b8f1ffa27a39daffadc10f66922c14196bc568b5ce8d45f0d685e4ba2d16",
+    "apps/client_flutter/tool/onboarding_trial.dart": "7b35f53f109bf5855c3c9bbec25b5bd9a0ee9bc98fdbee0c03eb00480328de51"
+  }
 }

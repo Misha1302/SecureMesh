@@ -12,6 +12,8 @@ import time
 import dbus
 import dbus.lowlevel
 
+from profile_unlock import wait_store_passphrase
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/crypto'))
 import process_spike
@@ -74,9 +76,24 @@ def exercise(client, folder):
         subprocess.run(['xdotool', 'windowfocus', '--sync', window], check=True, timeout=5)
 
         def open_settings():
-            click_word(window, 'passphrase')
+            x, y = wait_store_passphrase(window)
+            subprocess.run(['xdotool', 'mousemove', '--window', window, str(x), str(y), 'click', '1'], check=True)
             subprocess.run(['xdotool', 'type', '--file', '-'], input=device.password, text=True, check=True)
             subprocess.run(['xdotool', 'key', 'Return'], check=True)
+            # The first unlock opens the two-pane inbox. Reopening retains
+            # Settings and its navigation rail. Match the visible state first.
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                words = screenshot(window)
+                if any('settings' in item['text'].lower() for item in words):
+                    break
+                search = next((item for item in words if item['text'].lower() == 'search'), None)
+                if search:
+                    y = int(search['top']) + int(search['height']) // 2
+                    subprocess.run(['xdotool', 'mousemove', '--window', window, '32', str(y),
+                                    'click', '1'], check=True)
+                    break
+                time.sleep(.15)
             click_word(window, 'settings')
             wait_word(window, 'meshfixture')
 
@@ -87,7 +104,7 @@ def exercise(client, folder):
         for _ in range(3):
             assert any('meshfixture' in row['text'].lower() for row in screenshot(window))
         signal(owner, 'b', True)
-        wait_word(window, 'passphrase')
+        wait_store_passphrase(window)
         signal(owner, 'b', False)
         assert not any('meshfixture' in item['text'].lower() for item in screenshot(window))
         open_settings()

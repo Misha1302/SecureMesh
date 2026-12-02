@@ -7,6 +7,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gui"))
+from profile_unlock import wait_store_passphrase
+
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, timeout=20, **kwargs)
@@ -30,7 +33,7 @@ class Desktop:
             run('xdotool', 'windowfocus', '--sync', self.window)
             # Apply English labels in the app to keep the OCR vocabulary small.
             self.click(self.word('RU'))
-            self.click(self.word('passphrase'))
+            self.click(wait_store_passphrase(self.window))
             self.type(self.store.password)
             self.key('Return')
             # The normal online chat dedicates its viewport to the timeline.
@@ -144,11 +147,8 @@ class Desktop:
                        capture_output=True, text=True).stdout.splitlines()
         dimensions = dict(line.split('=', 1) for line in geometry)
         width, height = int(dimensions['WIDTH']), int(dimensions['HEIGHT'])
-        mx, my = self.word('Message', region=(0, height - 48, width, 32))
-        # The wide Linux composer places Attach, Paste image and Voice in
-        # consecutive 48 px targets. From the editor label center to the
-        # attach target center is 52 px inside the editor plus 2.5 targets.
-        self.click((mx - 172, my))
+        self.click(self.word('Message', region=(0, height - 60, width, 54)))
+        self.key('ctrl+o')
         self.chooser_path(path, 'Open File')
         self.word('this')
         self.word(path.name)

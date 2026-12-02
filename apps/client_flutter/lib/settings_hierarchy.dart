@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'profile_files.dart';
 
+export 'owner_profile_header.dart';
+
 /// Only these two installation preferences are readable before profile unlock.
 class AppearancePreferences {
   AppearancePreferences({this.directory = localProfileDirectory});
@@ -72,8 +74,10 @@ class SettingsHierarchy extends StatefulWidget {
     required this.sections,
     required this.content,
     required this.summary,
+    this.profileHeader,
   });
   final bool russian;
+  final Widget? profileHeader;
   final List<SettingsSection> sections;
   final List<Widget> Function(SettingsSection) content;
   final String? Function(SettingsSection) summary;
@@ -84,64 +88,238 @@ class SettingsHierarchy extends StatefulWidget {
 
 class SettingsHierarchyState extends State<SettingsHierarchy> {
   SettingsSection? selected;
+  final search = TextEditingController();
+  bool searching = false;
+  String query = '';
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
 
   bool backToMenu() {
-    if (selected == null) return false;
-    setState(() => selected = null);
+    if (selected != null) {
+      setState(() => selected = null);
+    } else if (searching) {
+      setState(() {
+        searching = false;
+        search.clear();
+        query = '';
+      });
+    } else {
+      return false;
+    }
     return true;
   }
 
   @override
   Widget build(BuildContext context) {
     final current = widget.sections.contains(selected) ? selected : null;
+    final colors = Theme.of(context).colorScheme;
+    const groups = [
+      [
+        SettingsSection.profile,
+        SettingsSection.appearance,
+        SettingsSection.privacy,
+        SettingsSection.notifications,
+        SettingsSection.storage,
+      ],
+      [
+        SettingsSection.devices,
+        SettingsSection.language,
+        SettingsSection.advanced,
+      ],
+    ];
+    const tints = {
+      SettingsSection.profile: Color(0xff1679c5),
+      SettingsSection.notifications: Color(0xffbc405c),
+      SettingsSection.privacy: Color(0xff318251),
+      SettingsSection.devices: Color(0xff168190),
+      SettingsSection.storage: Color(0xff526bc2),
+      SettingsSection.appearance: Color(0xffab601b),
+      SettingsSection.language: Color(0xff3976ad),
+      SettingsSection.advanced: Color(0xff7458a6),
+    };
     String label(SettingsSection section) =>
         widget.russian ? section.ru : section.en;
+    String menuLabel(SettingsSection section) => switch (section) {
+      SettingsSection.privacy =>
+        widget.russian ? 'Конфиденциальность' : 'Privacy',
+      SettingsSection.profile => widget.russian ? 'Аккаунт' : 'Account',
+      _ => label(section),
+    };
+    bool visible(SettingsSection section) =>
+        widget.sections.contains(section) &&
+        [
+          label(section),
+          menuLabel(section),
+          widget.summary(section) ?? '',
+        ].any((text) => text.toLowerCase().contains(query));
     final title = current == null
         ? (widget.russian ? 'Настройки' : 'Settings')
         : label(current);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: ListView(
-          key: ValueKey(current),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 16, 12),
-              child: Row(
-                children: [
-                  if (current != null)
-                    BackButton(onPressed: backToMenu)
+    return Material(
+      color: colors.brightness == Brightness.dark
+          ? colors.surfaceContainerLow
+          : colors.surfaceContainerLowest,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: ListView(
+            key: ValueKey(current),
+            padding: EdgeInsets.fromLTRB(
+              10,
+              4,
+              10,
+              MediaQuery.paddingOf(context).bottom + 20,
+            ),
+            children: [
+              if (current != null || widget.profileHeader == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      if (current != null)
+                        BackButton(onPressed: backToMenu)
+                      else
+                        const SizedBox(width: 12),
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            textAlign: current == null
+                                ? TextAlign.center
+                                : TextAlign.start,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (current == null) ...[
+                if (widget.profileHeader != null)
+                  if (searching)
+                    Row(
+                      children: [
+                        BackButton(onPressed: backToMenu),
+                        Expanded(
+                          child: TextField(
+                            controller: search,
+                            autofocus: true,
+                            decoration: InputDecoration(
+                              hintText: widget.russian
+                                  ? 'Поиск по настройкам'
+                                  : 'Search settings',
+                              filled: false,
+                              border: InputBorder.none,
+                            ),
+                            onChanged: (value) => setState(
+                              () => query = value.trim().toLowerCase(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
                   else
-                    const SizedBox(width: 4),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 8, 2, 12),
+                      child: Stack(
+                        children: [
+                          Semantics(
+                            header: true,
+                            label: title,
+                            child: widget.profileHeader,
+                          ),
+                          PositionedDirectional(
+                            top: 0,
+                            end: 0,
+                            child: IconButton.filledTonal(
+                              tooltip: widget.russian
+                                  ? 'Поиск по настройкам'
+                                  : 'Search settings',
+                              icon: const Icon(Icons.search_rounded),
+                              onPressed: () => setState(() => searching = true),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                if (searching && !widget.sections.any(visible))
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      widget.russian
+                          ? 'Настроек не найдено'
+                          : 'No matching settings',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                ],
-              ),
-            ),
-            if (current == null)
-              for (final section in widget.sections)
-                ListTile(
-                  leading: Icon(section.icon),
-                  title: Text(label(section)),
-                  subtitle: switch (widget.summary(section)) {
-                    final String value => Text(value),
-                    null => null,
-                  },
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => setState(() => selected = section),
-                )
-            else
-              ...widget.content(current),
-          ],
+                for (final group in groups)
+                  if (group.any(visible))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        elevation: 0,
+                        color: colors.brightness == Brightness.dark
+                            ? colors.surface
+                            : colors.surfaceContainerLow,
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            for (final section in group.where(visible))
+                              ListTile(
+                                minTileHeight: 56,
+                                minVerticalPadding: 5,
+                                horizontalTitleGap: 12,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                titleTextStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge
+                                    ?.copyWith(
+                                      color: colors.onSurface,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                subtitleTextStyle: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                                leading: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: tints[section],
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: SizedBox.square(
+                                    dimension: 29,
+                                    child: Icon(
+                                      section.icon,
+                                      size: 19,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(menuLabel(section)),
+                                subtitle: switch (widget.summary(section)) {
+                                  final String value => Text(value),
+                                  null => null,
+                                },
+                                onTap: () => setState(() => selected = section),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ] else
+                ...widget.content(current),
+            ],
+          ),
         ),
       ),
     );

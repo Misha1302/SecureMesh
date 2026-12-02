@@ -3,6 +3,13 @@ import 'package:flutter/services.dart';
 
 typedef TranslateMarkup = String Function(String russian, String english);
 
+String messagePreview(String text, TranslateMarkup tr) {
+  if (text.contains('||')) {
+    return tr('Сообщение со спойлером', 'Message with a spoiler');
+  }
+  return text.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 enum MessageFormat {
   bold('Жирный', 'Bold', '**', '**'),
   italic('Курсив', 'Italic', '*', '*'),
@@ -199,11 +206,15 @@ class MessageComposer extends StatelessWidget {
     required this.tr,
     required this.onSubmitted,
     this.focusNode,
+    this.leadingWhenEmpty,
+    this.toolbarAtEnd = false,
   });
   final TextEditingController controller;
   final TranslateMarkup tr;
   final ValueChanged<String> onSubmitted;
   final FocusNode? focusNode;
+  final Widget? leadingWhenEmpty;
+  final bool toolbarAtEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -215,6 +226,36 @@ class MessageComposer extends StatelessWidget {
       }
     }
 
+    final toolbar = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (_, value, formatting) =>
+          value.text.trim().isEmpty && leadingWhenEmpty != null
+          ? leadingWhenEmpty!
+          : formatting!,
+      child: PopupMenuButton<MessageFormat>(
+        tooltip: tr('Форматирование', 'Formatting'),
+        icon: toolbarAtEnd
+            ? const Icon(Icons.text_fields_rounded, size: 20)
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    width: 1.4,
+                  ),
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: const SizedBox.square(
+                  dimension: 21,
+                  child: Icon(Icons.text_fields_rounded, size: 16),
+                ),
+              ),
+        onSelected: apply,
+        itemBuilder: (_) => [
+          for (final format in MessageFormat.values)
+            PopupMenuItem(value: format, child: Text(tr(format.ru, format.en))),
+        ],
+      ),
+    );
     return CallbackShortcuts(
       bindings: {
         for (final meta in [false, true])
@@ -258,21 +299,15 @@ class MessageComposer extends StatelessWidget {
               ],
             ),
         decoration: InputDecoration(
-          labelText: tr('Сообщение', 'Message'),
-          border: const OutlineInputBorder(),
+          hintText: tr('Сообщение', 'Message'),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
           counterText: '',
-          suffixIcon: PopupMenuButton<MessageFormat>(
-            tooltip: tr('Форматирование', 'Formatting'),
-            icon: const Icon(Icons.text_format),
-            onSelected: apply,
-            itemBuilder: (_) => [
-              for (final format in MessageFormat.values)
-                PopupMenuItem(
-                  value: format,
-                  child: Text(tr(format.ru, format.en)),
-                ),
-            ],
-          ),
+          prefixIcon: toolbarAtEnd ? null : toolbar,
+          suffixIcon: toolbarAtEnd ? toolbar : null,
         ),
       ),
     );
@@ -282,7 +317,15 @@ class MessageComposer extends StatelessWidget {
 // Only text widgets are constructed. Links require an explicit copy action.
 // No browser, HTML interpreter, URL launcher, image provider or HTTP client.
 class MessageMarkup extends StatelessWidget {
-  const MessageMarkup(this.text, {super.key, required this.tr});
+  const MessageMarkup(
+    this.text, {
+    super.key,
+    required this.tr,
+    this.selectable = true,
+    this.onContextMenu,
+  });
+  final bool selectable;
+  final VoidCallback? onContextMenu;
   final String text;
   final TranslateMarkup tr;
   static final _inline = RegExp(
@@ -454,10 +497,14 @@ class MessageMarkup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (text.length > 16000) return SelectableText(text);
+    if (text.length > 16000) {
+      return selectable ? SelectableText(text) : Text(text);
+    }
     final lines = text.split('\n');
     // A pathological message must not allocate a widget per newline.
-    if (lines.length > 200) return SelectableText(text);
+    if (lines.length > 200) {
+      return selectable ? SelectableText(text) : Text(text);
+    }
     final blocks = <Widget>[];
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
@@ -474,12 +521,32 @@ class MessageMarkup extends StatelessWidget {
         blocks.add(_line(context, line));
       }
     }
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: blocks,
+    );
+    if (!selectable) return content;
+    if (onContextMenu == null) return SelectionArea(child: content);
     return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: blocks,
-      ),
+      contextMenuBuilder: (menuContext, region) {
+        // Keep native Copy for a selected substring; a secondary click on
+        // ordinary text belongs to the message, just like its timestamp.
+        if (region.contextMenuButtonItems.any(
+          (item) => item.type == ContextMenuButtonType.copy,
+        )) {
+          return AdaptiveTextSelectionToolbar.selectableRegion(
+            selectableRegionState: region,
+          );
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!menuContext.mounted || !context.mounted) return;
+          region.hideToolbar();
+          onContextMenu!();
+        });
+        return const SizedBox.shrink();
+      },
+      child: content,
     );
   }
 }

@@ -216,22 +216,44 @@ async function checkedAccount(session, binding) {
   return me;
 }
 
+export async function passkeyCapabilities() {
+  if (!globalThis.isSecureContext || !globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON ||
+      !PublicKeyCredential.parseRequestOptionsFromJSON || !PublicKeyCredential.prototype.toJSON ||
+      !navigator.credentials) return null;
+  try {
+    const capabilities = await exchange("/v2/auth/passkeys/capabilities");
+    return capabilities?.enabled === true ? capabilities : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createAccount(ctx) {
   let authenticating = false;
   let rotation;
+  const lifetime = new AbortController();
+  let enrolling = false;
   let activityAttempt = -Infinity;
 
-  async function register(name, email, password, displayName) {
+  async function register(name, email, password, displayName, withPasskey = false) {
     const state = ctx.state();
     const binding = principal(state);
     require(binding.userId === null && name === binding.username, "ACCOUNT_BINDING_MISMATCH");
     require(typeof email === "string" && email.trim().length <= 254 && email.trim().includes("@"), "INVALID_EMAIL");
     const display = displayName ?? state.displayName ?? name;
     require(typeof display === "string" && display.trim().length > 0, "INVALID_DISPLAY_NAME");
-    const credential = await ctx.derive(apiOrigin, name, password);
+    if (withPasskey && !state.bootstrapCredential) {
+      // Persist before the request so email verification and its retries survive a reload.
+      await ctx.update(draft => {
+        stillBound(draft, binding);
+        draft.bootstrapCredential ??= btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+      });
+    }
+    const credential = ctx.state().bootstrapCredential ?? await ctx.derive(apiOrigin, name, password);
     decodeBase64(credential, 32);
     stillBound(ctx.state(), binding);
-    await exchange("/v2/auth/register", { username: name, email: email.trim(), displayName: display.trim(), credential });
+    await exchange(ctx.state().bootstrapCredential ? "/v2/auth/passkeys/register" : "/v2/auth/register", { username: name, email: email.trim(), displayName: display.trim(), credential,
+      ...(ctx.state().bootstrapCredential && {bootstrapOnly: true}) });
     await ctx.update((draft) => {
       stillBound(draft, binding);
       draft.registrationStage ??= "registered";
@@ -243,7 +265,7 @@ export function createAccount(ctx) {
     const binding = principal(state);
     require(binding.userId === null, "ACCOUNT_BINDING_MISMATCH");
     require(["registered", "verifying"].includes(state.registrationStage), "REGISTRATION_REQUIRED");
-    const credential = await ctx.derive(apiOrigin, binding.username, password);
+    const credential = state.bootstrapCredential ?? await ctx.derive(apiOrigin, binding.username, password);
     decodeBase64(credential, 32);
     stillBound(ctx.state(), binding);
     await exchange("/v2/auth/resend-verification", { username: binding.username, credential });
@@ -282,27 +304,26 @@ export function createAccount(ctx) {
   async function requestRecovery(email) {
     const state = ctx.state();
     const binding = principal(state);
-    require(binding.userId === null, "ACCOUNT_BINDING_MISMATCH");
     require(typeof email === "string" && email.trim().length > 0 && email.trim().length <= 254, "INVALID_EMAIL");
     await exchange("/v1/auth/recovery/request", { email: email.trim() });
   }
 
-  async function completeRecovery(code) {
+  async function completeRecovery(code, password) {
     const state = ctx.state();
     const binding = principal(state);
-    require(binding.userId === null, "ACCOUNT_BINDING_MISMATCH");
     require(typeof code === "string" && isToken(code.trim()), "INVALID_RECOVERY");
-    const credential = await ctx.derive(apiOrigin, binding.username);
+    const credential = await ctx.derive(apiOrigin, binding.username, password);
     decodeBase64(credential, 32);
     stillBound(ctx.state(), binding);
     // Record recovery before dispatch: a lost response cannot turn a reset into
     // evidence that this local device verified a newly registered account.
     const attempt = crypto.randomUUID();
-    let priorOrigin;
+    let priorOrigin, priorAttempt;
     await ctx.update((draft) => {
       stillBound(draft, binding);
       priorOrigin = draft.registrationOrigin;
-      draft.registrationOrigin = "recovery";
+      priorAttempt = draft.recoveryAttempt;
+      if (!binding.userId) draft.registrationOrigin = "recovery";
       draft.recoveryAttempt = attempt;
     });
     try {
@@ -314,7 +335,8 @@ export function createAccount(ctx) {
         await ctx.update((draft) => {
           stillBound(draft, binding);
           if (draft.recoveryAttempt !== attempt) return;
-          delete draft.recoveryAttempt;
+          if (priorAttempt === undefined) delete draft.recoveryAttempt;
+          else draft.recoveryAttempt = priorAttempt;
           if (priorOrigin === undefined) delete draft.registrationOrigin;
           else draft.registrationOrigin = priorOrigin;
         });
@@ -325,11 +347,13 @@ export function createAccount(ctx) {
       stillBound(draft, binding);
       if (draft.recoveryAttempt === attempt) delete draft.recoveryAttempt;
       draft.registrationStage = "verified";
+      draft.session = null;
+      delete draft.bootstrapCredential;
     });
   }
 
-  async function login(password) {
-    require(!authenticating, "SIGN_IN_BUSY");
+  async function login(password, withPasskey = false) {
+    require(!authenticating && !enrolling, "SIGN_IN_BUSY");
     authenticating = true;
     try {
       if (rotation) await rotation.catch(() => undefined);
@@ -337,40 +361,60 @@ export function createAccount(ctx) {
       const binding = principal(state);
       const existing = binding.userId !== null;
       const canEnroll = state.registrationStage === "verified" || state.registrationStage === "verifying";
-      require(existing || canEnroll, "EMAIL_VERIFICATION_REQUIRED");
-      const challenge = await exchange("/v1/auth/challenge", {
-        username: binding.username, deviceId: binding.deviceId,
-      });
-      checkChallenge(challenge, binding);
-      stillBound(ctx.state(), binding);
-      const proof = await ctx.run("sign", { payload: challenge.payload });
-      decodeBase64(proof?.signature, 64);
-      const credential = await ctx.derive(apiOrigin, binding.username, password);
-      decodeBase64(credential, 32);
-      stillBound(ctx.state(), binding);
-      const data = {
-        username: binding.username, credential, deviceId: binding.deviceId,
-        publicKey: binding.publicKey, challengeId: challenge.challengeId, signature: proof.signature,
-      };
-      if (existing) {
-        data.expectedUserId = binding.userId;
-        data.expectedTrustState = binding.trustState;
+      let response;
+      if (withPasskey) {
+        const {challengeId, publicKey} = await exchange("/v2/auth/passkeys/login/options", {
+          username: binding.username, deviceId: binding.deviceId, publicKey: binding.publicKey,
+          ...(existing && {expectedUserId: binding.userId, expectedTrustState: binding.trustState}),
+        });
+        stillBound(ctx.state(), binding);
+        const options = PublicKeyCredential.parseRequestOptionsFromJSON(publicKey);
+        const assertion = await navigator.credentials.get({publicKey: options, signal: lifetime.signal});
+        stillBound(ctx.state(), binding);
+        const proof = await passkeyProof(options.challenge, "login");
+        stillBound(ctx.state(), binding);
+        response = await exchange("/v2/auth/passkeys/login/finish", {challengeId, credential: assertion.toJSON(), proof});
+      } else {
+        require(existing || canEnroll || isId(state.recoveryAttempt), "EMAIL_VERIFICATION_REQUIRED");
+        const challenge = await exchange("/v1/auth/challenge", {
+          username: binding.username, deviceId: binding.deviceId,
+        });
+        checkChallenge(challenge, binding);
+        stillBound(ctx.state(), binding);
+        const proof = await ctx.run("sign", { payload: challenge.payload });
+        decodeBase64(proof?.signature, 64);
+        const credential = password === undefined && state.bootstrapCredential && !state.recoveryAttempt
+            ? state.bootstrapCredential : await ctx.derive(apiOrigin, binding.username, password);
+        decodeBase64(credential, 32);
+        stillBound(ctx.state(), binding);
+        const data = {
+          username: binding.username, credential, deviceId: binding.deviceId,
+          publicKey: binding.publicKey, challengeId: challenge.challengeId, signature: proof.signature,
+        };
+        if (existing) {
+          data.expectedUserId = binding.userId;
+          data.expectedTrustState = binding.trustState;
+        }
+        response = await exchange(
+          existing ? "/v2/auth/reauthenticate" : "/v2/auth/login", data,
+        );
       }
-      const session = validatedSession(await exchange(
-        existing ? "/v2/auth/reauthenticate" : "/v2/auth/login", data,
-      ), binding);
+      const session = validatedSession(response, binding);
       const me = await checkedAccount(session, binding);
       await ctx.update((draft) => {
         stillBound(draft, binding);
         draft.userId = me.userId;
         draft.trustState = me.trustState;
         draft.session = session;
+        if (withPasskey || state.recoveryAttempt) delete draft.bootstrapCredential;
         if (!existing) {
-          require(draft.registrationStage === "verified" || draft.registrationStage === "verifying", "REGISTRATION_CHANGED");
+          require(withPasskey || draft.registrationStage === "verified" || draft.registrationStage === "verifying" ||
+            (isId(state.recoveryAttempt) && state.recoveryAttempt === draft.recoveryAttempt), "REGISTRATION_CHANGED");
           draft.registrationStage = "verified";
-          draft.enrollmentVerified = draft.registrationOrigin === "verified-email" &&
+          draft.enrollmentVerified = !withPasskey && draft.registrationOrigin === "verified-email" &&
             me.trustState === "DEVICE_TRUSTED";
         }
+        if (state.recoveryAttempt === draft.recoveryAttempt) delete draft.recoveryAttempt;
       });
       activityAttempt = -Infinity;
       return me;
@@ -379,11 +423,48 @@ export function createAccount(ctx) {
     }
   }
 
+  async function passkeyProof(challenge, purpose) {
+    const bytes = new Uint8Array(challenge);
+    require(bytes.length >= 16 && bytes.length <= 1024);
+    const value = btoa(String.fromCharCode(...bytes));
+    const {signature} = await ctx.run("sign", {payload: btoa(`securemesh/passkey/${purpose}/1/${value}`)});
+    decodeBase64(signature, 64);
+    return signature;
+  }
+
+  async function enrollPasskey(name) {
+    require(!enrolling && !authenticating, "SIGN_IN_BUSY");
+    enrolling = true;
+    try {
+      const binding = principal(ctx.state());
+      const {challengeId, publicKey} = await api("/v2/auth/passkeys/enroll/options", {});
+      stillBound(ctx.state(), binding);
+      const options = PublicKeyCredential.parseCreationOptionsFromJSON(publicKey);
+      const registration = await navigator.credentials.create({publicKey: options, signal: lifetime.signal});
+      stillBound(ctx.state(), binding);
+      const proof = await passkeyProof(options.challenge, "enroll");
+      stillBound(ctx.state(), binding);
+      await api("/v2/auth/passkeys/enroll/finish", {challengeId, credential: registration.toJSON(), proof, name});
+      await ctx.update(draft => { stillBound(draft, binding); delete draft.bootstrapCredential; });
+    } finally {
+      enrolling = false;
+    }
+  }
+
   async function clearSession(binding, accessToken) {
     await ctx.update((draft) => {
       stillBound(draft, binding);
       if (draft.session?.accessToken === accessToken) draft.session = null;
     });
+  }
+
+  async function logout() {
+    const binding = principal(ctx.state());
+    const accessToken = await authenticated(async (session) => {
+      await exchange("/v1/auth/logout", undefined, "POST", session.accessToken);
+      return session.accessToken;
+    }, { requireEnrollment: false });
+    await clearSession(binding, accessToken);
   }
 
   async function rotate(binding, session) {
@@ -418,11 +499,13 @@ export function createAccount(ctx) {
     }
   }
 
-  async function authenticated(sendRequest, handoff) {
+  async function authenticated(sendRequest, { handoff, requireEnrollment = true } = {}) {
     const state = ctx.state();
     const binding = principal(state);
     require(binding.userId !== null && !authenticating, "SESSION_REQUIRED");
-    require(state.enrollmentVerified === true && binding.trustState === "DEVICE_TRUSTED", "DEVICE_ENROLLMENT_REQUIRED");
+    if (requireEnrollment) {
+      require(state.enrollmentVerified === true && binding.trustState === "DEVICE_TRUSTED", "DEVICE_ENROLLMENT_REQUIRED");
+    }
     if (rotation) await rotation;
     stillBound(ctx.state(), binding);
     const currentSession = () => {
@@ -475,7 +558,7 @@ export function createAccount(ctx) {
     } else {
       require(!(data instanceof Uint8Array), "INVALID_API_PATH");
     }
-    return authenticated((session) => exchange(path, data, method, session.accessToken), handoff);
+    return authenticated((session) => exchange(path, data, method, session.accessToken), { handoff });
   }
 
   async function apiBytes(path, maxBytes = 4 * 1024 * 1024 + 16) {
@@ -493,5 +576,5 @@ export function createAccount(ctx) {
     await api("/v1/auth/session/activity", undefined, "POST");
   }
 
-  return { register, resendVerification, verify, requestRecovery, completeRecovery, login, api, apiBytes, activity };
+  return { enrollPasskey, close: () => lifetime.abort(), register, resendVerification, verify, requestRecovery, completeRecovery, login, logout, api, apiBytes, activity };
 }

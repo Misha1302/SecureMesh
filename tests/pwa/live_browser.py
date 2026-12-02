@@ -33,7 +33,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 API_HOST = "securemesh.90-156-230-119.sslip.io"
 API_ORIGIN = f"https://{API_HOST}"
-MAIL_HTTP_PORT = int(os.environ.get("SECUREMESH_TEST_MAIL_HTTP_PORT", 58028))
+MAIL_HTTP_PORT = int(os.environ.get("SECUREMESH_TEST_MAIL_HTTP_PORT") or os.environ.get("SECUREMESH_MAIL_UI_PORT", 58028))
 MAIL_ORIGIN = f"http://127.0.0.1:{MAIL_HTTP_PORT}"
 
 
@@ -46,7 +46,7 @@ def port_number():
 def postgres_environment():
     dotenv = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     password = dotenv["SECUREMESH_DB_PASSWORD"]
-    port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT", 55438))
+    port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT") or os.environ.get("SECUREMESH_DB_PORT", 55438))
     return dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="securemesh", PGPASSWORD=password)
 
 
@@ -118,11 +118,11 @@ class StaticHandler(SimpleHTTPRequestHandler):
 
 
 @contextmanager
-def origins(directory, connection, outage=None):
+def origins(directory, connection, outage=None, *, passkeys=False):
     cert = directory / "test-cert.pem"
     key = directory / "test-key.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                    "-subj", f"/CN={API_HOST}", "-addext", f"subjectAltName=DNS:{API_HOST},IP:127.0.0.1",
+                    "-subj", f"/CN={API_HOST}", "-addext", f"subjectAltName=DNS:{API_HOST},DNS:localhost,IP:127.0.0.1",
                     "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
     public_pem = subprocess.check_output(["openssl", "x509", "-pubkey", "-noout", "-in", str(cert)])
     public_der = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_pem)
@@ -134,7 +134,8 @@ def origins(directory, connection, outage=None):
         static.socket = tls.wrap_socket(static.socket, server_side=True)
         worker = threading.Thread(target=static.serve_forever, daemon=True)
         worker.start()
-        app_origin = f"https://127.0.0.1:{static.server_port}"
+        host = "localhost" if passkeys else "127.0.0.1"
+        app_origin = f"https://{host}:{static.server_port}"
         api_port = port_number()
         api_address = f"https://127.0.0.1:{api_port}"
         environment = dict(
@@ -143,6 +144,9 @@ def origins(directory, connection, outage=None):
             BrowserClientOrigin=app_origin, VerificationEmail__Provider="Mailpit",
             StateDirectory=str(directory / "api-state"),
         )
+        if passkeys:
+            environment["Passkeys__Origin"] = app_origin
+        environment.setdefault("VerificationEmail__MailpitPort", os.environ.get("SECUREMESH_SMTP_PORT", "51028"))
         try:
             with (directory / "api.log").open("w") as log:
                 process = subprocess.Popen(
@@ -185,13 +189,13 @@ def origins(directory, connection, outage=None):
             worker.join()
 
 
-def verification_token(email):
+def verification_token(email, subject="SecureMesh verification"):
     query = urllib.parse.urlencode({"query": f"to:{email}"})
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/search?{query}", timeout=3) as response:
             messages = json.load(response)["messages"]
-        matching = [message for message in messages if message["Subject"] == "SecureMesh verification"]
+        matching = [message for message in messages if message["Subject"] == subject]
         if matching:
             with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/message/{matching[0]['ID']}", timeout=3) as response:
                 token = json.load(response)["Text"].strip()
@@ -350,7 +354,7 @@ def launch_browser(playwright, engine, app_origin, api_port, pin, outage, *, chr
     if engine == "chromium":
         browser = playwright.chromium.launch(channel=chromium_channel, args=[
             "--no-proxy-server",
-            f"--host-resolver-rules=MAP {API_HOST} 127.0.0.1:{api_port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            f"--host-resolver-rules=MAP {API_HOST} 127.0.0.1:{api_port}, MAP localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             f"--ignore-certificate-errors-spki-list={pin}",
         ])
         try:
@@ -453,7 +457,9 @@ def exercise_peer_profile(playwright, api_port, owner, viewer, editor, viewer_na
         expect(button).to_be_in_viewport()
         expect(peer_bio).to_be_in_viewport()
         expect(viewer.locator("#compose button")).to_be_in_viewport(ratio=1)
-        timeline_height = viewer.locator("#timeline").bounding_box()["height"]
+        # Measure the rendered height directly; subtracting projected corner coordinates
+        # in Playwright can lose fractional precision at non-integer offsets in Firefox.
+        timeline_height = viewer.locator("#timeline").evaluate("el => el.getBoundingClientRect().height")
         assert timeline_height >= 320, f"390×844 viewport: timeline height was {timeline_height}px"
         expect(viewer.locator("#security-email")).to_be_hidden()
         if evidence:

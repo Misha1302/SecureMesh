@@ -696,8 +696,8 @@ class _VoiceDialogState extends State<VoiceDialog> with WidgetsBindingObserver {
                               'Hands-free recording. Stop to preview.',
                             )
                           : tr(
-                              'Влево — отменить, вверх — закрепить. Отпустите для прослушивания.',
-                              'Slide left to cancel or up to lock. Release to preview.',
+                              'В сторону — отменить, вверх — закрепить. Отпустите для прослушивания.',
+                              'Slide sideways to cancel or up to lock. Release to preview.',
                             ),
                     ),
                   if (recording && samples.peaks.isNotEmpty)

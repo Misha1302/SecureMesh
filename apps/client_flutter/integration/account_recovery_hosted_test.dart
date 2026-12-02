@@ -8,7 +8,11 @@ import 'package:securemesh_client/onboarding.dart';
 
 class _LocalHttp extends HttpOverrides {}
 
-Future<String> recoveryCode(String email) async {
+Future<String> recoveryCode(
+  String email, {
+  String? exclude,
+  String subject = 'recovery',
+}) async {
   final client = HttpClient();
   try {
     final mailPort =
@@ -22,7 +26,7 @@ Future<String> recoveryCode(String email) async {
       final json =
           jsonDecode(await response.transform(utf8.decoder).join()) as Map;
       for (final row in json['messages'] as List) {
-        if (!(row['Subject'] as String).toLowerCase().contains('recovery')) {
+        if (!(row['Subject'] as String).toLowerCase().contains(subject)) {
           continue;
         }
         final item = mail.replace(
@@ -30,9 +34,11 @@ Future<String> recoveryCode(String email) async {
           query: '',
         );
         final message = await (await client.getUrl(item)).close();
-        return (jsonDecode(await message.transform(utf8.decoder).join())['Text']
-                as String)
-            .trim();
+        final token =
+            (jsonDecode(await message.transform(utf8.decoder).join())['Text']
+                    as String)
+                .trim();
+        if (token != exclude) return token;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }

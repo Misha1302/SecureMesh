@@ -19,26 +19,35 @@ Future<void> main(List<String> args) async {
   final context = SecurityContext(withTrustedRoots: true)
     ..setTrustedCertificates(input['cert'] as String);
   final http = HttpClient(context: context);
-  var profile = Map<String, dynamic>.from(input['session'] as Map);
+  Future<Map<String, dynamic>> command(
+    String op, [
+    Map<String, dynamic> fields = const {},
+  ]) async => jsonDecode(
+    await store.execute(request: jsonEncode({'op': op, ...fields})),
+  ) as Map<String, dynamic>;
+  var profile = await command('profile');
   var rotations = 0;
   final session = AccountSession(
     http: http,
     endpoint: Uri.parse(input['endpoint'] as String),
     profile: () => profile,
+    prepareRefresh: () async =>
+        (await command('refresh_prepare', {
+              'endpoint': profile['endpoint'],
+            }))['request']
+            as Map<String, dynamic>,
     persist: (updated) async {
       rotations++;
-      final next = {...profile, ...updated};
-      await store.execute(
-        request: jsonEncode({'op': 'profile_put', 'profile': next}),
-      );
-      profile = next;
+      profile =
+          (await command('refresh_complete', {'response': updated}))['profile']
+              as Map<String, dynamic>;
     },
   );
   try {
     final responses = await Future.wait(
       List.generate(8, (_) => session.request('/v1/users/me')),
     );
-    if (rotations != 1 ||
+    if (rotations != input['expectedRotations'] ||
         responses.any((r) => r['deviceId'] != input['device'])) {
       throw StateError('SESSION_ROTATION_RACE');
     }

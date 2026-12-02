@@ -78,10 +78,9 @@ void main() {
       tester.getTopLeft(find.text('Bob')).dy,
       lessThan(tester.getTopLeft(find.text('Alice')).dy),
     );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Search chats'),
-      'ali',
-    );
+    await tester.tap(find.byTooltip('Search chats'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('search-chats')), 'ali');
     await tester.pump();
     expect(find.text('Bob'), findsNothing);
     tester.testTextInput.updateEditingValue(
@@ -101,13 +100,45 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     final search = tester.widget<TextField>(
-      find.widgetWithText(TextField, 'Search chats'),
+      find.byKey(const ValueKey('search-chats')),
     );
     expect(search.controller!.text, isEmpty);
     expect(tester.testTextInput.hasAnyClients, isTrue);
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('Bob'), findsOneWidget);
-    await choose('Bob', 'Archive chat');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Bob'));
+    await tester.pumpAndSettle();
+    Finder selectedCount() =>
+        find.byKey(const ValueKey('inbox-selected-count'));
+    expect(tester.widget<Text>(selectedCount()).data, '1');
+    expect(find.byTooltip('New chat'), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(selectedCount()).data, '2');
+    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(selectedCount(), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    await tester.longPress(find.text('Bob'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pin'));
+    await tester.pumpAndSettle();
+    expect((profile['pinnedChats'] as List).toSet(), {'a', 'b'});
+    expect(selectedCount(), findsNothing);
+    await tester.longPress(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Unpin'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Bob'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Archive chat'));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await open();
     expect(find.text('Bob'), findsNothing);

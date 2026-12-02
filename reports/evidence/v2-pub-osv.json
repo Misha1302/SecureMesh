@@ -1,7 +1,7 @@
 {
   "endpoint": "https://api.osv.dev/v1/querybatch",
   "documentation": "https://google.github.io/osv.dev/post-v1-querybatch/",
-  "lock_sha256": "b55fa342faf6011b285337e6bd7cc3af1803dccb38c98f5b038e35281ff66cbc",
+  "lock_sha256": "8d2d239bfe45fa298a275607d02074604126775cb5ba23835372c3fdf665f9b9",
   "packages": [
     {
       "package": {
@@ -17,6 +17,62 @@
         "ecosystem": "Pub"
       },
       "version": "2.13.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers",
+        "ecosystem": "Pub"
+      },
+      "version": "6.8.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers_android",
+        "ecosystem": "Pub"
+      },
+      "version": "5.3.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers_darwin",
+        "ecosystem": "Pub"
+      },
+      "version": "6.5.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers_linux",
+        "ecosystem": "Pub"
+      },
+      "version": "4.3.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers_platform_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "7.2.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers_web",
+        "ecosystem": "Pub"
+      },
+      "version": "5.3.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "audioplayers_windows",
+        "ecosystem": "Pub"
+      },
+      "version": "4.4.1",
       "vulnerabilities": []
     },
     {
@@ -37,10 +93,58 @@
     },
     {
       "package": {
+        "name": "camera",
+        "ecosystem": "Pub"
+      },
+      "version": "0.12.2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "camera_android_camerax",
+        "ecosystem": "Pub"
+      },
+      "version": "0.7.6+2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "camera_avfoundation",
+        "ecosystem": "Pub"
+      },
+      "version": "0.11.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "camera_platform_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "2.15.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "camera_web",
+        "ecosystem": "Pub"
+      },
+      "version": "0.3.6",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "characters",
         "ecosystem": "Pub"
       },
       "version": "1.4.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "charcode",
+        "ecosystem": "Pub"
+      },
+      "version": "1.4.0",
       "vulnerabilities": []
     },
     {
@@ -69,6 +173,14 @@
     },
     {
       "package": {
+        "name": "cross_file",
+        "ecosystem": "Pub"
+      },
+      "version": "0.3.5+5",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "crypto",
         "ecosystem": "Pub"
       },
@@ -77,10 +189,26 @@
     },
     {
       "package": {
+        "name": "csslib",
+        "ecosystem": "Pub"
+      },
+      "version": "1.0.2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "cupertino_ui",
         "ecosystem": "Pub"
       },
       "version": "1.1.7",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "dart_webrtc",
+        "ecosystem": "Pub"
+      },
+      "version": "1.9.0",
       "vulnerabilities": []
     },
     {
@@ -101,6 +229,78 @@
     },
     {
       "package": {
+        "name": "file",
+        "ecosystem": "Pub"
+      },
+      "version": "7.0.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector",
+        "ecosystem": "Pub"
+      },
+      "version": "1.1.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_android",
+        "ecosystem": "Pub"
+      },
+      "version": "0.5.2+11",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_ios",
+        "ecosystem": "Pub"
+      },
+      "version": "0.5.3+7",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_linux",
+        "ecosystem": "Pub"
+      },
+      "version": "0.9.4+1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_macos",
+        "ecosystem": "Pub"
+      },
+      "version": "0.9.5+2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_platform_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "2.7.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_web",
+        "ecosystem": "Pub"
+      },
+      "version": "0.9.5",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "file_selector_windows",
+        "ecosystem": "Pub"
+      },
+      "version": "0.9.3+6",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "fixnum",
         "ecosystem": "Pub"
       },
@@ -117,6 +317,14 @@
     },
     {
       "package": {
+        "name": "flutter_plugin_android_lifecycle",
+        "ecosystem": "Pub"
+      },
+      "version": "2.0.35",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "flutter_rust_bridge",
         "ecosystem": "Pub"
       },
@@ -125,10 +333,42 @@
     },
     {
       "package": {
+        "name": "flutter_webrtc",
+        "ecosystem": "Pub"
+      },
+      "version": "1.7.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "hooks",
         "ecosystem": "Pub"
       },
       "version": "2.2.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "html",
+        "ecosystem": "Pub"
+      },
+      "version": "0.15.7",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "http",
+        "ecosystem": "Pub"
+      },
+      "version": "1.6.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "http_parser",
+        "ecosystem": "Pub"
+      },
+      "version": "4.1.2",
       "vulnerabilities": []
     },
     {
@@ -201,6 +441,14 @@
         "ecosystem": "Pub"
       },
       "version": "1.0.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "logger",
+        "ecosystem": "Pub"
+      },
+      "version": "2.8.0",
       "vulnerabilities": []
     },
     {
@@ -349,10 +597,66 @@
     },
     {
       "package": {
+        "name": "record",
+        "ecosystem": "Pub"
+      },
+      "version": "7.2.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "record_android",
+        "ecosystem": "Pub"
+      },
+      "version": "2.3.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "record_darwin",
+        "ecosystem": "Pub"
+      },
+      "version": "2.0.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "record_linux",
+        "ecosystem": "Pub"
+      },
+      "version": "2.2.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "record_platform_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "2.2.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "record_use",
         "ecosystem": "Pub"
       },
       "version": "1.1.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "record_web",
+        "ecosystem": "Pub"
+      },
+      "version": "2.2.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "record_windows",
+        "ecosystem": "Pub"
+      },
+      "version": "2.4.0",
       "vulnerabilities": []
     },
     {
@@ -381,10 +685,26 @@
     },
     {
       "package": {
+        "name": "stream_transform",
+        "ecosystem": "Pub"
+      },
+      "version": "2.1.2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "string_scanner",
         "ecosystem": "Pub"
       },
       "version": "1.4.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "synchronized",
+        "ecosystem": "Pub"
+      },
+      "version": "3.6.1+1",
       "vulnerabilities": []
     },
     {
@@ -405,10 +725,130 @@
     },
     {
       "package": {
+        "name": "typed_data",
+        "ecosystem": "Pub"
+      },
+      "version": "1.4.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher",
+        "ecosystem": "Pub"
+      },
+      "version": "6.3.2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_android",
+        "ecosystem": "Pub"
+      },
+      "version": "6.3.33",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_ios",
+        "ecosystem": "Pub"
+      },
+      "version": "6.4.2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_linux",
+        "ecosystem": "Pub"
+      },
+      "version": "3.2.3",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_macos",
+        "ecosystem": "Pub"
+      },
+      "version": "3.2.6",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_platform_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "2.3.2",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_web",
+        "ecosystem": "Pub"
+      },
+      "version": "2.4.3",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "url_launcher_windows",
+        "ecosystem": "Pub"
+      },
+      "version": "3.1.6",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "uuid",
+        "ecosystem": "Pub"
+      },
+      "version": "4.6.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "vector_math",
         "ecosystem": "Pub"
       },
       "version": "2.4.3",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "video_player",
+        "ecosystem": "Pub"
+      },
+      "version": "2.14.1",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "video_player_android",
+        "ecosystem": "Pub"
+      },
+      "version": "2.13.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "video_player_avfoundation",
+        "ecosystem": "Pub"
+      },
+      "version": "2.12.5",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "video_player_platform_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "6.9.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "video_player_web",
+        "ecosystem": "Pub"
+      },
+      "version": "2.4.0",
       "vulnerabilities": []
     },
     {
@@ -429,6 +869,14 @@
     },
     {
       "package": {
+        "name": "webrtc_interface",
+        "ecosystem": "Pub"
+      },
+      "version": "1.6.0",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
         "name": "xdg_directories",
         "ecosystem": "Pub"
       },
@@ -441,6 +889,14 @@
         "ecosystem": "Pub"
       },
       "version": "3.1.4",
+      "vulnerabilities": []
+    },
+    {
+      "package": {
+        "name": "zxing2",
+        "ecosystem": "Pub"
+      },
+      "version": "0.2.4",
       "vulnerabilities": []
     }
   ],

@@ -6,6 +6,18 @@ use securemesh_key_directory::{
 };
 
 #[test]
+fn directory_key_cannot_occupy_a_witness_slot() {
+    let vrf = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes();
+    let independent =
+        [1, 2, 3, 4].map(|i| SigningKey::from_bytes(&[i; 32]).verifying_key().to_bytes());
+    for slot in 0..independent.len() {
+        let mut roster = independent;
+        roster[slot] = vrf;
+        assert!(Policy::new([8; 32], vrf, roster).is_err());
+    }
+}
+
+#[test]
 fn three_distinct_pinned_signers_bind_the_entire_transition() -> Result<()> {
     let keys = [1, 2, 3, 4].map(|i| SigningKey::from_bytes(&[i; 32]));
     let roster = keys.each_ref().map(|k| k.verifying_key().to_bytes());

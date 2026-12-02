@@ -445,23 +445,41 @@ class _PublicChannelsState extends State<PublicChannels> {
     final summary = post['reactions'];
     if (summary is! Map) return const SizedBox.shrink();
     return Wrap(
-      spacing: 8,
+      spacing: 5,
       runSpacing: 4,
       children: [
-        for (final (kind, icon, name) in [
-          ('like', Icons.thumb_up_alt_outlined, tr('Нравится', 'Like')),
-          ('heart', Icons.favorite_border, tr('Сердце', 'Heart')),
-          ('smile', Icons.sentiment_satisfied_alt, tr('Улыбка', 'Smile')),
+        for (final (kind, emoji, name) in [
+          ('like', '👍', tr('Нравится', 'Like')),
+          ('heart', '❤️', tr('Сердце', 'Heart')),
+          ('smile', '🙂', tr('Улыбка', 'Smile')),
         ])
           Tooltip(
             message: name,
             child: ChoiceChip(
               key: ValueKey('reaction-$channel-${post['seq']}-$kind'),
-              avatar: Icon(icon, size: 18),
+              avatar: ExcludeSemantics(
+                child: Text(
+                  emoji,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontFamilyFallback: [
+                      'Noto Color Emoji',
+                      'Apple Color Emoji',
+                      'Segoe UI Emoji',
+                    ],
+                  ),
+                ),
+              ),
               label: Text(
                 '${summary[kind] ?? 0}',
                 semanticsLabel: '$name: ${summary[kind] ?? 0}',
               ),
+              shape: const StadiumBorder(),
+              side: BorderSide.none,
+              backgroundColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHigh,
+              selectedColor: Theme.of(context).colorScheme.primaryContainer,
               selected: summary['mine'] == kind,
               showCheckmark: false,
               onSelected: busy

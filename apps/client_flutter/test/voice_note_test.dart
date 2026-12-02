@@ -244,13 +244,16 @@ void main() {
     expect(samples.peaks, [0.0, .5]);
     expect(voicePeaks(samples.finish(), bars: 2), [0.0, .5]);
   });
+  final videoSupport = ValueVariant<bool>({false, true});
   testWidgets(
-    'holding the composer mic cancels left, locks up, and previews before send',
+    'holding the composer mic cancels sideways, locks up, and previews before send',
     (t) async {
       String en(String ru, String english) => english;
       final results = <Uint8List?>[];
       var taps = 0;
       late Mic mic;
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
       await t.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -258,11 +261,11 @@ void main() {
               builder: (ctx) => Align(
                 alignment: Alignment.bottomCenter,
                 child: ConversationComposer(
-                  editor: const SizedBox(),
+                  controller: controller,
                   tr: en,
-                  videoSupported: false,
+                  videoSupported: videoSupport.currentValue!,
                   onFile: null,
-                  onVideo: null,
+                  onVideo: videoSupport.currentValue! ? () {} : null,
                   onSend: null,
                   onVoice: () => taps++,
                   onVoiceHold: (hold) async {
@@ -296,7 +299,7 @@ void main() {
       await t.tap(button);
       expect(taps, 1);
       var finger = await hold();
-      await finger.moveBy(const Offset(-70, 0));
+      await finger.moveBy(Offset(videoSupport.currentValue! ? 70 : -70, 0));
       await finger.up();
       await t.pumpAndSettle();
       expect(results, [null]);
@@ -330,6 +333,7 @@ void main() {
       expect(voiceDuration(results.last!), const Duration(seconds: 1));
       expect(taps, 1);
     },
+    variant: videoSupport,
   );
   testWidgets(
     'mic permission can be retried; stop previews; send returns only the clip',

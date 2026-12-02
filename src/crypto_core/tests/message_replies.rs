@@ -117,6 +117,26 @@ fn two_devices_exchange_reply_after_reopening_the_draft() {
         command(&alice, json!({"op":"conversation_previews"}))["previews"]["AB"]["unread"],
         0
     );
+    // The mobile quick-reply menu queues an emoji independently of the draft.
+    let other_target = json!({"id":reply["id"], "sender":"bob"});
+    command(
+        &alice,
+        json!({"op":"draft_put","group":"AB","text":"unfinished","replyTo":target}),
+    );
+    let emoji = command(
+        &alice,
+        json!({"op":"queue","group":"AB","id":Uuid::new_v4().to_string(),"text":"🔥","replyTo":other_target}),
+    );
+    assert_eq!(
+        command(&alice, json!({"op":"draft_get","group":"AB"})),
+        json!({"text":"unfinished","replyTo":target})
+    );
+    let opened = command(
+        &bob,
+        json!({"op":"process","group":"AB","ciphertext":emoji["ciphertext"]}),
+    );
+    assert_eq!(opened["text"], "🔥");
+    assert_eq!(opened["replyTo"], other_target);
     drop((alice, bob));
     fs::remove_dir_all(root).unwrap();
 }

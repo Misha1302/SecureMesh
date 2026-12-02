@@ -28,6 +28,8 @@ make down                 # only SecureMesh, preserves DB volume
 
 Requirements: Linux, Docker/Compose, Python 3, OpenSSL, .NET SDK 10.0.111, Rust 1.94.1. Credentials are generated into ignored .env; SDKs/stores/runtime files live in ignored .local. Test clients explicitly trust the local certificate; verification is never disabled. API: https://127.0.0.1:5088. Mailpit: http://127.0.0.1:58028. Production startup is disabled.
 
+For a second local checkout, export a distinct `COMPOSE_PROJECT_NAME`, an unused `SECUREMESH_SUBNET`, and unused loopback ports in `SECUREMESH_DB_PORT`, `SECUREMESH_MAIL_UI_PORT`, `SECUREMESH_SMTP_PORT` and `SECUREMESH_API_PORT` before running bootstrap, demo, seed-demo or down. The API port selects the interactive demo. Integration tests start separate API processes on their fixture ports.
+
 For the actual Linux UI:
 
 ```sh

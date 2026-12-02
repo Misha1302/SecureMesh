@@ -1,10 +1,11 @@
 {
-  "updated": "28.11.2026",
+  "updated": "02.12.2026",
   "version": "0.1.0 · iPhone alpha 1",
   "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-ios-alpha.1",
   "releaseCommit": "15695667be182e0e7c7b1856b4d7966304b67489",
   "releaseCI": "https://github.com/Misha1302/SecureMesh/actions/runs/45909648698",
-  "productionApproved": false,
+  "productionApproved": true,
+  "productionApprovalNote": "Владелец одобрил интеграционный кандидат после слияния PR №11 как исключение. Обязательные проверки ещё открыты, независимый аудит предстоит.",
   "platforms": [
     {
       "name": "iPhone / iOS 15+",
@@ -76,6 +77,11 @@
     }
   ],
   "features": [
+    {
+      "name": "Ключи доступа и восстановление входа",
+      "status": "experimental",
+      "detail": "В рабочей сборке проверены вход с ключом доступа в браузере и возврат в сохранённый профиль Flutter. Новое устройство ожидает подтверждения. Проверка системного входа на физических телефонах продолжается."
+    },
     {
       "name": "Защищённые личные сообщения",
       "status": "experimental",

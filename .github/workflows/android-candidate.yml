@@ -9,6 +9,7 @@ on:
       - '.github/workflows/android-candidate.yml'
       - '.github/gradle/central-mirror.init.gradle'
       - 'tests/android/**'
+      - 'tests/gui/profile_unlock.py'
       - 'tools/check_apk_notices.py'
       - 'tools/pub_lock.py'
 

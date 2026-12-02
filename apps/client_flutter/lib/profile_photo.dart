@@ -162,10 +162,12 @@ class PeerAvatar extends StatefulWidget {
     required this.route,
     required this.fetch,
     required this.username,
+    this.radius = 26,
   });
   final String? route;
   final HttpsRequest fetch;
   final String username;
+  final double radius;
   @override
   State<PeerAvatar> createState() => _PeerAvatarState();
 }
@@ -200,16 +202,63 @@ class _PeerAvatarState extends State<PeerAvatar> {
     future: image,
     builder: (context, state) {
       final data = state.data;
-      return CircleAvatar(
-        foregroundImage: data == null ? null : MemoryImage(data),
-        child: Text(
-          widget.username.isEmpty
-              ? '?'
-              : widget.username.characters.first.toUpperCase(),
-        ),
+      return ChatAvatar(
+        name: widget.username,
+        radius: widget.radius,
+        image: data == null ? null : MemoryImage(data),
       );
     },
   );
+}
+
+class ChatAvatar extends StatelessWidget {
+  const ChatAvatar({
+    super.key,
+    required this.name,
+    this.radius = 26,
+    this.image,
+  });
+  final String name;
+  final double radius;
+  final ImageProvider? image;
+
+  @override
+  Widget build(BuildContext context) {
+    const palette = [
+      Color(0xff34698e),
+      Color(0xff75609a),
+      Color(0xffa15166),
+      Color(0xff317461),
+      Color(0xff995d39),
+      Color(0xff356f77),
+    ];
+    final index = name.runes.fold<int>(
+      0,
+      (hash, rune) => (hash * 31 + rune) % palette.length,
+    );
+    final words = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final initials = words.isEmpty
+        ? '?'
+        : [
+            words.first.characters.first,
+            if (words.length > 1) words.last.characters.first,
+          ].join().toUpperCase();
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: palette[index],
+      foregroundColor: Colors.white,
+      foregroundImage: image,
+      child: Text(
+        initials,
+        maxLines: 1,
+        style: TextStyle(fontSize: radius * .75, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
 }
 
 class ProfilePhotoEditor extends StatefulWidget {

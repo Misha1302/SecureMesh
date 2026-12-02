@@ -41,3 +41,7 @@ verify:
 	bash scripts/verify.sh
 down:
 	bash scripts/down.sh
+
+.PHONY: owner-dashboard
+owner-dashboard:
+	python3 tools/owner_dashboard.py

@@ -307,6 +307,26 @@ await pendingAccount.login(passphrase);
 assert.equal(pending.ctx.state().enrollmentVerified, false);
 await assert.rejects(pendingAccount.api("/v1/conversations"), /DEVICE_ENROLLMENT_REQUIRED/);
 
+for (const [profile, client] of [[pending, pendingAccount], [ambiguous, uncertainAccount]]) {
+  const trustState = profile.ctx.state().trustState;
+  const old = profile.ctx.state().session;
+  const next = { ...session("e", "f"), trustState };
+  const logoutTokens = [];
+  fake = ({ path, authorization }) => {
+    if (path === "/v1/auth/refresh") return request(next);
+    if (path === "/v1/users/me") return request({ ...me, trustState });
+    assert.equal(path, "/v1/auth/logout");
+    logoutTokens.push(authorization);
+    return authorization === `Bearer ${old.accessToken}` ?
+      request({ code: "AUTH_REQUIRED" }, 401) : request(undefined, 204);
+  };
+  await assert.rejects(client.api("/v1/conversations"), /DEVICE_ENROLLMENT_REQUIRED/);
+  await client.logout();
+  assert.deepEqual(logoutTokens, [`Bearer ${old.accessToken}`, `Bearer ${next.accessToken}`]);
+  assert.equal(profile.ctx.state().session, null);
+  assert.equal(profile.ctx.state().enrollmentVerified, false);
+}
+
 const deliveryProfile = context({ userId, trustState, enrollmentVerified: true, session: session() });
 const deliveryAccount = createAccount(deliveryProfile.ctx);
 await assert.rejects(deliveryAccount.api("/v1/messages", {}), /DELIVERY_GUARD_REQUIRED/);
@@ -332,3 +352,20 @@ assert.equal(handoffs, 2);
 assert.equal(transmissions, 1);
 
 console.log("Browser account protocol, origin constraints and session rotation passed");
+
+{
+  const owner = context({ userId, trustState, enrollmentVerified: true, session: session() });
+  const a = createAccount(owner.ctx);
+  fake = () => { throw new Error("offline"); };
+  await assert.rejects(a.logout(), /NETWORK_UNAVAILABLE/);
+  assert.equal(owner.ctx.state().session.accessToken, session().accessToken);
+  fake = ({ path, method, authorization }) => {
+    assert.equal(path, "/v1/auth/logout");
+    assert.equal(method, "POST");
+    assert.equal(authorization, `Bearer ${session().accessToken}`);
+    return request(undefined, 204);
+  };
+  await a.logout();
+  assert.equal(owner.ctx.state().session, null);
+  assert.equal(owner.ctx.state().identity.public_key, publicKey);
+}

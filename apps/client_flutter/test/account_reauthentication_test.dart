@@ -37,9 +37,10 @@ class _Fixture {
   final returnedSession = <String, dynamic>{
     'deviceId': _device,
     'trustState': _trust,
-    'accessToken': 'new-access',
-    'refreshToken': 'new-refresh',
+    'accessToken': 'a' * 64,
+    'refreshToken': 'b' * 64,
     'expiresIn': 900,
+    'refreshBinding': 'device-signature-v1',
     'unexpected': 'ignored',
   };
 
@@ -83,7 +84,7 @@ class _Fixture {
           }
           return returnedSession;
         case '/v1/users/me':
-          expect(token, 'new-access');
+          expect(token, 'a' * 64);
           return account;
         default:
           fail('Unexpected login route $route');
@@ -150,9 +151,10 @@ void main() {
     () async {
       final fixture = _Fixture();
       expect(await fixture.run(), {
-        'accessToken': 'new-access',
-        'refreshToken': 'new-refresh',
+        'accessToken': 'a' * 64,
+        'refreshToken': 'b' * 64,
         'expiresIn': 900,
+        'refreshBinding': 'device-signature-v1',
       });
       expect(fixture.calls, [
         '/v1/auth/challenge',
@@ -163,9 +165,18 @@ void main() {
     },
   );
 
+  test(
+    'a server that cannot bind refresh tokens cannot replace a session',
+    () async {
+      final fixture = _Fixture()..returnedSession.remove('refreshBinding');
+      await expectLater(fixture.run(), throwsA(isA<ApiFailure>()));
+      expect(fixture.calls.contains('/v1/users/me'), isFalse);
+    },
+  );
+
   test('only explicit v1 profiles use the v1 endpoint', () async {
     final legacy = _Fixture()..profile['credentialVersion'] = 1;
-    expect((await legacy.run())['accessToken'], 'new-access');
+    expect((await legacy.run())['accessToken'], 'a' * 64);
     expect(legacy.calls[1], '/v1/auth/reauthenticate');
     final unspecified = _Fixture()..profile.remove('credentialVersion');
     await expectLater(unspecified.run(), throwsA(isA<ApiFailure>()));

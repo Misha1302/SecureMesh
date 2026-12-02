@@ -26,6 +26,117 @@ void main() {
   );
 
   testWidgets(
+    'settings search opens a matching section and restores the filtered menu',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsHierarchy(
+              russian: true,
+              sections: SettingsSection.values,
+              profileHeader: const SizedBox(height: 76),
+              summary: (section) =>
+                  section == SettingsSection.privacy ? 'Блокировка' : null,
+              content: (section) => [Text('detail-${section.name}')],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Поиск по настройкам'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'замки');
+      await tester.pumpAndSettle();
+      expect(find.text('Настроек не найдено'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'БЛОК');
+      await tester.pumpAndSettle();
+      expect(find.text('Язык'), findsNothing);
+      await tester.tap(find.text('Конфиденциальность'));
+      await tester.pumpAndSettle();
+      expect(find.text('detail-privacy'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'БЛОК',
+      );
+      expect(find.text('Язык'), findsNothing);
+      expect(find.text('Конфиденциальность'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Поиск по настройкам'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('own profile edits reload public fields on the current session', (
+    tester,
+  ) async {
+    final routes = <String>[];
+    var name = 'Test Robot';
+    Future<dynamic> api(
+      String path, {
+      Map<String, dynamic>? data,
+      String? method,
+    }) async {
+      routes.add(path);
+      return switch (path) {
+        '/v1/users/me' => {'displayName': name},
+        '/v1/users/me/profile-text' => {
+          'bio': 'Synthetic bio',
+          'status': 'Test status',
+        },
+        '/v1/users/me/photo' => {'pixels': null},
+        '/v1/users/me/display-name' when method == 'PUT' => {
+          'displayName': name = data!['displayName'] as String,
+        },
+        _ => throw StateError('unexpected path'),
+      };
+    }
+
+    Widget page(bool trusted) => MaterialApp(
+      home: Scaffold(
+        body: ListView(
+          children: [
+            OwnerProfileHeader(
+              russian: false,
+              expanded: true,
+              username: 'test_owner',
+              endpoint: 'https://qa.invalid',
+              trusted: trusted,
+              api: api,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(false));
+    await tester.pumpAndSettle();
+    expect(routes, isEmpty);
+    expect(find.text('Edit name'), findsNothing);
+    expect(find.byTooltip('Profile QR code'), findsNothing);
+    await tester.pumpWidget(page(true));
+    await tester.pumpAndSettle();
+    expect(find.text('Test Robot'), findsOneWidget);
+    expect(find.text('Synthetic bio'), findsOneWidget);
+    await tester.tap(find.byTooltip('Profile QR code'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit name'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Renamed Robot');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed Robot'), findsOneWidget);
+    expect(routes, everyElement(startsWith('/v1/users/me')));
+    await tester.pumpWidget(page(false));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed Robot'), findsNothing);
+    expect(find.text('Test status'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
     'phone settings open one section, react to changes and return to the menu',
     (tester) async {
       tester.view.physicalSize = const Size(320, 680);
