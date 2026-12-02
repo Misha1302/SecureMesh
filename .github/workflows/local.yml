@@ -70,7 +70,7 @@ jobs:
       - name: Verify bidirectional DTLS-SRTP media on loopback through MLS signaling
         run: |
           python3 -m venv "$RUNNER_TEMP/call-test"
-          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.14.0
+          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.17.2
           "$RUNNER_TEMP/call-test/bin/python" tests/integration/direct_call.py
   netem:
     needs: binaries
