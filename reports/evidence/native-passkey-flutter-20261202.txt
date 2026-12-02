@@ -1,7 +1,7 @@
 Native Flutter account passkeys / hosted component evidence, 2026-12-02
 PRODUCTION_APPROVED=false
 Test/product revision: 7b8ed5650a22e70705f2af46e279ddb5ba2d2d4e
-Base API revision: f5083a3cb2a5a16f8e7eaf99a474fd51d50f5a6e
+Base service revision: f5083a3cb2a5a16f8e7eaf99a474fd51d50f5a6e
 Platform: Linux x86_64; Flutter 3.50.0; PostgreSQL, .NET API, Mailpit, native Rust SQLCipher/OpenMLS, local TLS and Chromium CTAP2 virtual authenticator. The Flutter method channel was connected to Chromium over test-process stdin/stdout. This exercises the actual Flutter controls and server ceremony; no mobile hardware or OS credential provider was used.
 Command: python tests/integration/native_passkeys.py
 For a configured fixture set SECUREMESH_TEST_FLUTTER to the Flutter executable and SECUREMESH_TEST_PLAYWRIGHT_PYTHON to the Playwright-enabled Python executable. Build the Debug API and native Rust core and start the existing isolated DB/mail fixture first.
@@ -23,8 +23,8 @@ Unverified here: hardware-backed credentials, signed Android Digital Asset Links
 
 Endpoint and account binding follow-up on 2026-12-02
 Client and test revision: 88d97e58f984f573cacb60fe3b901e0f58f203f9
-API revision: c954c53fd5bd9515b8357b2497ca832ac44f62bb
-API DLL SHA-256: 9f52c26a6554a73606445a8bd470a65c7c914dd3b5b336a56a0a6b3ab0807599
+Server revision: c954c53fd5bd9515b8357b2497ca832ac44f62bb
+Service assembly digest (SHA-256): 9f52c26a6554a73606445a8bd470a65c7c914dd3b5b336a56a0a6b3ab0807599
 Review of the earlier change found that a separate configured API endpoint could advertise the legitimate RP origin. The native client now requires saved HTTPS endpoint and RP origin to match exactly, including port, before requesting a ceremony. Both native origin variants reject foreign hosts and different ports on login and enrollment. Enrollment verifies the saved username, the registered account's credential handle, discoverable credentials and required user verification. Independent code review confirmed the binding correction.
 Command: python tests/integration/native_passkeys.py. Exit 0.
 00:00 +0: loading /home/micodiy/SecureMesh-native-passkeys-ui/apps/client_flutter/integration/native_passkey_hosted_test.dart
