@@ -193,9 +193,16 @@ class _ArchivePageState extends State<_ArchivePage>
         password.clear();
         reveal = false;
       });
-      if (previous != null) await previous.delete(recursive: true);
+      if (previous != null) await _discard(previous);
     } catch (e) {
       if (active) {
+        final previous = scratch;
+        scratch = null;
+        snapshot = null;
+        password.clear();
+        reveal = false;
+        if (previous != null) await _discard(previous);
+        if (!active) return;
         setState(
           () => failure = e is FormatException && e.message == 'sidecar'
               ? tr(
@@ -314,8 +321,8 @@ class _ArchivePageState extends State<_ArchivePage>
                 children: [
                   Text(
                     tr(
-                      'Выберите копию .db стандартного профиля, сделанную после закрытия SecureMesh на исходном устройстве. Новые сообщения могут остаться в отдельном журнале WAL. По одному файлу полноту снимка проверить невозможно.',
-                      'Choose a Standard profile .db copy made after closing SecureMesh on the source device. Recent messages may still be in a separate WAL journal. One file alone cannot establish completeness.',
+                      'Выберите копию .db стандартного профиля, сделанную после закрытия SecureMesh на исходном устройстве. Если приложение было открыто, в копии могут отсутствовать последние сообщения. Проверить полноту по одной копии невозможно.',
+                      'Choose a Standard profile .db copy made after closing SecureMesh on the source device. A copy made while the app was open may lack recent messages. A single copy cannot confirm that everything is present.',
                     ),
                   ),
                   const SizedBox(height: 12),
