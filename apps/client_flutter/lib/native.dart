@@ -413,14 +413,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     NativeClient? opening;
     final selectedPath = path.text.trim();
     final lockEpoch = systemLockEpoch;
-    final visibleEpoch = hiddenEpoch;
+    var visibleEpoch = hiddenEpoch;
     bool canFinishUnlock() {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       return mounted &&
           selectedPath == path.text.trim() &&
           lockEpoch == systemLockEpoch &&
-          // OS credential prompts may temporarily cover the application.
-          (biometric == BiometricAction.unlock || visibleEpoch == hiddenEpoch) &&
+          visibleEpoch == hiddenEpoch &&
           lifecycle != AppLifecycleState.paused &&
           lifecycle != AppLifecycleState.hidden &&
           lifecycle != AppLifecycleState.detached;
@@ -449,6 +448,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         }
         return;
       }
+      if (!canFinishUnlock()) return;
       if (biometric == BiometricAction.unlock) {
         final wrapped = DesktopProfileKeyring.supported
             ? await DesktopProfileKeyring.unlock(selectedPath)
@@ -456,6 +456,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 'unlock',
                 args,
               );
+        // A successful system prompt may have covered the app while awaiting user presence.
+        if (!DesktopProfileKeyring.supported) visibleEpoch = hiddenEpoch;
         boundDevice = wrapped?['deviceId'];
         secret = wrapped?['passphrase'] ?? '';
         if (boundDevice == null || secret.isEmpty) throw CryptoFailure();
@@ -514,6 +516,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             'passphrase': secret,
             'deviceId': saved['deviceId'] as String,
           });
+          visibleEpoch = hiddenEpoch;
         }
       }
       if (!canFinishUnlock()) {
