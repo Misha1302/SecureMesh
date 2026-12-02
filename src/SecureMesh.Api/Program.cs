@@ -4,16 +4,22 @@ using SecureMesh;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 
+if (args is ["--healthcheck"])
+{
+    Environment.ExitCode = await ProductionHosting.Healthcheck();
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
-// Transport is loopback-only in development. Public TLS belongs to a future deployment.
-if (!builder.Environment.IsDevelopment())
-    throw new InvalidOperationException("LOCAL_ALPHA_ONLY: production startup disabled until release gates pass.");
+if (!builder.Environment.IsDevelopment() && !builder.Environment.IsProduction())
+    throw new InvalidOperationException("Choose Development or explicitly configured Production.");
+var production = builder.Environment.IsProduction() ? new ProductionHosting(builder) : null;
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 131072);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
-var connection = builder.Configuration.GetConnectionString("Database")
+var connection = production?.ConnectionString ?? builder.Configuration.GetConnectionString("Database")
     ?? throw new InvalidOperationException("ConnectionStrings__Database required");
 builder.Services.AddDbContext<MeshDb>(o => o.UseNpgsql(connection));
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connection));
@@ -34,8 +40,19 @@ builder.Services.AddSingleton<PublicKeyPackageValidator>();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode=429;
-    o.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(ctx=>RateLimitPartition.GetTokenBucketLimiter(
+    var perClient = PartitionedRateLimiter.Create<HttpContext,string>(ctx=>RateLimitPartition.GetTokenBucketLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",_=>new TokenBucketRateLimiterOptions {TokenLimit=120,TokensPerPeriod=60,ReplenishmentPeriod=TimeSpan.FromSeconds(10),QueueLimit=0,AutoReplenishment=true}));
+    if (production is null)
+    {
+        o.GlobalLimiter = perClient;
+        return;
+    }
+    // Each concurrent Argon2 derivation uses 64 MiB in addition to the API heap.
+    var authConcurrency = PartitionedRateLimiter.Create<HttpContext,string>(ctx =>
+        ctx.Request.Path.StartsWithSegments("/v1/auth") || ctx.Request.Path.StartsWithSegments("/v2/auth")
+            ? RateLimitPartition.GetConcurrencyLimiter("auth", _ => new ConcurrencyLimiterOptions { PermitLimit = 3, QueueLimit = 0 })
+            : RateLimitPartition.GetNoLimiter("other"));
+    o.GlobalLimiter = PartitionedRateLimiter.CreateChained(perClient, authConcurrency);
 });
 var browserOrigin = builder.Configuration["BrowserClientOrigin"];
 if (browserOrigin is not null)
@@ -55,6 +72,7 @@ if (browserOrigin is not null)
     });
 }
 var app = builder.Build();
+production?.UseIngress(app);
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<MeshDb>().Database.MigrateAsync();
 app.Use(async(ctx,next)=>
@@ -72,6 +90,13 @@ app.Use(async(ctx,next)=>
             error.GetType().Name, error.SqlState ?? "unavailable", error.IsTransient);
         ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         await ctx.Response.WriteAsJsonAsync(new {code = "STORAGE_UNAVAILABLE"});
+    }
+    catch (Exception error) when (production is not null && !ctx.RequestAborted.IsCancellationRequested)
+    {
+        app.Logger.LogError("Unhandled request error ({Type}).", error.GetType().Name);
+        if (ctx.Response.HasStarted) { ctx.Abort(); return; }
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ctx.Response.WriteAsJsonAsync(new {code = "INTERNAL_ERROR"});
     }
 });
 if (browserOrigin is not null) app.UseCors("BrowserClient");
@@ -91,7 +116,8 @@ app.MapRoster();
 app.MapMlsDirectory();
 Delivery.MapDelivery(app);
 app.MapStream();
-app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved = false }));
+var productionApproved = production is not null && builder.Configuration.GetValue<bool>("PRODUCTION_APPROVED");
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved }));
 app.MapGet("/health/ready", async (NpgsqlDataSource db) =>
 {
     try { await using var cmd = db.CreateCommand("SELECT 1"); await cmd.ExecuteScalarAsync(); return Results.Ok(new { status = "ready" }); }

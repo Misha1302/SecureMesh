@@ -1,0 +1,11 @@
+**
+!global.json
+!src/SecureMesh.Api/*.cs
+!src/SecureMesh.Api/*.csproj
+!src/SecureMesh.Api/packages.lock.json
+!contracts/runtime/wire.proto
+!src/crypto_core/Cargo.toml
+!src/crypto_core/Cargo.lock
+!src/crypto_core/src/**
+!src/crypto_core/profile_migrations/**
+!deploy/api-healthcheck.sh
