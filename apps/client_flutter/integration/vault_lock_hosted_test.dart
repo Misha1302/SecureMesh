@@ -61,6 +61,18 @@ void main() {
       await tester.tap(find.text('RU / EN'));
       await tester.pump();
       final passwordField = find.widgetWithText(TextField, 'Store passphrase');
+      await waitFor(passwordField);
+      await tester.enterText(passwordField, password);
+      await tester.tap(find.text('Unlock profile'));
+      // Resume before the pending filesystem / SQLCipher work completes.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await waitFor(find.text('Unlock profile'));
+      expect(tester.widget<TextField>(passwordField).controller!.text, isEmpty);
+      expect(find.byType(DesktopChatSplit), findsNothing);
       for (int cycle = 0; cycle < 2; cycle++) {
         await waitFor(passwordField);
         await tester.enterText(passwordField, password);

@@ -72,6 +72,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   final archiveEvents = StreamController<ArchiveEvent>.broadcast(sync: true);
   bool concealed = false;
   int systemLockEpoch = 0;
+  int hiddenEpoch = 0;
   bool nativeLockFailed = false;
   final navigator = GlobalKey<NavigatorState>();
   bool savingBackgroundLock = false;
@@ -130,6 +131,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      hiddenEpoch++;
+      if (store == null) {
+        pass.clear();
+        showUnlockPassword = false;
+      }
       closeInlineMedia();
       if (directCall?.active == true) unawaited(directCall!.end());
     }
@@ -407,11 +413,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     NativeClient? opening;
     final selectedPath = path.text.trim();
     final lockEpoch = systemLockEpoch;
+    final visibleEpoch = hiddenEpoch;
     bool canFinishUnlock() {
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       return mounted &&
           selectedPath == path.text.trim() &&
           lockEpoch == systemLockEpoch &&
+          // OS credential prompts may temporarily cover the application.
+          (biometric == BiometricAction.unlock || visibleEpoch == hiddenEpoch) &&
           lifecycle != AppLifecycleState.paused &&
           lifecycle != AppLifecycleState.hidden &&
           lifecycle != AppLifecycleState.detached;
