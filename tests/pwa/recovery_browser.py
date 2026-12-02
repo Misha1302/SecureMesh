@@ -62,6 +62,28 @@ def exercise(app_origin, api_port, pin, lost_reset_reply=False):
         expect(original.locator("#conversations")).to_be_visible(timeout=20_000)
         assert old_sessions and old_sessions[-1]["trustState"] == "DEVICE_TRUSTED"
 
+        if not lost_reset_reply:
+            duplicate = browser.new_context().new_page()
+            duplicate.goto(app_origin + "/app/profile.html")
+            live.create_profile(duplicate, username, new_password)
+            duplicate.locator("#register [name=email]").fill(email)
+            duplicate.locator("#register button").click()
+            expect(duplicate.locator("#verify")).to_contain_text("Если имя или почта уже использовались")
+            duplicate.locator("#existing-account summary").click()
+            password_field = duplicate.locator("#existing-login [name=password]")
+            password_field.fill(new_password)
+            with duplicate.expect_response(lambda r: r.url.endswith("/v2/auth/login")) as rejected:
+                duplicate.locator("#existing-login button").click()
+            assert rejected.value.status == 401
+            expect(duplicate.locator("#verify")).to_be_visible()
+            password_field.fill(old_password)
+            with duplicate.expect_response(lambda r: r.url.endswith("/v2/auth/login")) as signed_in:
+                duplicate.locator("#existing-login button").click()
+            assert signed_in.value.json()["trustState"] == "DEVICE_PENDING_TRUST"
+            expect(duplicate.locator("#notice")).to_contain_text("Подтвердите новое устройство")
+            expect(duplicate.locator("#conversations")).to_be_hidden()
+            duplicate.context.close()
+
         replacement = browser.new_context().new_page()
         replacement.set_default_timeout(25_000)
         replacement.on("request", lambda request: recovery_requests.append(request.post_data_json)

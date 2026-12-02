@@ -80,7 +80,14 @@
           ><label id="passkey-register" hidden><input name="withPasskey" type="checkbox" checked />Создать ключ доступа после подтверждения почты</label>
           <button>Зарегистрироваться</button>
         </form>
+        <details id="existing-account" hidden><summary>Уже есть аккаунт? Войти с паролем</summary>
+          <form id="existing-login">
+            <label>Пароль аккаунта<input name="password" type="password" required autocomplete="current-password" maxlength="256"></label>
+            <button>Войти в существующий аккаунт</button>
+          </form>
+        </details>
         <form id="verify" hidden>
+          <p>Для нового аккаунта проверьте почту и папку «Спам». Код действует 30 минут. Если имя или почта уже использовались, новое письмо при регистрации не придёт. Войдите в существующий аккаунт или восстановите доступ.</p>
           <label
             >Код из письма<input
               name="code"

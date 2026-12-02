@@ -755,6 +755,7 @@ function layout() {
   byId("login").querySelector("button").textContent = supports && state.bootstrapCredential
     ? "Создать ключ доступа и войти" : "Войти на этом устройстве";
   show("register", !stage && !state.userId);
+  show("existing-account", !state.userId && (!stage || stage === "registered"));
   show("verify", !state.userId && ["registered", "verifying"].includes(stage));
   show("resend-verification", !state.userId && ["registered", "verifying"].includes(stage));
   show("recovery", !signedIn);
@@ -1383,7 +1384,7 @@ bind(byId("entry"), async () => {
     throw err;
   }
 });
-for (const id of ["register", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
+for (const id of ["register", "existing-login", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
   const form = byId(id);
   bind(form, async () => {
     const current = opened,
@@ -1396,7 +1397,14 @@ for (const id of ["register", "verify", "resend-verification", "recovery-request
         state.displayName,
         current.supportsPasskeySignup && form.elements.withPasskey.checked,
       );
-      notice("Введите код из письма.");
+      notice("Запрос обработан. Если это ваш первый аккаунт, введите код из письма.");
+    } else if (id === "existing-login") {
+      const password = form.elements.password.value;
+      form.reset();
+      await current.account.signInExisting(password);
+      if (opened !== current) return;
+      notice(current.handle.state.trustState === "DEVICE_TRUSTED"
+        ? "Вход выполнен." : "Вход выполнен. Подтвердите новое устройство для доступа к чатам.");
     } else if (id === "verify") {
       try {
         await current.account.verify(form.elements.code.value);

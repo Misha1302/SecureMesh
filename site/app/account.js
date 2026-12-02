@@ -352,7 +352,7 @@ export function createAccount(ctx) {
     });
   }
 
-  async function login(password, withPasskey = false) {
+  async function login(password, withPasskey = false, explicitExistingAccount = false) {
     require(!authenticating && !enrolling, "SIGN_IN_BUSY");
     authenticating = true;
     try {
@@ -361,6 +361,8 @@ export function createAccount(ctx) {
       const binding = principal(state);
       const existing = binding.userId !== null;
       const canEnroll = state.registrationStage === "verified" || state.registrationStage === "verifying";
+      const existingPasswordLogin = explicitExistingAccount && typeof password === "string" && password.length > 0 &&
+        !existing && (!state.registrationStage || state.registrationStage === "registered");
       let response;
       if (withPasskey) {
         const {challengeId, publicKey} = await exchange("/v2/auth/passkeys/login/options", {
@@ -375,7 +377,7 @@ export function createAccount(ctx) {
         stillBound(ctx.state(), binding);
         response = await exchange("/v2/auth/passkeys/login/finish", {challengeId, credential: assertion.toJSON(), proof});
       } else {
-        require(existing || canEnroll || isId(state.recoveryAttempt), "EMAIL_VERIFICATION_REQUIRED");
+        require(existing || canEnroll || existingPasswordLogin || isId(state.recoveryAttempt), "EMAIL_VERIFICATION_REQUIRED");
         const challenge = await exchange("/v1/auth/challenge", {
           username: binding.username, deviceId: binding.deviceId,
         });
@@ -406,9 +408,9 @@ export function createAccount(ctx) {
         draft.userId = me.userId;
         draft.trustState = me.trustState;
         draft.session = session;
-        if (withPasskey || state.recoveryAttempt) delete draft.bootstrapCredential;
+        if (withPasskey || state.recoveryAttempt || existingPasswordLogin) delete draft.bootstrapCredential;
         if (!existing) {
-          require(withPasskey || draft.registrationStage === "verified" || draft.registrationStage === "verifying" ||
+          require(withPasskey || (existingPasswordLogin && draft.registrationStage === state.registrationStage) || draft.registrationStage === "verified" || draft.registrationStage === "verifying" ||
             (isId(state.recoveryAttempt) && state.recoveryAttempt === draft.recoveryAttempt), "REGISTRATION_CHANGED");
           draft.registrationStage = "verified";
           draft.enrollmentVerified = !withPasskey && draft.registrationOrigin === "verified-email" &&
@@ -576,5 +578,5 @@ export function createAccount(ctx) {
     await api("/v1/auth/session/activity", undefined, "POST");
   }
 
-  return { enrollPasskey, close: () => lifetime.abort(), register, resendVerification, verify, requestRecovery, completeRecovery, login, logout, api, apiBytes, activity };
+  return { enrollPasskey, close: () => lifetime.abort(), register, resendVerification, verify, requestRecovery, completeRecovery, login, signInExisting: password => login(password, false, true), logout, api, apiBytes, activity };
 }
