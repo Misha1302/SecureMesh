@@ -746,7 +746,8 @@ function layout() {
   show("pending-help", signedIn && !trusted);
   show("passkey-reauth-settings", trusted && supports);
   show("password-reauth", !state?.bootstrapCredential);
-  show("different-password", !!state?.userId && !state?.bootstrapCredential);
+  show("different-password", !!state && (state.recoveryAttempt || (state.userId && !state.bootstrapCredential)));
+  show("recovery-uncertain", !!state?.recoveryAttempt);
   if (!state) return;
   byId("account-name").textContent =
     state.displayName + " · @" + state.username;
@@ -759,7 +760,7 @@ function layout() {
   show("recovery", !signedIn);
   show(
     "login",
-    Boolean(state.userId || ["verifying", "verified"].includes(stage)),
+    Boolean(state.userId || state.recoveryAttempt || ["verifying", "verified"].includes(stage)),
   );
   if (trusted) {
     offerLinkedPeer();
@@ -1413,7 +1414,11 @@ for (const id of ["register", "verify", "resend-verification", "recovery-request
     } else if (id === "recovery-complete") {
       const secret = form.elements.newPassword.value || undefined;
       form.elements.newPassword.value = "";
-      await current.account.completeRecovery(form.elements.code.value, secret);
+      try {
+        await current.account.completeRecovery(form.elements.code.value, secret);
+      } finally {
+        if (opened === current) layout();
+      }
       form.reset();
       notice("Пароль аккаунта восстановлен. Теперь войдите на этом устройстве.");
     } else {

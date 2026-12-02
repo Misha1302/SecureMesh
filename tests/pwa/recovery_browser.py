@@ -38,7 +38,7 @@ def browser_args(api_port, pin):
         f"--ignore-certificate-errors-spki-list={pin}"]
 
 
-def exercise(app_origin, api_port, pin):
+def exercise(app_origin, api_port, pin, lost_reset_reply=False):
     username = "recover_" + uuid.uuid4().hex[:16]
     email = username + "@securemesh.test"
     old_password = secrets.token_urlsafe(25)
@@ -77,8 +77,23 @@ def exercise(app_origin, api_port, pin):
         expect(replacement.locator("#notice")).to_contain_text("Если адрес подтверждён")
         token = recovery_token(email)
         replacement.locator("#recovery-complete [name=code]").fill(token)
+        if lost_reset_reply:
+            replacement.evaluate("""() => {
+              const send = window.fetch;
+              window.fetch = async (...args) => {
+                const reply = await send(...args);
+                if (reply.ok && new URL(reply.url).pathname.endsWith('/recovery/complete')) {
+                  window.fetch = send;
+                  throw new TypeError('Fixture dropped reset confirmation');
+                }
+                return reply;
+              };
+            }""")
         replacement.locator("#recovery-complete button").click()
-        expect(replacement.locator("#notice")).to_contain_text("Пароль аккаунта восстановлен")
+        if lost_reset_reply:
+            expect(replacement.locator("#recovery-uncertain")).to_be_visible()
+        else:
+            expect(replacement.locator("#notice")).to_contain_text("Пароль аккаунта восстановлен")
         assert recovery_requests and recovery_requests[-1]["username"] == username
         assert recovery_requests[-1]["token"] == token
         assert set(recovery_requests[-1]) == {"username", "token", "credential"}
@@ -87,6 +102,9 @@ def exercise(app_origin, api_port, pin):
         replacement.locator("#login button").click()
         expect(replacement.locator("#notice")).to_contain_text("ожидает независимой проверки")
         assert replacement.locator("#conversations").is_hidden()
+        expect(replacement.locator("#recovery-uncertain")).to_be_hidden()
+        if lost_reset_reply:
+            print("PASS new device recovered account-only access after losing the reset confirmation")
         assert new_sessions and new_sessions[-1]["trustState"] == "DEVICE_PENDING_TRUST"
 
         old_status = original.evaluate("""async token => (await fetch(
@@ -141,4 +159,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="securemesh-recovery-pwa-") as directory, live.postgres_database() as connection:
         with live.origins(Path(directory), connection) as (app_origin, api_port, pin):
             exercise(app_origin, api_port, pin)
+            exercise(app_origin, api_port, pin, lost_reset_reply=True)
     print("Chromium PWA recovery reset a v2 credential, invalidated the previous session, and let the pending device end its session while private conversations stayed blocked")

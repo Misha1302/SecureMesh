@@ -252,7 +252,7 @@ export function createAccount(ctx) {
     const credential = ctx.state().bootstrapCredential ?? await ctx.derive(apiOrigin, name, password);
     decodeBase64(credential, 32);
     stillBound(ctx.state(), binding);
-    await exchange("/v2/auth/register", { username: name, email: email.trim(), displayName: display.trim(), credential,
+    await exchange(ctx.state().bootstrapCredential ? "/v2/auth/passkeys/register" : "/v2/auth/register", { username: name, email: email.trim(), displayName: display.trim(), credential,
       ...(ctx.state().bootstrapCredential && {bootstrapOnly: true}) });
     await ctx.update((draft) => {
       stillBound(draft, binding);
@@ -318,10 +318,11 @@ export function createAccount(ctx) {
     // Record recovery before dispatch: a lost response cannot turn a reset into
     // evidence that this local device verified a newly registered account.
     const attempt = crypto.randomUUID();
-    let priorOrigin;
+    let priorOrigin, priorAttempt;
     await ctx.update((draft) => {
       stillBound(draft, binding);
       priorOrigin = draft.registrationOrigin;
+      priorAttempt = draft.recoveryAttempt;
       if (!binding.userId) draft.registrationOrigin = "recovery";
       draft.recoveryAttempt = attempt;
     });
@@ -334,7 +335,8 @@ export function createAccount(ctx) {
         await ctx.update((draft) => {
           stillBound(draft, binding);
           if (draft.recoveryAttempt !== attempt) return;
-          delete draft.recoveryAttempt;
+          if (priorAttempt === undefined) delete draft.recoveryAttempt;
+          else draft.recoveryAttempt = priorAttempt;
           if (priorOrigin === undefined) delete draft.registrationOrigin;
           else draft.registrationOrigin = priorOrigin;
         });
@@ -373,7 +375,7 @@ export function createAccount(ctx) {
         stillBound(ctx.state(), binding);
         response = await exchange("/v2/auth/passkeys/login/finish", {challengeId, credential: assertion.toJSON(), proof});
       } else {
-        require(existing || canEnroll, "EMAIL_VERIFICATION_REQUIRED");
+        require(existing || canEnroll || isId(state.recoveryAttempt), "EMAIL_VERIFICATION_REQUIRED");
         const challenge = await exchange("/v1/auth/challenge", {
           username: binding.username, deviceId: binding.deviceId,
         });
@@ -381,7 +383,7 @@ export function createAccount(ctx) {
         stillBound(ctx.state(), binding);
         const proof = await ctx.run("sign", { payload: challenge.payload });
         decodeBase64(proof?.signature, 64);
-        const credential = password === undefined && state.bootstrapCredential
+        const credential = password === undefined && state.bootstrapCredential && !state.recoveryAttempt
             ? state.bootstrapCredential : await ctx.derive(apiOrigin, binding.username, password);
         decodeBase64(credential, 32);
         stillBound(ctx.state(), binding);
@@ -404,13 +406,15 @@ export function createAccount(ctx) {
         draft.userId = me.userId;
         draft.trustState = me.trustState;
         draft.session = session;
-        if (withPasskey) delete draft.bootstrapCredential;
+        if (withPasskey || state.recoveryAttempt) delete draft.bootstrapCredential;
         if (!existing) {
-          require(withPasskey || draft.registrationStage === "verified" || draft.registrationStage === "verifying", "REGISTRATION_CHANGED");
+          require(withPasskey || draft.registrationStage === "verified" || draft.registrationStage === "verifying" ||
+            (isId(state.recoveryAttempt) && state.recoveryAttempt === draft.recoveryAttempt), "REGISTRATION_CHANGED");
           draft.registrationStage = "verified";
           draft.enrollmentVerified = !withPasskey && draft.registrationOrigin === "verified-email" &&
             me.trustState === "DEVICE_TRUSTED";
         }
+        if (state.recoveryAttempt === draft.recoveryAttempt) delete draft.recoveryAttempt;
       });
       activityAttempt = -Infinity;
       return me;
