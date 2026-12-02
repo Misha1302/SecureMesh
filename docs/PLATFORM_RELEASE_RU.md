@@ -15,6 +15,12 @@
 3. Запустите `scripts/build-android-release.sh`. Gradle собирает библиотеку для arm64-v8a, armeabi-v7a и x86_64. Скрипт сверяет подпись APK и наличие трёх нативных библиотек для каждой архитектуры, затем выводит хеш. Результат находится в `apps/client_flutter/build/app/outputs/flutter-apk/app-release.apk`.
 4. Установите проверенный APK на телефон и выполните сценарии входа, записи в локальную базу, перезапуска и отправки через TLS. Лабораторный сертификат не даёт права заменить уже установленный клиент издателя.
 
+### Связь приложения с доменом для passkey
+
+Сборка поддерживает Credential Manager на Android 9 и новее. Для включения укажите `SECUREMESH_PASSKEY_RP_ID` при сборке APK. Значение — точное DNS-имя стороны, которая проверяет passkey. Без значения регистрации и входа через Android passkey в этой сборке нет.
+
+Для выпуска владелец подтверждает домен и сертификат подписи распространяемого APK. На HTTPS-домене RP файл `/.well-known/assetlinks.json` должен связывать `delegate_permission/common.get_login_creds` с идентификатором приложения и SHA-256 этого сертификата. При использовании Play App Signing нужен сертификат подписи приложения. В API `Passkeys__Origin` задаёт точный HTTPS origin. Каждый разрешённый сертификат задаётся отдельно через `Passkeys__AndroidOrigins__0`, `Passkeys__AndroidOrigins__1` и т. д. Значение имеет вид `android:apk-key-hash:` и SHA-256 сертификата в base64url без заполнения. По умолчанию список пуст. [Инструкция Android по Digital Asset Links](https://developer.android.com/identity/credential-manager/prerequisites) · [Привязка origin к подписи приложения](https://developer.android.com/identity/passkeys/create-passkeys).
+
 ## Windows x64
 
 На Windows x64 со средствами сборки Visual Studio C++, CMake, Perl, Rust/MSVC и Flutter выполните `flutter build windows --release` из `apps/client_flutter`. Копируйте весь каталог `build/windows/x64/runner/Release`. Cargo собирает DLL для x86_64-pc-windows-msvc, CMake включает её рядом с exe. Запуск и установка требуют проверки на Windows. Подпись Authenticode в эту сборочную конфигурацию не входит.
