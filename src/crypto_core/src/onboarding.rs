@@ -107,6 +107,7 @@ pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Va
             setup["email"] = json!(email);
             setup["displayName"] = json!(display);
             setup["uncertain"] = json!(true);
+            setup["firstAttempt"] = json!(!prior);
             set_meta(db, DRAFT, &draft.to_string())?;
             return Ok(json!({"priorUncertain":prior}));
         }
@@ -116,7 +117,12 @@ pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Va
                 s(setup, "stage")? == "register",
                 "registration already submitted"
             );
+            ensure!(
+                setup["firstAttempt"] == true,
+                "registration outcome uncertain"
+            );
             setup["uncertain"] = json!(false);
+            setup["firstAttempt"] = json!(false);
         }
         "onboarding_passkey_stage" => {
             let from = s(&draft["passkeyRegistration"], "stage")?;
@@ -241,6 +247,63 @@ pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Va
 #[cfg(test)]
 mod credential_tests {
     use super::*;
+
+    #[test]
+    fn ambiguous_registration_preserves_fields_but_a_conclusive_rejection_allows_correction() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE app_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            .unwrap();
+        let device = "426d7703-84bc-4c8f-bcf6-177d3812223f";
+        let registration = json!({
+            "endpoint":"https://example.org", "username":"alice", "registeredHere":false,
+            "credentialVersion":2, "passkeyRegistration":{
+                "email":"first@example.org", "displayName":"Alice", "credential":B64.encode([7u8;32])
+            }
+        });
+        prepare(&db, &registration, device).unwrap();
+        let mut attempt = json!({"op":"onboarding_passkey_register_attempt","displayName":"Alice","email":"first@example.org"});
+        assert_eq!(
+            execute(&db, &attempt, device).unwrap()["priorUncertain"],
+            false
+        );
+        let before = optional_meta(&db, DRAFT).unwrap().unwrap();
+        execute(
+            &db,
+            &json!({"op":"onboarding_passkey_register_rejected"}),
+            device,
+        )
+        .unwrap();
+        attempt["email"] = json!("fixed@example.org");
+        assert_eq!(
+            execute(&db, &attempt, device).unwrap()["priorUncertain"],
+            false
+        );
+        let after = optional_meta(&db, DRAFT).unwrap().unwrap();
+        assert_eq!(after["deviceId"], before["deviceId"]);
+        assert_eq!(
+            after["passkeyRegistration"]["credential"],
+            before["passkeyRegistration"]["credential"]
+        );
+        assert_eq!(after["passkeyRegistration"]["email"], "fixed@example.org");
+        assert_eq!(
+            execute(&db, &attempt, device).unwrap()["priorUncertain"],
+            true
+        );
+        attempt["email"] = json!("another@example.org");
+        assert!(execute(&db, &attempt, device).is_err());
+        assert!(execute(
+            &db,
+            &json!({"op":"onboarding_passkey_register_rejected"}),
+            device
+        )
+        .is_err());
+        assert!(execute(
+            &db,
+            &json!({"op":"onboarding_passkey_stage","stage":"enroll"}),
+            device
+        )
+        .is_err());
+    }
 
     #[test]
     fn argon2id_v2_matches_reference_with_exact_utf8_and_spacing() {
