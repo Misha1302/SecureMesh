@@ -2,7 +2,7 @@
 
 The primary API and PWA went live at nodata-messenger.online from revision `54433ebb3d2f`. The operator retained the previous release and verified restoration after migration. [Deployment verification](../reports/evidence/nodata-deployment-20261202.txt)
 
-The deployment templates are under review. PRODUCTION_APPROVED=true by explicit owner exception for the integrated candidate. Mandatory checks and the independent audit are still open. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Production startup validates an explicit ingress address, HTTPS origin, restricted file-backed database and mail secrets, persistent server keys and the native KeyPackage validator.
+The deployment templates are under review. The current candidate has PRODUCTION_APPROVED=false. PR #12 records the exception for the December 2 deployment. Mandatory checks and the independent audit are still open. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Production startup validates an explicit ingress address, HTTPS origin, restricted file-backed database and mail secrets, persistent server keys and the native KeyPackage validator.
 
 Before deployment: complete required M0–M7 functionality/gates; remediate advisories; obtain independent crypto/mobile/infra review; choose host/jurisdiction, domain/TLS, SMTP/abuse contact, push/store credentials, object/backup provider, admin MFA/bootstrap, retention/legal policy and operational ownership. No external credentials are required for local development.
 
