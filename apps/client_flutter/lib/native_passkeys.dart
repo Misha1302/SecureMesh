@@ -29,7 +29,12 @@ class NativePasskeys {
     try {
       checkOwner();
       final origin = await nativePasskeyChannel.invokeMethod<String>('origin');
-      if (origin == null || endpoint.scheme != 'https') return null;
+      if (origin == null ||
+          endpoint.scheme != 'https' ||
+          endpoint.userInfo.isNotEmpty ||
+          endpoint.toString() != endpoint.origin) {
+        return null;
+      }
       final capabilities = await request('$_prefix/capabilities');
       checkOwner();
       if (capabilities is! Map || capabilities['enabled'] != true) return null;
@@ -46,6 +51,7 @@ class NativePasskeys {
           rp.host.isEmpty ||
           rp.userInfo.isNotEmpty ||
           rp.origin != configured ||
+          rp.origin != endpoint.origin ||
           rp.host != capabilities['rpId']) {
         return null;
       }
@@ -60,11 +66,12 @@ class NativePasskeys {
   }
 
   Future<dynamic> _ceremony({
-    required bool enroll,
+    Map<String, dynamic>? enrollmentProfile,
     required Map<String, dynamic> fields,
     required DeviceLoginRequest send,
     required Future<Map<String, dynamic>> Function(String payload) sign,
   }) async {
+    final enroll = enrollmentProfile != null;
     final association = await _rp;
     if (association == null) throw ApiFailure(400, 'PASSKEY_UNAVAILABLE');
     checkOwner();
@@ -86,6 +93,16 @@ class NativePasskeys {
     final uv = enroll && selection is Map
         ? selection['userVerification']
         : options['userVerification'];
+    if (enrollmentProfile != null) {
+      final user = options['user'];
+      if (selection is! Map ||
+          selection['residentKey'] != 'required' ||
+          user is! Map ||
+          user['name'] != enrollmentProfile['username'] ||
+          user['id'] != _userHandle(enrollmentProfile['userId'] as String)) {
+        throw const FormatException('Invalid passkey enrollment');
+      }
+    }
     final challenge = options['challenge'];
     if ((enroll && (relyingParty is! Map || selection is! Map)) ||
         rp != association.host ||
@@ -132,7 +149,6 @@ class NativePasskeys {
   }) async {
     checkReauthenticationOwner(profile, endpoint, identity);
     final session = await _ceremony(
-      enroll: false,
       fields: {
         'username': profile['username'],
         'deviceId': profile['deviceId'],
@@ -148,11 +164,37 @@ class NativePasskeys {
     return checkedReauthenticationSession(profile, session, request);
   }
 
+  // The API uses Guid.ToByteArray() for the WebAuthn user handle (the first
+  // three UUID fields are encoded little-endian).
+  static String _userHandle(String uuid) {
+    final bytes = uuidBytes(uuid);
+    final handle = [
+      ...bytes.sublist(0, 4).reversed,
+      ...bytes.sublist(4, 6).reversed,
+      ...bytes.sublist(6, 8).reversed,
+      ...bytes.sublist(8),
+    ];
+    return base64Url.encode(handle).replaceAll('=', '');
+  }
+
   Future<void> enroll({
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> identity,
     required DeviceLoginRequest authenticated,
     required Future<Map<String, dynamic>> Function(String payload) sign,
   }) async {
-    await _ceremony(enroll: true, fields: {}, send: authenticated, sign: sign);
+    checkReauthenticationOwner(profile, endpoint, identity);
+    if (profile['trustState'] != 'DEVICE_TRUSTED' ||
+        (profile['requiresEnrollment'] == true &&
+            profile['enrollmentVerified'] != true)) {
+      throw ApiFailure(403, 'REAUTHENTICATION_MISMATCH');
+    }
+    await _ceremony(
+      enrollmentProfile: profile,
+      fields: {},
+      send: authenticated,
+      sign: sign,
+    );
     checkOwner();
   }
 }

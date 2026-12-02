@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import 'account_credentials.dart';
 import 'account_setup.dart';
@@ -171,6 +172,7 @@ class _AccountReauthenticationDialogState
       setState(() {
         _working = false;
         _error = switch (failure) {
+          PlatformException(code: 'PASSKEY_CANCELLED') when usePasskey => null,
           ApiFailure(code: 'DEVICE_REFRESH_UNAVAILABLE') => _tr(
             'Для безопасного входа требуется обновление сервера.',
             'The server needs an update before you can sign in securely.',

@@ -1272,7 +1272,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       return;
     }
     setState(() => enrollingPasskey = true);
-    Future<void> create() => keys.enroll(
+    Future<void> create() async => keys.enroll(
+      profile: Map.of(profile!),
+      identity: await crypto('identity'),
       authenticated: (route, {data, token, notFoundCode}) =>
           active.request(route, data: data),
       sign: (payload) => crypto('sign', {'payload': payload}),
@@ -1294,8 +1296,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       messenger.showSnackBar(
         SnackBar(content: Text(tr('Ключ доступа добавлен.', 'Passkey added.'))),
       );
-    } catch (_) {
-      if (!mounted || !identical(session, active)) return;
+    } catch (failure) {
+      if (!mounted ||
+          !identical(session, active) ||
+          failure is PlatformException && failure.code == 'PASSKEY_CANCELLED') {
+        return;
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(

@@ -20,13 +20,14 @@ void main() {
     'identity': profile['deviceId'],
     'public_key': base64.encode(List.filled(32, 1)),
   };
-  late String origin, rp, verification;
+  late String origin, rp, verification, capabilityOrigin;
   late bool active, lockDuringPrompt;
   late List<String> operations;
   late NativePasskeys keys;
 
   setUp(() {
     origin = signer;
+    capabilityOrigin = endpoint.origin;
     rp = endpoint.host;
     verification = 'required';
     active = true;
@@ -49,8 +50,8 @@ void main() {
         if (route.endsWith('/capabilities')) {
           return {
             'enabled': true,
-            'origin': endpoint.origin,
-            'rpId': endpoint.host,
+            'origin': capabilityOrigin,
+            'rpId': Uri.parse(capabilityOrigin).host,
             'androidOrigins': [signer],
           };
         }
@@ -107,6 +108,66 @@ void main() {
     origin = endpoint.origin;
     keys.resetAvailability();
     expect(await keys.available, isTrue);
+  });
+
+  test('a server cannot advertise a different origin to enroll or reauthenticate on either native platform', () async {
+    for (final advertised in [
+      'https://other.example.test',
+      '${endpoint.origin}:9443',
+    ]) {
+      capabilityOrigin = advertised;
+      for (final platformOrigin in [signer, advertised]) {
+        origin = platformOrigin;
+        keys.resetAvailability();
+        expect(await keys.available, isFalse);
+        await expectLater(login(), throwsA(isA<ApiFailure>()));
+        await expectLater(
+          keys.enroll(
+            profile: profile,
+            identity: identity,
+            authenticated: (route, {data, token, notFoundCode}) async =>
+                fail('Unexpected enrollment request'),
+            sign: (_) async => fail('Unexpected signature'),
+          ),
+          throwsA(isA<ApiFailure>()),
+        );
+      }
+    }
+    expect(operations, isEmpty);
+  });
+
+  test('enrollment requires the same account handle, username and discoverable credential policy', () async {
+    final options = <String, dynamic>{
+      'rp': {'id': endpoint.host},
+      'authenticatorSelection': {
+        'userVerification': 'required',
+        'residentKey': 'required',
+      },
+      'challenge': base64Url.encode(List.filled(32, 2)).replaceAll('=', ''),
+      'user': {'name': 'tester', 'id': 'iygbxEVLE0C2UY7-go7FHg'},
+    };
+    Future<void> enroll() => keys.enroll(
+      profile: profile,
+      identity: identity,
+      authenticated: (route, {data, token, notFoundCode}) async {
+        expect(route, '/v2/auth/passkeys/enroll/options');
+        return {'challengeId': 'sealed', 'publicKey': options};
+      },
+      sign: (_) async => fail('Unexpected signature'),
+    );
+    options['user']['name'] = 'another';
+    await expectLater(enroll(), throwsFormatException);
+    options['user']['name'] = 'tester';
+    options['user']['id'] = 'another-handle';
+    await expectLater(enroll(), throwsFormatException);
+    options['user']['id'] = 'iygbxEVLE0C2UY7-go7FHg';
+    options['authenticatorSelection']['residentKey'] = 'preferred';
+    await expectLater(enroll(), throwsFormatException);
+    expect(operations, isEmpty);
+    options['authenticatorSelection']['residentKey'] = 'required';
+    lockDuringPrompt = true;
+    await expectLater(enroll(), throwsStateError);
+    expect(operations, ['prompt']);
   });
 
   test('foreign RP and optional verification never reach system prompt or signing key', () async {
