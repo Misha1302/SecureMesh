@@ -145,7 +145,7 @@ def render():
     section("Трекер", issues_html + link(f"{WEB}/issues", "Все задачи"))
     template = (ROOT / "tools/owner_dashboard.html").read_text()
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    approval = "Выпуск не разрешён" if product["productionApproved"] is False else "Проверьте решение владельца"
+    approval = "Выпуск не разрешён" if product["productionApproved"] is False else escape(product["productionApprovalNote"])
     return template.replace("{{revision}}", link(f"{WEB}/commit/{head}", head[:9])).replace(
         "{{generated}}", stamp).replace("{{approval}}", approval).replace("{{sections}}", "".join(content))
 
