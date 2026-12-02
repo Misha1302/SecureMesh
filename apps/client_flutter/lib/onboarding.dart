@@ -728,8 +728,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                       Text(
                         step == 1
                             ? tr(
-                                'Проверьте почту ${email.text.trim()} и папку «Спам». Код действует 30 минут.',
-                                'Check ${email.text.trim()} and your spam folder. The code is valid for 30 minutes.',
+                                'Для нового аккаунта проверьте почту ${email.text.trim()} и папку «Спам». Код действует 30 минут. Если имя или почта уже использовались, новое письмо при регистрации не придёт. Войдите или восстановите доступ.',
+                                'For a new account, check ${email.text.trim()} and your spam folder. The code is valid for 30 minutes. If the username or email was used before, registering again will not send another email. Sign in or recover your account.',
                               )
                             : step == 2
                             ? resuming || draft != null
@@ -994,6 +994,30 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           onPressed: busy ? null : resendVerification,
                           child: Text(
                             tr('Запросить новый код', 'Request a new code'),
+                          ),
+                        ),
+                      if (step == 1)
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  Navigator.of(context)
+                                      .pushReplacement<void, void>(
+                                        MaterialPageRoute(
+                                          builder: (_) => AccountOnboarding(
+                                            signIn: true,
+                                            russian: ru,
+                                            defaultServer: endpoint.text,
+                                            onReady: widget.onReady,
+                                          ),
+                                        ),
+                                      );
+                                },
+                          child: Text(
+                            tr(
+                              'Уже есть аккаунт? Войти',
+                              'Already registered? Sign in',
+                            ),
                           ),
                         ),
                       if (step == 1 && resendRequested)
