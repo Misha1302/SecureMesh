@@ -174,9 +174,9 @@ public static class Identity
 
         foreach (var version in new[] { 1, 2 })
             app.MapPost($"/v{version}/auth/recovery/complete", (AccountRecoveryCompletion input,
-                NpgsqlDataSource db, CancellationToken cancellationToken) => CompleteRecovery(input, db, version, cancellationToken));
+                NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken) => CompleteRecovery(input, db, email, version, cancellationToken));
 
-        async Task<IResult> CompleteRecovery(AccountRecoveryCompletion input, NpgsqlDataSource db,
+        async Task<IResult> CompleteRecovery(AccountRecoveryCompletion input, NpgsqlDataSource db, VerificationEmailQueue email,
             int version, CancellationToken cancellationToken)
         {
             var secret = Passwords.Input(version, input.Password, input.Credential);
@@ -237,6 +237,7 @@ public static class Identity
                 await enrollments.ExecuteNonQueryAsync(cancellationToken);
             await using (var tokens = Sql.Cmd(c, "DELETE FROM email_tokens WHERE user_id=$1", user))
                 await tokens.ExecuteNonQueryAsync(cancellationToken);
+            await email.EnqueueNoticeAsync(c, user, SecurityEmail.RecoveryCompleted, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             return Results.NoContent();
         }

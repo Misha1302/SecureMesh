@@ -82,6 +82,7 @@ def main():
                 '202611280115_ConversationMessageBlockBarrier',
                 '202612020001_DeviceBoundRefresh',
                 '202612020002_AccountPasskeys',
+                '202612020003_AccountNotices',
             ]
             assert result.strip().splitlines() == expected
             # A missing table in this disposable database must produce a bounded diagnostic.

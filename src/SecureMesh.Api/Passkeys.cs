@@ -109,7 +109,7 @@ internal sealed class Passkeys
         return Results.Ok(new { challengeId, publicKey = options });
     }
 
-    private async Task<IResult> Enroll(Enrollment input, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct)
+    private async Task<IResult> Enroll(Enrollment input, HttpContext ctx, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken ct)
     {
         var actor = await Sql.Authenticate(ctx, db);
         var name = input.Name?.Trim() ?? "Passkey";
@@ -142,6 +142,7 @@ internal sealed class Passkeys
             ON CONFLICT DO NOTHING
             """, Guid.NewGuid(), actor.UserId, result.Id, result.PublicKey, name, (long)result.SignCount);
         if (await insert.ExecuteNonQueryAsync(ct) != 1) throw new ApiError(409, "PASSKEY_EXISTS");
+        await email.EnqueueNoticeAsync(c, actor.UserId, SecurityEmail.PasskeysChanged, ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
@@ -219,7 +220,7 @@ internal sealed class Passkeys
         return Results.Ok(new { passkeys });
     }
 
-    private static async Task<IResult> Revoke(Guid id, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct)
+    private static async Task<IResult> Revoke(Guid id, HttpContext ctx, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken ct)
     {
         var actor = await Sql.Authenticate(ctx, db);
         await using var c = await db.OpenConnectionAsync(ct);
@@ -233,6 +234,7 @@ internal sealed class Passkeys
         await revoke.ExecuteNonQueryAsync(ct);
         await using var remove = Sql.Cmd(c, "DELETE FROM account_passkeys WHERE id=$1 AND user_id=$2", id, actor.UserId);
         if (await remove.ExecuteNonQueryAsync(ct) != 1) throw new ApiError(404, "PASSKEY_NOT_FOUND");
+        await email.EnqueueNoticeAsync(c, actor.UserId, SecurityEmail.PasskeysChanged, ct);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }

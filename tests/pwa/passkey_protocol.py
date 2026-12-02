@@ -6,6 +6,9 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.parse
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -53,6 +56,28 @@ def exercise(directory, site, api_port, pin, database):
 
         request("/v1/auth/register", {"username": name, "email": name+"@securemesh.test", "password": password}, status=202)
         request("/v1/auth/verify-email", {"token": live.verification_token(name+"@securemesh.test")}, status=204)
+        def sql(query):
+            db_name = database.split(";Database=")[1].split(";")[0]
+            return subprocess.check_output(["psql","-XAtq","-v","ON_ERROR_STOP=1","-d",db_name], env=live.postgres_environment(),
+                input=query, text=True).strip()
+
+        def notice(subject):
+            search = urllib.parse.urlencode({"query":"to:"+name+"@securemesh.test"})
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                with urllib.request.urlopen(f"{live.MAIL_ORIGIN}/api/v1/search?{search}", timeout=3) as response:
+                    rows = [r for r in json.load(response)["messages"] if r["Subject"] == subject]
+                if rows:
+                    assert len(rows) == 1
+                    with urllib.request.urlopen(f"{live.MAIL_ORIGIN}/api/v1/message/{rows[0]['ID']}", timeout=3) as response:
+                        mail = json.load(response)
+                    assert mail["To"][0]["Address"] == name+"@securemesh.test"
+                    assert not mail["HTML"] and not mail["Attachments"] and "SecureMesh" in mail["Text"]
+                    assert name not in mail["Text"] and trusted.identity not in mail["Text"] and "https://" not in mail["Text"]
+                    return
+                time.sleep(.1)
+            raise AssertionError("Missing account-change notification")
+
         def password_session(secret):
             challenge = request("/v1/auth/challenge", {"username": name, "deviceId": trusted.identity})
             return request("/v1/auth/login", {"username": name, "password": secret, "deviceId": trusted.identity,
@@ -76,11 +101,14 @@ def exercise(directory, site, api_port, pin, database):
             request(prefix+"/enroll/finish", finish, access, status=400)
             return cred
 
+        request("/v1/users/me/security-email", {"enabled":True}, access, method="PUT")
         a = authenticator()
         enroll("Первый ключ")
         cdp.send("WebAuthn.removeVirtualAuthenticator", {"authenticatorId": a})
         authenticator()
         enroll("Второй ключ")
+        notice("SecureMesh: изменены ключи входа")
+        request("/v1/users/me/security-email", {"enabled":False}, access, method="PUT")
         keys = request(prefix, token=access, method="GET")["passkeys"]
         assert [k["name"] for k in keys] == ["Первый ключ", "Второй ключ"]
 
@@ -122,11 +150,17 @@ def exercise(directory, site, api_port, pin, database):
         reset_password = secrets.token_urlsafe(34)
         request("/v1/auth/recovery/request", {"email":name+"@securemesh.test"}, status=202)
         reset_token = live.verification_token(name+"@securemesh.test", "SecureMesh account recovery")
+        sql("UPDATE verification_email_budget SET attempts=60,hour_started_at=date_trunc('hour',now(),'UTC')")
         request("/v1/auth/recovery/complete", {"username":name, "token":reset_token, "password":reset_password}, status=204)
         request(prefix+"/login/finish", before_recovery, status=401)
         request("/v1/users/me", token=access, method="GET", status=401)
         session = password_session(reset_password)
         access = session["accessToken"]
+        # Legacy workers skip the protected notice, and opt-out only cancels optional delivery.
+        request("/v1/users/me/security-email", {"enabled":False}, access, method="PUT")
+        assert sql("SELECT count(*) FROM verification_email_queue WHERE required_notice_owner IS NOT NULL AND credential_hash IS NULL AND next_attempt_at>now() AND notice_due_at<=now()") == "1"
+        sql("UPDATE verification_email_budget SET attempts=1")
+        notice("SecureMesh: доступ к аккаунту восстановлен")
         restored = request(prefix+"/login/finish", assertion(trusted, True))
         rotated = request("/v1/auth/refresh", {"token":restored["refreshToken"]})
         request("/v1/users/me", token=rotated["accessToken"], method="GET")
@@ -135,15 +169,12 @@ def exercise(directory, site, api_port, pin, database):
         request(prefix+"/login/finish", assertion(trusted, True), status=401)
         assert [k["name"] for k in request(prefix, token=access, method="GET")["passkeys"]] == ["Первый ключ"]
         # Explicitly age only the account authentication time on the disposable account.
-        env = live.postgres_environment()
-        db_name = database.split(";Database=")[1].split(";")[0]
-        subprocess.run(["psql","-Xq","-v","ON_ERROR_STOP=1","-d",db_name], env=env, input=
-            "UPDATE sessions SET strong_auth_at=now()-interval '6 minutes' WHERE device_id='"+str(uuid.UUID(trusted.identity))+"';", text=True,check=True)
+        sql("UPDATE sessions SET strong_auth_at=now()-interval '6 minutes' WHERE device_id='"+str(uuid.UUID(trusted.identity))+"'")
         rotated_password = request("/v1/auth/refresh", {"token":session["refreshToken"]})
         access = rotated_password["accessToken"]
         request(prefix+"/enroll/options", {}, access, status=403)
         request(prefix+"/"+keys[0]["id"], token=access, method="DELETE", status=403)
-        print("PASS Chromium CTAP2: two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation")
+        print("PASS Chromium CTAP2: two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation, optional passkey notice and transactional recovery-completion notice")
 
 
 if __name__ == "__main__":
