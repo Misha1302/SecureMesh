@@ -1,10 +1,12 @@
-# Future deployment — NOT READY
+# SecureMesh deployment
 
-The deployment templates are under review. PRODUCTION_APPROVED=true by explicit owner exception for the integrated candidate. Mandatory checks and the independent audit are still open. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Current API intentionally refuses Production startup; do not remove that guard before security/acceptance blockers are resolved.
+The primary API and PWA went live at nodata-messenger.online from revision `54433ebb3d2f`. The operator retained the previous release and verified restoration after migration. [Deployment verification](../reports/evidence/nodata-deployment-20261202.txt)
+
+The deployment templates are under review. PRODUCTION_APPROVED=true by explicit owner exception for the integrated candidate. Mandatory checks and the independent audit are still open. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Production startup validates an explicit ingress address, HTTPS origin, restricted file-backed database and mail secrets, persistent server keys and the native KeyPackage validator.
 
 Before deployment: complete required M0–M7 functionality/gates; remediate advisories; obtain independent crypto/mobile/infra review; choose host/jurisdiction, domain/TLS, SMTP/abuse contact, push/store credentials, object/backup provider, admin MFA/bootstrap, retention/legal policy and operational ownership. No external credentials are required for local development.
 
-Pin reviewed runtime/API image digests; apply compatible migrations, run staging smoke and DB+object recovery, prepare rollback. No production capacity was measured. compose.staging.yaml requires injected reviewed image/config and still hits the production guard. reverse-proxy.conf.template is for later TLS review. Local recovery exercises cover profile privacy, restricted channel data, MLS messages and database-backed encrypted attachments. The public ingress still requires access to the host, a zone export, a trusted certificate and a tested rollback. [Backup and recovery coverage](backups/README.md)
+Pin reviewed runtime/API image digests; apply compatible migrations, run staging smoke and DB+object recovery, prepare rollback. No production capacity was measured. compose.staging.yaml requires an immutable image and the host-specific production configuration. reverse-proxy.conf.template is for later TLS review. Local recovery exercises cover profile privacy, restricted channel data, MLS messages and database-backed encrypted attachments. The live domain passed public HTTPS and registration rejection checks. DNS changes still require a provider zone export. [Backup and recovery coverage](backups/README.md)
 
 ### DNS rollout for registration mail
 
@@ -28,7 +30,7 @@ export VerificationEmail__ApiKeyFile=/run/secrets/securemesh-resend
 make demo
 ```
 
-The API connects to smtp.resend.com on port 587 using mandatory STARTTLS and the SMTP username resend. Resend receives the recipient address and verification code. Restart the API after key rotation. To verify delivery, register a fresh test account with a mailbox you control and submit the code received there. Check delivery status in the Resend Emails dashboard. Production startup remains gated.
+The API connects to smtp.resend.com on port 587 using mandatory STARTTLS and the SMTP username resend. Resend receives the recipient address and verification code. Restart the API after key rotation. To verify delivery, register a fresh test account with a mailbox you control and submit the code received there. Check delivery status in the Resend Emails dashboard. Production requires the mounted Resend secret.
 
 Set `VerificationEmail__MaxAttemptsPerUtcHour` to the same positive value on all API workers that share a database and sender. The default is 60. Initial sends, resends and retries share this persisted cap. Each worker reserves capacity before contacting SMTP, so a timeout or interrupted attempt still counts. When capacity runs out, pending messages keep their existing queue state and retry eligibility until the next UTC hour. Verification codes retain their 30-minute expiration and expired messages are removed. Workers that share the queue need the same persistent ASP.NET Data Protection key directory.
 
@@ -45,7 +47,7 @@ python3 deploy/check-registration-contract.py https://demo.example.org
 
 Use the actual ingress origin for the second command. The probe uses an invalid username and email in each request so the API rejects them before storage or SMTP. It checks that a one-character display name gets past display-name validation and that a control character is rejected with `INVALID_DISPLAY_NAME`. Successful registration, mail delivery and TLS reachability from client networks require their own checks.
 
-If readiness or the contract fails after switching, restore the prior proxy configuration and, after checking migration and persisted credential compatibility, revert to the previous API release. Older releases cannot authenticate accounts created with v2 credentials. Preserve the database and investigate before switching back if v2 accounts may already exist. Production startup remains disabled.
+If readiness or the contract fails after switching, restore the prior proxy configuration and, after checking migration and persisted credential compatibility, revert to the previous API release. Older releases cannot authenticate accounts created with v2 credentials. Preserve the database and investigate before switching back if v2 accounts may already exist. Use the migration and rollback checks below when upgrading an existing deployment.
 
 ## Private blob upload limit
 
@@ -85,3 +87,10 @@ but without 113. Build the current API first.
   --pre-pin /path/to/pre-pin/SecureMesh.Api.dll \
   --pin-only /path/to/pin-only/SecureMesh.Api.dll
 ```
+
+
+### Updating the existing nodata installation
+
+Build the image with `deploy/build-api-image.sh <local-tag>`, package the PWA with `scripts/package-pwa.py <new-directory> --api-origin https://nodata-messenger.online`, and verify its SHA256SUMS. Set `Passkeys__Origin=https://nodata-messenger.online` for account passkeys. The production process reports the operator's `PRODUCTION_APPROVED` setting in its local liveness response. Preserve the existing Data Protection discriminator, state volume, sender identity and database role.
+
+For the 33-to-37 migration, run `python3 tests/integration/production_image.py <candidate-image> <active-image-id>` on synthetic state. It exercises both images against the same disposable database, including restarting the previous binary on the upgraded schema. A live upgrade also requires a verified restore rehearsal and a write-free cutover window. The existing operator rejects schema changes during its ordinary update. After accepting writes on the new version, restoring the pre-update snapshot would discard subsequent messages.
