@@ -114,6 +114,21 @@ def exercise(app_origin, api_port, pin):
           {headers: {Authorization: `Bearer ${token}`}, cache: "no-store"})).status""",
           new_sessions[-1]["accessToken"])
         assert logged_out == 401, logged_out
+        # Reopen the original vault with its unchanged local secret, then enter the
+        # new account password without replacing the original device identity.
+        original.reload()
+        original.locator("#password").fill(old_password)
+        original.locator("#enter").click()
+        expect(original.locator("#login")).to_be_visible(timeout=25_000)
+        original.locator("#different-password summary").click()
+        original.locator("#login [name=accountPassword]").fill(new_password)
+        with original.expect_response(lambda r: r.url.endswith("/v2/auth/reauthenticate")) as reauth:
+            original.locator("#login button").click()
+        assert reauth.value.ok, reauth.value.status
+        resumed = reauth.value.json()
+        assert resumed["deviceId"] == old_sessions[-1]["deviceId"] and resumed["trustState"] == "DEVICE_TRUSTED"
+        expect(original.locator("#conversations")).to_be_visible()
+        print("PASS saved vault reopened after password reset on another device; original trusted device ID retained")
         browser.close()
 
 

@@ -10,7 +10,7 @@ import {
   exportBackup,
   maxBackupLength,
 } from "./vault.js";
-import { createAccount, apiOrigin, deviceFingerprint } from "./account.js";
+import { createAccount, apiOrigin, deviceFingerprint, passkeysAvailable } from "./account.js";
 import { createMessenger } from "./messenger.js";
 import { privatePhotoControl } from "./private-image.js";
 import { findHistory, historyPage, matchesHistory, searchText, timelinePageSize } from "./history-search.js";
@@ -39,12 +39,14 @@ const codes = {
   CONVERSATION_MESSAGES_BLOCKED: "Доставка сообщений в этом чате приостановлена. Очередь сохранена.",
   "handoff-unavailable": "Браузер не может защитить отправку между вкладками.",
   NETWORK_UNAVAILABLE:
-    "Нет соединения с совместимым сервером. Проверьте сеть и доступность API.",
+    "Не удалось соединиться с сервером. Проверьте подключение и повторите попытку.",
   INVALID_TOKEN: "Не удалось подтвердить код.",
   INVALID_RECOVERY: "Код восстановления недействителен, истёк или уже использован.",
   INVALID_EMAIL: "Укажите адрес почты для восстановления.",
   INVALID_DISPLAY_NAME: "Проверьте имя профиля.",
   INVALID_CREDENTIALS: "Проверьте пароль и подтверждение почты.",
+  REAUTHENTICATION_REQUIRED: "Подтвердите вход заново. Затем повторите действие с ключом.",
+  PASSKEY_CANCELLED: "Действие с ключом доступа отменено. Можно повторить или войти другим способом.",
   SESSION_REQUIRED: "Войдите в аккаунт ещё раз.",
   SESSION_EXPIRED: "Срок сессии истёк. Очередь сохранена.",
   attachment: "Вложение не удалось подготовить или открыть. Проверьте формат, размер файла и очередь отправки.",
@@ -56,8 +58,9 @@ const codes = {
   crypto: "Криптографическая проверка не пройдена. Действие остановлено.",
 };
 function errorMessage(error) {
+  if (error.name === "NotAllowedError" || error.name === "AbortError") return codes.PASSKEY_CANCELLED;
   return error.status === 404
-    ? "На сервере отсутствует нужный маршрут API. Проверьте версию сервера."
+    ? "Эта операция недоступна на сервере."
     : (codes[error.code] ??
         "Не удалось завершить действие. Проверьте данные и повторите попытку.");
 }
@@ -103,6 +106,9 @@ function attach(handle, worker) {
     muteWrites: new Set(),
   };
   opened = instance;
+  passkeysAvailable().then(available => {
+    if (opened === instance) { instance.supportsPasskeys = available; layout(); }
+  });
   renewIdleLock();
   let tail = Promise.resolve();
   let timer;
@@ -203,8 +209,8 @@ function attach(handle, worker) {
       };
       return handoffVault(handle, () => check(inspect), send).catch(handleConflict);
     },
-    derive: (endpoint, username) =>
-      worker.call({ type: "derive", args: [endpoint, username] }),
+    derive: (endpoint, username, password) =>
+      worker.call({ type: "derive", args: [endpoint, username, password] }),
     run: (op, fields = {}, mutate) =>
       change(async (draft) => {
         const { snapshot, result } = await worker.call({
@@ -482,11 +488,14 @@ function lock() {
   disposePhotoControls(current);
   stopWatchingUnread();
   current?.mesh.stop();
+  current?.account.close();
   current?.worker.stop();
   current?.close();
   selected = null;
   directory = {};
   for (const form of document.forms) form.reset();
+  byId("passkey-items").replaceChildren();
+  byId("passkey-list").open = false;
   for (const id of [
     "requests",
     "chat-list",
@@ -726,14 +735,24 @@ function layout() {
     byId("security-email-status").textContent = "";
     show("security-email-retry", false);
   }
+  const supports = !!opened?.supportsPasskeys;
+  show("passkey-settings", trusted && supports);
+  show("passkey-register", supports);
+  show("passkey-login", !!state && supports && !signedIn && !state.bootstrapCredential);
+  show("passkey-setup-hint", trusted && !!state?.bootstrapCredential);
+  show("pending-help", signedIn && !trusted);
+  show("passkey-reauth-settings", trusted && supports && !state?.bootstrapCredential);
+  show("different-password", !!state?.userId && !state?.bootstrapCredential);
   if (!state) return;
   byId("account-name").textContent =
     state.displayName + " · @" + state.username;
   const stage = state.registrationStage;
+  byId("login").querySelector("button").textContent = supports && state.bootstrapCredential
+    ? "Создать ключ доступа и войти" : "Войти на этом устройстве";
   show("register", !stage && !state.userId);
   show("verify", !state.userId && ["registered", "verifying"].includes(stage));
   show("resend-verification", !state.userId && ["registered", "verifying"].includes(stage));
-  show("recovery", !state.userId);
+  show("recovery", !signedIn);
   show(
     "login",
     Boolean(state.userId || ["verifying", "verified"].includes(stage)),
@@ -1370,6 +1389,7 @@ for (const id of ["register", "verify", "resend-verification", "recovery-request
         form.elements.email.value,
         undefined,
         state.displayName,
+        current.supportsPasskeys && form.elements.withPasskey.checked,
       );
       notice("Введите код из письма.");
     } else if (id === "verify") {
@@ -1387,11 +1407,20 @@ for (const id of ["register", "verify", "resend-verification", "recovery-request
       await current.account.requestRecovery(form.elements.email.value);
       notice("Если адрес подтверждён, письмо с кодом восстановления отправлено.");
     } else if (id === "recovery-complete") {
-      await current.account.completeRecovery(form.elements.code.value);
+      const secret = form.elements.newPassword.value || undefined;
+      form.elements.newPassword.value = "";
+      await current.account.completeRecovery(form.elements.code.value, secret);
       form.reset();
       notice("Пароль аккаунта восстановлен. Теперь войдите на этом устройстве.");
     } else {
-      await current.account.login();
+      const secret = form.elements.accountPassword.value || undefined;
+      form.elements.accountPassword.value = "";
+      await current.account.login(secret);
+      if (opened !== current) return;
+      if (current.supportsPasskeys && current.handle.state.bootstrapCredential && current.handle.state.enrollmentVerified) {
+        layout();
+        await current.account.enrollPasskey("Первый ключ доступа");
+      }
       notice(
         current.handle.state.enrollmentVerified
           ? "Вход выполнен."
@@ -1404,6 +1433,60 @@ for (const id of ["register", "verify", "resend-verification", "recovery-request
     }
   });
 }
+async function refreshPasskeys(current) {
+  const list = byId("passkey-items");
+  const {passkeys} = await current.account.api("/v2/auth/passkeys");
+  if (opened !== current) return;
+  list.replaceChildren();
+  if (!passkeys.length) list.append(element("li", "Нет сохранённых ключей."));
+  for (const key of passkeys) {
+    const row = element("li");
+    const button = element("button", "Отозвать");
+    button.type = "button";
+    button.onclick = async () => {
+      if (opened !== current || !window.confirm("Отозвать ключ «" + key.name + "»?")) return;
+      button.disabled = true;
+      try {
+        await current.account.api("/v2/auth/passkeys/" + encodeURIComponent(key.id), undefined, "DELETE");
+        if (opened === current) await refreshPasskeys(current);
+      } catch (error) {
+        if (opened === current) notice(errorMessage(error));
+      } finally { button.disabled = false; }
+    };
+    row.append(document.createTextNode(key.name + " "), button);
+    list.append(row);
+  }
+}
+byId("passkey-list").ontoggle = () => {
+  const current = opened;
+  if (current && byId("passkey-list").open) refreshPasskeys(current).catch(error => {
+    if (opened === current) notice(errorMessage(error));
+  });
+};
+bind(byId("passkey-enroll"), async () => {
+  const current = opened, form = byId("passkey-enroll");
+  await current.account.enrollPasskey(form.elements.name.value.trim());
+  if (opened !== current) return;
+  form.reset();
+  layout();
+  notice("Ключ доступа сохранён.");
+  if (byId("passkey-list").open) await refreshPasskeys(current);
+});
+bind(byId("password-reauth"), async () => {
+  const current = opened, input = byId("password-reauth").elements.accountPassword;
+  const password = input.value;
+  input.value = "";
+  await current.account.login(password);
+  if (opened === current) notice("Вход подтверждён.");
+});
+for (const id of ["passkey-login", "passkey-reauth"]) bind(byId(id), async () => {
+  const current = opened;
+  await current.account.login(undefined, true);
+  if (opened !== current) return;
+  layout();
+  sync(current);
+  notice(current.handle.state.enrollmentVerified ? "Вход подтверждён." : "Аккаунт открыт. Устройство ожидает подтверждения.");
+});
 bind(byId("reconfirm-chat"), async () => {
   const current = opened, group = selected, form = byId("reconfirm-chat");
   await current.mesh.reconfirmChat(group, form.elements.code.value);
