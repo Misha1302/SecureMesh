@@ -59,6 +59,7 @@ else
   check rustsec-tool test -x .local/security/bin/cargo-audit
 fi
 if [[ -x .local/flutter/bin/flutter ]]; then
+  check native-account-recovery env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_account_recovery.py
   check pub-dependency-graph bash -c 'cd apps/client_flutter && PUB_CACHE="$PWD/../../.local/pub-cache" ../../.local/flutter/bin/dart pub deps --json > ../../reports/evidence/v2-pub-deps.json'
   check pub-license-inventory python3 tools/inventory_pub_licenses.py
   check flutter-check bash -c 'FLUTTER_SUPPRESS_ANALYTICS=true PUB_CACHE="$PWD/.local/pub-cache" .local/flutter/bin/flutter analyze --no-pub apps/client_flutter'

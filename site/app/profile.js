@@ -1465,6 +1465,7 @@ byId("passkey-list").ontoggle = () => {
 };
 bind(byId("passkey-enroll"), async () => {
   const current = opened, form = byId("passkey-enroll");
+  if (current.handle.state.bootstrapCredential) await current.account.login();
   await current.account.enrollPasskey(form.elements.name.value.trim());
   if (opened !== current) return;
   form.reset();
