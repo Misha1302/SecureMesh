@@ -10,6 +10,8 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
+import local_services
+
 import delivery as d
 from delivery_recovery_serialization import scalar
 from private_blobs import database
@@ -21,7 +23,7 @@ REUSE = 'SecureMesh: проверьте сеансы'
 
 def messages(email):
     query = urllib.parse.urlencode({'query': 'to:' + email})
-    with urllib.request.urlopen('http://127.0.0.1:58028/api/v1/search?' + query, timeout=3) as response:
+    with urllib.request.urlopen(f'{local_services.mail_api()}/search?' + query, timeout=3) as response:
         return json.load(response)['messages']
 
 
@@ -90,7 +92,7 @@ def run(db, root, server):
     notices = [m for m in messages(email) if m['Subject'] in (DEVICE, REUSE)]
     assert sorted(m['Subject'] for m in notices) == sorted([DEVICE, REUSE])
     for m in notices:
-        with urllib.request.urlopen('http://127.0.0.1:58028/api/v1/message/' + m['ID'], timeout=3) as response:
+        with urllib.request.urlopen(f'{local_services.mail_api()}/message/' + m['ID'], timeout=3) as response:
             mail = json.load(response)
         assert [r['Address'] for r in mail['To']] == [email]
         assert not mail['HTML'] and not mail['Attachments']
@@ -114,7 +116,7 @@ def run(db, root, server):
 
 def main():
     d.BASE = 'https://127.0.0.1:5192'
-    settings = {'VerificationEmail__Provider':'Mailpit', 'VerificationEmail__MailpitPort':'51028',
+    settings = {'VerificationEmail__Provider':'Mailpit', 'VerificationEmail__MailpitPort':local_services.smtp_port(),
                 'VerificationEmail__MaxAttemptsPerUtcHour':'60'}
     with patch.dict(os.environ,settings), database() as db:
         with d.Server(database=db,legacy_bootstrap=False) as server, tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as temp:
