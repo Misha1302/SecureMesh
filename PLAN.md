@@ -1,5 +1,14 @@
 # SecureMesh — execution plan
 
+## Очередь P0 с 2 декабря 2026 года
+
+Вход с passkey, безопасная системная разблокировка, повторный вход с сохранённым ключом и восстановление доступа входят в P0. Условия выпуска V1–V3 и требования Standard, High и Maximum действуют одновременно с [дополнением владельца](docs/P0_PASSWORDLESS_CONTINUATION_RU.md).
+
+1. Проверять совместно сервер WebAuthn, браузерный профиль и повторный вход нативного клиента в сохранённую базу. При сбросе пароля сохранять действующую идентичность устройства и отзывать старые сеансы.
+2. Завершить нативные церемонии passkey, ассоциации RP с подписанными приложениями и испытания смены биометрии, PIN, срока сеанса и переустановки на Android и iPhone. Проверить Windows и Linux отдельно для каждого профиля безопасности.
+3. Завершить проверяемый перенос истории, восстановление из разрешённой зашифрованной копии и отзыв MLS-устройств с обновлением эпох. Привязка участников группы к проверенному аккаунту и независимым свидетельствам Key Transparency остаётся обязательной.
+4. Продолжить сетевые и платформенные испытания и оставшуюся очередь после проверки зависимостей. [Отчёт рабочего цикла](reports/PRODUCT_HANDOFF_RU.md)
+
 Source brief remains immutable. Implementation work used `codex/securemesh-build`, which is retained. At the user's explicit request on 2026-11-18, `main` was created from that branch for synchronization with the private repository https://github.com/Misha1302/SecureMesh. Runtime resources remain local; no deployment.
 
 1. M0: pin available SDK, API, PostgreSQL migrations, isolated Compose, health, Make/CI.
