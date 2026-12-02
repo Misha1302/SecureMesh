@@ -17,6 +17,8 @@ def main():
     command('createdb','-U','securemesh',database)
     try:
         with d.Server(database=database) as server,tempfile.TemporaryDirectory(dir=d.ROOT/'.local',prefix='securemesh-migration-') as tmp:
+            assert d.request('/v2/auth/passkeys/capabilities')['bootstrapOnlyRegistration'] is False
+            d.request('/v2/auth/passkeys/register', {}, expected=404)
             a=d.account(Path(tmp));candidate=d.Device(Path(tmp))
             pending=d.login(a['username'],a['password'],candidate)
             assert pending['trustState']=='DEVICE_PENDING_TRUST'

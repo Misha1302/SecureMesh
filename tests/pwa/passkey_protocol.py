@@ -25,9 +25,13 @@ def proof(device, ceremony, challenge):
     return device.call("sign", payload=base64.b64encode(payload.encode()).decode())["signature"]
 
 
-def exercise(directory, site, api_port, pin, database):
+def exercise(directory, site, api_port, pin, database, mode):
     name = "test_" + uuid.uuid4().hex[:12]
-    password = secrets.token_urlsafe(34)
+    account_api = "/v1/auth" if mode == "legacy" else "/v2/auth"
+    secret_field = "password" if mode == "legacy" else "credential"
+    def new_secret():
+        return secrets.token_urlsafe(34) if mode == "legacy" else base64.b64encode(secrets.token_bytes(32)).decode()
+    password = new_secret()
     trusted = Device(directory)
     with sync_playwright() as pw, live.launch_browser(pw, "chromium", site, api_port, pin, None) as (browser, options):
         context = browser.new_context(**options)
@@ -54,7 +58,13 @@ def exercise(directory, site, api_port, pin, database):
             if answer["text"]:
                 return json.loads(answer["text"])
 
-        request("/v1/auth/register", {"username": name, "email": name+"@securemesh.test", "password": password}, status=202)
+        registration = {"username": name, "email": name+"@securemesh.test", secret_field: password, "displayName": "Test"}
+        if mode == "bootstrap":
+            registration["bootstrapOnly"] = True
+            request(account_api+"/register", registration, status=400)
+            request("/v2/auth/passkeys/register", registration, status=202)
+        else:
+            request(account_api+"/register", registration, status=202)
         request("/v1/auth/verify-email", {"token": live.verification_token(name+"@securemesh.test")}, status=204)
         def sql(query):
             db_name = database.split(";Database=")[1].split(";")[0]
@@ -78,11 +88,11 @@ def exercise(directory, site, api_port, pin, database):
                 time.sleep(.1)
             raise AssertionError("Missing account-change notification")
 
-        def password_session(secret):
-            challenge = request("/v1/auth/challenge", {"username": name, "deviceId": trusted.identity})
-            return request("/v1/auth/login", {"username": name, "password": secret, "deviceId": trusted.identity,
-                "publicKey": trusted.public, "challengeId": challenge["challengeId"],
-                "signature": trusted.call("sign", payload=challenge["payload"])["signature"]})
+        def password_session(secret, device=trusted, status=200):
+            challenge = request("/v1/auth/challenge", {"username": name, "deviceId": device.identity})
+            return request(account_api+"/login", {"username": name, secret_field: secret, "deviceId": device.identity,
+                "publicKey": device.public, "challengeId": challenge["challengeId"],
+                "signature": device.call("sign", payload=challenge["payload"])["signature"]}, status=status)
 
         session = password_session(password)
         access = session["accessToken"]
@@ -90,20 +100,41 @@ def exercise(directory, site, api_port, pin, database):
         prefix = "/v2/auth/passkeys"
         assert request(prefix+"/capabilities", method="GET") == {"enabled": True, "bootstrapOnlyRegistration": True, "origin": site, "rpId": "localhost", "androidOrigins": []}
 
-        def enroll(label):
+        def enroll(label, first=False):
             opts = request(prefix+"/enroll/options", {}, access)
             cred = page.evaluate("""async o => (await navigator.credentials.create({
                 publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(o)
             })).toJSON()""", opts["publicKey"])
             finish = {"name": label, "challengeId": opts["challengeId"], "credential": cred,
                       "proof": proof(trusted, "enroll", opts["publicKey"]["challenge"])}
-            request(prefix+"/enroll/finish", finish, access, status=204)
+            if first and mode == "bootstrap":
+                password_session(password, Device(directory), status=401)
+                # Fail after the credential insert, before commit, on this isolated database.
+                sql("""CREATE FUNCTION reject_fixture_notice() RETURNS trigger LANGUAGE plpgsql AS
+                    $$ BEGIN RAISE EXCEPTION 'fixture write failure'; END $$;
+                    CREATE TRIGGER reject_fixture_notice BEFORE INSERT ON verification_email_queue
+                    FOR EACH ROW EXECUTE FUNCTION reject_fixture_notice()""")
+                try:
+                    request(prefix+"/enroll/finish", finish, access, status=503)
+                    assert request(prefix, token=access, method="GET")["passkeys"] == []
+                    assert password_session(password)["deviceId"] == trusted.identity
+                finally:
+                    sql("DROP TRIGGER reject_fixture_notice ON verification_email_queue; DROP FUNCTION reject_fixture_notice()")
+            if first and mode == "bootstrap":
+                statuses = page.evaluate("""async ([url, body, access]) => Promise.all([0,1].map(async () =>
+                    (await fetch(url, {method:"POST", headers:{"Content-Type":"application/json",
+                        Authorization:"Bearer "+access}, body:JSON.stringify(body)})).status))""",
+                    [live.API_ORIGIN + prefix+"/enroll/finish", finish, access])
+                assert sorted(statuses) == [204,400], statuses
+            else:
+                request(prefix+"/enroll/finish", finish, access, status=204)
             request(prefix+"/enroll/finish", finish, access, status=400)
             return cred
 
         request("/v1/users/me/security-email", {"enabled":True}, access, method="PUT")
         a = authenticator()
-        enroll("Первый ключ")
+        enroll("Первый ключ", first=True)
+        password_session(password, status=401 if mode == "bootstrap" else 200)
         cdp.send("WebAuthn.removeVirtualAuthenticator", {"authenticatorId": a})
         authenticator()
         enroll("Второй ключ")
@@ -147,11 +178,11 @@ def exercise(directory, site, api_port, pin, database):
         assert pending["deviceId"] == other.identity and pending["trustState"] == "DEVICE_PENDING_TRUST"
         request(prefix+"/enroll/options", {}, pending["accessToken"], status=403)
         before_recovery = assertion(trusted, True)
-        reset_password = secrets.token_urlsafe(34)
+        reset_password = new_secret()
         request("/v1/auth/recovery/request", {"email":name+"@securemesh.test"}, status=202)
         reset_token = live.verification_token(name+"@securemesh.test", "SecureMesh account recovery")
         sql("UPDATE verification_email_budget SET attempts=60,hour_started_at=date_trunc('hour',now(),'UTC')")
-        request("/v1/auth/recovery/complete", {"username":name, "token":reset_token, "password":reset_password}, status=204)
+        request(account_api+"/recovery/complete", {"username":name, "token":reset_token, secret_field:reset_password}, status=204)
         request(prefix+"/login/finish", before_recovery, status=401)
         request("/v1/users/me", token=access, method="GET", status=401)
         session = password_session(reset_password)
@@ -174,10 +205,11 @@ def exercise(directory, site, api_port, pin, database):
         access = rotated_password["accessToken"]
         request(prefix+"/enroll/options", {}, access, status=403)
         request(prefix+"/"+keys[0]["id"], token=access, method="DELETE", status=403)
-        print("PASS Chromium CTAP2: two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation, optional passkey notice and transactional recovery-completion notice")
+        print(f"PASS Chromium CTAP2 ({mode} registration): two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation, optional passkey notice and transactional recovery-completion notice")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp, live.postgres_database() as db:
-        with live.origins(Path(tmp), db, passkeys=True) as args:
-            exercise(Path(tmp), *args, db)
+    for mode in ("bootstrap", "regular", "legacy"):
+        with tempfile.TemporaryDirectory() as tmp, live.postgres_database() as db:
+            with live.origins(Path(tmp), db, passkeys=True) as args:
+                exercise(Path(tmp), *args, db, mode)
