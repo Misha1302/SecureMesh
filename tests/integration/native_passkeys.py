@@ -25,11 +25,18 @@ def authenticator():
         context = browser.new_context(**options)
         page = context.new_page()
         page.goto(endpoint + '/health/ready')
-        attach(context, page)
+        cdp, authenticator_id = attach(context, page)
+        enrolled = False
         for line in sys.stdin:
             call = json.loads(line)
             method = call['method']
             assert method in ('create', 'get')
+            if method == 'create' and enrolled:
+                # The user selected a different authenticator after revoking the first.
+                cdp.send('WebAuthn.removeVirtualAuthenticator', {'authenticatorId': authenticator_id})
+                cdp, authenticator_id = attach(context, page)
+            if method == 'create':
+                enrolled = True
             credential = page.evaluate('''async ({method, options}) => {
               const publicKey = method === "create"
                 ? PublicKeyCredential.parseCreationOptionsFromJSON(options)
@@ -42,7 +49,8 @@ def authenticator():
 def exercise():
     import delivery as d
     import local_services
-    d.BASE = 'https://localhost:15179'
+    port = int(os.environ.get('SECUREMESH_TEST_PASSKEY_PORT', '15179'))
+    d.BASE = f'https://localhost:{port}'
     with patch.dict(os.environ, {'Passkeys__Origin': d.BASE, 'VerificationEmail__Provider': 'Mailpit'}), local_services.database() as db:
         with d.Server(database=db, legacy_bootstrap=False), tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
             directory = Path(tmp)

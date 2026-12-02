@@ -67,6 +67,7 @@ class NativePasskeys {
 
   Future<dynamic> _ceremony({
     Map<String, dynamic>? enrollmentProfile,
+    String? name,
     required Map<String, dynamic> fields,
     required DeviceLoginRequest send,
     required Future<Map<String, dynamic>> Function(String payload) sign,
@@ -138,6 +139,7 @@ class NativePasskeys {
         'challengeId': start['challengeId'],
         'credential': credential,
         'proof': signature['signature'],
+        if (enroll && name != null) 'name': name,
       },
     );
   }
@@ -178,6 +180,7 @@ class NativePasskeys {
   }
 
   Future<void> enroll({
+    String? name,
     required Map<String, dynamic> profile,
     required Map<String, dynamic> identity,
     required DeviceLoginRequest authenticated,
@@ -191,6 +194,7 @@ class NativePasskeys {
     }
     await _ceremony(
       enrollmentProfile: profile,
+      name: name,
       fields: {},
       send: authenticated,
       sign: sign,

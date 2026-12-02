@@ -46,6 +46,7 @@ import 'account_credentials.dart';
 import 'account_recovery.dart';
 import 'account_reauthentication.dart';
 import 'native_passkeys.dart';
+import 'account_passkey_list.dart';
 import 'account_setup.dart';
 import 'account_hub.dart';
 import 'identity_comparison.dart';
@@ -1272,7 +1273,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       return;
     }
     setState(() => enrollingPasskey = true);
+    late final String keyName;
     Future<void> create() async => keys.enroll(
+      name: keyName,
       profile: Map.of(profile!),
       identity: await crypto('identity'),
       authenticated: (route, {data, token, notFoundCode}) =>
@@ -1281,6 +1284,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     );
     final messenger = ScaffoldMessenger.of(context);
     try {
+      final name = await askPasskeyName(context, russian: ru);
+      if (name == null || !mounted || !identical(session, active)) return;
+      keyName = name;
       try {
         await create();
       } on ApiFailure catch (failure) {
@@ -3621,12 +3627,24 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             FutureBuilder<bool>(
               future: keys.available,
               builder: (_, state) => state.data == true
-                  ? ListTile(
-                      leading: const Icon(Icons.key),
-                      title: Text(tr('Добавить ключ доступа', 'Add a passkey')),
-                      onTap: reauthenticating || enrollingPasskey
-                          ? null
-                          : () => enrollPasskey(context, keys),
+                  ? Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.key),
+                          title: Text(
+                            tr('Добавить ключ доступа', 'Add a passkey'),
+                          ),
+                          onTap: reauthenticating || enrollingPasskey
+                              ? null
+                              : () => enrollPasskey(context, keys),
+                        ),
+                        AccountPasskeyList(
+                          key: ObjectKey(session!),
+                          session: session!,
+                          russian: ru,
+                          reauthenticate: () => signInAgain(context),
+                        ),
+                      ],
                     )
                   : const SizedBox.shrink(),
             ),

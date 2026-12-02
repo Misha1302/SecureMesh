@@ -134,6 +134,13 @@ jobs:
       - run: cargo install cargo-audit --version 0.23.0 --locked --root .local/security
       - name: Install the disposable Secret Service for native account removal
         run: sudo apt-get update && sudo apt-get install -y dbus-daemon gnome-keyring libsecret-tools
+      - name: Exercise Flutter passkey settings with a real browser authenticator
+        run: |
+          .local/venv/bin/pip install playwright==1.57.0
+          .local/venv/bin/playwright install --with-deps chromium
+          SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" \
+            SECUREMESH_TEST_PLAYWRIGHT_PYTHON="$PWD/.local/venv/bin/python" \
+            .local/venv/bin/python tests/integration/native_passkeys.py
       - run: make verify
       - if: always()
         uses: actions/upload-artifact@v4
