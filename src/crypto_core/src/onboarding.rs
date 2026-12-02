@@ -39,20 +39,30 @@ pub(super) fn prepare(db: &Connection, input: &Value, identity: &str) -> Result<
     let registered = input["registeredHere"]
         .as_bool()
         .context("registration state")?;
-    set_meta(
-        db,
-        DRAFT,
-        &json!({
-            "version": 1,
-            "credentialVersion": version,
-            "deviceId": identity,
-            "endpoint": endpoint,
-            "username": username,
-            "registeredHere": registered,
-            "loginUncertain": false,
-        })
-        .to_string(),
-    )
+    let mut draft = json!({
+        "version": 1, "credentialVersion": version, "deviceId": identity,
+        "endpoint": endpoint, "username": username, "registeredHere": registered,
+        "loginUncertain": false,
+    });
+    if let Some(registration) = input.get("passkeyRegistration") {
+        ensure!(version == Some(2) && !registered, "invalid passkey setup");
+        let email = s(registration, "email")?;
+        let name = s(registration, "displayName")?;
+        let credential = s(registration, "credential")?;
+        ensure!(
+            !email.is_empty()
+                && email.len() <= 1024
+                && !name.is_empty()
+                && name.len() <= 1024
+                && credential.len() == 44
+                && B64.decode(credential)?.len() == 32,
+            "invalid passkey setup"
+        );
+        draft["passkeyRegistration"] = json!({
+            "email": email, "displayName": name, "credential": credential, "stage": "register"
+        });
+    }
+    set_meta(db, DRAFT, &draft.to_string())
 }
 
 pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Value> {
@@ -74,6 +84,73 @@ pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Va
     let mut draft = draft.context("missing onboarding draft")?;
     ensure!(s(&draft, "deviceId")? == identity, "draft device mismatch");
     match s(req, "op")? {
+        "onboarding_passkey_register_attempt" => {
+            let setup = &mut draft["passkeyRegistration"];
+            ensure!(
+                s(setup, "stage")? == "register",
+                "registration already submitted"
+            );
+            let prior = setup["uncertain"].as_bool().unwrap_or(false);
+            let email = s(req, "email")?;
+            let display = s(req, "displayName")?;
+            ensure!(
+                !email.is_empty()
+                    && email.len() <= 1024
+                    && !display.is_empty()
+                    && display.len() <= 1024,
+                "invalid registration fields"
+            );
+            ensure!(
+                !prior || (setup["email"] == email && setup["displayName"] == display),
+                "registration already submitted"
+            );
+            setup["email"] = json!(email);
+            setup["displayName"] = json!(display);
+            setup["uncertain"] = json!(true);
+            set_meta(db, DRAFT, &draft.to_string())?;
+            return Ok(json!({"priorUncertain":prior}));
+        }
+        "onboarding_passkey_register_rejected" => {
+            let setup = &mut draft["passkeyRegistration"];
+            ensure!(
+                s(setup, "stage")? == "register",
+                "registration already submitted"
+            );
+            setup["uncertain"] = json!(false);
+        }
+        "onboarding_passkey_stage" => {
+            let from = s(&draft["passkeyRegistration"], "stage")?;
+            let to = s(req, "stage")?;
+            ensure!(
+                matches!(
+                    (from, to),
+                    ("register", "verify")
+                        | ("verify", "verifying")
+                        | ("verifying", "verify")
+                        | ("verifying", "enroll")
+                ),
+                "invalid passkey transition"
+            );
+            draft["passkeyRegistration"]["stage"] = json!(to);
+            if to == "enroll" {
+                draft["registeredHere"] = json!(true);
+            }
+        }
+        "onboarding_passkey_pending" => {
+            ensure!(
+                s(&draft["passkeyRegistration"], "stage")? == "enroll"
+                    && draft["session"]["trustState"] == "DEVICE_TRUSTED",
+                "passkey enrollment not allowed"
+            );
+            let user = s(req, "userId")?;
+            uuid::Uuid::parse_str(user)?;
+            ensure!(
+                draft["passkeyRegistration"]["pendingUserId"].is_null()
+                    || draft["passkeyRegistration"]["pendingUserId"] == user,
+                "account mismatch"
+            );
+            draft["passkeyRegistration"]["pendingUserId"] = json!(user);
+        }
         "onboarding_attempt" => {
             ensure!(draft.get("session").is_none(), "session already saved");
             let prior = draft["loginUncertain"].as_bool().context("attempt state")?;
@@ -88,6 +165,20 @@ pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Va
             draft["loginUncertain"] = json!(false);
         }
         "onboarding_session" => {
+            if let Some(registration) = draft.get("passkeyRegistration") {
+                ensure!(
+                    matches!(s(registration, "stage")?, "verifying" | "enroll"),
+                    "email verification required"
+                );
+                // A successful bound login with the random registration credential
+                // also proves a possibly lost email verification was committed.
+                ensure!(
+                    s(&req["session"], "trustState")? == "DEVICE_TRUSTED",
+                    "device requires independent enrollment"
+                );
+                draft["registeredHere"] = json!(true);
+                draft["passkeyRegistration"]["stage"] = json!("enroll");
+            }
             draft["session"] = session::tokens(&req["session"], identity, false)?;
         }
         "onboarding_reauthenticate" => {
@@ -109,6 +200,16 @@ pub(super) fn execute(db: &Connection, req: &Value, identity: &str) -> Result<Va
                 "invalid account trust"
             );
             let mut profile = draft.get("session").context("missing session")?.clone();
+            if let Some(registration) = draft.get("passkeyRegistration") {
+                ensure!(
+                    s(registration, "stage")? == "enroll"
+                        && registration["pendingUserId"] == account["userId"]
+                        && req["passkeyConfirmed"] == true
+                        && trust == "DEVICE_TRUSTED"
+                        && profile["trustState"] == "DEVICE_TRUSTED",
+                    "passkey confirmation required"
+                );
+            }
             let registered = draft["registeredHere"]
                 .as_bool()
                 .context("registration state")?;

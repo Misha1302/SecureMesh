@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -13,6 +14,7 @@ import 'dart:convert';
 import 'http_api.dart';
 import 'local_client.dart';
 import 'profile_files.dart';
+import 'native_passkeys.dart';
 import 'src/rust/api.dart';
 import 'transport.dart';
 
@@ -74,7 +76,53 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   ({String ru, String en})? error;
   bool busy = false, ru = true, verifiedRegistrationHere = false;
   bool resuming = false, profileComplete = false;
+  bool passkeyOffered = false, choosePasskey = true;
+  Timer? capabilityTimer;
+  NativePasskeys? registrationKeys;
+  Map? get passkeyDraft => draft?['passkeyRegistration'] as Map?;
+  bool get withPasskey =>
+      passkeyDraft != null ||
+      (step == 0 && draft == null && passkeyOffered && choosePasskey);
+  void probePasskeys() {
+    capabilityTimer?.cancel();
+    final base = httpsServerOrigin(endpoint.text);
+    if (passkeyOffered) {
+      setState(() {
+        passkeyOffered = false;
+        remembered = false;
+      });
+    }
+    registrationKeys = null;
+    if (base == null || resuming || widget.signIn || draft != null) return;
+    capabilityTimer = Timer(const Duration(milliseconds: 200), () async {
+      final keys = keysFor(base);
+      final available = await keys.signupAvailable;
+      if (mounted && !busy && identical(keys, registrationKeys) && step == 0) {
+        setState(() {
+          passkeyOffered = available;
+          if (password.text.isNotEmpty) choosePasskey = false;
+        });
+      }
+    });
+  }
+
+  NativePasskeys keysFor(Uri base) {
+    final current = registrationKeys;
+    if (current != null && current.endpoint == base) return current;
+    http ??= nativeHttpClient();
+    return registrationKeys = NativePasskeys(
+      base,
+      bindLoginRequest(http!, base),
+      () {
+        if (!mounted || httpsServerOrigin(endpoint.text) != base) {
+          throw StateError('Setup closed');
+        }
+      },
+    );
+  }
+
   bool get needsAccountPassword =>
+      passkeyDraft == null &&
       !(verifiedRegistrationHere && !legacy) &&
       !(resuming && !legacy) &&
       !profileComplete &&
@@ -90,6 +138,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         Platform.environment['SECUREMESH_API_ORIGIN'] ?? widget.defaultServer;
     endpoint.text = httpsServerOrigin(configured)?.origin ?? '';
     editingServer = endpoint.text.isEmpty;
+    if (!widget.signIn && widget.resumePath == null) {
+      endpoint.addListener(probePasskeys);
+      probePasskeys();
+    }
     if (widget.signIn) step = 2;
     if (widget.resumePath != null) {
       busy = true;
@@ -101,6 +153,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
 
   @override
   void dispose() {
+    capabilityTimer?.cancel();
+    endpoint.removeListener(probePasskeys);
     for (final c in [
       endpoint,
       username,
@@ -142,11 +196,23 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         throw StateError('Unsupported credential version');
       }
       legacy = version == 1;
-      if (!legacy) password.text = widget.resumePassphrase!;
+      if (!legacy && passkeyDraft == null) {
+        password.text = widget.resumePassphrase!;
+      }
       endpoint.text = draft!['endpoint'] as String;
       username.text = draft!['username'] as String;
       identity = draft!['deviceId'] as String;
       verifiedRegistrationHere = draft!['registeredHere'] == true;
+      if (passkeyDraft case final registration?) {
+        email.text = registration['email'] as String;
+        displayName.text = registration['displayName'] as String;
+        remembered = true;
+        step = switch (registration['stage']) {
+          'register' => 0,
+          'verify' => 1,
+          _ => 2,
+        };
+      }
     } catch (_) {
       store?.dispose();
       store = null;
@@ -158,6 +224,11 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> passkeyStage(String stage) async {
+    await setup!.command('onboarding_passkey_stage', {'stage': stage});
+    draft = (await setup!.state())['draft'] as Map<String, dynamic>;
   }
 
   bool resendRequested = false;
@@ -179,12 +250,15 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         '/v2/auth/resend-verification',
         data: {
           'username': username.text.trim(),
-          ...await accountCredentialFields(
-            version: 2,
-            endpoint: base,
-            username: username.text.trim(),
-            password: password.text,
-          ),
+          if (passkeyDraft != null)
+            'credential': passkeyDraft!['credential']
+          else
+            ...await accountCredentialFields(
+              version: 2,
+              endpoint: base,
+              username: username.text.trim(),
+              password: password.text,
+            ),
         },
       );
       if (mounted) setState(() => resendRequested = true);
@@ -234,6 +308,56 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     });
   }
 
+  List<int> _bootstrapBytes() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(256));
+  }
+
+  Future<void> prepareStore(
+    Uri base,
+    String localKey, {
+    bool passkey = false,
+  }) async {
+    if (!profileComplete && setup == null) {
+      if (identity == null) {
+        final directory = await localProfileDirectory();
+        await directory.create(recursive: true);
+        identity = newUuid();
+        storePath = '${directory.path}/$identity.db';
+      }
+      store = await NativeClient.open(path: storePath!, passphrase: localKey);
+      http ??= nativeHttpClient();
+      final prepared = AccountSetup(store: store!, http: http!);
+      try {
+        await prepared.prepare(
+          device: identity!,
+          endpoint: base,
+          username: username.text.trim(),
+          registeredHere: verifiedRegistrationHere,
+          credentialVersion: legacy ? 1 : 2,
+          passkeyRegistration: passkey
+              ? {
+                  'credential': base64.encode(_bootstrapBytes()),
+                  'email': email.text.trim(),
+                  'displayName': displayName.text.trim(),
+                }
+              : null,
+        );
+      } catch (_) {
+        // No login was sent. A rejected initializer must not trap the
+        // corrected form on an uninitialized database connection.
+        store?.dispose();
+        store = null;
+        setup = null;
+        identity = null;
+        storePath = null;
+        rethrow;
+      }
+      setup = prepared;
+      draft = (await setup!.state())['draft'] as Map<String, dynamic>;
+    }
+  }
+
   Future<void> submit() async {
     if (busy || !form.currentState!.validate()) return;
     setState(() {
@@ -248,23 +372,51 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       http ??= nativeHttpClient();
       if (step == 0) {
         await initializeNativeBridge();
-        await meshHttp(
-          http!,
-          base,
-          '/v2/auth/register',
-          notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
-          data: {
-            'username': username.text.trim(),
-            'email': email.text.trim(),
-            'displayName': displayName.text.trim(),
-            ...await accountCredentialFields(
-              version: 2,
-              endpoint: base,
-              username: username.text.trim(),
-              password: password.text,
-            ),
-          },
-        );
+        if (withPasskey) {
+          if (!await keysFor(base).signupAvailable) {
+            throw ApiFailure(400, 'PASSKEY_UNAVAILABLE');
+          }
+          await prepareStore(base, localPassword.text, passkey: true);
+        }
+        final attempt = passkeyDraft == null
+            ? null
+            : await setup!.command('onboarding_passkey_register_attempt', {
+                'email': email.text.trim(),
+                'displayName': displayName.text.trim(),
+              });
+        try {
+          await meshHttp(
+            http!,
+            base,
+            passkeyDraft == null
+                ? '/v2/auth/register'
+                : '/v2/auth/passkeys/register',
+            notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
+            data: {
+              'username': username.text.trim(),
+              'email': email.text.trim(),
+              'displayName': displayName.text.trim(),
+              if (passkeyDraft != null) 'bootstrapOnly': true,
+              if (passkeyDraft != null)
+                'credential': passkeyDraft!['credential']
+              else
+                ...await accountCredentialFields(
+                  version: 2,
+                  endpoint: base,
+                  username: username.text.trim(),
+                  password: password.text,
+                ),
+            },
+          );
+        } on ApiFailure catch (failure) {
+          if (attempt?['priorUncertain'] == false &&
+              failure.status == 400 &&
+              failure.code == 'INVALID_REGISTRATION') {
+            await setup!.command('onboarding_passkey_register_rejected');
+          }
+          rethrow;
+        }
+        if (passkeyDraft != null) await passkeyStage('verify');
         if (mounted) {
           setState(() {
             step = 1;
@@ -275,50 +427,36 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         return;
       }
       if (step == 1) {
-        await meshHttp(
-          http!,
-          base,
-          '/v1/auth/verify-email',
-          data: {'token': verification.text.trim()},
-        );
+        if (passkeyDraft != null) await passkeyStage('verifying');
+        try {
+          await meshHttp(
+            http!,
+            base,
+            '/v1/auth/verify-email',
+            data: {'token': verification.text.trim()},
+          );
+        } on ApiFailure catch (failure) {
+          if (passkeyDraft != null && failure.code == 'INVALID_TOKEN') {
+            await passkeyStage('verify');
+          }
+          rethrow;
+        }
+        if (passkeyDraft != null) await passkeyStage('enroll');
         verification.clear();
         verifiedRegistrationHere = true;
         if (mounted) setState(() => step = 2);
       }
-      final localKey = legacy ? localPassword.text : password.text;
+      final localKey = legacy || passkeyDraft != null
+          ? localPassword.text
+          : password.text;
       await initializeNativeBridge();
-      if (!profileComplete && setup == null) {
-        if (identity == null) {
-          final directory = await localProfileDirectory();
-          await directory.create(recursive: true);
-          identity = newUuid();
-          storePath = '${directory.path}/$identity.db';
-        }
-        store = await NativeClient.open(path: storePath!, passphrase: localKey);
-        http ??= nativeHttpClient();
-        final prepared = AccountSetup(store: store!, http: http!);
-        try {
-          await prepared.prepare(
-            device: identity!,
-            endpoint: base,
-            username: username.text.trim(),
-            registeredHere: verifiedRegistrationHere,
-            credentialVersion: legacy ? 1 : 2,
-          );
-        } catch (_) {
-          // No login was sent. A rejected initializer must not trap the
-          // corrected form on an uninitialized database connection.
-          store?.dispose();
-          store = null;
-          setup = null;
-          identity = null;
-          storePath = null;
-          rethrow;
-        }
-        setup = prepared;
-        draft = (await setup!.state())['draft'] as Map<String, dynamic>;
+      await prepareStore(base, localKey);
+      if (!profileComplete) {
+        await setup!.finish(
+          password: passkeyDraft == null ? password.text : null,
+          passkeys: passkeyDraft != null ? keysFor(base) : null,
+        );
       }
-      if (!profileComplete) await setup!.finish(password: password.text);
       profileComplete = true;
       store?.dispose();
       store = null;
@@ -332,7 +470,16 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         try {
           final state = await setup!.state();
           draft = state['draft'] as Map<String, dynamic>?;
-          if (failure is ApiFailure &&
+          if (passkeyDraft?['stage'] == 'verifying') {
+            if (failure is ApiFailure && failure.status == 401) {
+              await passkeyStage('verify');
+              step = 1;
+            } else {
+              step = 2;
+            }
+          }
+          if (passkeyDraft == null &&
+              failure is ApiFailure &&
               const {400, 401, 403}.contains(failure.status) &&
               draft?['loginUncertain'] == false &&
               draft?['session'] == null) {
@@ -373,6 +520,19 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
               ? (
                   ru: 'Сервер вернул неподходящий запрос подписи. Проверьте адрес сервера; вход не выполнен.',
                   en: 'The server returned an invalid signing challenge. Check the server address; sign-in was stopped.',
+                )
+              : passkeyDraft != null &&
+                    step == 0 &&
+                    failure is ApiFailure &&
+                    failure.code == 'INVALID_REGISTRATION'
+              ? (
+                  ru: 'Проверьте адрес почты и имя в профиле.',
+                  en: 'Check your email address and profile name.',
+                )
+              : passkeyDraft != null && step == 2
+              ? (
+                  ru: 'Настройка ключа доступа не завершена. Профиль сохранён. Проверьте подключение и продолжите с этого устройства.',
+                  en: 'Passkey setup is unfinished. Your profile is saved. Check your connection and continue on this device.',
                 )
               : failure is ApiFailure &&
                     failure.code == 'ONBOARDING_SESSION_EXPIRED'
@@ -418,7 +578,17 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       readOnly:
           (verifiedRegistrationHere && controller == username) ||
           (draft != null &&
-              ([endpoint, username, localPassword].contains(controller) ||
+              ([
+                    endpoint,
+                    username,
+                    localPassword,
+                    if (passkeyDraft != null &&
+                        (passkeyDraft!['stage'] != 'register' ||
+                            passkeyDraft!['uncertain'] == true)) ...[
+                      email,
+                      displayName,
+                    ],
+                  ].contains(controller) ||
                   (!legacy && controller == password))),
       obscureText: secret && !revealed.contains(controller),
       autocorrect: false,
@@ -468,7 +638,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
             length == null ||
             length < min ||
             length > max ||
-            (controller == password &&
+            ((controller == password ||
+                    controller == localPassword && withPasskey) &&
                 !legacy &&
                 (utf8.encode(v).length > 4096 || v.contains('\u0000')))) {
           if (controller == password) {
@@ -482,7 +653,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
             'Enter $min–$max characters.',
           );
         }
-        if (controller == localPassword && v == password.text) {
+        if (controller == localPassword && !withPasskey && v == password.text) {
           return tr(
             'Выберите отдельный пароль хранилища.',
             'Choose a separate local passphrase.',
@@ -647,11 +818,40 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           max: 254,
                           keyboard: TextInputType.emailAddress,
                         ),
+                      if (step == 0 && passkeyOffered && draft == null)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: choosePasskey,
+                          onChanged: busy
+                              ? null
+                              : (value) => setState(() {
+                                  choosePasskey = value;
+                                  password.clear();
+                                  localPassword.clear();
+                                  remembered = false;
+                                }),
+                          title: Text(
+                            tr(
+                              'Создать аккаунт с ключом доступа',
+                              'Create account with a passkey',
+                            ),
+                          ),
+                        ),
                       if (step == 0 || (step == 2 && needsAccountPassword))
                         field(
-                          password,
-                          tr('Пароль аккаунта', 'Account password'),
-                          help: step == 0
+                          withPasskey ? localPassword : password,
+                          withPasskey
+                              ? tr(
+                                  'Фраза для открытия переписки',
+                                  'Local vault passphrase',
+                                )
+                              : tr('Пароль аккаунта', 'Account password'),
+                          help: withPasskey
+                              ? tr(
+                                  'Эта фраза открывает переписку на этом устройстве. После подтверждения почты вы создадите ключ доступа для входа в аккаунт.',
+                                  'This phrase opens chats on this device. After verifying your email you will create a passkey for your account.',
+                                )
+                              : step == 0
                               ? tr(
                                   'Придумайте уникальный пароль из 16–256 символов и сохраните в менеджере паролей. Он также открывает переписку на этом устройстве.',
                                   'Choose a unique password of 16–256 characters and save it in your password manager. It also unlocks chats on this device.',
@@ -671,10 +871,15 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                               ? null
                               : (v) => setState(() => remembered = v == true),
                           title: Text(
-                            tr(
-                              'Я запомнил или сохранил пароль',
-                              'I remember or have saved my password',
-                            ),
+                            withPasskey
+                                ? tr(
+                                    'Я сохранил фразу для переписки',
+                                    'I saved my local vault passphrase',
+                                  )
+                                : tr(
+                                    'Я запомнил или сохранил пароль',
+                                    'I remember or have saved my password',
+                                  ),
                           ),
                         ),
                       if (step == 1)

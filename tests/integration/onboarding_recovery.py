@@ -32,6 +32,12 @@ def sql(statement):
 
 
 class GateProxy:
+    def __init__(self, host="127.0.0.1", port=15992):
+        self.host, self.port = host, port
+        self.drop_after_commit = set()
+        self.dropped = []
+        self.after_drop = None
+
     def __enter__(self):
         owner = self
         self.path = None
@@ -84,6 +90,13 @@ class GateProxy:
                         response = error
                     with response:
                         status, raw = response.status, response.read()
+                    if 200 <= status < 300 and self.path in owner.drop_after_commit:
+                        owner.drop_after_commit.remove(self.path)
+                        owner.dropped.append(self.path)
+                        if owner.after_drop is not None:
+                            owner.after_drop(self.path)
+                        self.close_connection = True
+                        return
                     if status == 200 and self.path == '/v1/auth/challenge' and owner.corrupt:
                         value = json.loads(raw)
                         parts = base64.b64decode(value['payload']).decode().split('\n')
@@ -116,13 +129,13 @@ class GateProxy:
                 except Exception as error:
                     owner.errors.append(type(error).__name__)
 
-        self.server = ThreadingHTTPServer(('127.0.0.1', 15992), Handler)
+        self.server = ThreadingHTTPServer(('127.0.0.1', self.port), Handler)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(d.ROOT / '.local/tls.pem', d.ROOT / '.local/tls.key')
         self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
-        self.endpoint = 'https://127.0.0.1:15992'
+        self.endpoint = f'https://{self.host}:{self.server.server_port}'
         return self
 
     def arm(self, path):

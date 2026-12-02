@@ -9,14 +9,16 @@ import 'transport.dart';
 const nativePasskeyChannel = MethodChannel('securemesh/passkeys');
 const _prefix = '/v2/auth/passkeys';
 
-class NativePasskeys {
+class NativePasskeys implements RegistrationPasskeys {
   NativePasskeys(this.endpoint, this.request, this.checkOwner);
 
   final Uri endpoint;
   final DeviceLoginRequest request;
   final void Function() checkOwner;
-  Future<Uri?>? _association;
-  Future<Uri?> get _rp => _association ??= _checkAssociation();
+  Future<({Uri rp, bool signup})?>? _association;
+  Future<({Uri rp, bool signup})?> get _rp =>
+      _association ??= _checkAssociation();
+  Future<bool> get signupAvailable async => (await _rp)?.signup == true;
   Future<bool>? _availability;
   Future<bool> get available => _availability ??= _rp.then((rp) => rp != null);
 
@@ -25,7 +27,7 @@ class NativePasskeys {
     _availability = null;
   }
 
-  Future<Uri?> _checkAssociation() async {
+  Future<({Uri rp, bool signup})?> _checkAssociation() async {
     try {
       checkOwner();
       final origin = await nativePasskeyChannel.invokeMethod<String>('origin');
@@ -42,7 +44,7 @@ class NativePasskeys {
       if (configured == null && !capabilities.containsKey('rpId')) {
         // Original servers publish just the enabled flag and accept only their
         // exact HTTPS web origin. The iOS app can prove this local association.
-        return origin == endpoint.origin ? endpoint : null;
+        return origin == endpoint.origin ? (rp: endpoint, signup: false) : null;
       }
       if (configured is! String) return null;
       final rp = Uri.tryParse(configured);
@@ -55,11 +57,15 @@ class NativePasskeys {
           rp.host != capabilities['rpId']) {
         return null;
       }
+      final binding = (
+        rp: rp,
+        signup: capabilities['bootstrapOnlyRegistration'] == true,
+      );
       if (origin.startsWith('android:apk-key-hash:')) {
         final allowed = capabilities['androidOrigins'];
-        return allowed is List && allowed.contains(origin) ? rp : null;
+        return allowed is List && allowed.contains(origin) ? binding : null;
       }
-      return origin == rp.origin ? rp : null;
+      return origin == rp.origin ? binding : null;
     } catch (_) {
       return null;
     }
@@ -106,7 +112,7 @@ class NativePasskeys {
     }
     final challenge = options['challenge'];
     if ((enroll && (relyingParty is! Map || selection is! Map)) ||
-        rp != association.host ||
+        rp != association.rp.host ||
         uv != 'required' ||
         challenge is! String ||
         !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(challenge)) {
@@ -144,6 +150,7 @@ class NativePasskeys {
     );
   }
 
+  @override
   Future<Map<String, dynamic>> login({
     required Map<String, dynamic> profile,
     required Map<String, dynamic> identity,
@@ -166,6 +173,10 @@ class NativePasskeys {
     return checkedReauthenticationSession(profile, session, request);
   }
 
+  @override
+  bool credentialUnavailable(Object error) =>
+      error is PlatformException && error.code == 'PASSKEY_UNAVAILABLE';
+
   // The API uses Guid.ToByteArray() for the WebAuthn user handle (the first
   // three UUID fields are encoded little-endian).
   static String _userHandle(String uuid) {
@@ -179,6 +190,7 @@ class NativePasskeys {
     return base64Url.encode(handle).replaceAll('=', '');
   }
 
+  @override
   Future<void> enroll({
     String? name,
     required Map<String, dynamic> profile,

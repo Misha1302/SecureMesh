@@ -21,7 +21,7 @@ void main() {
     'public_key': base64.encode(List.filled(32, 1)),
   };
   late String origin, rp, verification, capabilityOrigin;
-  late bool active, lockDuringPrompt;
+  late bool active, lockDuringPrompt, supportsBootstrap;
   late List<String> operations;
   late NativePasskeys keys;
 
@@ -31,6 +31,7 @@ void main() {
     rp = endpoint.host;
     verification = 'required';
     active = true;
+    supportsBootstrap = false;
     lockDuringPrompt = false;
     operations = [];
     final messenger =
@@ -50,6 +51,7 @@ void main() {
         if (route.endsWith('/capabilities')) {
           return {
             'enabled': true,
+            'bootstrapOnlyRegistration': supportsBootstrap,
             'origin': capabilityOrigin,
             'rpId': Uri.parse(capabilityOrigin).host,
             'androidOrigins': [signer],
@@ -99,6 +101,17 @@ void main() {
       origin = signer;
       keys.resetAvailability();
       expect(await keys.available, isTrue);
+    },
+  );
+
+  test(
+    'new signup requires explicit server support for retiring a bootstrap',
+    () async {
+      expect(await keys.available, isTrue);
+      expect(await keys.signupAvailable, isFalse);
+      supportsBootstrap = true;
+      keys.resetAvailability();
+      expect(await keys.signupAvailable, isTrue);
     },
   );
 
