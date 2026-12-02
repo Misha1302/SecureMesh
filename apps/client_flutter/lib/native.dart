@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -605,7 +605,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       releaseLocalStore();
       store = null;
       profile = null;
-      error = cause is UnsupportedError
+      error =
+          cause is PlatformException &&
+              (cause.code == 'cancelled' || cause.code == 'hardwareUnavailable')
+          ? null
+          : cause is UnsupportedError
           ? tr(
               'Режим защиты этого профиля недоступен в этой сборке.',
               'This build cannot open the security mode required by this profile.',

@@ -28,7 +28,8 @@ class ProfileBiometricActions extends StatefulWidget {
       _ProfileBiometricActionsState();
 }
 
-class _ProfileBiometricActionsState extends State<ProfileBiometricActions> {
+class _ProfileBiometricActionsState extends State<ProfileBiometricActions>
+    with WidgetsBindingObserver {
   Timer? debounce;
   int request = 0;
   String status = 'unavailable';
@@ -36,6 +37,7 @@ class _ProfileBiometricActionsState extends State<ProfileBiometricActions> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.path.addListener(reload);
     reload();
   }
@@ -43,8 +45,14 @@ class _ProfileBiometricActionsState extends State<ProfileBiometricActions> {
   @override
   void dispose() {
     debounce?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     widget.path.removeListener(reload);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) reload();
   }
 
   void reload() {
@@ -80,6 +88,13 @@ class _ProfileBiometricActionsState extends State<ProfileBiometricActions> {
   @override
   Widget build(BuildContext context) {
     final recovery = status == 'recovery';
+    if (status == 'hardwareUnavailable') {
+      return Text(
+        widget.russian
+            ? 'Это устройство не поддерживает защищённую биометрическую разблокировку. Откройте профиль его паролем.'
+            : 'This device cannot protect biometric unlock. Open the profile with its passphrase.',
+      );
+    }
     if (!recovery && status != 'enrolled' && status != 'available') {
       return const SizedBox.shrink();
     }
@@ -91,6 +106,12 @@ class _ProfileBiometricActionsState extends State<ProfileBiometricActions> {
             widget.russian
                 ? 'Пароль профиля будет сохранён в системной связке ключей. В открытом сеансе рабочего стола он может быть доступен другим приложениям.'
                 : 'Your profile passphrase will be saved in the system keyring. Other apps in your unlocked desktop session may have access.',
+          ),
+        if (!widget.desktopKeyring && status == 'available')
+          Text(
+            widget.russian
+                ? 'Для включения биометрии введите пароль этого профиля.'
+                : 'Enter this profile’s passphrase to enable biometric unlock.',
           ),
         if (recovery)
           Text(
