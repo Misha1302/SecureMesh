@@ -278,33 +278,7 @@ public static class Identity
             byte[] payload;
             await using(var cmd=Sql.Cmd(c,"DELETE FROM auth_challenges WHERE id=$1 AND username=$2 AND device_id=$3 AND expires_at>statement_timestamp() RETURNING payload",input.ChallengeId,input.Username,input.DeviceId))
                 payload=await cmd.ExecuteScalarAsync() as byte[] ?? throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
-            var publicKey=Convert.FromBase64String(input.PublicKey);
-            var key=PublicKey.Import(SignatureAlgorithm.Ed25519,publicKey,KeyBlobFormat.RawPublicKey);
-            if(!SignatureAlgorithm.Ed25519.Verify(key,payload,Convert.FromBase64String(input.Signature))) throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
-            byte[]? existing=null; Guid owner=Guid.Empty; bool revoked=false, trusted=false;
-            await using(var cmd=Sql.Cmd(c,"SELECT user_id,public_key,revoked,trusted FROM devices WHERE id=$1 FOR UPDATE",input.DeviceId))
-            await using(var r=await cmd.ExecuteReaderAsync())
-                if(await r.ReadAsync()) { owner=r.GetGuid(0); existing=(byte[])r[1]; revoked=r.GetBoolean(2); trusted=r.GetBoolean(3); }
-            if(existing is not null && (owner!=user || revoked || !CryptographicOperations.FixedTimeEquals(existing,publicKey))) throw new ApiError(403,"DEVICE_KEY_CHANGED");
-            if(existingDeviceOnly && input.ExpectedTrustState != (trusted ? "DEVICE_TRUSTED" : "DEVICE_PENDING_TRUST"))
-                throw new ApiError(403,"REAUTHENTICATION_MISMATCH");
-            if(existing is null)
-            {
-                if(existingDeviceOnly) throw new ApiError(403, "REAUTHENTICATION_MISMATCH");
-                await using var retired=Sql.Cmd(c,"SELECT 1 FROM device_identifiers WHERE id=$1",input.DeviceId);
-                if(await retired.ExecuteScalarAsync() is not null) throw new ApiError(403,"DEVICE_KEY_CHANGED");
-                await using var count=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1",user);
-                var first = (long)(await count.ExecuteScalarAsync())! == 0;
-                await using var quota=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1 AND NOT revoked",user);
-                if((long)(await quota.ExecuteScalarAsync())! >= 20) throw new ApiError(429,"DEVICE_LIMIT");
-                await using var insert=Sql.Cmd(c,"INSERT INTO devices(id,user_id,public_key,trusted) VALUES($1,$2,$3,$4)",input.DeviceId,user,publicKey,first);
-                await insert.ExecuteNonQueryAsync();
-            }
-            // OS is a bounded client assertion. Preserve the previous observation on legacy login.
-            var os = input.ClientOs is "android" or "ios" or "linux" or "windows" or "macos" ? input.ClientOs : "";
-            await using(var details=Sql.Cmd(c,"UPDATE devices SET last_login_at=now(),client_os=coalesce(NULLIF($1,''),client_os) WHERE id=$2",os,input.DeviceId))
-                await details.ExecuteNonQueryAsync();
-            var result=await NewSession(c,input.DeviceId,Guid.NewGuid(), deviceBound: input.DeviceBoundRefresh);
+            var result = await FinishDeviceSignIn(c, user, input, payload, existingDeviceOnly, allowFirstTrust: true);
             await tx.CommitAsync();
             return Results.Ok(result);
         }
@@ -418,17 +392,50 @@ public static class Identity
             await tx.CommitAsync(); return Results.NoContent();
         });
     }
-    internal static async Task<SessionTokens> NewSession(NpgsqlConnection c,Guid device,Guid family,Guid? previousSession=null,bool deviceBound=false)
+    // The caller holds the account row lock and owns the transaction containing the account proof.
+    internal static async Task<SessionTokens> FinishDeviceSignIn(NpgsqlConnection c, Guid user,
+        Login input, byte[] payload, bool existingDeviceOnly, bool allowFirstTrust, Guid? passkeyId = null)
+    {
+        var publicKey=Convert.FromBase64String(input.PublicKey);
+        var key=PublicKey.Import(SignatureAlgorithm.Ed25519,publicKey,KeyBlobFormat.RawPublicKey);
+        if(!SignatureAlgorithm.Ed25519.Verify(key,payload,Convert.FromBase64String(input.Signature))) throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
+        byte[]? existing=null; Guid owner=Guid.Empty; bool revoked=false, trusted=false;
+        await using(var cmd=Sql.Cmd(c,"SELECT user_id,public_key,revoked,trusted FROM devices WHERE id=$1 FOR UPDATE",input.DeviceId))
+        await using(var r=await cmd.ExecuteReaderAsync())
+            if(await r.ReadAsync()) { owner=r.GetGuid(0); existing=(byte[])r[1]; revoked=r.GetBoolean(2); trusted=r.GetBoolean(3); }
+        if(existing is not null && (owner!=user || revoked || !CryptographicOperations.FixedTimeEquals(existing,publicKey))) throw new ApiError(403,"DEVICE_KEY_CHANGED");
+        if(existingDeviceOnly && input.ExpectedTrustState != (trusted ? "DEVICE_TRUSTED" : "DEVICE_PENDING_TRUST"))
+            throw new ApiError(403,"REAUTHENTICATION_MISMATCH");
+        if(existing is null)
+        {
+            if(existingDeviceOnly) throw new ApiError(403, "REAUTHENTICATION_MISMATCH");
+            await using var retired=Sql.Cmd(c,"SELECT 1 FROM device_identifiers WHERE id=$1",input.DeviceId);
+            if(await retired.ExecuteScalarAsync() is not null) throw new ApiError(403,"DEVICE_KEY_CHANGED");
+            await using var count=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1",user);
+            var first = allowFirstTrust && (long)(await count.ExecuteScalarAsync())! == 0;
+            await using var quota=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1 AND NOT revoked",user);
+            if((long)(await quota.ExecuteScalarAsync())! >= 20) throw new ApiError(429,"DEVICE_LIMIT");
+            await using var insert=Sql.Cmd(c,"INSERT INTO devices(id,user_id,public_key,trusted) VALUES($1,$2,$3,$4)",input.DeviceId,user,publicKey,first);
+            await insert.ExecuteNonQueryAsync();
+        }
+        // OS is a bounded client assertion. Preserve the previous observation on legacy login.
+        var os = input.ClientOs is "android" or "ios" or "linux" or "windows" or "macos" ? input.ClientOs : "";
+        await using(var details=Sql.Cmd(c,"UPDATE devices SET last_login_at=now(),client_os=coalesce(NULLIF($1,''),client_os) WHERE id=$2",os,input.DeviceId))
+            await details.ExecuteNonQueryAsync();
+        return await NewSession(c,input.DeviceId,Guid.NewGuid(), deviceBound: input.DeviceBoundRefresh, passkeyId: passkeyId);
+    }
+    internal static async Task<SessionTokens> NewSession(NpgsqlConnection c,Guid device,Guid family,Guid? previousSession=null,bool deviceBound=false, Guid? passkeyId=null)
     {
         var access=Sql.Token(); var refresh=Sql.Token();
         await using var cmd=Sql.Cmd(c,"""
             INSERT INTO sessions(id,family,device_id,access_hash,refresh_hash,expires_at,refresh_expires_at,
-                                 last_interactive_at,idle_timeout_days,device_bound_refresh)
+                                 last_interactive_at,idle_timeout_days,device_bound_refresh,strong_auth_at,passkey_id)
             SELECT $1,$2,$3,$4,$5,now()+interval '15 minutes',now()+interval '30 days',
                 coalesce(s.last_interactive_at,statement_timestamp()),
-                CASE WHEN s.id IS NULL THEN 7 ELSE s.idle_timeout_days END,$7
+                CASE WHEN s.id IS NULL THEN 7 ELSE s.idle_timeout_days END,$7,
+                CASE WHEN s.id IS NULL THEN statement_timestamp() ELSE s.strong_auth_at END, coalesce($8::uuid,s.passkey_id)
             FROM (SELECT $6::uuid AS id) previous LEFT JOIN sessions s ON s.id=previous.id
-            """,Guid.NewGuid(),family,device,Sql.Hash(access),deviceBound ? DeviceRefresh.BoundHash(refresh) : Sql.Hash(refresh),(object?)previousSession ?? DBNull.Value,deviceBound);
+            """,Guid.NewGuid(),family,device,Sql.Hash(access),deviceBound ? DeviceRefresh.BoundHash(refresh) : Sql.Hash(refresh),(object?)previousSession ?? DBNull.Value,deviceBound,(object?)passkeyId ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync();
         await using var state=Sql.Cmd(c,"SELECT trusted FROM devices WHERE id=$1",device);
         var trusted=(bool)(await state.ExecuteScalarAsync())!;

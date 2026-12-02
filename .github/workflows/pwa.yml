@@ -111,6 +111,7 @@ jobs:
             .local/venv/bin/python tests/pwa/live_browser.py --browser "$browser"
             .local/venv/bin/python tests/pwa/native_photo_browser.py --browser "$browser"
           done
+          .local/venv/bin/python tests/pwa/passkey_protocol.py
           .local/venv/bin/python tests/pwa/two_profile_photo.py
           .local/venv/bin/python tests/pwa/contact_blocks_browser.py
           .local/venv/bin/python tests/pwa/message_blocks_browser.py
