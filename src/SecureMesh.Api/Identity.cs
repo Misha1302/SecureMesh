@@ -25,16 +25,23 @@ public static class Identity
         app.MapDeviceNames();
         app.MapDeviceRefresh();
         foreach (var version in new[] {1, 2})
-        app.MapPost($"/v{version}/auth/register", async (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken) =>
+            app.MapPost($"/v{version}/auth/register", (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken ct) =>
+                Register(input, version, false, db, email, ct));
+        if (app.Configuration["Passkeys:Origin"] is not null)
+            app.MapPost("/v2/auth/passkeys/register", (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken ct) =>
+                Register(input, 2, true, db, email, ct));
+
+        async Task<IResult> Register(Registration input, int version, bool bootstrapOnly, NpgsqlDataSource db,
+            VerificationEmailQueue email, CancellationToken cancellationToken)
         {
-            if (input.BootstrapOnly && (version != 2 || app.Configuration["Passkeys:Origin"] is null))
-                throw new ApiError(400, "BOOTSTRAP_UNAVAILABLE");
+            // The dedicated path cannot be misinterpreted as a permanent password signup by older workers.
+            if (input.BootstrapOnly && !bootstrapOnly) throw new ApiError(400, "BOOTSTRAP_UNAVAILABLE");
             var secret = Passwords.Input(version, input.Password, input.Credential) ?? throw new ApiError(400, "INVALID_REGISTRATION");
             var display = version == 2 ? DisplayNames.Normalize(input.DisplayName) : "";
             var username = input.Username.ToLowerInvariant();
             if (!Regex.IsMatch(username, "^[a-z0-9_]{3,32}$") || input.Email.Length > 254 || (version == 1 && new StringInfo(secret).LengthInTextElements < 16) || (version == 2 && display.Length == 0) || !MailAddress.TryCreate(input.Email, out var mail) || mail.Address != input.Email)
                 throw new ApiError(400, "INVALID_REGISTRATION");
-            var phc = (input.BootstrapOnly ? Passwords.BootstrapMarker : Passwords.Marker(version)) + await Passwords.Hash(secret);
+            var phc = (bootstrapOnly ? Passwords.BootstrapMarker : Passwords.Marker(version)) + await Passwords.Hash(secret);
             var user = Guid.NewGuid();
             await using var c = await db.OpenConnectionAsync(cancellationToken);
             await using var tx = await c.BeginTransactionAsync(cancellationToken);
@@ -48,7 +55,7 @@ public static class Identity
             await email.EnqueueAsync(c, user, input.Email, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             return Results.Accepted();
-        });
+        }
         foreach (var version in new[] {1, 2})
             app.MapPost($"/v{version}/auth/resend-verification", async (VerificationResend input, NpgsqlDataSource db,
                 VerificationEmailQueue email, CancellationToken cancellationToken) =>
