@@ -391,7 +391,7 @@ export function createAccount(ctx) {
     const accessToken = await authenticated(async (session) => {
       await exchange("/v1/auth/logout", undefined, "POST", session.accessToken);
       return session.accessToken;
-    });
+    }, { requireEnrollment: false });
     await clearSession(binding, accessToken);
   }
 
@@ -427,11 +427,13 @@ export function createAccount(ctx) {
     }
   }
 
-  async function authenticated(sendRequest, handoff) {
+  async function authenticated(sendRequest, { handoff, requireEnrollment = true } = {}) {
     const state = ctx.state();
     const binding = principal(state);
     require(binding.userId !== null && !authenticating, "SESSION_REQUIRED");
-    require(state.enrollmentVerified === true && binding.trustState === "DEVICE_TRUSTED", "DEVICE_ENROLLMENT_REQUIRED");
+    if (requireEnrollment) {
+      require(state.enrollmentVerified === true && binding.trustState === "DEVICE_TRUSTED", "DEVICE_ENROLLMENT_REQUIRED");
+    }
     if (rotation) await rotation;
     stillBound(ctx.state(), binding);
     const currentSession = () => {
@@ -484,7 +486,7 @@ export function createAccount(ctx) {
     } else {
       require(!(data instanceof Uint8Array), "INVALID_API_PATH");
     }
-    return authenticated((session) => exchange(path, data, method, session.accessToken), handoff);
+    return authenticated((session) => exchange(path, data, method, session.accessToken), { handoff });
   }
 
   async function apiBytes(path, maxBytes = 4 * 1024 * 1024 + 16) {

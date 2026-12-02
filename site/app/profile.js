@@ -671,9 +671,9 @@ byId("security-email-retry").onclick = () => securityEmail();
 
 function layout() {
   const state = opened?.handle.state;
+  const signedIn = Boolean(state?.session && !state.session.refreshPending);
   const trusted = Boolean(
-    state?.session &&
-      !state.session.refreshPending &&
+    signedIn &&
       state.enrollmentVerified &&
       state.trustState === "DEVICE_TRUSTED",
   );
@@ -702,7 +702,7 @@ function layout() {
         ? "Разблокировка"
         : "Создание профиля";
   show("lock", !!state);
-  show("logout", trusted);
+  show("logout", signedIn);
   show("account", !!state && !trusted);
   show("backup", !!state);
   show("security-mode", !!state);
