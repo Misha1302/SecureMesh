@@ -33,14 +33,7 @@ Future<Map<String, dynamic>> reauthenticateDevice({
   required Future<Map<String, dynamic>> Function(String payload) sign,
   CredentialDerivation derive = accountCredentialFields,
 }) async {
-  if (!canReauthenticate(profile) ||
-      identity['identity'] != profile['deviceId'] ||
-      endpoint.scheme != 'https' ||
-      endpoint.host.isEmpty ||
-      endpoint.userInfo.isNotEmpty ||
-      profile['endpoint'] != endpoint.origin) {
-    throw ApiFailure(400, 'REAUTHENTICATION_MISMATCH');
-  }
+  checkReauthenticationOwner(profile, endpoint, identity);
   final version = profile['credentialVersion'] as int;
   final login = await signedDeviceLogin(
     endpoint: endpoint,
@@ -61,6 +54,29 @@ Future<Map<String, dynamic>> reauthenticateDevice({
     },
     notFoundCode: 'REAUTHENTICATION_UNAVAILABLE',
   );
+  return checkedReauthenticationSession(profile, session, request);
+}
+
+void checkReauthenticationOwner(
+  Map<String, dynamic> profile,
+  Uri endpoint,
+  Map<String, dynamic> identity,
+) {
+  if (!canReauthenticate(profile) ||
+      identity['identity'] != profile['deviceId'] ||
+      endpoint.scheme != 'https' ||
+      endpoint.host.isEmpty ||
+      endpoint.userInfo.isNotEmpty ||
+      profile['endpoint'] != endpoint.origin) {
+    throw ApiFailure(400, 'REAUTHENTICATION_MISMATCH');
+  }
+}
+
+Future<Map<String, dynamic>> checkedReauthenticationSession(
+  Map<String, dynamic> profile,
+  dynamic session,
+  DeviceLoginRequest request,
+) async {
   final device = profile['deviceId'];
   final trust = profile['trustState'];
   bool validToken(Object? token) =>
@@ -107,11 +123,15 @@ class AccountReauthenticationDialog extends StatefulWidget {
     required this.legacy,
     required this.username,
     required this.confirm,
+    this.passkey,
+    this.passkeyAvailable,
     required this.recover,
   });
 
   final bool russian, legacy;
   final String username;
+  final Future<void> Function()? passkey;
+  final Future<bool>? passkeyAvailable;
   final Future<void> Function(String password) confirm;
   final Future<void> Function(BuildContext context) recover;
 
@@ -133,14 +153,18 @@ class _AccountReauthenticationDialogState
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_working || _password.text.isEmpty) return;
+  Future<void> _submit({bool usePasskey = false}) async {
+    if (_working || (!usePasskey && _password.text.isEmpty)) return;
     setState(() {
       _working = true;
       _error = null;
     });
     try {
-      await widget.confirm(_password.text);
+      if (usePasskey) {
+        await widget.passkey!();
+      } else {
+        await widget.confirm(_password.text);
+      }
       if (mounted) Navigator.pop(context);
     } catch (failure) {
       if (!mounted) return;
@@ -158,6 +182,10 @@ class _AccountReauthenticationDialogState
           ApiFailure(status: 403) => _tr(
             'Сервер не подтвердил прежний аккаунт, устройство или уровень доверия.',
             'The server could not confirm the same account, device, and trust state.',
+          ),
+          _ when usePasskey => _tr(
+            'Не удалось войти с ключом доступа. Повторите или введите пароль аккаунта.',
+            'Could not sign in with a passkey. Try again or use your account password.',
           ),
           _ => _tr(
             'Вход не выполнен. Проверьте пароль аккаунта и подключение.',
@@ -178,6 +206,24 @@ class _AccountReauthenticationDialogState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('@${widget.username}'),
+            if (widget.passkeyAvailable != null && widget.passkey != null)
+              FutureBuilder<bool>(
+                future: widget.passkeyAvailable,
+                builder: (_, state) => state.data == true
+                    ? FilledButton.icon(
+                        onPressed: _working
+                            ? null
+                            : () => _submit(usePasskey: true),
+                        icon: const Icon(Icons.key),
+                        label: Text(
+                          _tr(
+                            'Войти с ключом доступа',
+                            'Sign in with a passkey',
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             if (widget.legacy)
               Text(
                 _tr(

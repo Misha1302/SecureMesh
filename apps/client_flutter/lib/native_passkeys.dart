@@ -1,0 +1,158 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+import 'account_reauthentication.dart';
+import 'account_setup.dart';
+import 'transport.dart';
+
+const nativePasskeyChannel = MethodChannel('securemesh/passkeys');
+const _prefix = '/v2/auth/passkeys';
+
+class NativePasskeys {
+  NativePasskeys(this.endpoint, this.request, this.checkOwner);
+
+  final Uri endpoint;
+  final DeviceLoginRequest request;
+  final void Function() checkOwner;
+  Future<Uri?>? _association;
+  Future<Uri?> get _rp => _association ??= _checkAssociation();
+  Future<bool>? _availability;
+  Future<bool> get available => _availability ??= _rp.then((rp) => rp != null);
+
+  void resetAvailability() {
+    _association = null;
+    _availability = null;
+  }
+
+  Future<Uri?> _checkAssociation() async {
+    try {
+      checkOwner();
+      final origin = await nativePasskeyChannel.invokeMethod<String>('origin');
+      if (origin == null || endpoint.scheme != 'https') return null;
+      final capabilities = await request('$_prefix/capabilities');
+      checkOwner();
+      if (capabilities is! Map || capabilities['enabled'] != true) return null;
+      final configured = capabilities['origin'];
+      if (configured == null && !capabilities.containsKey('rpId')) {
+        // Original servers publish just the enabled flag and accept only their
+        // exact HTTPS web origin. The iOS app can prove this local association.
+        return origin == endpoint.origin ? endpoint : null;
+      }
+      if (configured is! String) return null;
+      final rp = Uri.tryParse(configured);
+      if (rp == null ||
+          rp.scheme != 'https' ||
+          rp.host.isEmpty ||
+          rp.userInfo.isNotEmpty ||
+          rp.origin != configured ||
+          rp.host != capabilities['rpId']) {
+        return null;
+      }
+      if (origin.startsWith('android:apk-key-hash:')) {
+        final allowed = capabilities['androidOrigins'];
+        return allowed is List && allowed.contains(origin) ? rp : null;
+      }
+      return origin == rp.origin ? rp : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<dynamic> _ceremony({
+    required bool enroll,
+    required Map<String, dynamic> fields,
+    required DeviceLoginRequest send,
+    required Future<Map<String, dynamic>> Function(String payload) sign,
+  }) async {
+    final association = await _rp;
+    if (association == null) throw ApiFailure(400, 'PASSKEY_UNAVAILABLE');
+    checkOwner();
+    final purpose = enroll ? 'enroll' : 'login';
+    final start = await send('$_prefix/$purpose/options', data: fields);
+    checkOwner();
+    if (start is! Map ||
+        start['challengeId'] is! String ||
+        (start['challengeId'] as String).isEmpty) {
+      throw const FormatException('Invalid passkey challenge');
+    }
+    final options = start['publicKey'];
+    if (options is! Map) throw const FormatException('Invalid passkey options');
+    final relyingParty = options['rp'];
+    final rp = enroll && relyingParty is Map
+        ? relyingParty['id']
+        : options['rpId'];
+    final selection = options['authenticatorSelection'];
+    final uv = enroll && selection is Map
+        ? selection['userVerification']
+        : options['userVerification'];
+    final challenge = options['challenge'];
+    if ((enroll && (relyingParty is! Map || selection is! Map)) ||
+        rp != association.host ||
+        uv != 'required' ||
+        challenge is! String ||
+        !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(challenge)) {
+      throw const FormatException('Invalid passkey policy');
+    }
+    final bytes = base64Url.decode(base64Url.normalize(challenge));
+    if (base64Url.encode(bytes).replaceAll('=', '') != challenge) {
+      throw const FormatException('Invalid passkey challenge');
+    }
+    final result = await nativePasskeyChannel.invokeMethod<String>(
+      enroll ? 'create' : 'get',
+      {'requestJson': jsonEncode(options)},
+    );
+    checkOwner();
+    if (result == null || result.length > 262144) {
+      throw const FormatException('Invalid passkey response');
+    }
+    final credential = jsonDecode(result);
+    if (credential is! Map ||
+        credential['type'] != 'public-key' ||
+        credential['response'] is! Map) {
+      throw const FormatException('Invalid passkey response');
+    }
+    final statement = 'securemesh/passkey/$purpose/1/${base64.encode(bytes)}';
+    final signature = await sign(base64.encode(utf8.encode(statement)));
+    checkOwner();
+    return send(
+      '$_prefix/$purpose/finish',
+      data: {
+        'challengeId': start['challengeId'],
+        'credential': credential,
+        'proof': signature['signature'],
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> login({
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> identity,
+    required Future<Map<String, dynamic>> Function(String payload) sign,
+  }) async {
+    checkReauthenticationOwner(profile, endpoint, identity);
+    final session = await _ceremony(
+      enroll: false,
+      fields: {
+        'username': profile['username'],
+        'deviceId': profile['deviceId'],
+        'publicKey': identity['public_key'],
+        'expectedUserId': profile['userId'],
+        'expectedTrustState': profile['trustState'],
+        'deviceBoundRefresh': true,
+      },
+      send: request,
+      sign: sign,
+    );
+    checkOwner();
+    return checkedReauthenticationSession(profile, session, request);
+  }
+
+  Future<void> enroll({
+    required DeviceLoginRequest authenticated,
+    required Future<Map<String, dynamic>> Function(String payload) sign,
+  }) async {
+    await _ceremony(enroll: true, fields: {}, send: authenticated, sign: sign);
+    checkOwner();
+  }
+}

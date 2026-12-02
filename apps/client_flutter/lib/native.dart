@@ -45,6 +45,7 @@ import 'account_removal.dart';
 import 'account_credentials.dart';
 import 'account_recovery.dart';
 import 'account_reauthentication.dart';
+import 'native_passkeys.dart';
 import 'account_setup.dart';
 import 'account_hub.dart';
 import 'identity_comparison.dart';
@@ -241,8 +242,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   MeshTransport? transport;
   AccountSession? session;
   bool reauthenticating = false;
+  bool enrollingPasskey = false;
   bool resumeAccountOnUnlock = false;
   SessionInactivity? sessionInactivity;
+  NativePasskeys? nativePasskeys;
   NativeDelivery? delivery;
   Map<String, dynamic>? profile;
   List<dynamic> messages = [];
@@ -566,6 +569,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         persist: (value) => persistProfile(value, sessionOnly: true),
       );
       sessionInactivity = SessionInactivity(session!.request);
+      final activeSession = session!;
+      final activeGeneration = generation;
+      nativePasskeys = NativePasskeys(
+        activeSession.endpoint,
+        bindLoginRequest(activeSession.http, activeSession.endpoint),
+        () {
+          if (!mounted ||
+              generation != activeGeneration ||
+              !identical(session, activeSession)) {
+            throw CryptoFailure();
+          }
+        },
+      );
       transport = MeshTransport(
         endpoint: Uri.parse(profile!['endpoint'] as String),
         device: profile!['deviceId'] as String,
@@ -605,6 +621,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       opening?.dispose();
       transport?.close();
       session?.close();
+      session = null;
+      nativePasskeys = null;
       sessionInactivity = null;
       delivery?.close();
       transport = null;
@@ -1132,7 +1150,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> signInAgain(BuildContext context) async {
+  Future<bool> signInAgain(BuildContext context) async {
     final owner = session;
     final original = profile;
     final epoch = generation;
@@ -1140,7 +1158,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         owner == null ||
         original == null ||
         !canReauthenticate(original)) {
-      return;
+      return false;
     }
     void checkOwner() {
       if (!mounted ||
@@ -1167,8 +1185,46 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       );
     }
 
+    nativePasskeys?.resetAvailability();
     setState(() => reauthenticating = true);
     var signedIn = false;
+    Future<void> authenticate(String? password) async {
+      checkOwner();
+      final saved = Map.of(profile!);
+      final identity = await crypto('identity');
+      checkOwner();
+      Future<Map<String, dynamic>> sign(String payload) {
+        checkOwner();
+        return crypto('sign', {'payload': payload});
+      }
+
+      final tokens = password == null
+          ? await nativePasskeys!.login(
+              profile: saved,
+              identity: identity,
+              sign: sign,
+            )
+          : await reauthenticateDevice(
+              profile: saved,
+              endpoint: owner.endpoint,
+              identity: identity,
+              password: password,
+              request: requestForOwner,
+              sign: sign,
+            );
+      checkOwner();
+      await owner.replaceTokens(tokens);
+      checkOwner();
+      setState(() {
+        sessionInactivity = SessionInactivity(owner.request);
+        connectionState = 'offline';
+        error = null;
+        deviceError = null;
+        failures = 0;
+      });
+      signedIn = true;
+    }
+
     try {
       await showDialog<void>(
         context: context,
@@ -1192,28 +1248,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ),
             );
           },
-          confirm: (password) async {
-            checkOwner();
-            final tokens = await reauthenticateDevice(
-              profile: Map.of(profile!),
-              endpoint: owner.endpoint,
-              identity: await crypto('identity'),
-              password: password,
-              request: requestForOwner,
-              sign: (payload) => crypto('sign', {'payload': payload}),
-            );
-            checkOwner();
-            await owner.replaceTokens(tokens);
-            checkOwner();
-            setState(() {
-              sessionInactivity = SessionInactivity(owner.request);
-              connectionState = 'offline';
-              error = null;
-              deviceError = null;
-              failures = 0;
-            });
-            signedIn = true;
-          },
+          confirm: authenticate,
+          passkeyAvailable: nativePasskeys?.available,
+          passkey: () => authenticate(null),
         ),
       );
     } finally {
@@ -1221,6 +1258,57 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         setState(() => reauthenticating = false);
         if (signedIn && tab == settingsTab) unawaited(loadDevices());
         unawaited(pump());
+      }
+    }
+    return signedIn;
+  }
+
+  Future<void> enrollPasskey(BuildContext context, NativePasskeys keys) async {
+    final active = session;
+    if (active == null ||
+        reauthenticating ||
+        enrollingPasskey ||
+        !trustedProfile) {
+      return;
+    }
+    setState(() => enrollingPasskey = true);
+    Future<void> create() => keys.enroll(
+      authenticated: (route, {data, token, notFoundCode}) =>
+          active.request(route, data: data),
+      sign: (payload) => crypto('sign', {'payload': payload}),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      try {
+        await create();
+      } on ApiFailure catch (failure) {
+        if (failure.code != 'REAUTHENTICATION_REQUIRED') rethrow;
+        if (!context.mounted ||
+            !identical(session, active) ||
+            !await signInAgain(context)) {
+          return;
+        }
+        await create();
+      }
+      if (!mounted || !identical(session, active)) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(tr('Ключ доступа добавлен.', 'Passkey added.'))),
+      );
+    } catch (_) {
+      if (!mounted || !identical(session, active)) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Не удалось добавить ключ доступа. Проверьте подключение и повторите.',
+              'Could not add the passkey. Check your connection and try again.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted && identical(session, active)) {
+        setState(() => enrollingPasskey = false);
       }
     }
   }
@@ -1460,6 +1548,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     directoryLabels.clear();
     declinedRoster.clear();
     navigator.currentState?.popUntil((route) => route.isFirst);
+    enrollingPasskey = false;
     savingBackgroundLock = backgroundLockSaveFailed = false;
     desktopNotifications.cancel();
     changingNotifications = notificationSaveFailed = false;
@@ -1468,6 +1557,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     delivery?.close();
     transport?.close();
     session?.close();
+    session = null;
+    nativePasskeys = null;
     sessionInactivity = null;
     transport = null;
     http?.close(force: true);
@@ -2970,6 +3061,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     ],
   );
   Future<void> loadDevices() async {
+    nativePasskeys?.resetAvailability();
     final epoch = generation;
     final request = ++deviceLoad;
     try {
@@ -3306,12 +3398,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return appearanceWrites;
   }
 
+  bool get trustedProfile =>
+      profile?['trustState'] == 'DEVICE_TRUSTED' &&
+      (profile?['requiresEnrollment'] != true ||
+          profile?['enrollmentVerified'] == true);
+
   Widget settings(BuildContext context, {bool profileTab = false}) {
     final ownerSession = session!;
-    final trusted =
-        profile?['trustState'] == 'DEVICE_TRUSTED' &&
-        (profile?['requiresEnrollment'] != true ||
-            profile?['enrollmentVerified'] == true);
+    final trusted = trustedProfile;
     OwnerProfileHeader ownerHeader({required bool expanded}) =>
         OwnerProfileHeader(
           key: ObjectKey(ownerSession),
@@ -3515,6 +3609,20 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               leading: const Icon(Icons.login),
               title: Text(tr('Войти снова', 'Sign in again')),
               onTap: reauthenticating ? null : () => signInAgain(context),
+            ),
+          if (nativePasskeys case final NativePasskeys keys
+              when trusted && profile?['accessToken'] is String)
+            FutureBuilder<bool>(
+              future: keys.available,
+              builder: (_, state) => state.data == true
+                  ? ListTile(
+                      leading: const Icon(Icons.key),
+                      title: Text(tr('Добавить ключ доступа', 'Add a passkey')),
+                      onTap: reauthenticating || enrollingPasskey
+                          ? null
+                          : () => enrollPasskey(context, keys),
+                    )
+                  : const SizedBox.shrink(),
             ),
           if (session case final AccountSession active when trusted)
             SecurityEmailTile(
