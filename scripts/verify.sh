@@ -14,6 +14,7 @@ check() {
   fi
 }
 check bundle python3 tools/verify_bundle.py
+check nuget-audit dotnet restore src/SecureMesh.Api --locked-mode --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
 check build dotnet build src/SecureMesh.Api --no-restore
 check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.toml
 # Discover integration targets from Cargo, including newly added storage contracts.
