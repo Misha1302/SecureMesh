@@ -53,6 +53,7 @@ Future<Map<String, dynamic>> signedDeviceLogin({
     'deviceId': device,
     'publicKey': publicKey,
     'clientOs': Platform.operatingSystem,
+    'deviceBoundRefresh': true,
     'challengeId': challenge['challengeId'],
     'signature': proof['signature'],
   };
@@ -161,6 +162,9 @@ class AccountSetup {
             await command('onboarding_rejected');
           }
           rethrow;
+        }
+        if (session['refreshBinding'] != 'device-signature-v1') {
+          throw ApiFailure(502, 'DEVICE_REFRESH_UNAVAILABLE');
         }
         await command('onboarding_session', {'session': session});
         current = await state();

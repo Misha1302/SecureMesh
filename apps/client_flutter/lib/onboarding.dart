@@ -363,6 +363,12 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                   en: 'This server is incompatible with this app version. To create an account, use a server that supports SecureMesh API v2.',
                 )
               : failure is ApiFailure &&
+                    failure.code == 'DEVICE_REFRESH_UNAVAILABLE'
+              ? (
+                  ru: 'Для безопасного входа требуется обновление сервера.',
+                  en: 'The server needs an update before you can sign in securely.',
+                )
+              : failure is ApiFailure &&
                     failure.code == 'DEVICE_CHALLENGE_MISMATCH'
               ? (
                   ru: 'Сервер вернул неподходящий запрос подписи. Проверьте адрес сервера; вход не выполнен.',

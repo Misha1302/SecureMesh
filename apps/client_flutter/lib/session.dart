@@ -11,11 +11,13 @@ class AccountSession {
     required this.endpoint,
     required this.profile,
     required this.persist,
+    this.prepareRefresh,
   });
   final HttpClient http;
   final Uri endpoint;
   final Map<String, dynamic> Function() profile;
   final Future<void> Function(Map<String, dynamic>) persist;
+  final Future<Map<String, dynamic>> Function()? prepareRefresh;
   Future<void>? _rotation;
   Future<void>? _replacement;
   bool _closed = false;
@@ -88,15 +90,31 @@ class AccountSession {
       }
       if (profile()['accessToken'] == token) {
         _rotation ??= (() async {
-          final updated = await meshHttp(
-            http,
-            endpoint,
-            '/v1/auth/refresh',
-            data: {'token': profile()['refreshToken']},
-          ) as Map<String, dynamic>;
-          _check();
-          await persist(updated);
-          _check();
+          final prepare = prepareRefresh;
+          // A recovered reply can belong to a still-valid refresh family whose
+          // access token expired while the device was offline.
+          for (var attempt = 0; attempt < 2; attempt++) {
+            final request = prepare == null
+                ? {'token': profile()['refreshToken']}
+                : await prepare();
+            _check();
+            final updated = await meshHttp(
+              http,
+              endpoint,
+              prepare == null ? '/v1/auth/refresh' : '/v1/auth/refresh/device',
+              data: request,
+            ) as Map<String, dynamic>;
+            _check();
+            if (prepare != null &&
+                (updated['requestId'] != request['requestId'] ||
+                    updated['deviceId'] != request['deviceId'] ||
+                    updated['refreshBinding'] != 'device-signature-v1')) {
+              throw ApiFailure(502, 'REFRESH_RESPONSE_MISMATCH');
+            }
+            await persist(updated);
+            _check();
+            if (prepare == null || updated['expiresIn'] != 0) break;
+          }
         })().whenComplete(() => _rotation = null);
         await _rotation;
       }

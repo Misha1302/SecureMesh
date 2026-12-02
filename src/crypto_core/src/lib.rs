@@ -14,6 +14,7 @@ mod onboarding;
 mod profile_archive;
 mod roster;
 mod server_credential;
+mod session;
 
 mod profile_schema {
     // OpenMLS 0.10 adds two migrations for the experimental virtual-clients
@@ -296,6 +297,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     }
     if op.starts_with("directory_") {
         return directory::execute(db, p, req, &identity, &signer);
+    }
+    if op.starts_with("refresh_") {
+        return session::execute(db, req, &identity, &signer);
     }
     if op.starts_with("onboarding_") {
         return onboarding::execute(db, req, &identity);
@@ -845,6 +849,20 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             Ok(json!({"events":values}))
         }
         "profile_put" => {
+            // A verified replacement invalidates the previous rotation journal.
+            if let Some(old) = db
+                .query_row(
+                    "SELECT value FROM app_meta WHERE key='local_profile'",
+                    [],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+            {
+                let profile: Value = serde_json::from_str(&old)?;
+                if profile["refreshToken"] != req["profile"]["refreshToken"] {
+                    db.execute("DELETE FROM app_meta WHERE key IN ('refresh_pending','refresh_completed_request')", [])?;
+                }
+            }
             set_meta(
                 db,
                 "local_profile",
