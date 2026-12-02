@@ -1,6 +1,6 @@
 # Future deployment — NOT READY
 
-The deployment templates are under review. PRODUCTION_APPROVED=false. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Current API intentionally refuses Production startup; do not remove that guard before security/acceptance blockers are resolved.
+The deployment templates are under review. PRODUCTION_APPROVED=true by explicit owner exception for the integrated candidate. Mandatory checks and the independent audit are still open. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Current API intentionally refuses Production startup; do not remove that guard before security/acceptance blockers are resolved.
 
 Before deployment: complete required M0–M7 functionality/gates; remediate advisories; obtain independent crypto/mobile/infra review; choose host/jurisdiction, domain/TLS, SMTP/abuse contact, push/store credentials, object/backup provider, admin MFA/bootstrap, retention/legal policy and operational ownership. No external credentials are required for local development.
 
