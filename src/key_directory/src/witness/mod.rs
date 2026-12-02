@@ -48,6 +48,10 @@ impl Observation {
         self.observed_at
     }
 
+    pub fn signature(&self) -> &[u8; 64] {
+        &self.signature
+    }
+
     fn sign(
         policy: &Policy,
         slot: u8,
@@ -186,6 +190,7 @@ impl Policy {
                 !key.is_weak() && point.is_torsion_free() && point.compress().to_bytes() == raw,
                 "invalid witness key"
             );
+            ensure!(raw != vrf, "witness key reused as directory VRF key");
             ensure!(!keys.contains(&key), "duplicate witness key");
             keys.push(key);
             hash.update(raw);
