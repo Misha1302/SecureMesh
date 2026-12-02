@@ -38,6 +38,13 @@ def run(scratch):
     d.request('/v1/auth/verify-email', {'token': d.verification_token(email)}, expected=204)
     initial = login(device, name, old)
     assert initial['trustState'] == 'DEVICE_TRUSTED'
+    me = d.request('/v1/users/me', token=initial['accessToken'])
+    group = str(uuid.uuid4())
+    device.call('create', group=group)
+    queued = device.call('queue', group=group, id=str(uuid.uuid4()), text='offline fixture')
+    device.call('profile_put', profile={**initial, 'userId': me['userId'], 'username': name,
+        'endpoint': d.BASE, 'credentialVersion': 2, 'requiresEnrollment': False,
+        'enrollmentVerified': True})
     before = hashlib.sha256(device.path.read_bytes()).digest()
     files_before = set(scratch.iterdir())
     flutter = os.environ.get('SECUREMESH_TEST_FLUTTER', 'flutter')
@@ -53,7 +60,21 @@ def run(scratch):
     assert hashlib.sha256(device.path.read_bytes()).digest() == before
     d.request('/v1/users/me', token=initial['accessToken'], expected=401)
     login(device, name, old, expected=401)
-    assert login(device, name, new)['trustState'] == 'DEVICE_TRUSTED'
+    # Restart at the ordinary welcome screen. The old local unlock secret is independent
+    # of the reset account password and must still open the same SQLCipher store.
+    env.pop('SECUREMESH_PROFILE', None)
+    env.update(SECUREMESH_TEST_LOCAL_PASSWORD=device.password, SECUREMESH_TEST_PROFILE=str(device.path))
+    subprocess.run([flutter, 'test', '--no-pub', 'integration/same_device_signin_hosted_test.dart'],
+                   cwd=d.ROOT/'apps/client_flutter', env=env, check=True, timeout=100)
+    assert set(scratch.glob('*.db')) == {device.path}
+    assert device.call('identity')['public_key'] == device.public
+    restored = device.call('profile')
+    assert restored['deviceId'] == device.identity and restored['enrollmentVerified']
+    assert restored['userId'] == me['userId'] and not restored['requiresEnrollment']
+    assert d.request('/v1/users/me', token=restored['accessToken'])['deviceId'] == device.identity
+    assert device.call('outbox')['messages'] == [queued]
+    assert len(d.request('/v1/devices', token=restored['accessToken'])) == 1
+
     assert login(d.Device(scratch), name, new)['trustState'] == 'DEVICE_PENDING_TRUST'
 
 
@@ -63,7 +84,7 @@ def main():
     with patch.dict(os.environ, mail), database() as db:
         with d.Server(database=db, legacy_bootstrap=False), tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as scratch:
             run(Path(scratch))
-    print('PASS native recovery UI, original profile bytes, old session rejection, and unchanged device trust rules.')
+    print('PASS native password reset, same-device sign-in and logout, retained SQLCipher identity/outbox and pending enrollment for a new key.')
 
 
 if __name__ == '__main__':

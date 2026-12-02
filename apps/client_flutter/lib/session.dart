@@ -75,7 +75,9 @@ class AccountSession {
       await replacing;
       _check();
     }
-    final token = profile()['accessToken'] as String;
+    final token = profile()['accessToken'];
+    if (token is! String || token.isEmpty)
+      throw ApiFailure(401, 'SESSION_REQUIRED');
     try {
       final response = await action(token);
       _check();
