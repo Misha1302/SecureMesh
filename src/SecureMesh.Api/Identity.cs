@@ -341,8 +341,20 @@ public static class Identity
         });
         app.MapPost("/v1/auth/logout",async(HttpContext ctx,NpgsqlDataSource db)=>
         {
-            var actor=await Sql.Authenticate(ctx,db,false); await using var c=await db.OpenConnectionAsync();
-            await using var cmd=Sql.Cmd(c,"UPDATE sessions SET revoked=true WHERE id=$1",actor.SessionId); await cmd.ExecuteNonQueryAsync(); return Results.NoContent();
+            var actor = await Sql.Authenticate(ctx, db, false);
+            var ct = ctx.RequestAborted;
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var tx = await c.BeginTransactionAsync(ct);
+            // Refresh first locks this account. Revoke any successor created before logout obtained the lock.
+            await using (var owner = Sql.Cmd(c, "SELECT id FROM users WHERE id=$1 FOR UPDATE", actor.UserId))
+                await owner.ExecuteScalarAsync(ct);
+            await using var revoke = Sql.Cmd(c, """
+                UPDATE sessions SET revoked=true
+                WHERE family=(SELECT family FROM sessions WHERE id=$1 AND device_id=$2) AND NOT revoked
+                """, actor.SessionId, actor.DeviceId);
+            await revoke.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.NoContent();
         });
         app.MapGet("/v1/users/me",async(HttpContext ctx,NpgsqlDataSource db)=>
         {

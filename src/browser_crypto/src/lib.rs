@@ -141,7 +141,7 @@ fn open_attachment(provider: &Provider, req: &Value) -> Result<Value> {
     let info = &req["attachment"];
     let size = attachment_size(info)?;
     ensure!(
-        field(info, "media")? == "photo",
+        matches!(field(info, "media")?, "photo" | "file"),
         "unsupported attachment media"
     );
     let key = B64.decode(field(info, "key")?)?;
@@ -159,7 +159,7 @@ fn open_attachment(provider: &Provider, req: &Value) -> Result<Value> {
         &attachment_aad(group, id, info)?,
     )?;
     ensure!(plain.len() == size, "invalid attachment plaintext length");
-    Ok(json!({"name":info["name"],"media":"photo","size":size,"data":B64.encode(plain)}))
+    Ok(json!({"name":info["name"],"media":info["media"],"size":size,"data":B64.encode(plain)}))
 }
 
 fn read_profile(snapshot: Option<&str>, req: &Value, provider: &Provider) -> Result<Profile> {
@@ -557,14 +557,21 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
             let gid = coordinate(req, "group")?;
             let id = coordinate(req, "id")?;
             let text = field(req, "text")?;
-            let photo = match req.get("photo") {
-                Some(_) => {
-                    let plain = bytes(req, "photo", 1024 * 1024)?;
-                    ensure!(!plain.is_empty(), "empty photo");
+            let content = match (req.get("photo"), req.get("file")) {
+                (Some(_), None) => Some(("photo", "photo.jpg")),
+                (None, Some(_)) => Some(("file", field(req, "name")?)),
+                (None, None) => None,
+                _ => anyhow::bail!("ambiguous attachment"),
+            };
+            let attachment = match content {
+                Some((media, name)) => {
+                    let plain = bytes(req, media, 1024 * 1024)?;
+                    ensure!(!plain.is_empty(), "empty attachment");
                     let key = provider.rand().random_array::<32>()?;
                     let nonce = provider.rand().random_array::<12>()?;
                     let info = json!({"v":1,"blobId":coordinate(req, "blobId")?,"size":plain.len(),
-                        "name":"photo.jpg","media":"photo","key":B64.encode(key),"nonce":B64.encode(nonce)});
+                        "name":name,"media":media,"key":B64.encode(key),"nonce":B64.encode(nonce)});
+                    attachment_size(&info)?;
                     let sealed = provider.crypto().aead_encrypt(
                         AeadType::Aes256Gcm,
                         &key,
@@ -577,7 +584,7 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
                 None if req.get("attachment").is_some() => {
                     let info = &req["attachment"];
                     attachment_size(info)?;
-                    ensure!(info["media"] == "photo", "invalid photo descriptor");
+                    ensure!(matches!(info["media"].as_str(), Some("photo" | "file")), "invalid attachment descriptor");
                     Some((info.clone(), None))
                 }
                 None => None,
@@ -590,15 +597,16 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
             ensure!(group.is_active(), "inactive conversation");
             roster(profile, &group)?;
             let mut payload = json!({"id":id,"group":gid,"sender":profile.identity,"text":text});
-            if let Some((info, _)) = &photo {
+            if let Some((info, _)) = &attachment {
                 payload["attachment"] = info.clone();
             }
             let message =
                 group.create_message(provider, &signer, &serde_json::to_vec(&payload)?)?;
             let mut result = json!({"id":id,"group":gid,"epoch":group.epoch().as_u64(),"kind":1,
                 "ciphertext":B64.encode(message.tls_serialize_detached()?)});
-            if let Some((info, Some(sealed))) = photo {
-                result["photo"] = json!({"descriptor":info,"sealed":sealed});
+            if let Some((info, Some(sealed))) = attachment {
+                let property = if info["media"] == "photo" { "photo" } else { "file" };
+                result[property] = json!({"descriptor":info,"sealed":sealed});
             }
             Ok(result)
         }
@@ -651,7 +659,7 @@ fn process(provider: &Provider, profile: &Profile, req: &Value) -> Result<Value>
             if !message["attachment"].is_null() {
                 let attachment = &message["attachment"];
                 if attachment_size(attachment).is_ok()
-                    && attachment["media"].as_str() == Some("photo")
+                    && matches!(attachment["media"].as_str(), Some("photo" | "file"))
                 {
                     return Ok(json!({"id":message["id"],"group":gid,"sender":sender,
                         "attachment":attachment}));
