@@ -33,7 +33,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 API_HOST = "securemesh.90-156-230-119.sslip.io"
 API_ORIGIN = f"https://{API_HOST}"
-MAIL_HTTP_PORT = int(os.environ.get("SECUREMESH_TEST_MAIL_HTTP_PORT", 58028))
+MAIL_HTTP_PORT = int(os.environ.get("SECUREMESH_TEST_MAIL_HTTP_PORT") or os.environ.get("SECUREMESH_MAIL_UI_PORT", 58028))
 MAIL_ORIGIN = f"http://127.0.0.1:{MAIL_HTTP_PORT}"
 
 
@@ -46,7 +46,7 @@ def port_number():
 def postgres_environment():
     dotenv = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     password = dotenv["SECUREMESH_DB_PASSWORD"]
-    port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT", 55438))
+    port = int(os.environ.get("SECUREMESH_TEST_POSTGRES_PORT") or os.environ.get("SECUREMESH_DB_PORT", 55438))
     return dict(os.environ, PGHOST="127.0.0.1", PGPORT=str(port), PGUSER="securemesh", PGPASSWORD=password)
 
 
@@ -143,6 +143,7 @@ def origins(directory, connection, outage=None):
             BrowserClientOrigin=app_origin, VerificationEmail__Provider="Mailpit",
             StateDirectory=str(directory / "api-state"),
         )
+        environment.setdefault("VerificationEmail__MailpitPort", os.environ.get("SECUREMESH_SMTP_PORT", "51028"))
         try:
             with (directory / "api.log").open("w") as log:
                 process = subprocess.Popen(

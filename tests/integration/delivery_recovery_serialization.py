@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
+import local_services
+
 import delivery as d
 from account_recovery import mail_token
 from directory import establish
@@ -162,7 +164,7 @@ def run(db, root):
 
 def main():
     d.BASE = 'https://127.0.0.1:5194'
-    mail = {'VerificationEmail__Provider': 'Mailpit', 'VerificationEmail__MailpitPort': '51028'}
+    mail = {'VerificationEmail__Provider': 'Mailpit', 'VerificationEmail__MailpitPort': local_services.smtp_port()}
     with patch.dict(os.environ, mail), database() as db:
         with d.Server(database=db, legacy_bootstrap=False), tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as scratch:
             run(db, Path(scratch))

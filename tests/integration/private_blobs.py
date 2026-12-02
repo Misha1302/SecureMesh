@@ -6,7 +6,6 @@ import json
 import socket
 import os
 import subprocess
-from contextlib import contextmanager
 from unittest.mock import patch
 import tempfile
 import time
@@ -14,6 +13,8 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+
+from local_services import database, postgres
 
 import delivery as d
 from directory import establish
@@ -39,24 +40,6 @@ def blob(route, token, method, expected, data=None, mime='application/octet-stre
         time.sleep(10)
     assert status == expected, f'{method} expected {expected}, got {status}'
     return body
-
-
-def postgres(tool, *args, **kwargs):
-    # CI uses Compose. A dedicated native PostgreSQL fixture may supply its bin
-    # directory and PGHOST/PGPORT using the ordinary libpq environment.
-    pg_bin = os.environ.get('SECUREMESH_TEST_PG_BIN')
-    cmd = [str(Path(pg_bin) / tool)] if pg_bin else ['docker', 'compose', 'exec', '-T', 'db', tool]
-    return subprocess.run([*cmd, *args], cwd=d.ROOT, check=True, **kwargs)
-
-
-@contextmanager
-def database():
-    name = 'securemesh_blob_' + uuid.uuid4().hex
-    postgres('createdb', '-U', 'securemesh', name)
-    try:
-        yield name
-    finally:
-        postgres('dropdb', '-U', 'securemesh', name)
 
 
 def restore(server, source, restored, sealed, envelope, text_envelope, sentinels, snapshot):
