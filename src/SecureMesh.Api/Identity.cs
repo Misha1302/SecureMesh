@@ -14,14 +14,16 @@ public sealed record AccountRecoveryRequest(string Email);
 public sealed record AccountRecoveryCompletion(string Token, string? Password = null, string? Credential = null, string? Username = null);
 public sealed record VerificationResend(string Username, string? Password = null, string? Credential = null);
 public sealed record Challenge(string Username, Guid DeviceId);
-public sealed record Login(string Username, Guid DeviceId, string PublicKey, Guid ChallengeId, string Signature, string? ClientOs = null, string? Password = null, string? Credential = null, Guid? ExpectedUserId = null, string? ExpectedTrustState = null);
+public sealed record Login(string Username, Guid DeviceId, string PublicKey, Guid ChallengeId, string Signature, string? ClientOs = null, string? Password = null, string? Credential = null, Guid? ExpectedUserId = null, string? ExpectedTrustState = null, bool DeviceBoundRefresh = false);
 public sealed record Refresh(string Token);
+public sealed record SessionTokens(string AccessToken, string RefreshToken, int ExpiresIn, Guid DeviceId, string TrustState, string RefreshBinding);
 public static class Identity
 {
     internal static readonly string DummyPhc = Passwords.Hash(Sql.Token()).GetAwaiter().GetResult();
     public static void MapIdentity(this WebApplication app)
     {
         app.MapDeviceNames();
+        app.MapDeviceRefresh();
         foreach (var version in new[] {1, 2})
         app.MapPost($"/v{version}/auth/register", async (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken) =>
         {
@@ -302,7 +304,7 @@ public static class Identity
             var os = input.ClientOs is "android" or "ios" or "linux" or "windows" or "macos" ? input.ClientOs : "";
             await using(var details=Sql.Cmd(c,"UPDATE devices SET last_login_at=now(),client_os=coalesce(NULLIF($1,''),client_os) WHERE id=$2",os,input.DeviceId))
                 await details.ExecuteNonQueryAsync();
-            var result=await NewSession(c,input.DeviceId,Guid.NewGuid());
+            var result=await NewSession(c,input.DeviceId,Guid.NewGuid(), deviceBound: input.DeviceBoundRefresh);
             await tx.CommitAsync();
             return Results.Ok(result);
         }
@@ -316,10 +318,11 @@ public static class Identity
                 owner = await lookup.ExecuteScalarAsync() as Guid? ?? throw new ApiError(401, "INVALID_REFRESH");
             await using (var account = Sql.Cmd(c, "SELECT id FROM users WHERE id=$1 FOR UPDATE", owner))
                 if (await account.ExecuteScalarAsync() is null) throw new ApiError(401, "INVALID_REFRESH");
-            await using(var cmd=Sql.Cmd(c,"SELECT id,device_id,family,used,revoked FROM sessions WHERE refresh_hash=$1 AND refresh_expires_at>statement_timestamp() FOR UPDATE",refreshHash))
+            await using(var cmd=Sql.Cmd(c,"SELECT id,device_id,family,used,revoked,device_bound_refresh FROM sessions WHERE refresh_hash=$1 AND refresh_expires_at>statement_timestamp() FOR UPDATE",refreshHash))
             await using(var r=await cmd.ExecuteReaderAsync())
             {
                 if(!await r.ReadAsync()) throw new ApiError(401,"INVALID_REFRESH");
+                if(r.GetBoolean(5)) throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
                 id=r.GetGuid(0); device=r.GetGuid(1); family=r.GetGuid(2); used=r.GetBoolean(3); revoked=r.GetBoolean(4);
             }
             if(used || revoked)
@@ -415,20 +418,20 @@ public static class Identity
             await tx.CommitAsync(); return Results.NoContent();
         });
     }
-    private static async Task<object> NewSession(NpgsqlConnection c,Guid device,Guid family,Guid? previousSession=null)
+    internal static async Task<SessionTokens> NewSession(NpgsqlConnection c,Guid device,Guid family,Guid? previousSession=null,bool deviceBound=false)
     {
         var access=Sql.Token(); var refresh=Sql.Token();
         await using var cmd=Sql.Cmd(c,"""
             INSERT INTO sessions(id,family,device_id,access_hash,refresh_hash,expires_at,refresh_expires_at,
-                                 last_interactive_at,idle_timeout_days)
+                                 last_interactive_at,idle_timeout_days,device_bound_refresh)
             SELECT $1,$2,$3,$4,$5,now()+interval '15 minutes',now()+interval '30 days',
                 coalesce(s.last_interactive_at,statement_timestamp()),
-                CASE WHEN s.id IS NULL THEN 7 ELSE s.idle_timeout_days END
+                CASE WHEN s.id IS NULL THEN 7 ELSE s.idle_timeout_days END,$7
             FROM (SELECT $6::uuid AS id) previous LEFT JOIN sessions s ON s.id=previous.id
-            """,Guid.NewGuid(),family,device,Sql.Hash(access),Sql.Hash(refresh),(object?)previousSession ?? DBNull.Value);
+            """,Guid.NewGuid(),family,device,Sql.Hash(access),deviceBound ? DeviceRefresh.BoundHash(refresh) : Sql.Hash(refresh),(object?)previousSession ?? DBNull.Value,deviceBound);
         await cmd.ExecuteNonQueryAsync();
         await using var state=Sql.Cmd(c,"SELECT trusted FROM devices WHERE id=$1",device);
         var trusted=(bool)(await state.ExecuteScalarAsync())!;
-        return new {accessToken=access,refreshToken=refresh,expiresIn=900,deviceId=device,trustState=trusted?"DEVICE_TRUSTED":"DEVICE_PENDING_TRUST"};
+        return new SessionTokens(access,refresh,900,device,trusted?"DEVICE_TRUSTED":"DEVICE_PENDING_TRUST",deviceBound?"device-signature-v1":"bearer-rotation-v1");
     }
 }

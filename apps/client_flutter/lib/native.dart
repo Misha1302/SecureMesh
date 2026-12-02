@@ -555,6 +555,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         http: http!,
         endpoint: Uri.parse(profile!['endpoint'] as String),
         profile: () => profile!,
+        prepareRefresh: () async {
+          final result = await crypto('refresh_prepare', {
+            'endpoint': profile!['endpoint'],
+          });
+          return Map<String, dynamic>.from(result['request'] as Map);
+        },
         persist: (value) => persistProfile(value, sessionOnly: true),
       );
       sessionInactivity = SessionInactivity(session!.request);
@@ -917,6 +923,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final epoch = generation;
     final write = profileWrites.then((_) async {
       if (epoch != generation || profile == null) throw CryptoFailure();
+      if (sessionOnly && value.containsKey('requestId')) {
+        final completed = await crypto('refresh_complete', {'response': value});
+        if (epoch != generation) throw CryptoFailure();
+        profile = completed['profile'] as Map<String, dynamic>;
+        return;
+      }
       final updated = removedFields != null
           ? ({...profile!, ...value}
               ..removeWhere((key, _) => removedFields.contains(key)))
@@ -927,6 +939,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               for (final key in [
                 'accessToken',
                 'refreshToken',
+                'refreshBinding',
                 'deviceId',
                 'expiresIn',
               ])

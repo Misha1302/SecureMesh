@@ -64,7 +64,12 @@ Future<Map<String, dynamic>> reauthenticateDevice({
   final device = profile['deviceId'];
   final trust = profile['trustState'];
   bool validToken(Object? token) =>
-      token is String && token.isNotEmpty && token.length <= 4096;
+      token is String &&
+      token.length == 64 &&
+      RegExp(r'^[0-9a-f]{64}$').hasMatch(token);
+  if (session is Map && session['refreshBinding'] != 'device-signature-v1') {
+    throw ApiFailure(502, 'DEVICE_REFRESH_UNAVAILABLE');
+  }
   if (session is! Map ||
       session['deviceId'] != device ||
       session['trustState'] != trust ||
@@ -85,12 +90,13 @@ Future<Map<String, dynamic>> reauthenticateDevice({
       account['trustState'] != trust) {
     throw ApiFailure(403, 'REAUTHENTICATION_MISMATCH');
   }
-  // Only replace the three session fields. The local identity, trust, drafts
+  // Only replace the verified session fields. The local identity, trust, drafts
   // and queued messages remain owned by the open encrypted store.
   return {
     'accessToken': session['accessToken'],
     'refreshToken': session['refreshToken'],
     'expiresIn': session['expiresIn'],
+    'refreshBinding': session['refreshBinding'],
   };
 }
 
@@ -139,6 +145,10 @@ class _AccountReauthenticationDialogState
       setState(() {
         _working = false;
         _error = switch (failure) {
+          ApiFailure(code: 'DEVICE_REFRESH_UNAVAILABLE') => _tr(
+            'Для безопасного входа требуется обновление сервера.',
+            'The server needs an update before you can sign in securely.',
+          ),
           ApiFailure(status: 404) => _tr(
             'Сервер не поддерживает повторный вход на том же устройстве.',
             'This server does not support signing in again on the same device.',
