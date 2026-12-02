@@ -17,19 +17,26 @@ internal sealed class Passkeys
         string? ExpectedTrustState = null, bool DeviceBoundRefresh = false);
     internal sealed record Assertion(string ChallengeId, string Proof, AuthenticatorAssertionRawResponse Credential);
     private sealed record LoginTicket(LoginStart Device, Guid User, byte[] PasswordRevision, string Options);
-    private readonly string origin;
+    private readonly HashSet<string> allowedOrigins;
     private readonly Fido2 fido;
     private readonly IDataProtector tickets;
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(3);
 
-    private Passkeys(string origin, IDataProtectionProvider protection)
+    private Passkeys(string origin, string[] androidOrigins, IDataProtectionProvider protection)
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
             uri.UserInfo.Length != 0 || origin != uri.GetLeftPart(UriPartial.Authority) ||
             uri.HostNameType != UriHostNameType.Dns)
             throw new InvalidOperationException("Passkeys:Origin requires one exact HTTPS DNS origin.");
-        this.origin = origin;
-        fido = new Fido2(new Fido2Configuration { ChallengeSize = 32, RPID = uri.IdnHost, RPName = "SecureMesh", Origins = new HashSet<string> { origin } });
+        allowedOrigins = new HashSet<string>(StringComparer.Ordinal) { origin };
+        foreach (var signer in androidOrigins)
+        {
+            // Canonical unpadded base64url of exactly 32 bytes (SHA-256).
+            if (!Regex.IsMatch(signer, @"\Aandroid:apk-key-hash:[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\z"))
+                throw new InvalidOperationException("Passkeys:AndroidOrigins requires exact APK SHA-256 signing origins.");
+            allowedOrigins.Add(signer);
+        }
+        fido = new Fido2(new Fido2Configuration { ChallengeSize = 32, RPID = uri.IdnHost, RPName = "SecureMesh", Origins = allowedOrigins });
         tickets = protection.CreateProtector("SecureMesh.AccountPasskeys.v1", origin);
     }
 
@@ -45,7 +52,7 @@ internal sealed class Passkeys
         using var json = parsed;
         var root = json.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("origin", out var signedOrigin) ||
-            signedOrigin.ValueKind != JsonValueKind.String || signedOrigin.GetString() != origin || root.TryGetProperty("topOrigin", out _) ||
+            signedOrigin.ValueKind != JsonValueKind.String || !allowedOrigins.Contains(signedOrigin.GetString()!) || root.TryGetProperty("topOrigin", out _) ||
             (root.TryGetProperty("crossOrigin", out var cross) && cross.ValueKind != JsonValueKind.False))
             throw Invalid();
     }
@@ -243,9 +250,13 @@ internal sealed class Passkeys
     {
         const string prefix = "/v2/auth/passkeys";
         var origin = app.Configuration["Passkeys:Origin"];
-        app.MapGet(prefix + "/capabilities", () => Results.Ok(new { enabled = origin is not null }));
+        var androidOrigins = app.Configuration.GetSection("Passkeys:AndroidOrigins").Get<string[]>() ?? [];
+        if (origin is null && androidOrigins.Length != 0)
+            throw new InvalidOperationException("Android passkeys require the HTTPS relying party origin.");
+        var rpId = origin is null ? null : new Uri(origin).IdnHost;
+        app.MapGet(prefix + "/capabilities", () => Results.Ok(new { enabled = origin is not null, origin, rpId, androidOrigins }));
         if (origin is null) return;
-        var api = new Passkeys(origin, app.Services.GetRequiredService<IDataProtectionProvider>());
+        var api = new Passkeys(origin, androidOrigins, app.Services.GetRequiredService<IDataProtectionProvider>());
         app.MapPost(prefix + "/enroll/options", api.EnrollmentOptions);
         app.MapPost(prefix + "/enroll/finish", api.Enroll);
         app.MapPost(prefix + "/login/options", api.LoginOptions);
