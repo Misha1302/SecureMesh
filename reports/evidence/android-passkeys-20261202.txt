@@ -1,0 +1,34 @@
+Source revision c954c53fd5bd9515b8357b2497ca832ac44f62bb
+Baseline revision f5083a3cb2a5a16f8e7eaf99a474fd51d50f5a6e
+Local test date 2026-12-02
+
+Environment
+Flutter 3.50.0, Rust 1.100.0, AndroidX Credential Manager and Play Services adapter 1.6.0.
+Android API 35 Google APIs x86_64 emulator (Android 15, AE3A.240806.043, image 12960925).
+Android API 28 AOSP x86_64 emulator (Android 9, PSR1.180720.012, image 4923214), no Play Services.
+Disposable Android debug APK, local PostgreSQL 17, Mailpit, loopback HTTPS API.
+The provider trial used the reserved DNS name passkey.securemesh.test. No Digital Asset Links association was installed or published.
+
+PASS native APK
+SECUREMESH_PASSKEY_RP_ID=passkey.securemesh.test flutter build apk --debug --target-platform android-x64 --no-pub
+aapt2 dump resources: packaged RP ID passkey.securemesh.test; asset_statements contains https://passkey.securemesh.test/.well-known/assetlinks.json.
+For the device checks, use the same command with --target tool/android_passkeys_trial.dart, install on a fresh isolated device, start MainActivity and dismiss the Android credential selector.
+Configured trial APK SHA-256 f2f8b58831f3e9c4fff669a1d22b1f890c8faea9435ed75743d1872deeac6a4f.
+The device returned the same signing origin as the SHA-256 digest from apksigner verify --print-certs, converted to unpadded base64url.
+PASS create/get rejected a different RP at the channel boundary.
+PASS pinned RP get opened the Android system selector; Back returned PASSKEY_CANCELLED.
+PASS identical trial APK on API 28 verified both RP checks and returned PASSKEY_UNAVAILABLE when asking the platform for a credential.
+PASS rebuild with SECUREMESH_PASSKEY_RP_ID unset, --target tool/android_passkeys_trial.dart --dart-define=EXPECT_DISABLED=true. On a fresh install, origin returned null and both ceremonies returned PASSKEY_UNAVAILABLE.
+
+Clean, separate worktrees, identical normal entry point and debug x86_64 mode:
+Baseline APK 132228030 bytes, SHA-256 1aad354c8484014d54e4c1d7d24bf7c5ff8c0246ce25a56c262d4c9b92cde2ee.
+Candidate APK 134190093 bytes, SHA-256 97b08eb69e2bd709a5b0444f1186c6bace41ad9714bcd966fe34e1c7747e65ca.
+Installed feature increases the debug download by 1962063 bytes (1.48%).
+
+PASS server
+dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true: 0 warnings, 0 errors.
+Isolated API started with the observed test APK's signer and returned the exact HTTPS origin, its RP ID and that signer. Startup refused a wildcard APK signer.
+python tests/pwa/passkey_protocol.py: existing Chromium CTAP2 protocol suite passed, including denial of distinct HTTPS port, single-use, device proof and revocation.
+
+Open gates
+Positive native enrollment and authentication require a provider with user verification, the approved signing identity, and a real RP domain association. Physical-device qualification and positive provider ceremonies on legacy Android are outstanding. Release build size, runtime, power, and traffic require release qualification.
