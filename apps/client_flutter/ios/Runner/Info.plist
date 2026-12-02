@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>SecureMeshPasskeyRPID</key>
+	<string>$(SECUREMESH_PASSKEY_RP_ID)</string>
     <key>NSCameraUsageDescription</key>
     <string>Use your camera when you record a video message or accept a video call.</string>
     <key>NSMicrophoneUsageDescription</key>

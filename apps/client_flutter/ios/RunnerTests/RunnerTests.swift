@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Flutter
 import Foundation
 import LocalAuthentication
@@ -6,6 +7,42 @@ import XCTest
 @testable import Runner
 
 final class RunnerTests: XCTestCase {
+  func testPasskeyDomainAndAssertionConstraints() throws {
+    for invalid in [nil, "", "$(UNSET)", "https://rp.example", "rp.example:9443", "*.rp.example", "rp.example/path"] {
+      XCTAssertNil(AccountPasskeys.relyingParty(invalid))
+    }
+    let rp = "rp.example"
+    XCTAssertEqual(AccountPasskeys.relyingParty(rp), rp)
+    guard #available(iOS 16.0, *) else { throw XCTSkip("Platform passkeys require iOS 16") }
+    var options: [String: Any] = ["rpId": rp, "challenge": "AQI", "userVerification": "required",
+      "allowCredentials": [["type": "public-key", "id": "Aw"]]]
+    let assertion = try XCTUnwrap(try AccountPasskeys.request("get", options, rp: rp)
+      as? ASAuthorizationPlatformPublicKeyCredentialAssertionRequest)
+    XCTAssertEqual(assertion.challenge, Data([1, 2]))
+    XCTAssertEqual(assertion.allowedCredentials.map(\.credentialID), [Data([3])])
+    XCTAssertEqual(assertion.userVerificationPreference, .required)
+    XCTAssertThrowsError(try AccountPasskeys.request("get", options, rp: "other.example"))
+    options["userVerification"] = "preferred"
+    XCTAssertThrowsError(try AccountPasskeys.request("get", options, rp: rp))
+    options["userVerification"] = "required"
+    options["challenge"] = "AQI="
+    XCTAssertThrowsError(try AccountPasskeys.request("get", options, rp: rp))
+  }
+
+  func testPasskeyRegistrationPreservesExcludedCredentials() throws {
+    guard #available(iOS 17.4, *) else { throw XCTSkip("Excluded credentials require iOS 17.4") }
+    let options: [String: Any] = ["rp": ["id": "rp.example"], "challenge": "AQI",
+      "user": ["id": "BA", "name": "fixture", "displayName": "Test account"],
+      "pubKeyCredParams": [["type": "public-key", "alg": -7]], "attestation": "none",
+      "authenticatorSelection": ["residentKey": "required", "userVerification": "required"],
+      "excludeCredentials": [["id": "Aw", "type": "public-key"]]]
+    let request = try XCTUnwrap(try AccountPasskeys.request("create", options, rp: "rp.example")
+      as? ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest)
+    XCTAssertEqual(request.excludedCredentials?.map(\.credentialID), [Data([3])])
+    XCTAssertEqual(request.userID, Data([4]))
+    XCTAssertEqual(request.userVerificationPreference, .required)
+  }
+
   private func withExistingProfile(_ verify: (URL, [URL]) throws -> Void) throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
