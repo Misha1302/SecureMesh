@@ -215,6 +215,11 @@ def exercise(root, source, target, onward, password, mail, previous_api):
         fresh_ack = d.request('/v1/messages', d.envelope(fresh, group), token=owner)
         assert fresh_ack['durable'] and fresh_ack['serverSequence'] == 3
         sender.call('saved', group=group, id=fresh_id, seq=3)
+        sender.call('profile_put', profile={**a['session'], 'endpoint': d.BASE})
+        pending = sender.call('refresh_prepare', endpoint=d.BASE)['request']
+        # The server commits; the client deliberately leaves the receipt unread
+        # and its old token journaled when this host is fenced for backup.
+        d.request('/v1/auth/refresh/device', pending)
     count_fresh = "SELECT count(*) FROM messages WHERE seq=3"
     assert scalar(source, count_fresh) == '0' and scalar(target, count_fresh) == '1'
     # Keep the stale source fenced. Recover forward into a third empty cluster.
@@ -223,6 +228,11 @@ def exercise(root, source, target, onward, password, mail, previous_api):
     third_state = root / 'onward-state'
     third_domain = restore(onward, current, key, third_state)
     with Host(onward, password, mail, root / 'onward-install', third_state, third_domain):
+        retry = sender.call('refresh_prepare', endpoint=d.BASE)['request']
+        assert retry == pending
+        reply = d.request('/v1/auth/refresh/device', retry)
+        owner = sender.call('refresh_complete', response=reply)['profile']['accessToken']
+        assert d.request('/v1/users/me', token=owner)['deviceId'] == sender.identity
         assert sync_page(group, peer, page['nextCursor'])['messages'][0]['clientMessageId'] == fresh_id
         d.sync(receiver, peer, group)
         assert receiver.call('cursor', group=group)['seq'] == 3
@@ -232,7 +242,7 @@ def exercise(root, source, target, onward, password, mail, previous_api):
         assert replay['alreadyCommitted'] and replay['serverSequence'] == 3
     print('PASS: wrong identity and corrupt tail rejected before SQL/key installation; previous cursor, '
           'encrypted attachment and deduplication survived recipient-encrypted restore; pre-write rollback '
-          'and post-write recovery to a third cluster preserved acknowledged seq 3.')
+          'and post-write recovery to a third cluster preserved acknowledged seq 3 and the signed refresh receipt.')
 
 
 def main():
