@@ -1,0 +1,14 @@
+SecureMesh production cutover, 2026-12-02 21:03–21:05 UTC
+Primary client: https://nodata-messenger.online/app/
+Source: 54433ebb3d2f7a75ea57061f19cc33df95526ee8 (PR 13)
+Loaded OCI image and running container: sha256:c21268619850b01586cd4d88ed98ed480388eede57e4f83ff99336dee8df4c7d
+Previous image: sha256:7426a0675bd685b727ce0675f2d1345833b16939d858f7a527613c33051f0842
+Public web SHA256SUMS digest: 7d16e044867539efd35ebc51734d1db31aa10210e739f35ab134e864a396a83a
+Operator revision: 8ee3873e6d485bf905ee9cd1fff4bc1a8e2b665268685492784fa71f35363ea3
+Operator delta: deploy/nodata/upgrade-33-37.patch, relative to packaged revision 959cd407a70d571796af313cd0262978be03eaa59a346d10b5cef2f08e299e3e.
+
+Before cutover, the operator encrypted the database, keyring, prior configuration and API image. It restored the backup in an isolated network namespace. The candidate started and applied exactly four expected EF migrations on this copy. The protected-data receipt matched the original.
+The live API passed readiness after migration. Production doctor reported 37 migrations, API bound to loopback, no DB host port, restricted application role. Internal health/live returned productionApproved=true.
+The live data receipt matched the pre-upgrade backup: 17 accounts, 10 encrypted message records, unchanged private blob count and unchanged sampled identifier/ciphertext digests. The daily backup timer was active. A second encrypted backup of the upgraded installation restored and the API passed readiness with all 37 migrations and no additional schema change.
+The web root was exchanged atomically and the previous web directory retained. Public TLS checks matched all 20 web file digests, the directory entrypoint and Content-Security-Policy. Chromium reached the local profile entry form in a secure context with WebAuthn available. Public capabilities returned enabled=true with nodata-messenger.online as rpId and https://nodata-messenger.online as origin. Public readiness returned 200. Both invalid registration probes returned their expected 400 codes.
+No live mailbox, production user session, or physical authenticator was used. No production call test was performed. Direct-call CI job 143776237589 timed out receiving a media frame. The independent audit and outstanding platform tests remain open. The owner's production approval exception is recorded in PR 12.

@@ -1,10 +1,12 @@
-# Future deployment — NOT READY
+# SecureMesh deployment
+
+The primary API and PWA went live at nodata-messenger.online from revision `54433ebb3d2f`. The operator retained the previous release and verified restoration after migration. [Deployment verification](../reports/evidence/nodata-deployment-20261202.txt)
 
 The deployment templates are under review. PRODUCTION_APPROVED=true by explicit owner exception for the integrated candidate. Mandatory checks and the independent audit are still open. The project domain is nodata-messenger.online. The last DNS snapshot, HTTPS probe and registrar access status are recorded in [the product handoff](../reports/PRODUCT_HANDOFF_RU.md). Production startup validates an explicit ingress address, HTTPS origin, restricted file-backed database and mail secrets, persistent server keys and the native KeyPackage validator.
 
 Before deployment: complete required M0–M7 functionality/gates; remediate advisories; obtain independent crypto/mobile/infra review; choose host/jurisdiction, domain/TLS, SMTP/abuse contact, push/store credentials, object/backup provider, admin MFA/bootstrap, retention/legal policy and operational ownership. No external credentials are required for local development.
 
-Pin reviewed runtime/API image digests; apply compatible migrations, run staging smoke and DB+object recovery, prepare rollback. No production capacity was measured. compose.staging.yaml requires an immutable image and the host-specific production configuration. reverse-proxy.conf.template is for later TLS review. Local recovery exercises cover profile privacy, restricted channel data, MLS messages and database-backed encrypted attachments. The public ingress still requires access to the host, a zone export, a trusted certificate and a tested rollback. [Backup and recovery coverage](backups/README.md)
+Pin reviewed runtime/API image digests; apply compatible migrations, run staging smoke and DB+object recovery, prepare rollback. No production capacity was measured. compose.staging.yaml requires an immutable image and the host-specific production configuration. reverse-proxy.conf.template is for later TLS review. Local recovery exercises cover profile privacy, restricted channel data, MLS messages and database-backed encrypted attachments. The live domain passed public HTTPS and registration rejection checks. DNS changes still require a provider zone export. [Backup and recovery coverage](backups/README.md)
 
 ### DNS rollout for registration mail
 
