@@ -45,11 +45,14 @@ def render():
     def source(path, label):
         return link(f"{WEB}/blob/{head}/{quote(path)}", label)
 
-    def evidence(row):
+    def evidence(row, matrix):
         # A matrix cell may contain several paths, prose or historic CI URLs.
         value = row.get("evidence", "")
-        if value and len(value.encode()) < 250 and (ROOT / value).resolve().is_relative_to(ROOT) and (ROOT / value).is_file():
-            return source(value, "Доказательство")
+        if value and len(value.encode()) < 250:
+            for base in (ROOT, (ROOT / matrix).parent):
+                candidate = (base / value).resolve()
+                if candidate.is_relative_to(ROOT) and candidate.is_file():
+                    return source(candidate.relative_to(ROOT).as_posix(), "Доказательство")
         return escape(value) or "—"
 
     def revision(row):
@@ -72,7 +75,7 @@ def render():
                        ", ".join(f"{escape(k)} · {v}" for k, v in sorted(statuses.items()) if k != "PASS") or "—"])
         details = table(["ID", "Приоритет", "Сценарий", "Испытания", "Проверенная ревизия", "Доказательства"],
                         ([escape(r["id"]), escape(r["priority"]), escape(r["scenario"]),
-                          escape(r["status"]), revision(r), evidence(r)] for r in rows))
+                          escape(r["status"]), revision(r), evidence(r, path)] for r in rows))
         matrices.append(f"<details><summary>{family} · {len(rows)} сценариев</summary>{details}</details>")
     section("Приёмка", table(["Матрица", "Требований", "PASS", "Остальные статусы"], counts) + "".join(matrices))
 
@@ -86,7 +89,7 @@ def render():
     profiles = json.loads((ROOT / "docs/quality/profiles/RELEASE_MATRIX.json").read_text())["platforms"]
     platforms = records("reports/PLATFORM_MATRIX.csv")
     section("Платформы и выпуск", table(["Клиент", "Сборка", "Запуск", "Интеграция", "Физическое устройство", "Источник"],
-            ([escape(r[k]) for k in ("platform", "build", "launch", "integration", "physical_device")] + [evidence(r)]
+            ([escape(r[k]) for k in ("platform", "build", "launch", "integration", "physical_device")] + [evidence(r, "reports/PLATFORM_MATRIX.csv")]
              for r in platforms)) + table(["Платформа", "Standard", "High", "Maximum"],
             ([escape(name)] + [escape(data["profiles"][mode]["qualification"]) for mode in ("standard", "high", "maximum")]
              for name, data in profiles.items())) + source("docs/quality/profiles/RELEASE_MATRIX_RU.md", "Условия допуска"))
