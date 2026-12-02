@@ -8,29 +8,40 @@ using NSec.Cryptography;
 
 namespace SecureMesh;
 
-public sealed record Registration(string Username, string Email, string? Password = null, string? Credential = null, string? DisplayName = null);
+public sealed record Registration(string Username, string Email, string? Password = null, string? Credential = null, string? DisplayName = null, bool BootstrapOnly = false);
 public sealed record Verification(string Token);
 public sealed record AccountRecoveryRequest(string Email);
 public sealed record AccountRecoveryCompletion(string Token, string? Password = null, string? Credential = null, string? Username = null);
 public sealed record VerificationResend(string Username, string? Password = null, string? Credential = null);
 public sealed record Challenge(string Username, Guid DeviceId);
-public sealed record Login(string Username, Guid DeviceId, string PublicKey, Guid ChallengeId, string Signature, string? ClientOs = null, string? Password = null, string? Credential = null, Guid? ExpectedUserId = null, string? ExpectedTrustState = null);
+public sealed record Login(string Username, Guid DeviceId, string PublicKey, Guid ChallengeId, string Signature, string? ClientOs = null, string? Password = null, string? Credential = null, Guid? ExpectedUserId = null, string? ExpectedTrustState = null, bool DeviceBoundRefresh = false);
 public sealed record Refresh(string Token);
+public sealed record SessionTokens(string AccessToken, string RefreshToken, int ExpiresIn, Guid DeviceId, string TrustState, string RefreshBinding);
 public static class Identity
 {
     internal static readonly string DummyPhc = Passwords.Hash(Sql.Token()).GetAwaiter().GetResult();
     public static void MapIdentity(this WebApplication app)
     {
         app.MapDeviceNames();
+        app.MapDeviceRefresh();
         foreach (var version in new[] {1, 2})
-        app.MapPost($"/v{version}/auth/register", async (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken) =>
+            app.MapPost($"/v{version}/auth/register", (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken ct) =>
+                Register(input, version, false, db, email, ct));
+        if (app.Configuration["Passkeys:Origin"] is not null)
+            app.MapPost("/v2/auth/passkeys/register", (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken ct) =>
+                Register(input, 2, true, db, email, ct));
+
+        async Task<IResult> Register(Registration input, int version, bool bootstrapOnly, NpgsqlDataSource db,
+            VerificationEmailQueue email, CancellationToken cancellationToken)
         {
+            // The dedicated path cannot be misinterpreted as a permanent password signup by older workers.
+            if (input.BootstrapOnly && !bootstrapOnly) throw new ApiError(400, "BOOTSTRAP_UNAVAILABLE");
             var secret = Passwords.Input(version, input.Password, input.Credential) ?? throw new ApiError(400, "INVALID_REGISTRATION");
             var display = version == 2 ? DisplayNames.Normalize(input.DisplayName) : "";
             var username = input.Username.ToLowerInvariant();
             if (!Regex.IsMatch(username, "^[a-z0-9_]{3,32}$") || input.Email.Length > 254 || (version == 1 && new StringInfo(secret).LengthInTextElements < 16) || (version == 2 && display.Length == 0) || !MailAddress.TryCreate(input.Email, out var mail) || mail.Address != input.Email)
                 throw new ApiError(400, "INVALID_REGISTRATION");
-            var phc = Passwords.Marker(version) + await Passwords.Hash(secret);
+            var phc = (bootstrapOnly ? Passwords.BootstrapMarker : Passwords.Marker(version)) + await Passwords.Hash(secret);
             var user = Guid.NewGuid();
             await using var c = await db.OpenConnectionAsync(cancellationToken);
             await using var tx = await c.BeginTransactionAsync(cancellationToken);
@@ -44,7 +55,7 @@ public static class Identity
             await email.EnqueueAsync(c, user, input.Email, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             return Results.Accepted();
-        });
+        }
         foreach (var version in new[] {1, 2})
             app.MapPost($"/v{version}/auth/resend-verification", async (VerificationResend input, NpgsqlDataSource db,
                 VerificationEmailQueue email, CancellationToken cancellationToken) =>
@@ -172,9 +183,9 @@ public static class Identity
 
         foreach (var version in new[] { 1, 2 })
             app.MapPost($"/v{version}/auth/recovery/complete", (AccountRecoveryCompletion input,
-                NpgsqlDataSource db, CancellationToken cancellationToken) => CompleteRecovery(input, db, version, cancellationToken));
+                NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken) => CompleteRecovery(input, db, email, version, cancellationToken));
 
-        async Task<IResult> CompleteRecovery(AccountRecoveryCompletion input, NpgsqlDataSource db,
+        async Task<IResult> CompleteRecovery(AccountRecoveryCompletion input, NpgsqlDataSource db, VerificationEmailQueue email,
             int version, CancellationToken cancellationToken)
         {
             var secret = Passwords.Input(version, input.Password, input.Credential);
@@ -235,6 +246,7 @@ public static class Identity
                 await enrollments.ExecuteNonQueryAsync(cancellationToken);
             await using (var tokens = Sql.Cmd(c, "DELETE FROM email_tokens WHERE user_id=$1", user))
                 await tokens.ExecuteNonQueryAsync(cancellationToken);
+            await email.EnqueueNoticeAsync(c, user, SecurityEmail.RecoveryCompleted, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             return Results.NoContent();
         }
@@ -273,36 +285,16 @@ public static class Identity
             // Serialize device enrollment for the account; concurrent first-login cannot enroll hidden devices.
             await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE id=$1 AND username=$2 AND verified AND password_hash=$3 FOR UPDATE",user,input.Username,phc))
                 if(await cmd.ExecuteScalarAsync() is null) throw new ApiError(401,"INVALID_CREDENTIALS");
+            if (phc.StartsWith(Passwords.BootstrapMarker, StringComparison.Ordinal))
+            {
+                // A resumable signup belongs to its first device. Another device uses account recovery.
+                await using var other = Sql.Cmd(c, "SELECT 1 FROM devices WHERE user_id=$1 AND id<>$2 LIMIT 1", user, input.DeviceId);
+                if (await other.ExecuteScalarAsync() is not null) throw new ApiError(401, "INVALID_CREDENTIALS");
+            }
             byte[] payload;
             await using(var cmd=Sql.Cmd(c,"DELETE FROM auth_challenges WHERE id=$1 AND username=$2 AND device_id=$3 AND expires_at>statement_timestamp() RETURNING payload",input.ChallengeId,input.Username,input.DeviceId))
                 payload=await cmd.ExecuteScalarAsync() as byte[] ?? throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
-            var publicKey=Convert.FromBase64String(input.PublicKey);
-            var key=PublicKey.Import(SignatureAlgorithm.Ed25519,publicKey,KeyBlobFormat.RawPublicKey);
-            if(!SignatureAlgorithm.Ed25519.Verify(key,payload,Convert.FromBase64String(input.Signature))) throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
-            byte[]? existing=null; Guid owner=Guid.Empty; bool revoked=false, trusted=false;
-            await using(var cmd=Sql.Cmd(c,"SELECT user_id,public_key,revoked,trusted FROM devices WHERE id=$1 FOR UPDATE",input.DeviceId))
-            await using(var r=await cmd.ExecuteReaderAsync())
-                if(await r.ReadAsync()) { owner=r.GetGuid(0); existing=(byte[])r[1]; revoked=r.GetBoolean(2); trusted=r.GetBoolean(3); }
-            if(existing is not null && (owner!=user || revoked || !CryptographicOperations.FixedTimeEquals(existing,publicKey))) throw new ApiError(403,"DEVICE_KEY_CHANGED");
-            if(existingDeviceOnly && input.ExpectedTrustState != (trusted ? "DEVICE_TRUSTED" : "DEVICE_PENDING_TRUST"))
-                throw new ApiError(403,"REAUTHENTICATION_MISMATCH");
-            if(existing is null)
-            {
-                if(existingDeviceOnly) throw new ApiError(403, "REAUTHENTICATION_MISMATCH");
-                await using var retired=Sql.Cmd(c,"SELECT 1 FROM device_identifiers WHERE id=$1",input.DeviceId);
-                if(await retired.ExecuteScalarAsync() is not null) throw new ApiError(403,"DEVICE_KEY_CHANGED");
-                await using var count=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1",user);
-                var first = (long)(await count.ExecuteScalarAsync())! == 0;
-                await using var quota=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1 AND NOT revoked",user);
-                if((long)(await quota.ExecuteScalarAsync())! >= 20) throw new ApiError(429,"DEVICE_LIMIT");
-                await using var insert=Sql.Cmd(c,"INSERT INTO devices(id,user_id,public_key,trusted) VALUES($1,$2,$3,$4)",input.DeviceId,user,publicKey,first);
-                await insert.ExecuteNonQueryAsync();
-            }
-            // OS is a bounded client assertion. Preserve the previous observation on legacy login.
-            var os = input.ClientOs is "android" or "ios" or "linux" or "windows" or "macos" ? input.ClientOs : "";
-            await using(var details=Sql.Cmd(c,"UPDATE devices SET last_login_at=now(),client_os=coalesce(NULLIF($1,''),client_os) WHERE id=$2",os,input.DeviceId))
-                await details.ExecuteNonQueryAsync();
-            var result=await NewSession(c,input.DeviceId,Guid.NewGuid());
+            var result = await FinishDeviceSignIn(c, user, input, payload, existingDeviceOnly, allowFirstTrust: true);
             await tx.CommitAsync();
             return Results.Ok(result);
         }
@@ -316,10 +308,11 @@ public static class Identity
                 owner = await lookup.ExecuteScalarAsync() as Guid? ?? throw new ApiError(401, "INVALID_REFRESH");
             await using (var account = Sql.Cmd(c, "SELECT id FROM users WHERE id=$1 FOR UPDATE", owner))
                 if (await account.ExecuteScalarAsync() is null) throw new ApiError(401, "INVALID_REFRESH");
-            await using(var cmd=Sql.Cmd(c,"SELECT id,device_id,family,used,revoked FROM sessions WHERE refresh_hash=$1 AND refresh_expires_at>statement_timestamp() FOR UPDATE",refreshHash))
+            await using(var cmd=Sql.Cmd(c,"SELECT id,device_id,family,used,revoked,device_bound_refresh FROM sessions WHERE refresh_hash=$1 AND refresh_expires_at>statement_timestamp() FOR UPDATE",refreshHash))
             await using(var r=await cmd.ExecuteReaderAsync())
             {
                 if(!await r.ReadAsync()) throw new ApiError(401,"INVALID_REFRESH");
+                if(r.GetBoolean(5)) throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
                 id=r.GetGuid(0); device=r.GetGuid(1); family=r.GetGuid(2); used=r.GetBoolean(3); revoked=r.GetBoolean(4);
             }
             if(used || revoked)
@@ -341,8 +334,20 @@ public static class Identity
         });
         app.MapPost("/v1/auth/logout",async(HttpContext ctx,NpgsqlDataSource db)=>
         {
-            var actor=await Sql.Authenticate(ctx,db,false); await using var c=await db.OpenConnectionAsync();
-            await using var cmd=Sql.Cmd(c,"UPDATE sessions SET revoked=true WHERE id=$1",actor.SessionId); await cmd.ExecuteNonQueryAsync(); return Results.NoContent();
+            var actor = await Sql.Authenticate(ctx, db, false);
+            var ct = ctx.RequestAborted;
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var tx = await c.BeginTransactionAsync(ct);
+            // Refresh first locks this account. Revoke any successor created before logout obtained the lock.
+            await using (var owner = Sql.Cmd(c, "SELECT id FROM users WHERE id=$1 FOR UPDATE", actor.UserId))
+                await owner.ExecuteScalarAsync(ct);
+            await using var revoke = Sql.Cmd(c, """
+                UPDATE sessions SET revoked=true
+                WHERE family=(SELECT family FROM sessions WHERE id=$1 AND device_id=$2) AND NOT revoked
+                """, actor.SessionId, actor.DeviceId);
+            await revoke.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.NoContent();
         });
         app.MapGet("/v1/users/me",async(HttpContext ctx,NpgsqlDataSource db)=>
         {
@@ -403,20 +408,53 @@ public static class Identity
             await tx.CommitAsync(); return Results.NoContent();
         });
     }
-    private static async Task<object> NewSession(NpgsqlConnection c,Guid device,Guid family,Guid? previousSession=null)
+    // The caller holds the account row lock and owns the transaction containing the account proof.
+    internal static async Task<SessionTokens> FinishDeviceSignIn(NpgsqlConnection c, Guid user,
+        Login input, byte[] payload, bool existingDeviceOnly, bool allowFirstTrust, Guid? passkeyId = null)
+    {
+        var publicKey=Convert.FromBase64String(input.PublicKey);
+        var key=PublicKey.Import(SignatureAlgorithm.Ed25519,publicKey,KeyBlobFormat.RawPublicKey);
+        if(!SignatureAlgorithm.Ed25519.Verify(key,payload,Convert.FromBase64String(input.Signature))) throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
+        byte[]? existing=null; Guid owner=Guid.Empty; bool revoked=false, trusted=false;
+        await using(var cmd=Sql.Cmd(c,"SELECT user_id,public_key,revoked,trusted FROM devices WHERE id=$1 FOR UPDATE",input.DeviceId))
+        await using(var r=await cmd.ExecuteReaderAsync())
+            if(await r.ReadAsync()) { owner=r.GetGuid(0); existing=(byte[])r[1]; revoked=r.GetBoolean(2); trusted=r.GetBoolean(3); }
+        if(existing is not null && (owner!=user || revoked || !CryptographicOperations.FixedTimeEquals(existing,publicKey))) throw new ApiError(403,"DEVICE_KEY_CHANGED");
+        if(existingDeviceOnly && input.ExpectedTrustState != (trusted ? "DEVICE_TRUSTED" : "DEVICE_PENDING_TRUST"))
+            throw new ApiError(403,"REAUTHENTICATION_MISMATCH");
+        if(existing is null)
+        {
+            if(existingDeviceOnly) throw new ApiError(403, "REAUTHENTICATION_MISMATCH");
+            await using var retired=Sql.Cmd(c,"SELECT 1 FROM device_identifiers WHERE id=$1",input.DeviceId);
+            if(await retired.ExecuteScalarAsync() is not null) throw new ApiError(403,"DEVICE_KEY_CHANGED");
+            await using var count=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1",user);
+            var first = allowFirstTrust && (long)(await count.ExecuteScalarAsync())! == 0;
+            await using var quota=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1 AND NOT revoked",user);
+            if((long)(await quota.ExecuteScalarAsync())! >= 20) throw new ApiError(429,"DEVICE_LIMIT");
+            await using var insert=Sql.Cmd(c,"INSERT INTO devices(id,user_id,public_key,trusted) VALUES($1,$2,$3,$4)",input.DeviceId,user,publicKey,first);
+            await insert.ExecuteNonQueryAsync();
+        }
+        // OS is a bounded client assertion. Preserve the previous observation on legacy login.
+        var os = input.ClientOs is "android" or "ios" or "linux" or "windows" or "macos" ? input.ClientOs : "";
+        await using(var details=Sql.Cmd(c,"UPDATE devices SET last_login_at=now(),client_os=coalesce(NULLIF($1,''),client_os) WHERE id=$2",os,input.DeviceId))
+            await details.ExecuteNonQueryAsync();
+        return await NewSession(c,input.DeviceId,Guid.NewGuid(), deviceBound: input.DeviceBoundRefresh, passkeyId: passkeyId);
+    }
+    internal static async Task<SessionTokens> NewSession(NpgsqlConnection c,Guid device,Guid family,Guid? previousSession=null,bool deviceBound=false, Guid? passkeyId=null)
     {
         var access=Sql.Token(); var refresh=Sql.Token();
         await using var cmd=Sql.Cmd(c,"""
             INSERT INTO sessions(id,family,device_id,access_hash,refresh_hash,expires_at,refresh_expires_at,
-                                 last_interactive_at,idle_timeout_days)
+                                 last_interactive_at,idle_timeout_days,device_bound_refresh,strong_auth_at,passkey_id)
             SELECT $1,$2,$3,$4,$5,now()+interval '15 minutes',now()+interval '30 days',
                 coalesce(s.last_interactive_at,statement_timestamp()),
-                CASE WHEN s.id IS NULL THEN 7 ELSE s.idle_timeout_days END
+                CASE WHEN s.id IS NULL THEN 7 ELSE s.idle_timeout_days END,$7,
+                CASE WHEN s.id IS NULL THEN statement_timestamp() ELSE s.strong_auth_at END, coalesce($8::uuid,s.passkey_id)
             FROM (SELECT $6::uuid AS id) previous LEFT JOIN sessions s ON s.id=previous.id
-            """,Guid.NewGuid(),family,device,Sql.Hash(access),Sql.Hash(refresh),(object?)previousSession ?? DBNull.Value);
+            """,Guid.NewGuid(),family,device,Sql.Hash(access),deviceBound ? DeviceRefresh.BoundHash(refresh) : Sql.Hash(refresh),(object?)previousSession ?? DBNull.Value,deviceBound,(object?)passkeyId ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync();
         await using var state=Sql.Cmd(c,"SELECT trusted FROM devices WHERE id=$1",device);
         var trusted=(bool)(await state.ExecuteScalarAsync())!;
-        return new {accessToken=access,refreshToken=refresh,expiresIn=900,deviceId=device,trustState=trusted?"DEVICE_TRUSTED":"DEVICE_PENDING_TRUST"};
+        return new SessionTokens(access,refresh,900,device,trusted?"DEVICE_TRUSTED":"DEVICE_PENDING_TRUST",deviceBound?"device-signature-v1":"bearer-rotation-v1");
     }
 }

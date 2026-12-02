@@ -22,6 +22,9 @@ import uuid
 from contextlib import suppress
 from pathlib import Path
 
+
+import local_services
+
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tests/crypto'))
 sys.path.insert(0,str(ROOT/'.local'))
@@ -54,8 +57,7 @@ def login(username,password,device,expected=200,client_os=None):
     return request('/v1/auth/login',dict(username=username,password=password,deviceId=device.identity,publicKey=device.public,challengeId=challenge['challengeId'],signature=proof,**({'clientOs':client_os} if client_os is not None else {})),expected=expected)
 
 def verification_token(email):
-    port = int(os.environ.get('SECUREMESH_TEST_MAIL_HTTP_PORT', 58028))
-    mail = f'http://127.0.0.1:{port}/api/v1'
+    mail = local_services.mail_api()
     query = urllib.parse.urlencode({'query': 'to:' + email})
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -178,7 +180,8 @@ class Server:
             self.port_lock.close()
             raise RuntimeError(f'TEST_API_PORT_IN_USE_{port}') from None
         password=dict(line.split('=',1) for line in (ROOT/'.env').read_text().splitlines())['SECUREMESH_DB_PASSWORD']
-        self.env=dict(os.environ,ASPNETCORE_ENVIRONMENT='Development',ConnectionStrings__Database=f'Host=127.0.0.1;Port=55438;Database={self.database};Username=securemesh;Password={password}',Kestrel__Certificates__Default__Path=str(ROOT/'.local/tls.pem'),Kestrel__Certificates__Default__KeyPath=str(ROOT/'.local/tls.key'))
+        self.env=dict(os.environ,ASPNETCORE_ENVIRONMENT='Development',ConnectionStrings__Database=f'Host=127.0.0.1;Port={local_services.database_port()};Database={self.database};Username=securemesh;Password={password}',Kestrel__Certificates__Default__Path=str(ROOT/'.local/tls.pem'),Kestrel__Certificates__Default__KeyPath=str(ROOT/'.local/tls.key'))
+        self.env.setdefault('VerificationEmail__MailpitPort', local_services.smtp_port())
         self.env['EnableLegacyConversationBootstrap']=str(self.legacy_bootstrap).lower()
         self.log=(ROOT/'.local'/('api-'+BASE.rsplit(':',1)[-1]+'.log')).open('w')
         try:self.start()
@@ -234,7 +237,7 @@ class Server:
         self.stop(); self.log.close();self.port_lock.close()
 
 def main():
-    with Server() as server, tempfile.TemporaryDirectory(prefix='securemesh-delivery-',dir=ROOT/'.local') as tmp:
+    with local_services.database() as database, Server(database=database) as server, tempfile.TemporaryDirectory(prefix='securemesh-delivery-',dir=ROOT/'.local') as tmp:
         root=Path(tmp); a,b,outsider=[account(root) for _ in range(3)]
         import credential_versions
         credential_versions.verify(sys.modules[__name__], root, a)
@@ -317,7 +320,7 @@ def main():
         for secret in [a['password'],at,bt,first['ciphertext'],'Только устройства читают это']:
             assert secret not in logs
         sql="SELECT count(*),count(DISTINCT seq),(SELECT count(*) FROM outbox o JOIN messages m ON m.id=o.message_id WHERE m.conversation_id='"+group+"') FROM messages WHERE conversation_id='"+group+"'"
-        check=subprocess.run(['docker','compose','exec','-T','db','psql','-U','securemesh','-d','securemesh','-Atc',sql],cwd=ROOT,text=True,capture_output=True,check=True)
+        check=local_services.postgres('psql','-U','securemesh','-d',database,'-Atc',sql,text=True,capture_output=True)
         assert check.stdout.strip()=='3|3|3',check.stdout
         print('PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.')
 

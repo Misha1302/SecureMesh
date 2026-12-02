@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'apps/client_flutter/**'
+      - 'tests/gui/linux_screen_lock.py'
+      - 'tests/gui/profile_unlock.py'
       - 'src/crypto_core/**'
       - '.github/workflows/desktop-bundles.yml'
 

@@ -7,6 +7,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gui"))
+from profile_unlock import wait_store_passphrase
+
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, timeout=20, **kwargs)
@@ -30,7 +33,7 @@ class Desktop:
             run('xdotool', 'windowfocus', '--sync', self.window)
             # Apply English labels in the app to keep the OCR vocabulary small.
             self.click(self.word('RU'))
-            self.click(self.word('passphrase'))
+            self.click(wait_store_passphrase(self.window))
             self.type(self.store.password)
             self.key('Return')
             # The normal online chat dedicates its viewport to the timeline.

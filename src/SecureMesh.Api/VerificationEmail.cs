@@ -46,6 +46,8 @@ internal sealed class VerificationEmail
         {
             "verification" => "SecureMesh verification",
             "account_recovery" => "SecureMesh account recovery",
+            SecurityEmail.RecoveryCompleted => "SecureMesh: доступ к аккаунту восстановлен",
+            SecurityEmail.PasskeysChanged => "SecureMesh: изменены ключи входа",
             SecurityEmail.NewDevice => "SecureMesh: подключено устройство",
             SecurityEmail.RefreshReuse => "SecureMesh: проверьте сеансы",
             _ => throw new InvalidOperationException("Unknown email purpose."),
@@ -55,6 +57,8 @@ internal sealed class VerificationEmail
             : new SmtpClient("smtp.resend.com", 587) { EnableSsl = true, Credentials = credentials };
         var body = purpose switch
         {
+            SecurityEmail.RecoveryCompleted => "Доступ к аккаунту восстановлен. Предыдущие сеансы завершены. Если это сделали не вы, откройте SecureMesh на своём устройстве и проверьте способы входа.",
+            SecurityEmail.PasskeysChanged => "Список ключей входа изменился. Если это сделали не вы, откройте SecureMesh и проверьте ключи входа и активные сеансы.",
             SecurityEmail.NewDevice => "Новое устройство завершило подтверждение и стало доверенным. Если вы не подключали устройство, откройте SecureMesh и проверьте список устройств.",
             SecurityEmail.RefreshReuse => "Повторно использован уже заменённый ключ обновления сеанса. Связанные сеансы отозваны. Откройте SecureMesh и проверьте список устройств. Если действие вам незнакомо, смените пароль.",
             _ => token

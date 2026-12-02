@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val archivePicker by lazy { ProfileArchivePicker(this) }
     private val clipboardPhoto by lazy { ClipboardPhoto(this) }
+    private val passkeys by lazy { AccountPasskeys(this) }
     private val biometrics by lazy { ProfileBiometrics(this) }
     private val notifications by lazy { MessageNotifications(this) }
     private var vaultEvents: MethodChannel? = null
@@ -45,6 +46,7 @@ class MainActivity : FlutterActivity() {
         } else {
             registerReceiver(screenOff, screenFilter)
         }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/passkeys").setMethodCallHandler(passkeys::handle)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/profile-archive").setMethodCallHandler(archivePicker::handle)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/clipboard-photo").setMethodCallHandler(clipboardPhoto::read)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/message_notifications").setMethodCallHandler(notifications::handle)
@@ -129,6 +131,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        passkeys.cancel()
+        MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/passkeys").setMethodCallHandler(null)
         unregisterReceiver(screenOff)
         vaultEvents = null
         archivePicker.cancel()

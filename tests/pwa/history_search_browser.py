@@ -103,7 +103,7 @@ def exercise(root, origin, port, pin):
                     # Different system font metrics change wrapping at this viewport.
                     for family in ("", "DejaVu Sans, sans-serif"):
                         page.evaluate("family => document.documentElement.style.fontFamily = family", family)
-                        height = page.locator("#timeline").bounding_box()["height"]
+                        height = page.locator("#timeline").evaluate("el => el.getBoundingClientRect().height")
                         assert height >= 320, f"390×844 chat search ({family or 'default'}): {height}px"
                         expect(page.locator("#notice")).to_be_in_viewport(ratio=1)
                         query.scroll_into_view_if_needed()
@@ -144,7 +144,7 @@ def exercise(root, origin, port, pin):
                     expect(query).to_have_value("")
                     expect(page.locator("#chat-search")).to_be_hidden()
                     expect(page.locator("#peer-profile")).to_be_visible()
-                    assert page.locator("#timeline").bounding_box()["height"] >= 320
+                    assert page.locator("#timeline").evaluate("el => el.getBoundingClientRect().height") >= 320
                     expect(page.locator("#compose button")).to_be_in_viewport(ratio=1)
                     toggle.click()
                     expect(page.locator("#peer-profile")).to_be_hidden()

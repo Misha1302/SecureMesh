@@ -1,0 +1,23 @@
+{
+  "test_date": "2026-12-02",
+  "application_source": "a1454a73a72ccf6197a33f84847d1ff968e9ff3f",
+  "local_linux_release_libapp_sha256": "732b087e913dd8bdad5d9b3fcce297f3db268300f069ed3250eae081a0053a7f",
+  "test_revision": "2be4f90b3f90fc8f51c55aa1442dd1ed0adffad1",
+  "prior_failures": [
+    "https://github.com/Misha1302/SecureMesh/actions/runs/46897559289/job/143518074663",
+    "https://github.com/Misha1302/SecureMesh/actions/runs/46897559279/job/143527726187"
+  ],
+  "prior_interop_screenshot": {
+    "artifact": "https://github.com/Misha1302/SecureMesh/actions/runs/46897559279/artifacts/15616446279",
+    "file": "linux-file-failure.png",
+    "sha256": "d5154637a8e3b63c3b747eeb20c7a864c0a4ecedb02f6c63f01bd12718a0e61e",
+    "recovery_help_word_xy": [421, 269],
+    "field_label_click_xy": [458, 475]
+  },
+  "local_x11_checks": {
+    "linux_screen_lock": "PASS Linux ScreenSaver owner activation locked the open profile; manual reopen restored its identity.",
+    "desktop_interop_startup": "Packaged client switched locale, unlocked the encrypted fixture and displayed Message in its MLS conversation using tests/android/desktop.py Desktop.__enter__.",
+    "isolation": "Disposable SQLCipher stores, fresh Xvfb displays and private session buses.",
+    "scope": "Desktop startup only for the interop check. Full Android file transfer and release approval remain separate gates."
+  }
+}

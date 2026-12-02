@@ -13,6 +13,25 @@ typedef DeviceLoginRequest = Future<dynamic> Function(
   String? notFoundCode,
 });
 
+/// Native passkey operations used by registration. The password controller also
+/// runs in the standalone Dart recovery harness without a platform channel.
+abstract interface class RegistrationPasskeys {
+  Future<Map<String, dynamic>> login({
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> identity,
+    required Future<Map<String, dynamic>> Function(String payload) sign,
+  });
+
+  Future<void> enroll({
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> identity,
+    required DeviceLoginRequest authenticated,
+    required Future<Map<String, dynamic>> Function(String payload) sign,
+  });
+
+  bool credentialUnavailable(Object error);
+}
+
 DeviceLoginRequest bindLoginRequest(HttpClient http, Uri endpoint) =>
     (route, {data, token, notFoundCode}) => meshHttp(
       http,
@@ -32,6 +51,7 @@ Future<Map<String, dynamic>> signedDeviceLogin({
   required DeviceLoginRequest request,
   required Future<Map<String, dynamic>> Function(String payload) sign,
   CredentialDerivation derive = accountCredentialFields,
+  String? registrationCredential,
 }) async {
   final device = identity['identity'] as String;
   final publicKey = identity['public_key'] as String;
@@ -41,18 +61,21 @@ Future<Map<String, dynamic>> signedDeviceLogin({
   ) as Map;
   _checkChallenge(challenge, device, username);
   final proof = await sign(challenge['payload'] as String);
-  final fields = await derive(
-    version: version,
-    endpoint: endpoint,
-    username: username,
-    password: password,
-  );
+  final fields = registrationCredential == null
+      ? await derive(
+          version: version,
+          endpoint: endpoint,
+          username: username,
+          password: password,
+        )
+      : {'credential': registrationCredential};
   return {
     'username': username,
     ...fields,
     'deviceId': device,
     'publicKey': publicKey,
     'clientOs': Platform.operatingSystem,
+    'deviceBoundRefresh': true,
     'challengeId': challenge['challengeId'],
     'signature': proof['signature'],
   };
@@ -100,6 +123,7 @@ class AccountSetup {
     required String username,
     required bool registeredHere,
     int credentialVersion = 1,
+    Map<String, String>? passkeyRegistration,
   }) async {
     if (endpoint.scheme != 'https' ||
         endpoint.host.isEmpty ||
@@ -116,13 +140,17 @@ class AccountSetup {
         'username': username,
         'registeredHere': registeredHere,
         'credentialVersion': credentialVersion,
+        'passkeyRegistration': ?passkeyRegistration,
       },
     });
   }
 
   Future<Map<String, dynamic>> state() => command('onboarding_state');
 
-  Future<void> finish({String? password}) async {
+  Future<void> finish({
+    String? password,
+    RegistrationPasskeys? passkeys,
+  }) async {
     if (_busy) throw ApiFailure(409, 'ONBOARDING_BUSY');
     _busy = true;
     try {
@@ -131,8 +159,50 @@ class AccountSetup {
       final draft = current['draft'] as Map<String, dynamic>?;
       if (draft == null) throw ApiFailure(400, 'ONBOARDING_DRAFT_MISSING');
       final endpoint = Uri.parse(draft['endpoint'] as String);
+      final registration = draft['passkeyRegistration'] as Map?;
+      if (registration != null && passkeys == null) {
+        throw ApiFailure(400, 'PASSKEY_UNAVAILABLE');
+      }
+      final bootstrap = registration?['credential'] as String?;
+      if (registration?['pendingUserId'] case final String userId) {
+        final identity = await command('identity');
+        final previous = <String, dynamic>{
+          'deviceId': draft['deviceId'],
+          'userId': userId,
+          'username': draft['username'],
+          'credentialVersion': 2,
+          'endpoint': endpoint.origin,
+          'trustState': 'DEVICE_TRUSTED',
+        };
+        try {
+          final tokens = await passkeys!.login(
+            profile: previous,
+            identity: identity,
+            sign: (payload) => command('sign', {'payload': payload}),
+          );
+          await command('onboarding_session', {
+            'session': {...previous, ...tokens},
+          });
+          await command('onboarding_complete', {
+            'account': previous,
+            'passkeyConfirmed': true,
+          });
+          return;
+        } catch (failure) {
+          if (!(failure is ApiFailure &&
+                  (failure.status == 401 ||
+                      failure.code == 'INVALID_PASSKEY') ||
+              passkeys!.credentialUnavailable(failure))) {
+            rethrow;
+          }
+          // Enrollment may have stopped before the server accepted the key. Only
+          // a fresh login with its still-live bootstrap may retry enrollment.
+          await command('onboarding_reauthenticate');
+          current = await state();
+        }
+      }
       if (current['stage'] == 'prepared') {
-        if (password == null || password.isEmpty) {
+        if (bootstrap == null && (password == null || password.isEmpty)) {
           throw ApiFailure(401, 'ONBOARDING_PASSWORD_REQUIRED');
         }
         final me = await command('identity');
@@ -142,7 +212,8 @@ class AccountSetup {
           username: draft['username'] as String,
           identity: me,
           version: version,
-          password: password,
+          password: password ?? '',
+          registrationCredential: bootstrap,
           request: bindLoginRequest(http, endpoint),
           sign: (payload) => command('sign', {'payload': payload}),
         );
@@ -162,6 +233,9 @@ class AccountSetup {
           }
           rethrow;
         }
+        if (session['refreshBinding'] != 'device-signature-v1') {
+          throw ApiFailure(502, 'DEVICE_REFRESH_UNAVAILABLE');
+        }
         await command('onboarding_session', {'session': session});
         current = await state();
       }
@@ -179,7 +253,59 @@ class AccountSetup {
         await command('onboarding_reauthenticate');
         throw ApiFailure(401, 'ONBOARDING_SESSION_EXPIRED');
       }
-      await command('onboarding_complete', {'account': account});
+      if (registration != null) {
+        final identity = await command('identity');
+        if (account['deviceId'] != identity['identity'] ||
+            session['deviceId'] != identity['identity'] ||
+            account['trustState'] != 'DEVICE_TRUSTED' ||
+            session['trustState'] != 'DEVICE_TRUSTED') {
+          throw ApiFailure(403, 'REAUTHENTICATION_MISMATCH');
+        }
+        final candidate = <String, dynamic>{
+          ...Map<String, dynamic>.from(session),
+          'userId': account['userId'],
+          'username': draft['username'],
+          'credentialVersion': 2,
+          'endpoint': endpoint.origin,
+        };
+        final request = bindLoginRequest(http, endpoint);
+        Future<dynamic> authenticated(
+          String route, {
+          Map<String, dynamic>? data,
+          String? token,
+          String? notFoundCode,
+        }) async {
+          if (route == '/v2/auth/passkeys/enroll/finish') {
+            await command('onboarding_passkey_pending', {
+              'userId': account['userId'],
+            });
+          }
+          return request(
+            route,
+            data: data,
+            token: session['accessToken'] as String,
+            notFoundCode: notFoundCode,
+          );
+        }
+
+        try {
+          await passkeys!.enroll(
+            profile: candidate,
+            identity: identity,
+            authenticated: authenticated,
+            sign: (payload) => command('sign', {'payload': payload}),
+          );
+        } on ApiFailure catch (failure) {
+          if (failure.code == 'REAUTHENTICATION_REQUIRED') {
+            await command('onboarding_reauthenticate');
+          }
+          rethrow;
+        }
+      }
+      await command('onboarding_complete', {
+        'account': account,
+        if (registration != null) 'passkeyConfirmed': true,
+      });
     } finally {
       _busy = false;
     }

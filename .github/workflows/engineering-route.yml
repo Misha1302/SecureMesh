@@ -19,3 +19,25 @@ jobs:
           for route in feature bug architecture restore test-audit security-audit ux-audit release; do
             bash scripts/engineering-route.sh "$route"
           done
+  dashboard:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 6
+          persist-credentials: false
+      - run: python3 tools/owner_dashboard.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner-dashboard
+          path: .local/quality/dashboard.html
+          include-hidden-files: true
+          if-no-files-found: error

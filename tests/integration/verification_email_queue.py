@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+import local_services
+
 import delivery as test
 
 
@@ -20,7 +22,7 @@ def main():
     database = 'mailqueue_' + uuid.uuid4().hex
     password = dict(line.split('=', 1) for line in
                     (test.ROOT / '.env').read_text().splitlines())['SECUREMESH_DB_PASSWORD']
-    pg = dict(os.environ, PGHOST='127.0.0.1', PGPORT='55438', PGUSER='securemesh', PGPASSWORD=password)
+    pg = dict(os.environ, PGHOST='127.0.0.1', PGPORT=str(local_services.database_port()), PGUSER='securemesh', PGPASSWORD=password)
 
     def sql(statement):
         return subprocess.check_output(['psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
@@ -57,7 +59,7 @@ def main():
                 # The same pending delivery must survive stopping the process.
                 api.stop()
                 sql('UPDATE verification_email_queue SET next_attempt_at=now()')
-                api.env['VerificationEmail__MailpitPort'] = '51028'
+                api.env['VerificationEmail__MailpitPort'] = local_services.smtp_port()
                 api.start()
                 token = test.verification_token(email)
                 wait_for('SELECT count(*) FROM verification_email_queue', '0')
@@ -95,7 +97,7 @@ def main():
                 assert sql('SELECT count(*) FROM verification_email_queue') == '0'
                 sql("UPDATE users SET verification_resend_window=now()-interval '25 hours' WHERE NOT verified")
                 api.stop()
-                api.env['VerificationEmail__MailpitPort'] = '51028'
+                api.env['VerificationEmail__MailpitPort'] = local_services.smtp_port()
                 api.start()
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                     futures = [pool.submit(test.request, resend_path, resend, expected=202) for _ in range(2)]
@@ -117,7 +119,7 @@ def main():
 def verify_hourly_budget(database, sql, wait_for):
     def mail_count(email):
         query = urllib.parse.urlencode({'query': 'to:' + email})
-        with urllib.request.urlopen(f'http://127.0.0.1:58028/api/v1/search?{query}', timeout=3) as result:
+        with urllib.request.urlopen(f'{local_services.mail_api()}/search?{query}', timeout=3) as result:
             return len(json.load(result)['messages'])
 
     def register():
@@ -131,7 +133,7 @@ def verify_hourly_budget(database, sql, wait_for):
         # The next lease sees a budget from a previous UTC hour.
         sql("UPDATE verification_email_budget SET hour_started_at=date_trunc('hour',now(),'UTC')-interval '1 hour'")
 
-    os.environ['VerificationEmail__MailpitPort'] = '51028'
+    os.environ['VerificationEmail__MailpitPort'] = local_services.smtp_port()
     os.environ['VerificationEmail__MaxAttemptsPerUtcHour'] = '1'
     simulate_new_utc_hour()
     with test.Server(database) as first:

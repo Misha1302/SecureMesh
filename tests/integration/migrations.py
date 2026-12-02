@@ -17,6 +17,8 @@ def main():
     command('createdb','-U','securemesh',database)
     try:
         with d.Server(database=database) as server,tempfile.TemporaryDirectory(dir=d.ROOT/'.local',prefix='securemesh-migration-') as tmp:
+            assert d.request('/v2/auth/passkeys/capabilities')['bootstrapOnlyRegistration'] is False
+            d.request('/v2/auth/passkeys/register', {}, expected=404)
             a=d.account(Path(tmp));candidate=d.Device(Path(tmp))
             pending=d.login(a['username'],a['password'],candidate)
             assert pending['trustState']=='DEVICE_PENDING_TRUST'
@@ -80,6 +82,10 @@ def main():
                 '202611280113_ChannelPinCleanup',
                 '202611280114_ConversationMessageBlocks',
                 '202611280115_ConversationMessageBlockBarrier',
+                '202612020001_DeviceBoundRefresh',
+                '202612020002_AccountPasskeys',
+                '202612020003_AccountNotices',
+                '202612020004_PasskeyBootstrap',
             ]
             assert result.strip().splitlines() == expected
             # A missing table in this disposable database must produce a bounded diagnostic.

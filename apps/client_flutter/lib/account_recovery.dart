@@ -29,6 +29,8 @@ class AccountRecoveryPage extends StatefulWidget {
     required this.request,
     required this.russian,
     required this.initialUsername,
+    this.credentialVersion = 2,
+    this.fixedUsername = false,
     this.derive = _deriveRecoveryCredential,
   });
 
@@ -36,6 +38,8 @@ class AccountRecoveryPage extends StatefulWidget {
   final DeviceLoginRequest request;
   final bool russian;
   final String initialUsername;
+  final int credentialVersion;
+  final bool fixedUsername;
   final CredentialDerivation derive;
 
   @override
@@ -102,18 +106,14 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
     final newPassword = password.text;
     await run(() async {
       final fields = await widget.derive(
-        version: 2,
+        version: widget.credentialVersion,
         endpoint: widget.endpoint,
         username: name,
         password: newPassword,
       );
       await widget.request(
-        '/v2/auth/recovery/complete',
-        data: {
-          'username': name,
-          'token': token,
-          'credential': fields['credential']!,
-        },
+        '/v${widget.credentialVersion}/auth/recovery/complete',
+        data: {'username': name, 'token': token, ...fields},
       );
       if (!mounted) return;
       setState(() {
@@ -233,6 +233,13 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    if (widget.credentialVersion == 1)
+                      Text(
+                        tr(
+                          'В этом старом аккаунте новый пароль будет отправлен серверу. Используйте отдельный пароль аккаунта.',
+                          'This legacy account sends the new password to the server. Use a separate account password.',
+                        ),
+                      ),
                     if (account == null) identityFields() else codeFields(),
                   ],
                   if (busy) const LinearProgressIndicator(),
@@ -263,6 +270,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
         TextFormField(
           key: nameField,
           controller: username,
+          readOnly: widget.fixedUsername,
           enabled: !busy,
           autocorrect: false,
           decoration: label(tr('Имя аккаунта', 'Account username')),

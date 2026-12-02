@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+import local_services
+
 import delivery as d
 from directory import establish
 from process_spike import BIN as CRYPTO
@@ -19,11 +21,11 @@ def mail_token(email):
     query = urllib.parse.urlencode({'query': 'to:' + email})
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        with urllib.request.urlopen(f'http://127.0.0.1:58028/api/v1/search?{query}', timeout=3) as response:
+        with urllib.request.urlopen(f'{local_services.mail_api()}/search?{query}', timeout=3) as response:
             messages = json.load(response)['messages']
         recovery = [m for m in messages if 'recovery' in m.get('Subject', '').lower()]
         if recovery:
-            with urllib.request.urlopen(f"http://127.0.0.1:58028/api/v1/message/{recovery[0]['ID']}", timeout=3) as response:
+            with urllib.request.urlopen(f"{local_services.mail_api()}/message/{recovery[0]['ID']}", timeout=3) as response:
                 return json.load(response)['Text'].strip()
         time.sleep(.1)
     raise AssertionError('Account recovery email did not arrive')
@@ -118,7 +120,7 @@ def main():
     d.BASE = 'https://127.0.0.1:5197'
     database = 'securemesh_recovery_' + uuid.uuid4().hex
     password = dict(line.split('=', 1) for line in (d.ROOT / '.env').read_text().splitlines())['SECUREMESH_DB_PASSWORD']
-    pg = dict(__import__('os').environ, PGHOST='127.0.0.1', PGPORT='55438', PGUSER='securemesh', PGPASSWORD=password)
+    pg = dict(__import__('os').environ, PGHOST='127.0.0.1', PGPORT=str(local_services.database_port()), PGUSER='securemesh', PGPASSWORD=password)
     subprocess.run(['createdb', database], env=pg, check=True)
     try:
         with d.Server(database=database), tempfile.TemporaryDirectory(prefix='securemesh-recovery-', dir=d.ROOT / '.local') as tmp:

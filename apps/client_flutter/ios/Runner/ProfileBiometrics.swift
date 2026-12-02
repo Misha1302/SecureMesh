@@ -14,7 +14,7 @@ struct BiometricProfileLocation {
   init(path: String) throws {
     let file = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
     let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().standardizedFileURL.path
-    guard file.path.hasPrefix(home + "/"), file.pathExtension == "db",
+    guard file.path.hasPrefix(home + "/"), file.pathExtension.lowercased() == "db",
           try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
     else { throw UnlockError.unavailable }
     // Container UUIDs can change on app update. The relative path remains stable.
@@ -33,6 +33,16 @@ struct BiometricProfileLocation {
      kSecAttrService as String: "SecureMesh.profile.biometric.v1",
      kSecAttrAccount as String: account,
      kSecAttrSynchronizable as String: false]
+  }
+
+  // Check only the selected item's presence. The subsequent unlock always
+  // evaluates a new biometric context before requesting the wrapping key.
+  func hasWrappingKey(context: LAContext) -> Bool {
+    context.interactionNotAllowed = true
+    var q = query
+    q[kSecUseAuthenticationContext as String] = context
+    let status = SecItemCopyMatching(q as CFDictionary, nil)
+    return status == errSecSuccess || status == errSecInteractionNotAllowed
   }
 
   func forget(context: LAContext) throws {
@@ -130,7 +140,7 @@ final class ProfileBiometrics: NSObject {
     ctx.touchIDAuthenticationAllowableReuseDuration = 0
     if call.method == "status" {
       let available = ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-      if location.enrolled { result(available ? "enrolled" : "recovery") }
+      if location.enrolled { result(available && location.hasWrappingKey(context: ctx) ? "enrolled" : "recovery") }
       else { result(available ? "available" : "unavailable") }
       return
     }
@@ -153,13 +163,19 @@ final class ProfileBiometrics: NSObject {
     }
     current = ctx
     pending = result
-    ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { passed, _ in
+    ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { passed, error in
       DispatchQueue.main.async {
         guard self.current === ctx else { return }
         self.current = nil
         self.pending = nil
         defer { ctx.invalidate() }
-        guard passed, UIApplication.shared.applicationState != .background else {
+        guard passed else {
+          let code = (error as? LAError)?.code
+          let cancelled = code == .userCancel || code == .appCancel || code == .systemCancel
+          result(FlutterError(code: cancelled ? "cancelled" : "unavailable", message: nil, details: nil))
+          return
+        }
+        guard UIApplication.shared.applicationState != .background else {
           result(FlutterError(code: "cancelled", message: nil, details: nil)); return
         }
         // Keychain enforces its own biometric ACL on retrieval. A fresh, just-evaluated

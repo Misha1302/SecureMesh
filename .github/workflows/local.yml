@@ -48,11 +48,6 @@ jobs:
           python3 tests/integration/readiness_recovery.py
       - name: Check API and PostgreSQL diagnostics on registration and storage failure
         run: python3 tests/integration/diagnostic_secrecy.py
-      - name: Verify bidirectional DTLS-SRTP media on loopback through MLS signaling
-        run: |
-          python3 -m venv "$RUNNER_TEMP/call-test"
-          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.14.0
-          "$RUNNER_TEMP/call-test/bin/python" tests/integration/direct_call.py
       - name: Preserve the same executables for all six measurements
         run: |
           tar -czf "$RUNNER_TEMP/netem-runtime.tgz" src/SecureMesh.Api/bin/Debug/net10.0 \
@@ -62,6 +57,21 @@ jobs:
           name: netem-runtime
           path: ${{ runner.temp }}/netem-runtime.tgz
           retention-days: 1
+  direct-call:
+    needs: binaries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: netem-runtime
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/netem-runtime.tgz"
+      - name: Verify bidirectional DTLS-SRTP media on loopback through MLS signaling
+        run: |
+          python3 -m venv "$RUNNER_TEMP/call-test"
+          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.14.0
+          "$RUNNER_TEMP/call-test/bin/python" tests/integration/direct_call.py
   netem:
     needs: binaries
     runs-on: ubuntu-24.04
@@ -134,6 +144,14 @@ jobs:
       - run: cargo install cargo-audit --version 0.23.0 --locked --root .local/security
       - name: Install the disposable Secret Service for native account removal
         run: sudo apt-get update && sudo apt-get install -y dbus-daemon gnome-keyring libsecret-tools
+      - name: Exercise Flutter passkey settings with a real browser authenticator
+        run: |
+          dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true
+          .local/venv/bin/pip install playwright==1.57.0
+          .local/venv/bin/playwright install --with-deps chromium
+          SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" \
+            SECUREMESH_TEST_PLAYWRIGHT_PYTHON="$PWD/.local/venv/bin/python" \
+            .local/venv/bin/python tests/integration/native_passkeys.py
       - run: make verify
       - if: always()
         uses: actions/upload-artifact@v4

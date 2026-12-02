@@ -75,9 +75,10 @@ void main() {
     testWidgets('archive closes on $scenario', (t) async {
       const picker = MethodChannel('plugins.flutter.io/file_selector');
       final messenger = t.binding.defaultBinaryMessenger;
+      List<String> selection = [source];
       messenger.setMockMethodCallHandler(picker, (call) async {
         expect(call.method, 'openFile');
-        return [source];
+        return selection;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(picker, null));
       t.view.physicalSize = const Size(1100, 1550);
@@ -103,6 +104,17 @@ void main() {
             ].contains(w.decoration?.labelText),
       );
       await waitFor(t, label('Open read-only', 'Открыть для чтения'));
+      if (scenario == 'idle in history') {
+        // A failed replacement must not leave the previous copy available to unlock.
+        selection = ['${dir.path}/missing.db'];
+        await t.tap(label('Choose .db file', 'Выбрать файл .db'));
+        await waitFor(t, find.textContaining(RegExp('Could not read|Не удалось прочитать')));
+        expect(password, findsNothing);
+        expect(label('Open read-only', 'Открыть для чтения'), findsNothing);
+        selection = [source];
+        await t.tap(label('Choose .db file', 'Выбрать файл .db'));
+        await waitFor(t, password);
+      }
       await t.enterText(password, pass);
       final open = label('Open read-only', 'Открыть для чтения');
       if (scenario == 'hidden during unlock') {

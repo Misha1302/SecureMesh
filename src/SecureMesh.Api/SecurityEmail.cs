@@ -6,6 +6,8 @@ internal sealed record SecurityEmailPreference(bool? Enabled);
 
 internal static class SecurityEmail
 {
+    internal const string RecoveryCompleted = "account_recovery_completed";
+    internal const string PasskeysChanged = "account_passkeys_changed";
     internal const string NewDevice = "trusted_device_connected";
     internal const string RefreshReuse = "rotated_refresh_reused";
 

@@ -34,16 +34,21 @@ def green_pixels(rgb):
         rgb[::3], rgb[1::3], rgb[2::3]))
 
 
+def mono_pcm(raw):
+    pcm = array.array('h')
+    if len(raw) % pcm.itemsize:
+        return pcm
+    pcm.frombytes(raw)
+    if sys.byteorder != 'little':
+        pcm.byteswap()
+    return pcm
+
+
 def tone_windows(raw, frequencies):
     # Mono s16le at 8 kHz. Count disjoint 200-ms windows whose strongest
     # candidate explains over 30% of total energy, above the silence floor.
     counts = dict.fromkeys(frequencies, 0)
-    pcm = array.array('h')
-    if len(raw) % pcm.itemsize:
-        return counts
-    pcm.frombytes(raw)
-    if sys.byteorder != 'little':
-        pcm.byteswap()
+    pcm = mono_pcm(raw)
     size = 1600
     references = {}
     for frequency in counts:
@@ -88,7 +93,10 @@ def speaker_reference(root):
     # frequency played after the private sample cannot satisfy the private oracle.
     clip = root / 'speaker-control.wav'
     run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-        'sine=frequency=997:duration=5:sample_rate=48000', '-ac', '2', str(clip))
+        'sine=frequency=997:duration=5:sample_rate=48000',
+        # FFmpeg's sine source peaks at 1/8 scale. Drive the independent
+        # calibration tone at half scale before stereo conversion.
+        '-af', 'volume=4', '-ac', '2', str(clip))
     return system_playback_sample(clip, root / 'speaker-control.pcm')
 
 
@@ -113,6 +121,8 @@ def assess_speaker(sample, reference, evidence, duration):
     evidence.update(speakerObserver='PASS' if observed else 'INSUFFICIENT_EVIDENCE',
                     speakerControlHz=997, speakerControlSamples=len(reference) // 2,
                     speakerControlObservedHz=observed,
+                    speakerControlPeakS16=max(map(abs, mono_pcm(reference)), default=0),
+                    speakerControlWindows=controls,
                     speakerSamples=len(sample) // 2)
     if not observed or len(sample) // 2 < int(duration * 8000):
         evidence['speakerTone'] = 'INSUFFICIENT_EVIDENCE'

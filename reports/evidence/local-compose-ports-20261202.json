@@ -1,0 +1,56 @@
+{
+  "source_commit": "863a86188e96e628a62d9877fc7528ede1c31e3f",
+  "os": "Linux x86_64",
+  "compose_project": "securemesh_portcheck_20261202",
+  "loopback_ports": {
+    "demo_https": 45097,
+    "postgresql": 45497,
+    "mailpit_http": 48097,
+    "smtp": 41097
+  },
+  "demo_running_during_smoke": true,
+  "pre_fix_observation": "Verification email timed out in make smoke when a separately launched demo worker consumed an email queued by the test API against their shared default database. Repeated with separate disposable smoke databases and the demo still running.",
+  "runs": [
+    {
+      "command": "make smoke",
+      "exit_code": 0,
+      "observations": [
+        "PASS: API build; real PostgreSQL readiness; EF migration; restart and migration idempotence.",
+        "PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts."
+      ],
+      "raw_log_sha256": "071bf4239461022d065bd71396d134a266ffd3d0ad848e67a43f2b65e9862328"
+    },
+    {
+      "command": ".local/venv/bin/python tests/integration/account_recovery.py",
+      "exit_code": 0,
+      "observations": [
+        "PASS: real Postgres/Mailpit recovery token, single use, access/refresh revocation, stale challenge removal, read-only SQLCipher history with the old store passphrase, pending sync denied, and fresh MLS ciphertext rejected before and after separate two-key enrollment."
+      ],
+      "raw_log_sha256": "ec151c100e5db956c3e587383462fafaab5c858d1bd6b1780031baff3bd6e072"
+    },
+    {
+      "command": ".local/venv/bin/python tests/integration/replacement_host_restore.py",
+      "exit_code": 0,
+      "observations": [
+        "PASS: wrong identity and corrupt tail rejected before SQL/key installation; previous cursor, encrypted attachment and deduplication survived recipient-encrypted restore; pre-write rollback and post-write recovery to a third cluster preserved acknowledged seq 3."
+      ],
+      "raw_log_sha256": "ca929bdb13c825bbb56b5618052ce1270eaf1b6c2d5e87c0c0597afd0cad0e5f"
+    },
+    {
+      "command": "tests/pwa/live_browser.py postgres_database / origins / register(check_invalid_code=True) via system Chromium",
+      "exit_code": 0,
+      "observations": [
+        "PASS: Chromium registration, wrong email token rejection, verified login, and conversation UI on isolated PostgreSQL/SMTP/Mailpit ports."
+      ],
+      "raw_log_sha256": "0a3cba5c8bb2c6819ba617fa76c0dcabe3a54b9e807b9c77ee65bc133632de79"
+    },
+    {
+      "command": "make down",
+      "exit_code": 0,
+      "observations": [],
+      "raw_log_sha256": "32164382c4d5334048cb5a11d50df6170ee16f0e459df6ee994d7a9e97ceb8d9"
+    }
+  ],
+  "remaining_containers_in_project": 0,
+  "production_approved": false
+}

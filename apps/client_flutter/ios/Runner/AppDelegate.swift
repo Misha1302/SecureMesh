@@ -3,6 +3,7 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate {
+  private let accountPasskeys = AccountPasskeys()
   private let profileBiometrics = ProfileBiometrics()
   private var vaultEvents: FlutterMethodChannel?
   @objc private func protectedDataWillLock(_ notification: Notification) {
@@ -65,6 +66,8 @@ import UIKit
     let channel = FlutterMethodChannel(name: "securemesh/profile_biometrics",
                                        binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler(profileBiometrics.handle)
+    FlutterMethodChannel(name: "securemesh/passkeys", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      .setMethodCallHandler(accountPasskeys.handle)
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SecureMeshAttachmentExport") else { return }
     FlutterMethodChannel(name: "securemesh/attachment-export", binaryMessenger: registrar.messenger())
       .setMethodCallHandler { [weak self] call, result in

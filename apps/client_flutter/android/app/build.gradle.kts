@@ -8,7 +8,19 @@ val releaseStore = providers.environmentVariable("SECUREMESH_SIGNING_STORE")
 val debugNativeDir = layout.buildDirectory.dir("generated/securemesh/debug/jniLibs")
 val releaseNativeDir = layout.buildDirectory.dir("generated/securemesh/release/jniLibs")
 
+// Set only for a distribution whose signing certificate is associated with this RP.
+val passkeyRp = providers.environmentVariable("SECUREMESH_PASSKEY_RP_ID").orElse("").get()
+require(passkeyRp.isEmpty() || (passkeyRp.length <= 253 && passkeyRp.split('.').size >= 2 &&
+    passkeyRp.split('.').all { it.matches(Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")) })) {
+    "SECUREMESH_PASSKEY_RP_ID requires a lower-case DNS domain"
+}
+dependencies {
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+}
+
 android {
+    buildFeatures { resValues = true }
     testBuildType = "release"
     sourceSets.getByName("debug").jniLibs.srcDir(debugNativeDir.get().asFile)
     sourceSets.getByName("release").jniLibs.srcDir(releaseNativeDir.get().asFile)
@@ -34,6 +46,10 @@ android {
     }
 
     defaultConfig {
+        resValue("string", "passkey_rp_id", passkeyRp)
+        val statements = if (passkeyRp.isEmpty()) "[]" else
+            """[{"include":"https://$passkeyRp/.well-known/assetlinks.json"}]"""
+        resValue("string", "asset_statements", statements.replace("\"", "\\\""))
         testInstrumentationRunner = "com.example.securemesh_client.BiometricFallbackInstrumentation"
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.securemesh_client"

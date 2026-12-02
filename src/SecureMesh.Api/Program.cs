@@ -77,6 +77,7 @@ app.Use(async(ctx,next)=>
 if (browserOrigin is not null) app.UseCors("BrowserClient");
 app.UseRateLimiter();
 app.MapIdentity();
+Passkeys.Map(app);
 app.MapSessionInactivity();
 app.MapAccountRemoval();
 app.MapProfilePhotos();

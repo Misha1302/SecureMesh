@@ -13,6 +13,12 @@ The account form uses `AccountSetup` in `apps/client_flutter/lib/account_setup.d
 
 An accepted login whose response never became durable can create another server session on retry, using the **same device and key**. This is not exactly-once session issuance. A durably saved valid session resumes without another login. A 401 clears only the draft session and asks for the account password; it retains the identity, origin and username. No automatic refresh-token rotation is attempted in the setup flow.
 
+## Returning to a trusted native device
+
+Choose **Sign in on this device** to unlock the saved profile. When the application directory contains several profiles, select the one you want. Unlock it with its existing local passphrase or a previously configured system credential. If the account session has expired, the app offers a configured passkey or the account password and proves possession of the signing key in that profile. **Forgot your account password?** opens recovery for its saved account and server. An email code resets the account password. The original local unlock method still opens the encrypted history.
+
+Signing out in Settings revokes the server session, clears the session credentials and locks the local profile. Returning to the same profile retains its identity and queued messages. **Connect a new device** starts enrollment with a separate identity. A new device on an existing account requires approval.
+
 ## Native flow
 
 On the unlock screen, the folder action lists saved `.db` files from the application profile directory (or the explicitly configured local development directory). Account labels are not stored in a plaintext index. The existing manual path field remains available. The list is bounded to 128 encountered files, sorted by modification time; discovery of more profiles and OS-native file picking remain future work.
@@ -72,3 +78,19 @@ The Linux integration test in `apps/client_flutter/tool/linux_keyring_smoke.dart
 Choose **Save passphrase in keyring** while manually opening a profile. SecureMesh saves the device UUID and store passphrase as a Windows generic credential for the current user on this computer. The payload uses current-user DPAPI and binds decryption to the SHA-256 hash of the canonical profile path. The app rechecks the UUID against the opened SQLCipher database before starting the account session. **Remove passphrase from keyring** removes the selected credential. A moved profile and an unavailable credential store can be opened with the original passphrase.
 
 Windows may release credentials to applications running under the same signed-in user. This convenience option requires trust in the local session. A Windows Hello gesture is not required. The desktop CI job builds a native smoke test that saves and opens two disposable credentials with the Windows APIs, removes the first and verifies access to the second. [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew) and [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
+
+## Interrupted native session rotation
+
+The native login requests a device-bound session. Before rotating an expired access token, the SQLCipher store records a request ID, the configured origin and a device signature over the request ID, device ID and refresh-token digest. A restarted client submits the same request. PostgreSQL commits the successor and its encrypted receipt together. A successful local transaction saves the tokens and clears the journal.
+
+The API protects receipts with a purpose-specific protector in the existing backup key ring. A receipt can be recovered for one day while the successor remains usable and the device and family remain active. Replaying a receipt preserves the access and inactivity deadlines. Pending devices retain their existing restrictions. After the recovery window, the client can use the existing same-device sign-in flow.
+
+Older clients continue to rotate bearer sessions. A signed rotation upgrades an older native session. Device-bound tokens use a separate database lookup hash so previous API versions cannot process them through the bearer endpoint during rolling upgrades. Deploy an API supporting signed refresh before switching native clients. Verify the cross-process crash and restart case with `tests/integration/native_session.py`.
+
+## Passkey-first native registration
+
+When the signed app is associated with the saved HTTPS origin and the service supports retirement of a temporary signup credential, registration offers a passkey. The user chooses a passphrase to unlock local chats. Password-based registration remains available. The passkey flow submits a separate, random 256-bit bootstrap to the passkey-only registration route. The local unlock passphrase stays on the device.
+
+Before registering, the client stores the bootstrap, username, email, display name and registration stage with the original device identity in SQLCipher. Verification and enrollment can resume after the app closes. A lost email-verification reply can be confirmed by a successful device-signed login with the bootstrap. Before submitting the first passkey, the client records the authenticated account ID. If the enrollment reply is lost, it proves possession of the passkey for that account, device and trust level. The server retires the bootstrap in the enrollment transaction. A successful local transaction saves the bound session and removes the registration journal.
+
+The hosted scenario in `tests/integration/native_passkeys.py` opens the actual Flutter controls and uses a Chromium CTAP2 authenticator, HTTPS API, PostgreSQL, Mailpit and SQLCipher. It tests cancellation, lost replies and re-entry after termination of the original bearer session. Signed physical mobile credentials are a separate release gate.

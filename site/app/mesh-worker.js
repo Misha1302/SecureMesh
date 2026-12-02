@@ -24,7 +24,9 @@ self.onmessage = async ({ data }) => {
         credential.username !== data.args[1]
       )
         throw Error();
-      value = credential.value;
+      const supplied = data.args[2];
+      value = supplied === undefined ? credential.value
+        : derive_server_credential_v2(credential.endpoint, credential.username, supplied);
     } else {
       value = JSON.parse(
         execute(data.snapshot ?? undefined, JSON.stringify(data.request)),

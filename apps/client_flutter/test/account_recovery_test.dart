@@ -4,9 +4,7 @@ import 'package:securemesh_client/account_recovery.dart';
 import 'package:securemesh_client/transport.dart';
 
 void main() {
-  testWidgets('recovery sends email and only the origin-bound v2 credential', (
-    tester,
-  ) async {
+  Future<void> checkRecovery(WidgetTester tester, int credentialVersion) async {
     final endpoint = Uri.parse('https://chat.example.test:8443');
     final token = List.filled(64, 'a').join();
     const newPassword = 'new recovery passphrase';
@@ -18,6 +16,7 @@ void main() {
           endpoint: endpoint,
           initialUsername: '@Alice_42',
           russian: false,
+          credentialVersion: credentialVersion,
           request: (path, {data, token, notFoundCode}) async {
             calls.add((path, data));
             if (path.endsWith('/complete') && !accepted) {
@@ -31,11 +30,13 @@ void main() {
                 required username,
                 required password,
               }) async {
-                expect(version, 2);
+                expect(version, credentialVersion);
                 expect(endpoint.origin, 'https://chat.example.test:8443');
                 expect(username, 'alice_42');
                 expect(password, newPassword);
-                return {'credential': 'derived-test-credential'};
+                return version == 1
+                    ? {'password': password}
+                    : {'credential': 'derived-test-credential'};
               },
         ),
       ),
@@ -74,12 +75,24 @@ void main() {
     expect(find.text('Account password changed.'), findsOneWidget);
     expect(find.textContaining('original profile'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
-    expect(calls.last.$1, '/v2/auth/recovery/complete');
+    expect(calls.last.$1, '/v$credentialVersion/auth/recovery/complete');
     expect(calls.last.$2, {
       'username': 'alice_42',
       'token': token,
-      'credential': 'derived-test-credential',
+      if (credentialVersion == 2)
+        'credential': 'derived-test-credential'
+      else
+        'password': newPassword,
     });
-    expect(calls.toString(), isNot(contains(newPassword)));
-  });
+    if (credentialVersion == 2) {
+      expect(calls.toString(), isNot(contains(newPassword)));
+    }
+  }
+
+  for (final version in [1, 2]) {
+    testWidgets(
+      'recovery sends the selected account credential v$version',
+      (tester) => checkRecovery(tester, version),
+    );
+  }
 }
