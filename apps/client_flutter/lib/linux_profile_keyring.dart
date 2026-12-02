@@ -15,7 +15,7 @@ class LinuxProfileKeyring {
 
   static Future<String> _id(String path) async {
     final db = File(path);
-    if (!path.endsWith('.db') || !await db.exists()) {
+    if (!path.toLowerCase().endsWith('.db') || !await db.exists()) {
       throw StateError('profile');
     }
     return sha256
