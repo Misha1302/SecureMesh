@@ -42,6 +42,31 @@ class InventoryTest(unittest.TestCase):
         path.write_bytes(path.read_bytes().replace(b"Never invent", b"Always invent", 1))
         self.assertIn("AGENTS: owner instructions differ from baseline", inventory.audit(self.root))
 
+    def test_recorded_at_pass_requires_a_nonempty_checkout_artifact(self):
+        matrix = self.root / "reports/ACCEPTANCE_MATRIX.csv"
+        with matrix.open(newline="") as file:
+            reader = csv.DictReader(file)
+            fields, rows = reader.fieldnames, list(reader)
+        evidence = self.root / "reports/evidence"
+        evidence.mkdir()
+        (evidence / "run.log").write_text("Recorded fixture run")
+        (evidence / "empty.log").touch()
+        for row in rows:
+            row.update(status="PASS", evidence="evidence/run.log")
+        for value, expected in (("reports/evidence/run.log", 0), ("", 1),
+                                ("evidence/missing.log", 1), ("evidence/empty.log", 1),
+                                ("evidence", 1), ("../outside.log", 1)):
+            with self.subTest(evidence=value):
+                rows[0]["evidence"] = value
+                with matrix.open("w", newline="") as file:
+                    writer = csv.DictWriter(file, fields)
+                    writer.writeheader()
+                    writer.writerows(rows)
+                result = self.completion()
+                self.assertEqual(result.returncode, expected, result.stdout)
+                if expected:
+                    self.assertIn("AT-001:INSUFFICIENT_EVIDENCE", result.stdout)
+
     def test_completion_rejects_empty_working_matrix(self):
         path = self.root / "reports/ACCEPTANCE_MATRIX.csv"
         path.write_text(path.read_text().splitlines()[0] + "\n")
