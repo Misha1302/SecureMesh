@@ -1,6 +1,7 @@
 """Generate the private owner report from the checked-out evidence and GitHub."""
 import csv
 import json
+import re
 import subprocess
 from collections import Counter
 from datetime import datetime, timezone
@@ -51,6 +52,12 @@ def render():
             return source(value, "Доказательство")
         return escape(value) or "—"
 
+    def revision(row):
+        sha = row.get("commit", "")
+        if re.fullmatch(r"[a-f0-9]{7,40}", sha):
+            return link(f"{WEB}/commit/{sha}", sha[:9])
+        return escape(sha) or "—"
+
     content = []
     def section(title, markup):
         content.append(f"<section><h2>{escape(title)}</h2>{markup}</section>")
@@ -63,9 +70,9 @@ def render():
         statuses = Counter(r["status"] for r in rows)
         counts.append([source(path, family), str(len(rows)), str(statuses["PASS"]),
                        ", ".join(f"{escape(k)} · {v}" for k, v in sorted(statuses.items()) if k != "PASS") or "—"])
-        details = table(["ID", "Приоритет", "Сценарий", "Испытания", "Доказательства"],
+        details = table(["ID", "Приоритет", "Сценарий", "Испытания", "Проверенная ревизия", "Доказательства"],
                         ([escape(r["id"]), escape(r["priority"]), escape(r["scenario"]),
-                          escape(r["status"]), evidence(r)] for r in rows))
+                          escape(r["status"]), revision(r), evidence(r)] for r in rows))
         matrices.append(f"<details><summary>{family} · {len(rows)} сценариев</summary>{details}</details>")
     section("Приёмка", table(["Матрица", "Требований", "PASS", "Остальные статусы"], counts) + "".join(matrices))
 
