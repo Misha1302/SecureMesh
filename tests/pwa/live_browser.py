@@ -118,11 +118,11 @@ class StaticHandler(SimpleHTTPRequestHandler):
 
 
 @contextmanager
-def origins(directory, connection, outage=None):
+def origins(directory, connection, outage=None, *, passkeys=False):
     cert = directory / "test-cert.pem"
     key = directory / "test-key.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                    "-subj", f"/CN={API_HOST}", "-addext", f"subjectAltName=DNS:{API_HOST},IP:127.0.0.1",
+                    "-subj", f"/CN={API_HOST}", "-addext", f"subjectAltName=DNS:{API_HOST},DNS:localhost,IP:127.0.0.1",
                     "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
     public_pem = subprocess.check_output(["openssl", "x509", "-pubkey", "-noout", "-in", str(cert)])
     public_der = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public_pem)
@@ -134,7 +134,8 @@ def origins(directory, connection, outage=None):
         static.socket = tls.wrap_socket(static.socket, server_side=True)
         worker = threading.Thread(target=static.serve_forever, daemon=True)
         worker.start()
-        app_origin = f"https://127.0.0.1:{static.server_port}"
+        host = "localhost" if passkeys else "127.0.0.1"
+        app_origin = f"https://{host}:{static.server_port}"
         api_port = port_number()
         api_address = f"https://127.0.0.1:{api_port}"
         environment = dict(
@@ -143,6 +144,8 @@ def origins(directory, connection, outage=None):
             BrowserClientOrigin=app_origin, VerificationEmail__Provider="Mailpit",
             StateDirectory=str(directory / "api-state"),
         )
+        if passkeys:
+            environment["Passkeys__Origin"] = app_origin
         environment.setdefault("VerificationEmail__MailpitPort", os.environ.get("SECUREMESH_SMTP_PORT", "51028"))
         try:
             with (directory / "api.log").open("w") as log:
@@ -186,13 +189,13 @@ def origins(directory, connection, outage=None):
             worker.join()
 
 
-def verification_token(email):
+def verification_token(email, subject="SecureMesh verification"):
     query = urllib.parse.urlencode({"query": f"to:{email}"})
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/search?{query}", timeout=3) as response:
             messages = json.load(response)["messages"]
-        matching = [message for message in messages if message["Subject"] == "SecureMesh verification"]
+        matching = [message for message in messages if message["Subject"] == subject]
         if matching:
             with urllib.request.urlopen(f"{MAIL_ORIGIN}/api/v1/message/{matching[0]['ID']}", timeout=3) as response:
                 token = json.load(response)["Text"].strip()
@@ -351,7 +354,7 @@ def launch_browser(playwright, engine, app_origin, api_port, pin, outage, *, chr
     if engine == "chromium":
         browser = playwright.chromium.launch(channel=chromium_channel, args=[
             "--no-proxy-server",
-            f"--host-resolver-rules=MAP {API_HOST} 127.0.0.1:{api_port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            f"--host-resolver-rules=MAP {API_HOST} 127.0.0.1:{api_port}, MAP localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
             f"--ignore-certificate-errors-spki-list={pin}",
         ])
         try:
