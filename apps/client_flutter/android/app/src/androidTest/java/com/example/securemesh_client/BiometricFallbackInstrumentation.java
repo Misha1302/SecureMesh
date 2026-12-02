@@ -49,7 +49,7 @@ public final class BiometricFallbackInstrumentation extends Instrumentation {
                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
         require(status != BiometricManager.BIOMETRIC_SUCCESS, "expected no enrolled biometric");
         ProfileBiometrics bridge = new ProfileBiometrics(context);
-        File a = File.createTempFile("alice", ".db", context.getFilesDir());
+        File a = File.createTempFile("alice", ".Db", context.getFilesDir());
         File b = File.createTempFile("bob", ".db", context.getFilesDir());
         File first = envelope(context, a);
         File second = envelope(context, b);

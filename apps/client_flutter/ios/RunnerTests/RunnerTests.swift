@@ -72,7 +72,7 @@ final class RunnerTests: XCTestCase {
       .appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
-    let a = root.appendingPathComponent("a.db"), b = root.appendingPathComponent("b.db")
+    let a = root.appendingPathComponent("a.Db"), b = root.appendingPathComponent("b.db")
     try Data().write(to: a)
     try Data().write(to: b)
     let first = try BiometricProfileLocation(path: a.path)
@@ -90,6 +90,7 @@ final class RunnerTests: XCTestCase {
     let context = LAContext()
     context.interactionNotAllowed = true
     defer { context.invalidate() }
+    XCTAssertFalse(first.hasWrappingKey(context: context))
     XCTAssertThrowsError(try first.unlock(context: context))
     try first.forget(context: context)
     XCTAssertFalse(first.enrolled)

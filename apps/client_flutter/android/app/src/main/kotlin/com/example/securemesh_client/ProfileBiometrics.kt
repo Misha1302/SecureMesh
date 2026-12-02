@@ -40,7 +40,7 @@ internal class ProfileBiometrics(private val context: Context) {
         }
         try {
             val path = File(requireNotNull(call.argument<String>("path"))).canonicalFile
-            require(path.isFile && path.name.endsWith(".db"))
+            require(path.isFile && path.name.endsWith(".db", ignoreCase = true))
             require(path.toPath().startsWith(context.applicationInfo.dataDir.let { File(it).canonicalFile.toPath() }))
             val id = MessageDigest.getInstance("SHA-256").digest(path.path.toByteArray())
                 .joinToString("") { "%02x".format(it) }

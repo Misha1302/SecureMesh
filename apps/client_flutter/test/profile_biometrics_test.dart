@@ -48,6 +48,13 @@ void main() {
     expect(actions, [BiometricAction.forget]);
     expect(find.text('Enable biometrics for this profile'), findsOneWidget);
     expect(find.text('Unlock with biometrics'), findsNothing);
+    enrolled = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(find.text('Unlock with biometrics'), findsOneWidget);
+    expect(actions, [BiometricAction.forget]);
     await tester.pumpWidget(const SizedBox());
     path.dispose();
   });
