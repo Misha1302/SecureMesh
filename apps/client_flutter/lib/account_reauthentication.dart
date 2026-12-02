@@ -107,11 +107,13 @@ class AccountReauthenticationDialog extends StatefulWidget {
     required this.legacy,
     required this.username,
     required this.confirm,
+    required this.recover,
   });
 
   final bool russian, legacy;
   final String username;
   final Future<void> Function(String password) confirm;
+  final Future<void> Function(BuildContext context) recover;
 
   @override
   State<AccountReauthenticationDialog> createState() =>
@@ -195,6 +197,25 @@ class _AccountReauthenticationDialogState
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: _tr('Пароль аккаунта', 'Account password'),
+              ),
+            ),
+            TextButton(
+              onPressed: _working
+                  ? null
+                  : () async {
+                      setState(() {
+                        _working = true;
+                        _password.clear();
+                        _error = null;
+                      });
+                      try {
+                        await widget.recover(context);
+                      } finally {
+                        if (mounted) setState(() => _working = false);
+                      }
+                    },
+              child: Text(
+                _tr('Забыли пароль аккаунта?', 'Forgot your account password?'),
               ),
             ),
             if (_error case final String message)

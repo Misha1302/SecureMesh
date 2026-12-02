@@ -13,6 +13,12 @@ The account form uses `AccountSetup` in `apps/client_flutter/lib/account_setup.d
 
 An accepted login whose response never became durable can create another server session on retry, using the **same device and key**. This is not exactly-once session issuance. A durably saved valid session resumes without another login. A 401 clears only the draft session and asks for the account password; it retains the identity, origin and username. No automatic refresh-token rotation is attempted in the setup flow.
 
+## Returning to a trusted native device
+
+Choose **Sign in on this device** to unlock the saved profile. When the application directory contains several profiles, select the one you want. Unlock it with its existing local passphrase or a previously configured system credential. If the account session has expired, the app requests the account password and signs in with the signing key in that profile. **Forgot your account password?** opens recovery for its saved account and server. An email code resets the account password. The original local unlock method still opens the encrypted history.
+
+Signing out in Settings revokes the server session, clears the session credentials and locks the local profile. Returning to the same profile retains its identity and queued messages. **Connect a new device** starts enrollment with a separate identity. A new device on an existing account requires approval.
+
 ## Native flow
 
 On the unlock screen, the folder action lists saved `.db` files from the application profile directory (or the explicitly configured local development directory). Account labels are not stored in a plaintext index. The existing manual path field remains available. The list is bounded to 128 encountered files, sorted by modification time; discovery of more profiles and OS-native file picking remain future work.

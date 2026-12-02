@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 
+import 'account_recovery_hosted_test.dart' show recoveryCode;
+
 class _LocalHttp extends HttpOverrides {}
 
 void main() {
@@ -58,7 +60,7 @@ void main() {
         }
       }))!;
 
-      Future<void> unlockAndSignIn() async {
+      Future<void> unlockAndSignIn({bool forgotPassword = false}) async {
         final unlock = find.widgetWithText(TextField, 'Store passphrase');
         await waitFor(unlock);
         await waitFor(find.text('Choose a profile'), visible: false);
@@ -74,10 +76,41 @@ void main() {
         await tester.tap(find.text('Unlock profile'));
         final password = find.widgetWithText(TextField, 'Account password');
         await waitFor(password);
-        await tester.enterText(
-          password,
-          env['SECUREMESH_TEST_RECOVERY_PASSWORD']!,
-        );
+        var accountPassword = env['SECUREMESH_TEST_RECOVERY_PASSWORD']!;
+        if (forgotPassword) {
+          accountPassword = env['SECUREMESH_TEST_NEXT_PASSWORD']!;
+          final email = env['SECUREMESH_TEST_RECOVERY_EMAIL']!;
+          final previousCode = (await tester.runAsync(
+            () => recoveryCode(email),
+          ))!;
+          await tester.tap(find.text('Forgot your account password?'));
+          await tester.pumpAndSettle();
+          final name = tester.widget<TextField>(
+            find.widgetWithText(TextField, 'Account username'),
+          );
+          expect(name.readOnly, isTrue);
+          expect(name.controller!.text, env['SECUREMESH_TEST_RECOVERY_USER']);
+          Future<void> fill(String label, String value) async {
+            final field = find.widgetWithText(TextFormField, label);
+            await tester.ensureVisible(field);
+            await tester.enterText(field, value);
+          }
+
+          await fill('Account email', email);
+          await tester.tap(find.text('Email me a recovery code'));
+          await waitFor(find.text('Recovery code'));
+          final code = (await tester.runAsync(
+            () => recoveryCode(email, exclude: previousCode),
+          ))!;
+          await fill('Recovery code', code);
+          await fill('New account password', accountPassword);
+          await fill('Confirm new password', accountPassword);
+          await tester.tap(find.text('Change account password'));
+          await waitFor(find.text('Back to sign-in'));
+          await tester.tap(find.text('Back to sign-in'));
+          await tester.pumpAndSettle();
+        }
+        await tester.enterText(password, accountPassword);
         await tester.pump();
         await tester.tap(find.text('Sign in'));
         await waitFor(password, visible: false);
@@ -134,7 +167,7 @@ void main() {
       });
       expect(revokedStatus, 401);
 
-      await unlockAndSignIn();
+      await unlockAndSignIn(forgotPassword: true);
       final returned = await profile();
       expect(returned['deviceId'], authenticated['deviceId']);
       expect(returned['accessToken'] != authenticated['accessToken'], isTrue);
