@@ -304,3 +304,16 @@ main:has(#conversations:not([hidden])) #title {
 #chat-search-result { margin: 0; }
 #chat-search-result:empty { display: none; }
 #messages .search-match { outline: 2px solid currentColor; outline-offset: -2px; }
+
+#passkey-items {
+  list-style: none;
+  padding: 0;
+}
+#passkey-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-inline: 0;
+}
