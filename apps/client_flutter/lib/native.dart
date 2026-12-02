@@ -240,6 +240,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   MeshTransport? transport;
   AccountSession? session;
   bool reauthenticating = false;
+  bool resumeAccountOnUnlock = false;
   SessionInactivity? sessionInactivity;
   NativeDelivery? delivery;
   Map<String, dynamic>? profile;
@@ -593,6 +594,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       await reload();
       if (!mounted || !identical(unlocked, store)) return;
       timer?.cancel();
+      if (saved['accessToken'] == null) setState(requireSignIn);
+      if (resumeAccountOnUnlock) {
+        resumeAccountOnUnlock = false;
+        unawaited(resumeAccount(pageContext));
+      }
       unawaited(pump());
     } catch (cause) {
       opening?.dispose();
@@ -682,16 +688,25 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       choosing = false;
       showUnlockPassword = false;
       showLocalUnlock = false;
+      resumeAccountOnUnlock = false;
     });
   }
 
-  Future<void> openSavedProfile(BuildContext context) async {
+  Future<void> openSavedProfile(
+    BuildContext context, {
+    bool signIn = false,
+  }) async {
     setState(() {
       showLocalUnlock = true;
+      resumeAccountOnUnlock = signIn;
       error = null;
     });
     if (path.text.isEmpty) {
-      await chooseProfile(context, autoSelectOne: true);
+      await chooseProfile(
+        context,
+        autoSelectOne: true,
+        signInWhenEmpty: signIn,
+      );
     } else {
       final value = path.text;
       final info = await inspectProfile(
@@ -794,6 +809,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   Future<void> chooseProfile(
     BuildContext pageContext, {
     bool autoSelectOne = false,
+    bool signInWhenEmpty = false,
   }) async {
     if (loading || choosing) return;
     final selection = ++profileSelection;
@@ -804,6 +820,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         return;
       }
       if (files.isEmpty) {
+        if (signInWhenEmpty) {
+          setState(() {
+            showLocalUnlock = false;
+            resumeAccountOnUnlock = false;
+          });
+          await showAccount(pageContext, signIn: true);
+          return;
+        }
         setState(
           () => error = tr(
             'Сохранённых профилей пока нет. Создайте аккаунт или войдите.',
@@ -1024,6 +1048,87 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     online = false;
     connectionState = 'auth';
     error = null;
+  }
+
+  Future<void> resumeAccount(BuildContext pageContext) async {
+    final owner = session;
+    if (owner == null || !canReauthenticate(profile!)) return;
+    try {
+      await api('/v1/users/me');
+    } on ApiFailure catch (failure) {
+      if (failure.status == 401 &&
+          mounted &&
+          pageContext.mounted &&
+          identical(session, owner)) {
+        await signInAgain(pageContext);
+      }
+    } on IOException {
+      // The unlocked local history remains available without a connection.
+    } on TimeoutException {
+      // A slow connection is not a request for new credentials.
+    } catch (_) {
+      if (mounted && identical(session, owner)) {
+        setState(
+          () => error = tr(
+            'Не удалось проверить сеанс. Переписка сохранена на устройстве.',
+            'Could not check the session. Your chats are saved on this device.',
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> signOut() async {
+    final owner = session;
+    if (owner == null || reauthenticating) return;
+    setState(() {
+      reauthenticating = true;
+      deviceError = null;
+    });
+    var revoked = false;
+    var cleared = false;
+    try {
+      await owner.request('/v1/auth/logout', method: 'POST');
+      if (!mounted || !identical(session, owner)) return;
+      revoked = true;
+      owner.close();
+      await persistProfile(
+        {},
+        removedFields: {
+          'accessToken',
+          'refreshToken',
+          'expiresIn',
+          'refreshBinding',
+        },
+      );
+      cleared = true;
+    } catch (_) {
+      if (mounted && identical(session, owner) && !revoked) {
+        setState(
+          () => deviceError = tr(
+            'Не удалось завершить сеанс. Проверьте подключение и повторите.',
+            'Could not sign out. Check your connection and try again.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted && identical(session, owner)) {
+        if (revoked) {
+          lock();
+          resumeAccountOnUnlock = true;
+          if (!cleared) {
+            setState(
+              () => error = tr(
+                'Сеанс завершён на сервере. Не удалось сохранить выход на устройстве.',
+                'The server session ended. Could not save the sign-out on this device.',
+              ),
+            );
+          }
+        } else {
+          setState(() => reauthenticating = false);
+        }
+      }
+    }
   }
 
   Future<void> signInAgain(BuildContext context) async {
@@ -1888,7 +1993,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               child: Text(tr('Создать аккаунт', 'Create account')),
             ),
             OutlinedButton(
-              onPressed: () => showAccount(context, signIn: true),
+              onPressed: () => openSavedProfile(context, signIn: true),
               child: Text(
                 tr('Войти на этом устройстве', 'Sign in on this device'),
               ),
@@ -3371,6 +3476,17 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           ),
         ],
         SettingsSection.devices => [
+          if (profile!['accessToken'] is String)
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: Text(
+                tr(
+                  'Выйти из аккаунта на этом устройстве',
+                  'Sign out on this device',
+                ),
+              ),
+              onTap: reauthenticating ? null : signOut,
+            ),
           if (canReauthenticate(profile!))
             ListTile(
               leading: const Icon(Icons.login),
