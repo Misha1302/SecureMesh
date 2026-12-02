@@ -43,6 +43,7 @@ import 'profile_biometrics.dart';
 import 'desktop_profile_keyring.dart';
 import 'account_removal.dart';
 import 'account_credentials.dart';
+import 'account_recovery.dart';
 import 'account_reauthentication.dart';
 import 'account_setup.dart';
 import 'account_hub.dart';
@@ -597,7 +598,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (saved['accessToken'] == null) setState(requireSignIn);
       if (resumeAccountOnUnlock) {
         resumeAccountOnUnlock = false;
-        unawaited(resumeAccount(pageContext));
+        if (pageContext.mounted) unawaited(resumeAccount(pageContext));
       }
       unawaited(pump());
     } catch (cause) {
@@ -1151,6 +1152,21 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     }
 
     final request = bindLoginRequest(owner.http, owner.endpoint);
+    Future<dynamic> requestForOwner(
+      String route, {
+      Map<String, dynamic>? data,
+      String? token,
+      String? notFoundCode,
+    }) {
+      checkOwner();
+      return request(
+        route,
+        data: data,
+        token: token,
+        notFoundCode: notFoundCode,
+      );
+    }
+
     setState(() => reauthenticating = true);
     var signedIn = false;
     try {
@@ -1161,6 +1177,21 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           russian: ru,
           legacy: original['credentialVersion'] == 1,
           username: original['username'] as String,
+          recover: (dialogContext) async {
+            checkOwner();
+            await Navigator.of(dialogContext).push<String>(
+              MaterialPageRoute(
+                builder: (_) => AccountRecoveryPage(
+                  endpoint: owner.endpoint,
+                  request: requestForOwner,
+                  russian: ru,
+                  initialUsername: original['username'] as String,
+                  fixedUsername: true,
+                  credentialVersion: original['credentialVersion'] as int,
+                ),
+              ),
+            );
+          },
           confirm: (password) async {
             checkOwner();
             final tokens = await reauthenticateDevice(
@@ -1168,15 +1199,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               endpoint: owner.endpoint,
               identity: await crypto('identity'),
               password: password,
-              request: (route, {data, token, notFoundCode}) {
-                checkOwner();
-                return request(
-                  route,
-                  data: data,
-                  token: token,
-                  notFoundCode: notFoundCode,
-                );
-              },
+              request: requestForOwner,
               sign: (payload) => crypto('sign', {'payload': payload}),
             );
             checkOwner();
@@ -2067,8 +2090,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               const SizedBox(height: 12),
               Text(
                 tr(
-                  'Ключи и очередь хранятся на этом устройстве в зашифрованной базе.',
-                  'Keys and your queue stay in an encrypted database on this device.',
+                  'После сброса пароля аккаунта используйте прежний пароль профиля или настроенную системную разблокировку.',
+                  'After an account password reset, use your previous profile passphrase or a system unlock method you already set up.',
                 ),
               ),
               const SizedBox(height: 24),

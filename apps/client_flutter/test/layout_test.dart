@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/onboarding.dart';
@@ -181,6 +184,12 @@ void main() {
   testWidgets(
     'welcome opens registration, device sign-in and legacy unlock at 320 dp',
     (tester) async {
+      final profiles = Directory.systemTemp.createTempSync('mesh-welcome-');
+      addTearDown(() => profiles.deleteSync(recursive: true));
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => profiles.path);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
@@ -200,6 +209,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Войти на этом устройстве'));
       await tester.pumpAndSettle();
+      final recovery = find.text('Забыли пароль?');
+      for (var i = 0; i < 50 && recovery.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(recovery, findsOneWidget);
       expect(find.text('Пароль локального хранилища'), findsNothing);
       expect(find.text('Электронная почта'), findsNothing);
       await tester.pageBack();
