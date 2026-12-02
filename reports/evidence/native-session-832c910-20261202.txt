@@ -1,0 +1,19 @@
+UTC: 2026-12-02T12:18:21.415205+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/native_session.py', '--previous-api', '.local/pre-refresh/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll']
+PASS: eight actual concurrent Dart API calls share one rotating refresh; new tokens persisted in SQLCipher before use; closed session denied.
+Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.2s; prior probes: {'ConnectionRefusedError': 7}
+PASS: previous API cannot rotate either the upgraded token or signed successor as a bearer.
+PASS: SQLCipher journal survived client SIGKILL and API restart, expired access recovered once, eight callers share rotation.
+
+Exit code: 0
+
+Test revision: 832c910de2438cd9fd5c7cfad2cf7dc9ba1045fa
+Current API built from: 832c910de2438cd9fd5c7cfad2cf7dc9ba1045fa
+Previous API built from: 72858f46ad38ce4521939ad6248eb88913cbc217
+Rust core source tree: f66b868e6243952caf8a416eea5532adac6ef458
+SHA256 15d6a32c1a880bdcf50800da85329e01c2db8d07bd1346ebbb6f7e8ab372a312  src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+SHA256 0c0a2c8ea44ca3a0fab71862ecc1e35dd9bdf2fedb1ce3fbf86b4cf508ab77e2  .local/pre-refresh/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+SHA256 2ee3b5e1fcf7ee88294bbd76577b34857f2ead037f7a3e5fb3eee3c9c7e08728  src/crypto_core/target/debug/libsecuremesh_crypto.so
+SHA256 42c7febee1bf1e2af7e5f2b06db35cb3d11fd2dc02bedef36683d6b86523516f  src/crypto_core/target/debug/securemesh-crypto
