@@ -95,6 +95,37 @@ void main() {
     },
   );
 
+  testWidgets('unsupported secure hardware leaves the local password path', (
+    tester,
+  ) async {
+    final path = TextEditingController(text: '/private/a.Db');
+    final bridge = tester.binding.defaultBinaryMessenger;
+    bridge.setMockMethodCallHandler(
+      profileBiometrics,
+      (_) async => 'hardwareUnavailable',
+    );
+    addTearDown(() => bridge.setMockMethodCallHandler(profileBiometrics, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileBiometricActions(
+          path: path,
+          disabled: false,
+          russian: false,
+          perform: (_) async => fail('unexpected action'),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Open the profile with its passphrase'),
+      findsOneWidget,
+    );
+    expect(find.byType(OutlinedButton), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    path.dispose();
+  });
+
   testWidgets('unavailable channel offers no biometric operations', (
     tester,
   ) async {

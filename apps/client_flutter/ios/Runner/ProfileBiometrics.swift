@@ -163,13 +163,19 @@ final class ProfileBiometrics: NSObject {
     }
     current = ctx
     pending = result
-    ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { passed, _ in
+    ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { passed, error in
       DispatchQueue.main.async {
         guard self.current === ctx else { return }
         self.current = nil
         self.pending = nil
         defer { ctx.invalidate() }
-        guard passed, UIApplication.shared.applicationState != .background else {
+        guard passed else {
+          let code = (error as? LAError)?.code
+          let cancelled = code == .userCancel || code == .appCancel || code == .systemCancel
+          result(FlutterError(code: cancelled ? "cancelled" : "unavailable", message: nil, details: nil))
+          return
+        }
+        guard UIApplication.shared.applicationState != .background else {
           result(FlutterError(code: "cancelled", message: nil, details: nil)); return
         }
         // Keychain enforces its own biometric ACL on retrieval. A fresh, just-evaluated

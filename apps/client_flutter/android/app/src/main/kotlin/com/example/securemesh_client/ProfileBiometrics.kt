@@ -24,6 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** UI-thread operations. Only authenticated Cipher operations touch the SQLCipher passphrase. */
 internal class ProfileBiometrics(private val context: Context) {
     private val store by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
+    private var hardwareEnrollmentUnavailable = false
     private var cancelPending: (() -> Unit)? = null
 
     fun cancel() { cancelPending?.invoke() }
@@ -60,6 +61,7 @@ internal class ProfileBiometrics(private val context: Context) {
                 result.success(when {
                     enrolled && (!available || !store.containsAlias(alias)) -> "recovery"
                     enrolled -> "enrolled"
+                    available && hardwareEnrollmentUnavailable -> "hardwareUnavailable"
                     available -> "available"
                     else -> "unavailable"
                 })
@@ -90,7 +92,9 @@ internal class ProfileBiometrics(private val context: Context) {
                 @Suppress("DEPRECATION")
                 if (!info.isInsideSecureHardware || !info.isUserAuthenticationRequirementEnforcedBySecureHardware) {
                     store.deleteEntry(alias)
-                    throw IllegalStateException("hardware unavailable")
+                    hardwareEnrollmentUnavailable = true
+                    result.error("hardwareUnavailable", null, null)
+                    return
                 }
                 cipher.init(Cipher.ENCRYPT_MODE, key)
                 require(cipher.iv.size == 12)
@@ -142,7 +146,13 @@ internal class ProfileBiometrics(private val context: Context) {
                     .setNegativeButton(if (ru) "Отмена" else "Cancel", context.mainExecutor) { _, _ -> cancelled() }
                     .build().authenticate(BiometricPrompt.CryptoObject(cipher), stop, context.mainExecutor,
                         object : BiometricPrompt.AuthenticationCallback() {
-                            override fun onAuthenticationError(code: Int, message: CharSequence) = cancelled()
+                            override fun onAuthenticationError(code: Int, message: CharSequence) {
+                                when (code) {
+                                    BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                                    BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> cancelled()
+                                    else -> finish { result.error("unavailable", null, null) }
+                                }
+                            }
 
                             override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
                                 finish {

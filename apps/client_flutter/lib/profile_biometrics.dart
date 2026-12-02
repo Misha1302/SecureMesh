@@ -88,6 +88,13 @@ class _ProfileBiometricActionsState extends State<ProfileBiometricActions>
   @override
   Widget build(BuildContext context) {
     final recovery = status == 'recovery';
+    if (status == 'hardwareUnavailable') {
+      return Text(
+        widget.russian
+            ? 'Это устройство не поддерживает защищённую биометрическую разблокировку. Откройте профиль его паролем.'
+            : 'This device cannot protect biometric unlock. Open the profile with its passphrase.',
+      );
+    }
     if (!recovery && status != 'enrolled' && status != 'available') {
       return const SizedBox.shrink();
     }
