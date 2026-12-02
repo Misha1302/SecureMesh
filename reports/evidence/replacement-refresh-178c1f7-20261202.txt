@@ -16,8 +16,8 @@ PASS: wrong identity and corrupt tail rejected before SQL/key installation; prev
 Exit code: 0
 
 Test revision: 178c1f7387e7f9168a109a12dbd2fcc3859c6a87
-Current API built from: 832c910de2438cd9fd5c7cfad2cf7dc9ba1045fa
-Previous API built from: 72858f46ad38ce4521939ad6248eb88913cbc217
+Service build revision: 832c910de2438cd9fd5c7cfad2cf7dc9ba1045fa
+Earlier service revision: 72858f46ad38ce4521939ad6248eb88913cbc217
 Rust core source tree: f66b868e6243952caf8a416eea5532adac6ef458
 SHA256 15d6a32c1a880bdcf50800da85329e01c2db8d07bd1346ebbb6f7e8ab372a312  src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
 SHA256 0c0a2c8ea44ca3a0fab71862ecc1e35dd9bdf2fedb1ce3fbf86b4cf508ab77e2  .local/pre-refresh/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
