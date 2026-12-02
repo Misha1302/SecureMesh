@@ -386,6 +386,15 @@ export function createAccount(ctx) {
     });
   }
 
+  async function logout() {
+    const binding = principal(ctx.state());
+    const accessToken = await authenticated(async (session) => {
+      await exchange("/v1/auth/logout", undefined, "POST", session.accessToken);
+      return session.accessToken;
+    });
+    await clearSession(binding, accessToken);
+  }
+
   async function rotate(binding, session) {
     try {
       // Reserve the single-use token in the encrypted vault before sending.
@@ -493,5 +502,5 @@ export function createAccount(ctx) {
     await api("/v1/auth/session/activity", undefined, "POST");
   }
 
-  return { register, resendVerification, verify, requestRecovery, completeRecovery, login, api, apiBytes, activity };
+  return { register, resendVerification, verify, requestRecovery, completeRecovery, login, logout, api, apiBytes, activity };
 }

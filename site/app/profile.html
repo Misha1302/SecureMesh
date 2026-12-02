@@ -166,11 +166,18 @@
             <button>Проверить и возобновить отправку</button>
           </form>
           <div class="message-actions">
-            <details id="photo-picker">
+            <details id="photo-picker" name="attachment-pickers">
               <summary aria-label="Прикрепить фото">Фото</summary>
               <form id="send-photo">
                 <label>Выберите фото<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
                 <button>Отправить фото</button>
+              </form>
+            </details>
+            <details id="file-picker" name="attachment-pickers">
+              <summary aria-label="Прикрепить файл">Файл</summary>
+              <form id="send-file">
+                <label>Выберите файл до 1 МиБ<input name="file" type="file" required /></label>
+                <button>Отправить файл</button>
               </form>
             </details>
             <form id="compose">
@@ -206,6 +213,7 @@
       </details>
       <details id="security-mode" hidden>
         <summary>Конфиденциальность и безопасность · Режим безопасности</summary>
+        <form id="logout" hidden><button>Завершить сеанс на сервере</button></form>
         <p>Standard · лабораторный профиль этого браузера. Зашифрованное хранилище закрывается при скрытии страницы и через 5 минут без действий.</p>
         <p>High Security и Maximum Security недоступны в PWA. Браузеру приходится доверять сайту, который поставляет приложение. Расширения браузера и снимки экрана контролирует устройство.</p>
         <details lang="en">

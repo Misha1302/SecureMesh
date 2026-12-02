@@ -332,3 +332,20 @@ assert.equal(handoffs, 2);
 assert.equal(transmissions, 1);
 
 console.log("Browser account protocol, origin constraints and session rotation passed");
+
+{
+  const owner = context({ userId, trustState, enrollmentVerified: true, session: session() });
+  const a = createAccount(owner.ctx);
+  fake = () => { throw new Error("offline"); };
+  await assert.rejects(a.logout(), /NETWORK_UNAVAILABLE/);
+  assert.equal(owner.ctx.state().session.accessToken, session().accessToken);
+  fake = ({ path, method, authorization }) => {
+    assert.equal(path, "/v1/auth/logout");
+    assert.equal(method, "POST");
+    assert.equal(authorization, `Bearer ${session().accessToken}`);
+    return request(undefined, 204);
+  };
+  await a.logout();
+  assert.equal(owner.ctx.state().session, null);
+  assert.equal(owner.ctx.state().identity.public_key, publicKey);
+}

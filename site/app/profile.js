@@ -702,6 +702,7 @@ function layout() {
         ? "Разблокировка"
         : "Создание профиля";
   show("lock", !!state);
+  show("logout", trusted);
   show("account", !!state && !trusted);
   show("backup", !!state);
   show("security-mode", !!state);
@@ -1055,10 +1056,14 @@ function renderChats() {
   show("reconfirm-chat", Boolean(chat.bindingConflict));
   const paused = opened.pausedConversations?.has(selected);
   show("compose", !chat.bindingConflict && !paused);
-  show("photo-picker", !chat.bindingConflict && !paused && chat.active !== false);
+  const allowAttachments = !chat.bindingConflict && !paused && chat.active !== false;
+  show("photo-picker", allowAttachments);
+  show("file-picker", allowAttachments);
   if (opened.renderedGroup !== selected || chat.bindingConflict) {
     byId("send-photo").reset();
     byId("photo-picker").open = false;
+    byId("send-file").reset();
+    byId("file-picker").open = false;
   }
   if (opened.renderedGroup !== selected) byId("reconfirm-chat").reset();
   const messages = byId("messages");
@@ -1112,6 +1117,31 @@ function renderChats() {
       });
       opened.photoControls.add(control);
       row.append(control.element);
+    } else if (message.attachment?.media === "file" && message.status !== "queued") {
+      const current = opened, group = selected;
+      const button = element("button", "Скачать " + message.attachment.name);
+      button.className = "private-file-download";
+      button.type = "button";
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const url = await current.mesh.openFile(group, message);
+          if (current !== opened || group !== selected || !button.isConnected) {
+            current.mesh.releasePhoto(url);
+            return;
+          }
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = message.attachment.name;
+          link.click();
+          setTimeout(() => current.mesh.releasePhoto(url), 30_000);
+        } catch (error) {
+          if (opened === current && selected === group) notice(errorMessage(error));
+        } finally {
+          button.disabled = false;
+        }
+      };
+      row.append(button);
     }
     const footer = element("small");
     if (Number.isFinite(message.recordedAt)) {
@@ -1152,6 +1182,7 @@ byId("to-chats").onclick = () => {
   composeRevision++;
   byId("compose").reset();
   byId("send-photo").reset();
+  byId("send-file").reset();
   renderChats();
   for (const button of byId("chat-list").querySelectorAll("button[data-chat]")) {
     if (button.dataset.chat === old) button.focus();
@@ -1406,18 +1437,22 @@ bind(byId("compose"), async () => {
   if (selected === group && composeRevision === revision) form.reset();
   renderChats();
 });
-bind(byId("send-photo"), async () => {
-  const current = opened, group = selected, form = byId("send-photo");
-  const file = form.elements.photo.files[0];
-  if (!current || !group || !file) return;
-  await current.mesh.sendPhoto(group, file);
-  if (opened !== current || selected !== group) return;
-  if (form.elements.photo.files[0] === file) {
-    form.reset();
-    byId("photo-picker").open = false;
-  }
-  renderChats();
-});
+function bindAttachment(formId, field, picker, send) {
+  const form = byId(formId);
+  bind(form, async () => {
+    const current = opened, group = selected, file = form.elements[field].files[0];
+    if (!current || !group || !file) return;
+    await send(current.mesh, group, file);
+    if (opened !== current || selected !== group) return;
+    if (form.elements[field].files[0] === file) {
+      form.reset();
+      byId(picker).open = false;
+    }
+    renderChats();
+  });
+}
+bindAttachment("send-photo", "photo", "photo-picker", (mesh, group, file) => mesh.sendPhoto(group, file));
+bindAttachment("send-file", "file", "file-picker", (mesh, group, file) => mesh.sendFile(group, file));
 function archiveValid(value) {
   return (
     value &&
@@ -1503,6 +1538,14 @@ byId("earlier").onclick = () => {
   opened.visibleMessages = (opened.visibleMessages ?? timelinePageSize) + timelinePageSize;
   renderChats();
 };
+bind(byId("logout"), async () => {
+  const current = opened;
+  await current.account.logout();
+  if (current === opened) {
+    lock();
+    notice("Сеанс завершён. Переписка сохранена в зашифрованном профиле.");
+  }
+});
 byId("lock").onclick = lock;
 byId("refresh").onclick = () => {
   const current = opened;

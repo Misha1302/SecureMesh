@@ -75,6 +75,11 @@ function transport(state) {
   return state.messenger ??= { chats: {}, invites: {}, accepted: {}, proposals: {}, outbox: {} };
 }
 
+// A previous browser version persisted encrypted photos under "photo".
+function queuedBlob(entry) {
+  return entry?.file ?? entry?.photo;
+}
+
 function sameEnvelope(left, right) {
   return left.id === right.id && left.sender === right.sender && left.seq === right.seq &&
     left.serverId === right.serverId && left.kind === right.kind && left.epoch === right.epoch &&
@@ -110,15 +115,15 @@ export function createMessenger(ctx) {
     privateImageUrls.clear();
   }
 
-  async function openPhoto(group, message) {
+  async function openAttachment(group, message, media) {
     const chat = readChat(group);
     ensureUsable(chat);
     const id = uuid(message?.id);
     const info = message?.attachment;
-    requireValue(info?.media === "photo" && Number.isSafeInteger(info.size) &&
+    requireValue(info?.media === media && Number.isSafeInteger(info.size) &&
       info.size > 0 && info.size <= privateAttachmentLimit &&
       typeof info.name === "string" && info.name.length <= 255,
-      "attachment", "This encrypted attachment is not a supported image");
+      "attachment", "Unsupported encrypted attachment");
     const generationAtStart = privateImageGeneration;
     const active = () => requireValue(generationAtStart === privateImageGeneration,
       "locked", "The private image view was closed");
@@ -136,12 +141,17 @@ export function createMessenger(ctx) {
     } finally {
       sealed.fill(0);
     }
-    requireValue(opened?.media === "photo" && opened.size === info.size,
+    requireValue(opened?.media === media && opened.name === info.name && opened.size === info.size,
       "attachment", "The encrypted image did not authenticate");
     let plain = base64(opened.data, info.size, info.size);
     delete opened.data;
     let source;
     try {
+      if (media === "file") {
+        const url = URL.createObjectURL(new Blob([plain], { type: "application/octet-stream" }));
+        privateImageUrls.add(url);
+        return url;
+      }
       const { mime } = photoHeader(plain);
       source = new Blob([plain], { type: mime });
     } finally {
@@ -471,8 +481,8 @@ export function createMessenger(ctx) {
     return id;
   }
 
-  let preparingPhoto = false;
-  async function sendPhoto(group, file) {
+  let preparingAttachment = false;
+  async function sendAttachment(group, file, media) {
     const chat = readChat(group);
     const generationAtStart = privateImageGeneration;
     const active = () => {
@@ -481,43 +491,52 @@ export function createMessenger(ctx) {
       ensureUsable(readChat(group));
     };
     active();
-    requireValue(!preparingPhoto, "attachment", "Another photo is being prepared");
-    preparingPhoto = true;
+    requireValue(!preparingAttachment, "attachment", "Another attachment is being prepared");
+    preparingAttachment = true;
     let bytes;
     try {
-      bytes = await normalizeSelectedPhoto(file, active);
+      if (media === "photo") {
+        bytes = await normalizeSelectedPhoto(file, active);
+      } else {
+        requireValue(file instanceof File && file.size > 0 && file.size <= outgoingPhotoLimit,
+          "attachment", "Select a nonempty file of at most 1 MiB");
+        bytes = new Uint8Array(await file.arrayBuffer());
+      }
       active();
       const id = crypto.randomUUID();
-      const text = "Фото";
-      await ctx.run("queue", { group, id, text, blobId: crypto.randomUUID(), photo: encodeBase64(bytes) },
+      const text = media === "photo" ? "Фото" : "Файл";
+      const content = media === "photo" ? { photo: encodeBase64(bytes) } :
+        { file: encodeBase64(bytes), name: file.name };
+      await ctx.run("queue", { group, id, text, blobId: crypto.randomUUID(), ...content },
         (draft, envelope) => {
           active();
           const data = transport(draft);
           ensureUsable(data.chats[group]);
-          requireValue(Object.values(data.outbox).filter((entry) => entry.photo).length < 4,
-            "attachment", "Too many photos are waiting to send");
+          requireValue(Object.values(data.outbox).filter(queuedBlob).length < 4,
+            "attachment", "Too many attachments are waiting to send");
           data.outbox[id] = envelope;
-          data.chats[group].messages.push({ id, text, attachment: envelope.photo.descriptor,
+          data.chats[group].messages.push({ id, text, attachment: queuedBlob(envelope).descriptor,
             direction: "outgoing", status: "queued", recordedAt: Date.now() });
         });
       if (running) schedule(0);
       return id;
     } finally {
       bytes?.fill(0);
-      preparingPhoto = false;
+      preparingAttachment = false;
     }
   }
 
   async function flushOne(entry) {
     const chat = readChat(entry.group);
+    const blob = queuedBlob(entry);
     const assertQueued = () => {
       const current = readChat(entry.group);
       ensureUsable(current);
       const saved = state().outbox?.[entry.id];
       requireValue(samePeer(chat, current) && saved?.group === entry.group &&
         saved.epoch === entry.epoch && saved.kind === entry.kind && saved.ciphertext === entry.ciphertext &&
-        saved.photo?.sealed === entry.photo?.sealed &&
-        saved.photo?.descriptor?.blobId === entry.photo?.descriptor?.blobId,
+        queuedBlob(saved)?.sealed === blob?.sealed &&
+        queuedBlob(saved)?.descriptor?.blobId === blob?.descriptor?.blobId,
       "conflict", "The queued message or its contact changed");
       return current;
     };
@@ -541,8 +560,8 @@ export function createMessenger(ctx) {
     const digest = await ciphertextDigest(entry.ciphertext);
     let ack;
     try {
-      if (entry.photo) {
-        const { descriptor, sealed } = entry.photo;
+      if (blob) {
+        const { descriptor, sealed } = blob;
         requireValue(Number.isSafeInteger(descriptor.size) && descriptor.size > 0 &&
           descriptor.size <= outgoingPhotoLimit, "attachment", "Invalid queued photo size");
         const ciphertext = base64(sealed, descriptor.size + 16);
@@ -568,12 +587,12 @@ export function createMessenger(ctx) {
           Object.values(latest.envelopes).some((old) => old.id === entry.id)) throw error;
       // A definite epoch rejection allows this unsaved ID to be re-encrypted.
       await ctx.run("queue", { group: entry.group, id: entry.id, text,
-        ...(entry.photo && { attachment: entry.photo.descriptor }) }, (draft, replacement) => {
+        ...(blob && { attachment: blob.descriptor }) }, (draft, replacement) => {
         const data = transport(draft);
         ensureUsable(data.chats[entry.group]);
         requireValue(data.outbox[entry.id]?.ciphertext === entry.ciphertext && replacement.epoch > entry.epoch,
           "conflict", "The queued message changed");
-        data.outbox[entry.id] = entry.photo ? { ...replacement, photo: entry.photo } : replacement;
+        data.outbox[entry.id] = blob ? { ...replacement, [blob.descriptor.media]: blob } : replacement;
       });
       return flushOne(state().outbox[entry.id]);
     }
@@ -616,8 +635,8 @@ export function createMessenger(ctx) {
       const previousLength = saved.messages.length;
       if (processed?.text !== undefined) {
         saved.messages.push({ id: envelope.id, text: processed.text, direction: "incoming", status: "received", recordedAt: Date.now() });
-      } else if (processed?.attachment?.media === "photo") {
-        saved.messages.push({ id: envelope.id, text: processed.attachment.caption ?? "Фото",
+      } else if (["photo", "file"].includes(processed?.attachment?.media)) {
+        saved.messages.push({ id: envelope.id, text: processed.attachment.caption ?? (processed.attachment.media === "photo" ? "Фото" : "Файл"),
           attachment: processed.attachment, direction: "incoming", status: "received", recordedAt: Date.now() });
       } else if (processed?.unsupported === true) {
         saved.messages.push({
@@ -839,6 +858,10 @@ export function createMessenger(ctx) {
     return Boolean(chat && chat.active !== false && !bindingBlocked(chat));
   }
 
-  return { canViewPeer, refresh, invite, accept, establish, join, reconfirmChat, send, sendPhoto, tick, select, start, stop,
-    openPhoto, releasePhoto };
+  return { canViewPeer, refresh, invite, accept, establish, join, reconfirmChat, send, tick, select, start, stop,
+    sendPhoto: (group, file) => sendAttachment(group, file, "photo"),
+    sendFile: (group, file) => sendAttachment(group, file, "file"),
+    openPhoto: (group, message) => openAttachment(group, message, "photo"),
+    openFile: (group, message) => openAttachment(group, message, "file"),
+    releasePhoto };
 }
