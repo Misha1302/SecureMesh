@@ -254,7 +254,7 @@ internal sealed class Passkeys
         if (origin is null && androidOrigins.Length != 0)
             throw new InvalidOperationException("Android passkeys require the HTTPS relying party origin.");
         var rpId = origin is null ? null : new Uri(origin).IdnHost;
-        app.MapGet(prefix + "/capabilities", () => Results.Ok(new { enabled = origin is not null, origin, rpId, androidOrigins }));
+        app.MapGet(prefix + "/capabilities", () => Results.Ok(new { enabled = origin is not null, bootstrapOnlyRegistration = origin is not null, origin, rpId, androidOrigins }));
         if (origin is null) return;
         var api = new Passkeys(origin, androidOrigins, app.Services.GetRequiredService<IDataProtectionProvider>());
         app.MapPost(prefix + "/enroll/options", api.EnrollmentOptions);

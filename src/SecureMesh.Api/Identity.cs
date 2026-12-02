@@ -8,7 +8,7 @@ using NSec.Cryptography;
 
 namespace SecureMesh;
 
-public sealed record Registration(string Username, string Email, string? Password = null, string? Credential = null, string? DisplayName = null);
+public sealed record Registration(string Username, string Email, string? Password = null, string? Credential = null, string? DisplayName = null, bool BootstrapOnly = false);
 public sealed record Verification(string Token);
 public sealed record AccountRecoveryRequest(string Email);
 public sealed record AccountRecoveryCompletion(string Token, string? Password = null, string? Credential = null, string? Username = null);
@@ -27,12 +27,14 @@ public static class Identity
         foreach (var version in new[] {1, 2})
         app.MapPost($"/v{version}/auth/register", async (Registration input, NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken) =>
         {
+            if (input.BootstrapOnly && (version != 2 || app.Configuration["Passkeys:Origin"] is null))
+                throw new ApiError(400, "BOOTSTRAP_UNAVAILABLE");
             var secret = Passwords.Input(version, input.Password, input.Credential) ?? throw new ApiError(400, "INVALID_REGISTRATION");
             var display = version == 2 ? DisplayNames.Normalize(input.DisplayName) : "";
             var username = input.Username.ToLowerInvariant();
             if (!Regex.IsMatch(username, "^[a-z0-9_]{3,32}$") || input.Email.Length > 254 || (version == 1 && new StringInfo(secret).LengthInTextElements < 16) || (version == 2 && display.Length == 0) || !MailAddress.TryCreate(input.Email, out var mail) || mail.Address != input.Email)
                 throw new ApiError(400, "INVALID_REGISTRATION");
-            var phc = Passwords.Marker(version) + await Passwords.Hash(secret);
+            var phc = (input.BootstrapOnly ? Passwords.BootstrapMarker : Passwords.Marker(version)) + await Passwords.Hash(secret);
             var user = Guid.NewGuid();
             await using var c = await db.OpenConnectionAsync(cancellationToken);
             await using var tx = await c.BeginTransactionAsync(cancellationToken);
@@ -276,6 +278,12 @@ public static class Identity
             // Serialize device enrollment for the account; concurrent first-login cannot enroll hidden devices.
             await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE id=$1 AND username=$2 AND verified AND password_hash=$3 FOR UPDATE",user,input.Username,phc))
                 if(await cmd.ExecuteScalarAsync() is null) throw new ApiError(401,"INVALID_CREDENTIALS");
+            if (phc.StartsWith(Passwords.BootstrapMarker, StringComparison.Ordinal))
+            {
+                // A resumable signup belongs to its first device. Another device uses account recovery.
+                await using var other = Sql.Cmd(c, "SELECT 1 FROM devices WHERE user_id=$1 AND id<>$2 LIMIT 1", user, input.DeviceId);
+                if (await other.ExecuteScalarAsync() is not null) throw new ApiError(401, "INVALID_CREDENTIALS");
+            }
             byte[] payload;
             await using(var cmd=Sql.Cmd(c,"DELETE FROM auth_challenges WHERE id=$1 AND username=$2 AND device_id=$3 AND expires_at>statement_timestamp() RETURNING payload",input.ChallengeId,input.Username,input.DeviceId))
                 payload=await cmd.ExecuteScalarAsync() as byte[] ?? throw new ApiError(401,"DEVICE_PROOF_REQUIRED");

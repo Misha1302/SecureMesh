@@ -8,6 +8,8 @@ namespace SecureMesh;
 public static class Passwords
 {
     // The extra '$' also makes older six-component PHC parsers reject this row.
+    public const string BootstrapMarker = "sm2$bootstrap$";
+    private const string RetiredMarker = "sm2$passkey-only$";
     public static string Marker(int version) => version == 2 ? "sm2$" : "";
     public static string? Input(int version, string? password, string? credential)
     {
@@ -20,7 +22,9 @@ public static class Passwords
     public static async Task<bool> VerifyVersion(int version, string secret, string stored, string dummy)
     {
         bool matches = stored.StartsWith("sm2$", StringComparison.Ordinal) == (version == 2);
-        return await Verify(secret, matches ? stored[Marker(version).Length..] : dummy) && matches;
+        bool retired = stored.StartsWith(RetiredMarker, StringComparison.Ordinal);
+        int prefix = stored.StartsWith(BootstrapMarker, StringComparison.Ordinal) ? BootstrapMarker.Length : Marker(version).Length;
+        return await Verify(secret, matches && !retired ? stored[prefix..] : dummy) && matches && !retired;
     }
 
     private const int Memory = 65536;

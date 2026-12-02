@@ -88,7 +88,7 @@ def exercise(directory, site, api_port, pin, database):
         access = session["accessToken"]
         me = request("/v1/users/me", token=access, method="GET")
         prefix = "/v2/auth/passkeys"
-        assert request(prefix+"/capabilities", method="GET") == {"enabled": True, "origin": site, "rpId": "localhost", "androidOrigins": []}
+        assert request(prefix+"/capabilities", method="GET") == {"enabled": True, "bootstrapOnlyRegistration": True, "origin": site, "rpId": "localhost", "androidOrigins": []}
 
         def enroll(label):
             opts = request(prefix+"/enroll/options", {}, access)
