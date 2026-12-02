@@ -56,8 +56,9 @@ Future<void> main() async {
     });
     throw StateError('Unexpected credential on a fresh isolated device');
   } on PlatformException catch (error) {
-    if (!{'PASSKEY_UNAVAILABLE', 'PASSKEY_CANCELLED'}.contains(error.code))
+    if (!{'PASSKEY_UNAVAILABLE', 'PASSKEY_CANCELLED'}.contains(error.code)) {
       rethrow;
+    }
     debugPrint('PASS securemesh Android provider ${error.code}');
   }
 }
