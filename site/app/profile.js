@@ -10,7 +10,7 @@ import {
   exportBackup,
   maxBackupLength,
 } from "./vault.js";
-import { createAccount, apiOrigin, deviceFingerprint, passkeysAvailable } from "./account.js";
+import { createAccount, apiOrigin, deviceFingerprint, passkeyCapabilities } from "./account.js";
 import { createMessenger } from "./messenger.js";
 import { privatePhotoControl } from "./private-image.js";
 import { findHistory, historyPage, matchesHistory, searchText, timelinePageSize } from "./history-search.js";
@@ -106,8 +106,11 @@ function attach(handle, worker) {
     muteWrites: new Set(),
   };
   opened = instance;
-  passkeysAvailable().then(available => {
-    if (opened === instance) { instance.supportsPasskeys = available; layout(); }
+  passkeyCapabilities().then(capabilities => {
+    if (opened !== instance) return;
+    instance.supportsPasskeys = !!capabilities;
+    instance.supportsPasskeySignup = capabilities?.bootstrapOnlyRegistration === true;
+    layout();
   });
   renewIdleLock();
   let tail = Promise.resolve();
@@ -737,11 +740,12 @@ function layout() {
   }
   const supports = !!opened?.supportsPasskeys;
   show("passkey-settings", trusted && supports);
-  show("passkey-register", supports);
-  show("passkey-login", !!state && supports && !signedIn && !state.bootstrapCredential);
+  show("passkey-register", !!opened?.supportsPasskeySignup);
+  show("passkey-login", !!state && supports && !signedIn);
   show("passkey-setup-hint", trusted && !!state?.bootstrapCredential);
   show("pending-help", signedIn && !trusted);
-  show("passkey-reauth-settings", trusted && supports && !state?.bootstrapCredential);
+  show("passkey-reauth-settings", trusted && supports);
+  show("password-reauth", !state?.bootstrapCredential);
   show("different-password", !!state?.userId && !state?.bootstrapCredential);
   if (!state) return;
   byId("account-name").textContent =
@@ -1389,7 +1393,7 @@ for (const id of ["register", "verify", "resend-verification", "recovery-request
         form.elements.email.value,
         undefined,
         state.displayName,
-        current.supportsPasskeys && form.elements.withPasskey.checked,
+        current.supportsPasskeySignup && form.elements.withPasskey.checked,
       );
       notice("Введите код из письма.");
     } else if (id === "verify") {

@@ -216,14 +216,15 @@ async function checkedAccount(session, binding) {
   return me;
 }
 
-export async function passkeysAvailable() {
+export async function passkeyCapabilities() {
   if (!globalThis.isSecureContext || !globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON ||
       !PublicKeyCredential.parseRequestOptionsFromJSON || !PublicKeyCredential.prototype.toJSON ||
-      !navigator.credentials) return false;
+      !navigator.credentials) return null;
   try {
-    return (await exchange("/v2/auth/passkeys/capabilities"))?.enabled === true;
+    const capabilities = await exchange("/v2/auth/passkeys/capabilities");
+    return capabilities?.enabled === true ? capabilities : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -251,7 +252,8 @@ export function createAccount(ctx) {
     const credential = ctx.state().bootstrapCredential ?? await ctx.derive(apiOrigin, name, password);
     decodeBase64(credential, 32);
     stillBound(ctx.state(), binding);
-    await exchange("/v2/auth/register", { username: name, email: email.trim(), displayName: display.trim(), credential });
+    await exchange("/v2/auth/register", { username: name, email: email.trim(), displayName: display.trim(), credential,
+      ...(ctx.state().bootstrapCredential && {bootstrapOnly: true}) });
     await ctx.update((draft) => {
       stillBound(draft, binding);
       draft.registrationStage ??= "registered";
@@ -402,6 +404,7 @@ export function createAccount(ctx) {
         draft.userId = me.userId;
         draft.trustState = me.trustState;
         draft.session = session;
+        if (withPasskey) delete draft.bootstrapCredential;
         if (!existing) {
           require(withPasskey || draft.registrationStage === "verified" || draft.registrationStage === "verifying", "REGISTRATION_CHANGED");
           draft.registrationStage = "verified";

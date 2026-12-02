@@ -18,7 +18,7 @@ def authenticator(context, page):
     return cdp, aid
 
 
-def exercise(site, port, pin):
+def exercise(site, port, pin, lost_enrollment_reply=False):
     username = "pw_" + uuid.uuid4().hex[:16]
     email = username + "@securemesh.test"
     vault_secret = secrets.token_urlsafe(27)
@@ -34,6 +34,29 @@ def exercise(site, port, pin):
         page.locator("#register button").click()
         page.locator("#verify [name=code]").fill(live.verification_token(email))
         page.locator("#verify button").click()
+        if lost_enrollment_reply:
+            page.evaluate("""() => {
+              const send = window.fetch;
+              window.fetch = async (...args) => {
+                const reply = await send(...args);
+                if (reply.ok && new URL(reply.url).pathname.endsWith('/passkeys/enroll/finish')) {
+                  window.fetch = send;
+                  throw new TypeError('Fixture dropped the committed enrollment reply');
+                }
+                return reply;
+              };
+            }""")
+            page.locator("#login button").click()
+            expect(page.locator("#notice")).to_contain_text("Нет соединения")
+            expect(page.locator("#passkey-setup-hint")).to_be_visible()
+            page.locator("#passkey-reauth-settings summary").click()
+            with page.expect_response(lambda r: r.url.endswith("/passkeys/login/finish")) as resumed:
+                page.locator("#passkey-reauth button").click()
+            assert resumed.value.ok
+            expect(page.locator("#passkey-setup-hint")).to_be_hidden()
+            expect(page.locator("#conversations")).to_be_visible()
+            print("PASS original vault completed signup with the stored passkey after losing the enrollment reply")
+            return
         with page.expect_response(lambda r: r.url.endswith("/passkeys/enroll/finish")) as added:
             page.locator("#login button").click()
         assert added.value.ok, added.value.status
@@ -88,3 +111,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, live.postgres_database() as db:
         with live.origins(Path(tmp), db, passkeys=True) as args:
             exercise(*args)
+            exercise(*args, lost_enrollment_reply=True)
