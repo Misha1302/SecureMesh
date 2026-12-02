@@ -1,0 +1,24 @@
+Source revision: c62040d9f6516e50b933bb98d143f30b57030784
+Local test date: 2026-12-02
+
+Environment: loopback HTTPS API, isolated PostgreSQL and SMTP/Mailpit. Chromium used its CTAP2 virtual authenticator. The independent Ed25519 device proof used the native SecureMesh library. Hardware authenticator and native mobile credential-provider UX require separate verification.
+
+dotnet build src/SecureMesh.Api -c Release -p:RestoreLockedMode=true
+Build succeeded. 0 warnings, 0 errors.
+
+dotnet list src/SecureMesh.Api package --vulnerable --include-transitive
+Source: https://api.nuget.org/v3/index.json
+The given project `SecureMesh.Api` has no vulnerable packages given the current sources.
+
+python tests/pwa/passkey_protocol.py
+PASS Chromium CTAP2: two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation, optional passkey notice and transactional recovery-completion notice
+
+python tests/integration/migrations.py
+PASS: 36 EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.
+
+python tests/integration/security_email.py
+PASS local Mailpit security notices, trusted opt-in, atomic queue, cooldown, provider cap and cancellation.
+
+python tests/integration/account_recovery.py
+PASS: real Postgres/Mailpit recovery token, single use, access/refresh revocation, stale challenge removal, read-only SQLCipher history with the old store passphrase, pending sync denied, and fresh MLS ciphertext rejected before and after separate two-key enrollment.
+
