@@ -125,8 +125,7 @@ final class AccountPasskeys: NSObject, ASAuthorizationControllerDelegate {
     if let creation = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration,
        let attestation = creation.rawAttestationObject {
       id = creation.credentialID.webEncoding
-      response = ["attestationObject": attestation.webEncoding, "clientDataJSON": creation.rawClientDataJSON.webEncoding,
-                  "transports": ["internal"]]
+      response = ["attestationObject": attestation.webEncoding, "clientDataJSON": creation.rawClientDataJSON.webEncoding]
     } else if let assertion = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion,
               let signature = assertion.signature as Data?, let authenticatorData = assertion.rawAuthenticatorData as Data?,
               let user = assertion.userID as Data?, !user.isEmpty {
@@ -135,7 +134,7 @@ final class AccountPasskeys: NSObject, ASAuthorizationControllerDelegate {
                   "clientDataJSON": assertion.rawClientDataJSON.webEncoding, "userHandle": user.webEncoding]
     } else { result(error("FAILED")); return }
     let credential: [String: Any] = ["id": id, "rawId": id, "type": "public-key", "response": response,
-                                     "clientExtensionResults": [:], "authenticatorAttachment": "platform"]
+                                     "clientExtensionResults": [:]]
     guard let data = try? JSONSerialization.data(withJSONObject: credential),
           let json = String(data: data, encoding: .utf8) else { result(error("FAILED")); return }
     result(json)
