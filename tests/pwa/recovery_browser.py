@@ -105,6 +105,15 @@ def exercise(app_origin, api_port, pin):
           {headers: {Authorization: `Bearer ${token}`}, cache: "no-store"})).status""",
           new_sessions[-1]["accessToken"])
         assert pending_status == 403, pending_status
+        replacement.locator("#security-mode > summary").click()
+        with replacement.expect_response(lambda r: r.url == live.API_ORIGIN + "/v1/auth/logout" and r.status == 204):
+            replacement.locator("#logout button").click()
+        expect(replacement.locator("#entry")).to_be_visible(timeout=10_000)
+        logged_out = replacement.evaluate("""async token => (await fetch(
+          "https://securemesh.90-156-230-119.sslip.io/v1/users/me",
+          {headers: {Authorization: `Bearer ${token}`}, cache: "no-store"})).status""",
+          new_sessions[-1]["accessToken"])
+        assert logged_out == 401, logged_out
         browser.close()
 
 
@@ -112,4 +121,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="securemesh-recovery-pwa-") as directory, live.postgres_database() as connection:
         with live.origins(Path(directory), connection) as (app_origin, api_port, pin):
             exercise(app_origin, api_port, pin)
-    print("Chromium PWA recovery reset a v2 credential, invalidated the previous session, and left the clean device pending independent trust")
+    print("Chromium PWA recovery reset a v2 credential, invalidated the previous session, and let the pending device end its session while private conversations stayed blocked")
