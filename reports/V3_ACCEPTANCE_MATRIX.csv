@@ -12,7 +12,7 @@ V3-10,CORE,P0,Signed expiring QR SAS trusted approval and replay MITM expired ra
 V3-11,CORE,P0,Each trusted device own MLS leaf and private future messages across sessions,Two accounts >=3 devices,NOT_RUN,,,,,
 V3-12,CORE,P0,Authenticated encrypted old-history transfer and recovery backup with negatives,Two native devices + backup,NOT_RUN,,,,,
 V3-13,CORE,P0,Device revoke denies future API and MLS epoch decryption; peers alerted,Two accounts >=3 devices,NOT_RUN,,,,,Partial evidence in docs/SECUREMESH_MODERNIZATION_STATUS.md; full scenario pending.
-V3-14,CORE,P0,Malicious server key directory grant Welcome rollback split-view tests,Native crypto + API,NOT_RUN,,,,,Partial evidence in docs/SECUREMESH_MODERNIZATION_STATUS.md; full scenario pending.
+V3-14,CORE,P0,Malicious server key directory grant Welcome rollback split-view tests,Native crypto + API,NOT_RUN,reports/evidence/integration-20261203/checks.json,0bf5257,Local Linux SQLCipher/OpenMLS/AKD,,Partial: queued DM exact membership checked against two accepted owner-signed rosters under one lock. Transport enforcement and witness deployment open.
 V3-15,CORE,P0,Server config hidden for ordinary UI with authentic origin and TLS checks intact,All four UIs,NOT_RUN,,,,,
 V3-16,FULL,P0,Telegram-familiar chat UI behavior without copied assets and trust warnings,All four UIs,NOT_RUN,,,,,Partial evidence in docs/SECUREMESH_MODERNIZATION_STATUS.md; full scenario pending.
 V3-17,CORE,P0,Private E2EE vs server-readable public visibly distinguished,All four UIs,NOT_RUN,,,,,
@@ -23,7 +23,7 @@ V3-21,FULL,P0,Public moderation roles admin MFA and private-message exclusion,AP
 V3-22,FULL,P0,Private file/photo E2EE chunked resume checksum thumbnails and ACL,All four UIs + object storage,NOT_RUN,reports/evidence/native-integration-2026-11-27.json,,,,Partial native and server evidence; complete installed-device scenario pending.
 V3-23,FULL,P0,Real microphone voice note record encrypt send decrypt play seek,Android iOS Linux Windows,NOT_RUN,reports/evidence/native-integration-2026-11-27.json,,,,Partial native and server evidence; complete installed-device scenario pending.
 V3-24,FULL,P0,Real camera video circle capture encrypt send decrypt circular play,Android iOS Linux Windows,NOT_RUN,reports/evidence/native-integration-2026-11-27.json,,,,Partial native and server evidence; complete installed-device scenario pending.
-V3-25,FULL,P0,Authenticated WebRTC 1-to-1 voice/video via TURN and signaling negatives,Android iOS Linux Windows,NOT_RUN,,,,,
+V3-25,FULL,P0,Authenticated WebRTC 1-to-1 voice/video via TURN and signaling negatives,Android iOS Linux Windows,NOT_RUN,reports/evidence/integration-20261203/checks.json,6d109c6,Local Linux aiortc 1.17.2 with host ICE,,"Partial: two-way loopback audio/video decode in three runs. Four-platform calls, TURN and physical microphones/cameras open."
 V3-26,FULL,P0,Privacy-safe push with no plaintext and eventual E2EE resume,Android iOS,NOT_RUN,,,,,Partial evidence in docs/SECUREMESH_MODERNIZATION_STATUS.md; full scenario pending.
 V3-27,CORE,P0,Actual new native runtime GPRS 20kbit RTT1.5s loss3 percent three seeds 200 each p95<=15s,Linux + additional clients,NOT_RUN,,,,,Partial evidence in docs/SECUREMESH_MODERNIZATION_STATUS.md; full scenario pending.
 V3-28,CORE,P0,Actual new native runtime severe 10kbit RTT3s loss10 percent eventual 1200 unique,Linux + additional clients,NOT_RUN,,,,,Partial evidence in docs/SECUREMESH_MODERNIZATION_STATUS.md; full scenario pending.

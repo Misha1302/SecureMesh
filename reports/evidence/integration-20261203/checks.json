@@ -1,0 +1,87 @@
+{
+  "kt": {
+    "revision": "0bf5257",
+    "command": "cargo +1.100.0 test --offline --locked --manifest-path src/key_directory/Cargo.toml --all-targets",
+    "passed": 33
+  },
+  "calls": {
+    "revision": "6d109c6",
+    "command": "python tests/integration/direct_call.py",
+    "aiortc": "1.17.2",
+    "runs": [
+      {
+        "media": "synthetic",
+        "endpoints": 2,
+        "decodedAudioFramesPerPeer": 3,
+        "decodedVideoFramesPerPeer": 3,
+        "dtls": "connected",
+        "ice": "host-only",
+        "signaling": "OpenMLS"
+      },
+      {
+        "media": "synthetic",
+        "endpoints": 2,
+        "decodedAudioFramesPerPeer": 3,
+        "decodedVideoFramesPerPeer": 3,
+        "dtls": "connected",
+        "ice": "host-only",
+        "signaling": "OpenMLS"
+      },
+      {
+        "media": "synthetic",
+        "endpoints": 2,
+        "decodedAudioFramesPerPeer": 3,
+        "decodedVideoFramesPerPeer": 3,
+        "dtls": "connected",
+        "ice": "host-only",
+        "signaling": "OpenMLS"
+      }
+    ]
+  },
+  "search": {
+    "revision": "76a3c7c",
+    "command": "python3 tests/pwa/history_search_browser.py",
+    "result": "PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock"
+  },
+  "registration": {
+    "revision": "60d7f16",
+    "command": "python3 tests/pwa/recovery_browser.py",
+    "result": [
+      "PASS saved vault reopened after password reset on another device; original trusted device ID retained",
+      "PASS new device recovered account-only access after losing the reset confirmation",
+      "PASS saved vault reopened after password reset on another device; original trusted device ID retained",
+      "Chromium PWA recovery reset a v2 credential, invalidated the previous session, and let the pending device end its session while private conversations stayed blocked"
+    ]
+  },
+  "flutter": {
+    "revision": "60d7f16",
+    "command": "flutter test --no-pub --concurrency=2",
+    "outcome": "02:41 +165 ~3: All tests passed!"
+  },
+  "android_arm64_debug": {
+    "signing": "debug, apksigner verify",
+    "sha256": "c12f081fe5b1c9fb7fa76f5b7e2890a735c8f20db385e8788d51dfd77c139a61"
+  },
+  "productionApproved": false,
+  "dependencies": {
+    "revision": "c998072",
+    "nuget_locked_packages": 20,
+    "pub_locked_packages": 112,
+    "rustsec_database_revision": "9f3c50ad6a9b0dd1c74c5a15e16df52c7e29604c",
+    "cargo_lock_entries": {
+      "crypto_core": 295,
+      "browser_crypto": 187,
+      "key_directory": 330
+    },
+    "known_vulnerabilities_found": 0,
+    "unmaintained": "RUSTSEC-2026-0173 (proc-macro-error2 2.0.1); supplemental OSV gate exit 1. No compatible lockfile upgrade identified.",
+    "scope": "NuGet, Pub and three Rust lockfiles only."
+  },
+  "gitleaks": {
+    "revision": "7be0f49",
+    "version": "8.30.1",
+    "positive_control": "removed marker detected",
+    "historical_fingerprints": 182,
+    "new_unreviewed": 0
+  }
+}
