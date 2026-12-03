@@ -481,6 +481,7 @@ class MeshTransport {
           'messages': page.messages
               .map(
                 (m) => {
+                  'conversationId': uuidString(m.conversationId),
                   'clientMessageId': uuidString(m.clientMessageId),
                   'senderDeviceId': uuidString(m.senderDeviceId),
                   'serverMessageId': uuidString(m.serverMessageId),
@@ -496,7 +497,36 @@ class MeshTransport {
       },
       '/v1/sync?$query',
     );
-    return result as Map<String, dynamic>;
+    if (result is! Map<String, dynamic> || result['conversationId'] != group) {
+      throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+    }
+    final rows = result['messages'];
+    final next = result['nextCursor'];
+    final more = result['hasMore'];
+    final processed = result['peerProcessedSequence'];
+    if (rows is! List ||
+        rows.length > limit ||
+        next is! String ||
+        next.isEmpty ||
+        next.length > 2048 ||
+        more is! bool ||
+        (more && rows.isEmpty) ||
+        processed is! int ||
+        processed < 0) {
+      throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+    }
+    var previous = 0;
+    for (final row in rows) {
+      if (row is! Map || row['conversationId'] != group) {
+        throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+      }
+      final seq = row['serverSequence'];
+      if (seq is! int || seq <= previous) {
+        throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+      }
+      previous = seq;
+    }
+    return result;
   }
 
   Future<void> ack(String group, int sequence) async {
