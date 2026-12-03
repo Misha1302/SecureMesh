@@ -7,9 +7,9 @@ import subprocess
 import tempfile
 
 VERSION = "8.30.1"
-# Reviewed through ebf8733. Scope and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
-REVIEWED_COUNT = 140
-REVIEWED_FINGERPRINTS_SHA256 = "7be1575072e0cf5a33fa8c1153fd7fe81c8cd28d67e887fe831da9cecd21d1a9"
+# Reviewed through 0ebf96a. Scope and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
+REVIEWED_COUNT = 182
+REVIEWED_FINGERPRINTS_SHA256 = "eba5109d87c7925210458b0578ebff38ef6c93c49b8a19af51920c09633075db"
 
 
 def git(repo, *args):
