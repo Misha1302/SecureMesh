@@ -1,0 +1,47 @@
+Revision: 50d0079c531dc2a129fb28a6b896ca75b824929e
+Scope: V3-12 / J-07 linked native devices, Standard profile, one chat, plain pre-admission text. Local development API and PostgreSQL. Independent SQLCipher and OpenMLS stores. Hosted file-dialog selection, real filesystem and Flutter Rust bridge.
+
+cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml --lib
+Blocking waiting for file lock on artifact directory
+   Compiling securemesh-crypto v0.1.0 (src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.70s
+     Running unittests src/lib.rs (src/crypto_core/target/debug/deps/securemesh_crypto-a1ed80747fbad308)
+
+running 6 tests
+test history_transfer::tests::import_rejects_an_authenticated_manifest_at_or_above_admission ... ok
+test onboarding::credential_tests::ambiguous_registration_preserves_fields_but_a_conclusive_rejection_allows_correction ... ok
+test history_transfer::tests::local_copy_excludes_attachments_replies_and_unknown_retention_semantics ... ok
+test conversation_media::tests::cursor_is_scoped_and_stable_and_metadata_is_redacted ... ok
+test profile_schema::tests::encrypted_profile_uses_fixed_sqlite_and_compatible_migrations ... ok
+test onboarding::credential_tests::argon2id_v2_matches_reference_with_exact_utf8_and_spacing ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.23s
+
+cargo +1.94.1 build --locked --offline --manifest-path src/crypto_core/Cargo.toml
+Compiling securemesh-crypto v0.1.0 (src/crypto_core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.18s
+
+SECUREMESH_TEST_FLUTTER=.local/flutter/bin/flutter .local/venv/bin/python -u tests/integration/native_history_transfer.py --flutter
+Test API ready after 16.5s; prior probes: {'ConnectionRefusedError': 55, 'TimeoutError': 1}
+00:00 +0: loading apps/client_flutter/integration/linked_history_hosted_test.dart
+00:00 +0: (setUpAll)
+00:01 +0: exchange files through the linked history screen using real enrolled profiles
+00:11 +1: (tearDownAll)
+00:11 +1: All tests passed!
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+PASS linked history: two authenticated own devices, peer denied, wrong key, corruption, precommit process death, durable retry, separate timeline and live revocation.
+
+flutter analyze --no-pub lib/history_transfer.dart lib/native.dart test/conversation_header_test.dart integration/linked_history_hosted_test.dart
+Analyzing 4 items...                                            
+No issues found! (ran in 5.2s)
+
+flutter test --no-pub test/conversation_header_test.dart
+00:00 +0: loading apps/client_flutter/test/conversation_header_test.dart
+00:00 +0: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.linux)
+00:05 +1: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.windows)
+00:06 +2: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.macOS)
+00:07 +3: compact chat preserves timeline space and exposes every action (variant: TargetPlatform.android)
+00:09 +4: compact chat preserves timeline space and exposes every action (variant: TargetPlatform.iOS)
+00:10 +5: All tests passed!
+
+Open gates: user-secret backup/recovery, larger datasets, attachments, physical platform transfer dialogs, independent security audit. Production approval remains false.
