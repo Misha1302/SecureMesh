@@ -342,8 +342,9 @@ def exercise_archive(browser, exporter, app_origin, exporter_code, peer, message
         assert viewer.evaluate("""async () => !(await (await import('/app/vault.js')).hasVault())""")
 
         create_profile(viewer, "archive_" + uuid.uuid4().hex[:12], secrets.token_urlsafe(25))
+        expect(viewer.locator("#register")).to_be_visible(timeout=20_000)
         assert device_code(viewer) != exporter_code
-        expect(viewer.locator("#register")).to_be_visible()
+        expect(archive_view).to_be_empty()
         viewer.locator("#lock").click()
         expect(archive_view).to_be_empty()
         expect(viewer.locator("#my-code")).to_be_empty()

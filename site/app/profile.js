@@ -105,6 +105,7 @@ function attach(handle, worker) {
     received: new Map(Object.values(handle.state.messenger?.chats ?? {}).map(chat => [chat.id, chat.receivedCount ?? 0])),
     muteWrites: new Set(),
   };
+  byId("archive-view").replaceChildren();
   opened = instance;
   passkeyCapabilities().then(capabilities => {
     if (opened !== instance) return;
@@ -1620,6 +1621,7 @@ bind(byId("export"), async () => {
 bind(byId("restore"), async () => {
   const form = byId("restore"),
     file = form.elements.file.files[0],
+    archiveOwner = opened,
     secret = form.elements.secret.value,
     before = generation;
   form.reset();
@@ -1627,7 +1629,7 @@ bind(byId("restore"), async () => {
   if (hasLocal && !opened) throw failure("denied");
   if (!file || file.size > maxBackupLength) throw failure("size");
   const archive = await readBackup(secret, await file.text(), archiveValid);
-  if (before !== generation || lockIfIdle()) return;
+  if (before !== generation || opened !== archiveOwner || lockIfIdle()) return;
   renewIdleLock();
   byId("archive-view").append(element("p", "Архив для чтения"));
   for (const chat of archive.chats) {
