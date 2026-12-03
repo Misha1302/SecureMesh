@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomUUID, webcrypto } from "node:crypto";
+import { createHash, randomUUID, webcrypto } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -108,7 +108,15 @@ try {
         assert.throws(() => deliver(receive, peer.identity, envelope), /sender mismatch|cannot decrypt/i);
         assert.throws(() => deliver(receive, author.identity, envelope, { epoch: 2 }), /epoch mismatch/);
       }
-      const received = deliver(receive, author.identity, envelope);
+      const digest = createHash("sha256").update(Buffer.from(envelope.ciphertext, "base64")).digest("base64");
+      const received = outboundIsBrowser
+        ? device({ ...envelope, op: "ingest", sender: author.identity, seq: 1, digest, cursor: "1" }).event
+        : deliver(receive, author.identity, envelope);
+      if (!outboundIsBrowser) {
+        const echo = device({ ...envelope, op: "ingest", sender: author.identity, seq: 2,
+          ciphertext: "", digest, cursor: "2" });
+        assert.equal(echo.event.own, true);
+      }
       for (const [key, value] of Object.entries(body)) assert.equal(received[key], value);
       assert.throws(() => deliver(receive, author.identity, envelope));
     }
