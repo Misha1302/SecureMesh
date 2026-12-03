@@ -96,8 +96,12 @@ public static class AccountRemoval
         await Run("CREATE TEMP TABLE removed_devices(id uuid PRIMARY KEY) ON COMMIT DROP");
         await Run("INSERT INTO removed_devices SELECT id FROM devices WHERE user_id=$1",account);
         await Run("""
-            UPDATE conversations SET account_removed=true WHERE id IN
-                (SELECT conversation_id FROM conversation_devices JOIN removed_devices ON device_id=removed_devices.id)
+            WITH closed AS (
+                UPDATE conversations SET account_removed=true WHERE id IN
+                    (SELECT conversation_id FROM conversation_devices JOIN removed_devices ON device_id=removed_devices.id)
+                RETURNING id
+            )
+            DELETE FROM private_blob_uploads WHERE conversation_id IN (SELECT id FROM closed)
             """);
         await Run("""
             DELETE FROM conversation_bootstraps WHERE sender_device IN (TABLE removed_devices)
