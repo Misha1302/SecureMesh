@@ -1,0 +1,97 @@
+"""Drive the native trial APK on an explicitly selected disposable Android AVD."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+PACKAGE = 'com.example.securemesh_client'
+ROOT = 'files/securemesh-netem'
+
+
+def main(serial, apk, fixture):
+    def adb(*args, **kwargs):
+        return subprocess.run(['adb', '-s', serial, *args], check=True, **kwargs)
+
+    def shell(*args):
+        return adb('shell', *args, capture_output=True, text=True).stdout.strip()
+
+    def app(*args):
+        return shell('run-as', PACKAGE, *args)
+
+    def put(name, data):
+        adb('shell', '-T', 'run-as', PACKAGE, 'tee', f'{ROOT}/{name}', input=data, stdout=subprocess.DEVNULL)
+
+    if not re.fullmatch(r'emulator-[0-9]+', serial):
+        raise ValueError('Expected a local disposable emulator')
+    avd = adb('emu', 'avd', 'name', capture_output=True, text=True).stdout.splitlines()[0].strip()
+    if not re.fullmatch(r'securemesh-netem-[A-Za-z0-9_-]+', avd):
+        raise ValueError('Expected a project-owned securemesh-netem AVD')
+    adb('install', '-r', '-t', apk, stdout=sys.stderr)
+    installed = shell('pm', 'path', PACKAGE).removeprefix('package:')
+    with apk.open('rb') as binary:
+        digest = hashlib.file_digest(binary, 'sha256').hexdigest()
+    if shell('sha256sum', installed).split()[0] != digest:
+        raise RuntimeError('Installed Android APK digest differs')
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    app('mkdir', '-p', ROOT)
+    ports = []
+    data = json.loads(fixture.read_text())
+    output, progress = Path(data['output']), Path(data['progress'])
+    try:
+        # Application support paths are private to the test APK's Android UID.
+        base = app('pwd') + '/' + ROOT
+        for i, device in enumerate(data['devices']):
+            path = Path(device['path'])
+            if Path(str(path) + '-wal').exists():
+                raise RuntimeError('Fixture store still has a WAL')
+            put(f'device-{i}.db', path.read_bytes())
+            device['path'] = f'{base}/device-{i}.db'
+            port = f'tcp:{15990+i}'
+            adb('reverse', '--no-rebind', port, port, stdout=sys.stderr)
+            ports.append(port)
+        put('tls.pem', Path(data['cert']).read_bytes())
+        data['clock_ticks_per_second'] = int(shell('getconf', 'CLK_TCK'))
+        data.update(cert=f'{base}/tls.pem', output=f'{base}/result.json', progress=f'{base}/progress.json',
+                    library='libsecuremesh_crypto.so')
+        put('fixture.json', json.dumps(data).encode())
+        adb('shell', 'am', 'start', '-W', '-n', PACKAGE+'/.MainActivity', stdout=sys.stderr)
+        def wait_marker(name, timeout):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                names = app('ls', ROOT).split()
+                if 'failed' in names:
+                    raise RuntimeError(app('cat', ROOT+'/failed'))
+                if name in names:
+                    return
+                if 'progress.json' in names:
+                    try:
+                        snapshot = json.loads(app('cat', ROOT+'/progress.json'))
+                    except json.JSONDecodeError:
+                        pass
+                    else:
+                        progress.write_text(json.dumps(snapshot))
+                time.sleep(2)
+            raise TimeoutError('Android trial marker: ' + name)
+        wait_marker('ready', 50)
+        print('WARM_READY', flush=True)
+        if sys.stdin.readline().strip() != 'RUN':
+            raise RuntimeError('Missing netem start signal')
+        app('touch', ROOT+'/run')
+        wait_marker('finished', 1250)
+        metadata = json.loads(app('cat', ROOT+'/result.json'))
+        metadata['android'] = dict(avd=avd, api=shell('getprop', 'ro.build.version.sdk'),
+                                   fingerprint=shell('getprop', 'ro.build.fingerprint'),
+                                   abi=shell('getprop', 'ro.product.cpu.abi'), installed_apk_sha256=digest)
+        output.write_text(json.dumps(metadata))
+    finally:
+        adb('shell', 'am', 'force-stop', PACKAGE)
+        app('rm', '-rf', ROOT)
+        for port in ports:
+            adb('reverse', '--remove', port)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]))

@@ -34,8 +34,13 @@ int processCpuTicks() {
   return int.parse(fields[11]) + int.parse(fields[12]);
 }
 
-Future<void> main(List<String> args) async {
-  final fixture = jsonDecode(File(args.single).readAsStringSync()) as Map;
+Future<void> main(List<String> args) => runNetworkTrial(File(args.single));
+
+Future<void> runNetworkTrial(
+  File configuration, {
+  Future<void> Function()? warm,
+}) async {
+  final fixture = jsonDecode(configuration.readAsStringSync()) as Map;
   await RustLib.init(
     externalLibrary: ExternalLibrary.open(fixture['library'] as String),
   );
@@ -156,9 +161,13 @@ Future<void> main(List<String> args) async {
       );
       await transport.sync(group, '');
     }
-    stdout.writeln('WARM_READY');
-    await stdout.flush();
-    await stdin.transform(utf8.decoder).transform(const LineSplitter()).first;
+    if (warm != null) {
+      await warm();
+    } else {
+      stdout.writeln('WARM_READY');
+      await stdout.flush();
+      await stdin.transform(utf8.decoder).transform(const LineSplitter()).first;
+    }
     if (fixture['media_priority'] == true) {
       final result = await measureMediaPriority(group, sessions, pumps, [
         for (final store in stores)
@@ -611,12 +620,15 @@ Future<void> main(List<String> args) async {
           .map((t) => t.receivedApplicationBytes)
           .toList(),
       'records': records,
-      'platform': 'Linux native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher',
+      'platform':
+          '${Platform.operatingSystem} native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher',
     };
     File(fixture['output'] as String).writeAsStringSync(
       '${const JsonEncoder.withIndent('  ').convert(result)}\n',
     );
-    stdout.writeln(jsonEncode({...result}..remove('records')));
+    if (warm == null) {
+      stdout.writeln(jsonEncode({...result}..remove('records')));
+    }
     if (outage != null &&
         percentile(recovery, .95) > (outage['p95_limit'] as int)) {
       throw StateError('RECOVERY_P95_EXCEEDED');

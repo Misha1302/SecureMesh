@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -218,9 +219,15 @@ def main():
     parser.add_argument('--crash-services', action='store_true',
                         help='during --outage kill the test API and deny access to its trial database')
     parser.add_argument('--ack-media', action='store_true', help='withhold a real WSS ACK during a concurrent private upload')
+    parser.add_argument('--android-apk', type=Path, help='debug APK built from tool/android_netem_app.dart')
+    parser.add_argument('--android-serial', help='serial of the dedicated securemesh-netem AVD')
     parser.add_argument('--count', type=int)
     parser.add_argument('--seeds', default='7,19,41')
     args = parser.parse_args()
+    if bool(args.android_apk) != bool(args.android_serial) or (args.android_apk and args.profile not in ('gprs','severe')):
+        parser.error('Android requires --android-apk, --android-serial and a GPRS or severe profile')
+    if args.android_apk:
+        args.android_apk = args.android_apk.resolve(strict=True)
     if args.ack_media and not args.crash_services:
         parser.error('--ack-media requires --outage --crash-services')
     if args.crash_services and not args.outage:
@@ -259,7 +266,8 @@ def main():
             for i,name in enumerate(('netem-a','netem-b')):configure(name,10000,0,0,seed+i)
             with trial_database(args.ack_media) as (test_db, postgres, owned), d.Server(test_db, legacy_bootstrap=False) as server, tempfile.TemporaryDirectory(prefix='securemesh-native-netem-',dir=ROOT/'.local') as tmp:
                 root=Path(tmp);a,b=[d.account(root) for _ in range(2)];a['device'].pin(b['device']);b['device'].pin(a['device']);group=establish(a,b)
-                output=ROOT/f'reports/evidence/native-netem-{profile}-{seed}-{args.count}.json'
+                platform_prefix = 'android-' if args.android_apk else ''
+                output=ROOT/f'reports/evidence/{platform_prefix}native-netem-{profile}-{seed}-{args.count}.json'
                 if output.exists():
                     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f')
                     output.rename(output.with_name(output.stem+'.previous-'+stamp+'.json'))
@@ -295,8 +303,18 @@ def main():
                     for part in ('tests/chaos-2g/ack_relay.py', 'tests/chaos-2g/trial_database.py', 'apps/client_flutter/lib/attachment_transport.dart',
                                  'apps/client_flutter/tool/outage_upload.dart'):
                         source_hashes[part] = hashlib.sha256((ROOT / part).read_bytes()).hexdigest()
+                worker = [str(ROOT/'.local/flutter/bin/dart'), 'run', 'tool/network_trial.dart', str(fixture)]
+                if args.android_apk:
+                    worker = [sys.executable, Path(__file__).with_name('android_trial.py'),
+                              args.android_serial, args.android_apk, fixture]
+                    del binary_hashes['src/crypto_core/target/debug/libsecuremesh_crypto.so']
+                    with zipfile.ZipFile(args.android_apk) as apk, apk.open('lib/x86_64/libsecuremesh_crypto.so') as library:
+                        binary_hashes['apk/lib/x86_64/libsecuremesh_crypto.so'] = hashlib.file_digest(library, 'sha256').hexdigest()
+                    for path in ('apps/client_flutter/tool/android_netem_app.dart', 'tests/chaos-2g/android_trial.py',
+                                 'tests/chaos-2g/native_run.py'):
+                        source_hashes[path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
                 with (ack_relay(fixture, 0) if args.ack_media else nullcontext()), (ack_relay(fixture, 1) if args.ack_media else nullcontext()), (root/'dart.stderr').open('w') as errors:
-                    process=subprocess.Popen([str(ROOT/'.local/flutter/bin/dart'),'run','tool/network_trial.dart',str(fixture)],cwd=ROOT/'apps/client_flutter',env={**os.environ,'PUB_CACHE':str(ROOT/'.local/pub-cache'),'SECUREMESH_CERT_FILE':str(ROOT/'.local/tls.pem')},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors,text=True)
+                    process=subprocess.Popen(worker,cwd=ROOT/'apps/client_flutter',env={**os.environ,'PUB_CACHE':str(ROOT/'.local/pub-cache'),'SECUREMESH_CERT_FILE':str(ROOT/'.local/tls.pem')},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors,text=True)
                     try:
                         ready=selectors.DefaultSelector();ready.register(process.stdout,selectors.EVENT_READ)
                         if not ready.select(timeout=60):raise TimeoutError('Dart warm startup timed out')
@@ -351,6 +369,15 @@ def main():
                                       rate_kbps_each_direction=rate, rtt_ms=rtt, packet_loss_percent=loss,
                                       jitter_ms_each_direction=jitter, setup=setup, source_head_at_start=source_head,
                                       binary_sha256=binary_hashes, source_sha256=source_hashes)
+                        if args.android_apk and process.returncode == 0:
+                            rows = server_deliveries(postgres, test_db, group)
+                            accepted = {tuple(row) for row in rows}
+                            expected = {(row['sender'], row['id']) for row in result['records']}
+                            if (len(rows) != args.count * 2 or len(expected) != len(rows) or accepted != expected
+                                    or result.get('duplicates') != 0 or result.get('missing_ids') != 0):
+                                raise RuntimeError('Android inbox and PostgreSQL envelope sets differ')
+                            result['server_unique_ids'] = len(accepted)
+                            result['outcome'] = 'PASS'
                         if args.outage:
                             result['outage_network'] = outage
                             result['outage_coordination_error'] = coordination_error
