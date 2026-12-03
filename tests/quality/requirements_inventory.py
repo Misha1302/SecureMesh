@@ -28,6 +28,13 @@ class InventoryTest(unittest.TestCase):
             shutil.copyfile(inventory.ROOT / filename, dest)
 
     def test_inventory_and_completion_answer_different_questions(self):
+        # Supply the referenced artifacts so this test isolates status gating.
+        with (self.root / "reports/ACCEPTANCE_MATRIX.csv").open(newline="") as file:
+            for row in csv.DictReader(file):
+                if row["status"] == "PASS":
+                    target = self.root / row["evidence"]
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("Test evidence")
         self.assertEqual(inventory.audit(self.root), [])
         result = self.completion()
         self.assertEqual(result.returncode, 1)
