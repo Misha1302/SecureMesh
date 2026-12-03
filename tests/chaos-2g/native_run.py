@@ -234,7 +234,7 @@ def main():
     elif args.outage:
         profile = 'edge-outage-crash' if args.crash_services else 'edge-outage'
         if args.ack_media:
-            profile += '-ack-media-rekey'
+            profile += '-ack-media-rekey-open'
         args.count = 10 if args.count is None else args.count
         if not OUTAGE_BASELINE < args.count <= OUTAGE_BASELINE + 100:
             parser.error('--outage requires 4–103 messages per direction (at most 100 queued offline)')
@@ -357,6 +357,13 @@ def main():
                             if outage is not None and 'records' in result:
                                 rows = server_deliveries(postgres, test_db, group)
                                 expected = {(row['sender'], row['id']) for row in result['records']}
+                                if args.ack_media:
+                                    media = result['concurrent_upload']
+                                    expected.add((a['device'].identity, media['message_id']))
+                                    probes = [row for row in result['records'] if row.get('mixed_text_probe')]
+                                    if (len(probes) != 1 or probes[0]['characters'] != 100
+                                            or probes[0]['sender'] != b['device'].identity or 'recovery_seconds' not in probes[0]):
+                                        raise RuntimeError('Expected one recovered 100-character offline text')
                                 accepted = {tuple(row) for row in rows}
                                 outage['server_rows_after_restore'] = len(rows)
                                 outage['server_missing_ids'] = len(expected - accepted)
@@ -382,7 +389,7 @@ def main():
                                     for recipient, sender in ((a['device'], b['device']), (b['device'], a['device'])):
                                         ids = [row['id'] for row in recipient.call('history', group=group)['events']]
                                         peer_ids = {message for device, message in expected if device == sender.identity}
-                                        stores.append(dict(received=len(ids), exact_ids=len(peer_ids) == args.count
+                                        stores.append(dict(received=len(ids), exact_ids=len(peer_ids) == args.count + int(args.ack_media and sender is a['device'])
                                                            and len(ids) == len(peer_ids) and set(ids) == peer_ids))
                                         if args.ack_media:
                                             cursor = recipient.call('cursor', group=group)

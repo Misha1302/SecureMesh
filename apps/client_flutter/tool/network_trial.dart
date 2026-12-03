@@ -199,10 +199,12 @@ Future<void> main(List<String> args) async {
         if (remaining > 0) {
           await Future<void>.delayed(Duration(milliseconds: remaining));
         }
+        final mixedProbe =
+            ackTarget != null && offline && index == 1 && i == baseline;
         final id = ackTarget != null && index == 0 && i == baseline
                 ? ackTarget
                 : newUuid(),
-            characters = 1 + rng.nextInt(400);
+            characters = mixedProbe ? 100 : 1 + rng.nextInt(400);
         final text = List.generate(
           characters,
           (_) => alphabet[rng.nextInt(alphabet.length)],
@@ -214,7 +216,8 @@ Future<void> main(List<String> args) async {
           'sender': (fixture['devices'] as List)[index]['id'],
           'ordinal': i,
           'start': now(),
-          'characters': characters,
+          'characters': text.runes.length,
+          if (mixedProbe) 'mixed_text_probe': true,
           'utf8_bytes': utf8.encode(text).length,
         };
         await command(stores[index], 'queue', {
@@ -546,6 +549,14 @@ Future<void> main(List<String> args) async {
       final events =
           (await command(store, 'history', {'group': group}))['events'] as List;
       if (events.length != count) throw StateError('HISTORY_COUNT_MISMATCH');
+    }
+    if (upload != null) {
+      await upload.deliverAndOpen(
+        sessions[1],
+        (op, [args = const {}]) => command(stores[1], op, args),
+        pumps,
+        count * 2,
+      );
     }
     final recovery = records
         .map((row) => row['recovery_seconds'])

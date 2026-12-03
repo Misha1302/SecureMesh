@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Remove checked-in measurements before setup
-        run: rm -f reports/evidence/native-netem-{gprs,severe}-{7,19,41}-200.json reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-7-10.json
+        run: rm -f reports/evidence/native-netem-{gprs,severe}-{7,19,41}-200.json reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-open-7-10.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -127,7 +127,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-edge-outage-crash
-          path: reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-7-10.json
+          path: reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-open-7-10.json
           if-no-files-found: error
       - if: always()
         run: make down
