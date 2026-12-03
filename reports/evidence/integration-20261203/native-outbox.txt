@@ -39,3 +39,27 @@ Two Dart VMs resumed uploads and downloads after restart. A 4 MiB file and PNG s
 
 Limits: these results do not qualify independent directory witnesses, actual operator mobile networks,
 physical devices, cross-device backup recovery or the full release gates.
+
+
+Mixed MLS sender generations, browser 4670eab and native bb1dd81
+Reproduced before both fixes: after authenticated rotation the relay accepted
+the queued messages, but the receiving native client rejected ingest. An older
+message had been re-encrypted after newer ciphertext and sent ahead of it.
+
+Chromium / actual .NET / PostgreSQL / native OpenMLS:
+python3 tests/pwa/history_search_browser.py
+One page advanced the epoch while the next sync page was unavailable. Eight
+new messages were queued alongside one from the prior epoch. The receiver
+decrypted all nine exactly once after sync resumed.
+node tests/pwa/messenger_transport.mjs: PASS with real browser WASM.
+
+Native CLI / real HTTPS / PostgreSQL / two SQLCipher stores:
+python3 tests/integration/epochs.py
+PASS mixed epochs: 15 distinct queued texts decrypted, 1 bounded preparation window(s).
+Seven old texts and eight freshly encrypted ones crossed the dispatch window.
+The receiver compared decrypted IDs and texts. Separate scenarios in this run
+verified the old ACK, reply identity and downloaded/decrypted attachment.
+python3 tests/integration/native_transport.py: PASS, 11 IDs exactly once.
+Flutter delivery_replay_test: 6 passed. flutter analyze: No issues found.
+cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml:
+28 passed, 1 ignored.
