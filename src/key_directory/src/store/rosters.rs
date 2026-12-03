@@ -118,6 +118,100 @@ impl Store {
         Ok((public_key(&root)?, bytes))
     }
 
+    /// Bind an existing native DM to the locally signed-in account and a pinned
+    /// peer account. Read the contact name, device and key from the encrypted
+    /// verified-chat entry; none of those fields comes from the directory reply.
+    pub fn bind_verified_dm(
+        &self,
+        group: &str,
+        policy: &crate::witness::Policy,
+        peer_account: &str,
+        forward: &[u8],
+        reverse: &[u8],
+        roster_proof: &[u8],
+    ) -> Result<()> {
+        canonical_id(group)?;
+        let peer = canonical_id(peer_account)?;
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        // Persist the clock floor on expiration or rollback even when no binding is made.
+        if let Err(error) = Self::current_freshness_on(
+            &tx,
+            &self.owner,
+            &self.vrf_key,
+            policy,
+            crate::witness::unix_time_seconds()?,
+        ) {
+            tx.commit()?;
+            return Err(error);
+        }
+        let verdict = (|| -> Result<()> {
+            let raw: String = tx.query_row(
+                "SELECT value FROM app_meta WHERE key='local_profile'",
+                [],
+                |r| r.get(0),
+            )?;
+            let profile: serde_json::Value = serde_json::from_str(&raw)?;
+            ensure!(
+                profile["deviceId"].as_str() == Some(self.owner.as_str()),
+                "profile device mismatch"
+            );
+            let local = canonical_id(
+                profile["userId"]
+                    .as_str()
+                    .context("missing local account")?,
+            )?;
+            ensure!(local != peer, "distinct DM accounts required");
+            let chat = &profile["verifiedChats"][group];
+            let name = chat["name"]
+                .as_str()
+                .context("missing verified contact name")?;
+            self.verify_pinned_name(policy, peer_account, name, forward, reverse)?;
+            let device = canonical_id(
+                chat["device"]
+                    .as_str()
+                    .context("missing verified contact device")?,
+            )?;
+            let key = B64.decode(
+                chat["key"]
+                    .as_str()
+                    .context("missing verified contact key")?,
+            )?;
+            let client = crate::Client::from_pin(self.vrf_key, self.checkpoint()?);
+            let roster = Self::roster_at(&tx, &self.owner, &client, peer, roster_proof)?;
+            ensure!(
+                roster
+                    .active_devices()
+                    .any(|(id, signing)| id == device && signing.as_slice() == key),
+                "verified contact device differs from account roster"
+            );
+            // Roots are immutable in this profile. Store the account pair independently of
+            // mutable display names and of future directory responses.
+            self.pinned_roster(local)?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS kt_dm_accounts(
+                owner TEXT NOT NULL, vrf BLOB NOT NULL, chat TEXT NOT NULL, local TEXT NOT NULL,
+                peer TEXT NOT NULL, PRIMARY KEY(owner,vrf,chat)
+            ) STRICT;",
+            )?;
+            let count = tx.execute(
+                "INSERT INTO kt_dm_accounts(owner,vrf,chat,local,peer) VALUES(?1,?2,?3,?4,?5)
+                ON CONFLICT(owner,vrf,chat) DO UPDATE SET peer=excluded.peer
+                WHERE local=excluded.local AND peer=excluded.peer",
+                params![
+                    self.owner,
+                    self.vrf_key,
+                    group,
+                    local.to_string(),
+                    peer_account
+                ],
+            )?;
+            ensure!(count == 1, "conversation account binding changed");
+            Ok(())
+        })();
+        tx.commit()?;
+        verdict
+    }
+
     /// Historical local authorization; this read alone makes no freshness or dispatch decision.
     pub fn saved_roster(&self, account: &str) -> Result<Option<Roster>> {
         let account = canonical_id(account)?;
@@ -353,7 +447,12 @@ impl crate::Client {
                 // Return the verdict after transaction commit. The only writes here
                 // are freshness bookkeeping, which must survive a rejected roster.
                 let verdict = Store::current_freshness_on(db, &device, &self.vrf_key, policy, now)
-                    .and_then(|_| self.match_dm_members(db, snapshot, &device, local, peer));
+                    .and_then(|_| {
+                        let bound: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM kt_dm_accounts WHERE owner=? AND vrf=? AND chat=? AND local=? AND peer=? AND EXISTS (SELECT 1 FROM app_meta WHERE key='local_profile' AND json_extract(value,'$.userId')=kt_dm_accounts.local AND json_extract(value,'$.deviceId')=kt_dm_accounts.owner))",
+                            params![device, self.vrf_key, group_id, local.0, peer.0], |r| r.get(0))?;
+                        ensure!(bound, "missing matching conversation account binding");
+                        self.match_dm_members(db, snapshot, &device, local, peer)
+                    });
                 Ok(verdict)
             })
             .map_err(anyhow::Error::msg)?

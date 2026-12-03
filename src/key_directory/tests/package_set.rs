@@ -300,7 +300,7 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     use serde_json::json;
     const PEER: &str = "00000000-0000-4000-8000-000000000099";
     const MSG: &str = "00000000-0000-4000-8000-000000000010";
-    const GROUP: &str = "roster-check";
+    const GROUP: &str = "00000000-0000-4000-8000-000000000033";
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("sender");
     let sender = native_device(&path, D1)?;
@@ -340,7 +340,22 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     )?;
     let (a, av) = local.publication(&roots[0])?;
     let (b, bv) = remote.publication(&roots[1])?;
-    let first = tree.publish(vec![(a.clone(), av), (b.clone(), bv)]).await?;
+    let vrf = *tree.get_public_key().await?.as_bytes();
+    use securemesh_key_directory::witness::{Policy, Witness};
+    let keys = [1, 2, 3, 4].map(|i| SigningKey::from_bytes(&[i; 32]));
+    let public_keys = keys.each_ref().map(|k| k.verifying_key().to_bytes());
+    let policy = Policy::new([8; 32], vrf, public_keys)?;
+    use securemesh_key_directory::names;
+    let mut rows = vec![(a.clone(), av), (b.clone(), bv)];
+    rows.extend(names::publication(&policy, "bob", PEER, &roots[1], 1, 1)?);
+    let first = tree.publish(rows).await?;
+    let forward = encode_lookup(&tree.lookup(names::name_label(&policy, "bob")?).await?.0)?;
+    let reverse = encode_lookup(
+        &tree
+            .lookup(names::account_label(&policy, PEER.parse()?))
+            .await?
+            .0,
+    )?;
     let head = Checkpoint {
         epoch: first.epoch(),
         root: first.hash(),
@@ -358,7 +373,6 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         store.pin_account_root(account, key.verifying_key().to_bytes())?;
         store.accept_roster(account, &[], proof)?;
     }
-    let vrf = *tree.get_public_key().await?.as_bytes();
     let check = |group, msg, head, local, peer| {
         securemesh_key_directory::Client::from_pin(vrf, head)
             .check_queued_dm_rosters(&native, group, msg, local, peer)
@@ -369,10 +383,6 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     assert!(check(GROUP, MSG, head, (ACCOUNT, &p2), (PEER, &p1)).is_err());
     assert!(check("wrong-group", MSG, head, (ACCOUNT, &p1), (PEER, &p2)).is_err());
 
-    use securemesh_key_directory::witness::{Policy, Witness};
-    let keys = [1, 2, 3, 4].map(|i| SigningKey::from_bytes(&[i; 32]));
-    let public_keys = keys.each_ref().map(|k| k.verifying_key().to_bytes());
-    let policy = Policy::new([8; 32], vrf, public_keys)?;
     let other_policy = Policy::new([9; 32], vrf, public_keys)?;
     let fresh = |policy: &Policy, head, peer_proof: &[u8]| {
         securemesh_key_directory::Client::from_pin(vrf, head).check_fresh_queued_dm_rosters(
@@ -403,6 +413,25 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         .is_err());
     assert!(fresh(&policy, head, &p2).is_err());
     store.accept_checkpoint_freshness(&policy, &observations)?;
+    assert!(fresh(&policy, head, &p2).is_err());
+    let profile = |user: &str| {
+        command(
+            json!({"op":"profile_put","profile":{"userId":user,"deviceId":D1,"verifiedChats":{(GROUP):{"device":D2,"key":B64.encode(receiver.key),"name":"bob"}}}}),
+        )
+    };
+    profile(ACCOUNT)?;
+    assert!(store
+        .bind_verified_dm(GROUP, &policy, PEER, &reverse, &forward, &p2)
+        .is_err());
+    assert!(store
+        .bind_verified_dm(GROUP, &policy, PEER, &forward, &reverse, &p1)
+        .is_err());
+    for _ in 0..2 {
+        store.bind_verified_dm(GROUP, &policy, PEER, &forward, &reverse, &p2)?;
+    }
+    profile(PEER)?;
+    assert!(fresh(&policy, head, &p2).is_err());
+    profile(ACCOUNT)?;
     fresh(&policy, head, &p2)?;
     assert!(fresh(&other_policy, head, &p2).is_err());
     let inspector = rusqlite::Connection::open(&path)?;
