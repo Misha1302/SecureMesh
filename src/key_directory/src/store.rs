@@ -153,8 +153,53 @@ impl Store {
             )?;
         }
         check_policy(&tx, Some(policy.fingerprint()))?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS kt_witness_config (
+                slot INTEGER PRIMARY KEY CHECK(slot=1),
+                directory BLOB NOT NULL CHECK(length(directory)=32),
+                public_keys BLOB NOT NULL CHECK(length(public_keys)=128)
+            ) STRICT;",
+        )?;
+        let keys = policy.public_keys();
+        tx.execute(
+            "INSERT INTO kt_witness_config(slot,directory,public_keys) VALUES(1,?,?)
+             ON CONFLICT(slot) DO NOTHING",
+            params![policy.directory(), keys.as_flattened()],
+        )?;
+        Self::read_enrolled_policy(&tx, &self.owner, self.vrf_key)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Reopen a separately enrolled policy. Older profiles must present the original
+    /// configuration to enroll_witnesses once before this information is available.
+    pub fn enrolled_witness_policy(&self) -> Result<Policy> {
+        Self::read_enrolled_policy(&self.db, &self.owner, self.vrf_key)
+    }
+
+    fn read_enrolled_policy(db: &Connection, owner: &str, vrf: [u8; 32]) -> Result<Policy> {
+        let (directory, keys, pin) = db
+            .query_row(
+                "SELECT w.directory,w.public_keys,c.policy FROM kt_checkpoint c
+             JOIN kt_witness_config w ON w.slot=c.slot
+             WHERE c.slot=1 AND c.schema_version=2 AND c.owner=? AND c.vrf=?",
+                params![owner, vrf],
+                |r| {
+                    Ok((
+                        r.get::<_, [u8; 32]>(0)?,
+                        r.get::<_, [u8; 128]>(1)?,
+                        r.get::<_, [u8; 32]>(2)?,
+                    ))
+                },
+            )
+            .context("missing or unreadable enrolled witness keys")?;
+        let (roster, _) = keys.as_chunks::<32>();
+        let policy = Policy::new(directory, vrf, roster.try_into()?)?;
+        ensure!(
+            policy.fingerprint() == pin,
+            "stored witness keys differ from enrolled policy"
+        );
+        Ok(policy)
     }
 
     pub async fn advance_witnessed(

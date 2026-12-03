@@ -169,6 +169,7 @@ pub struct Vote {
 
 #[derive(Clone)]
 pub struct Policy {
+    directory: [u8; 32],
     id: [u8; 32],
     vrf: [u8; 32],
     keys: [VerifyingKey; 4],
@@ -196,10 +197,19 @@ impl Policy {
             hash.update(raw);
         }
         Ok(Self {
+            directory,
             id: hash.finalize().into(),
             vrf,
             keys: keys.try_into().expect("four witness slots"),
         })
+    }
+
+    pub(crate) fn directory(&self) -> [u8; 32] {
+        self.directory
+    }
+
+    pub(crate) fn public_keys(&self) -> [[u8; 32]; 4] {
+        self.keys.each_ref().map(VerifyingKey::to_bytes)
     }
 
     pub(crate) fn matches_vrf(&self, vrf: &[u8; 32]) -> bool {

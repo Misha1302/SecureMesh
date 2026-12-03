@@ -278,6 +278,27 @@ async fn two_valid_forks_cannot_both_receive_one_witness_vote_and_client_refuses
     assert!(store.enroll_witnesses(*before, &other).is_err());
     drop(store);
     let mut store = Store::open(&db, password, owner, left.0)?;
+    assert_eq!(
+        store.enrolled_witness_policy()?.fingerprint(),
+        policy.fingerprint()
+    );
+    // Existing fingerprint-only v2 profiles require the original, independently
+    // enrolled key set. A changed policy cannot bootstrap missing key material.
+    legacy.execute_batch("DROP TABLE kt_witness_config")?;
+    assert!(store.enrolled_witness_policy().is_err());
+    assert!(store.enroll_witnesses(*before, &other).is_err());
+    store.enroll_witnesses(*before, &policy)?;
+    let saved: Vec<u8> =
+        legacy.query_row("SELECT public_keys FROM kt_witness_config", [], |r| {
+            r.get(0)
+        })?;
+    let mut reordered = saved.clone();
+    reordered[..64].rotate_left(32);
+    legacy.execute("UPDATE kt_witness_config SET public_keys=?", [&reordered])?;
+    assert!(store.enrolled_witness_policy().is_err());
+    assert!(store.enroll_witnesses(*before, &policy).is_err());
+    legacy.execute("UPDATE kt_witness_config SET public_keys=?", [&saved])?;
+    let policy = store.enrolled_witness_policy()?;
     assert!(store.advance(*before, *after, proof).await.is_err());
     assert!(store
         .advance_witnessed(*before, *after, proof, &policy, &votes[0..2])
