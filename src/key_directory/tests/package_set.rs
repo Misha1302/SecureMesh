@@ -468,6 +468,14 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     profile(ACCOUNT)?;
     fresh(&policy, head, &p2)?;
     let client = securemesh_key_directory::Client::from_pin(vrf, head);
+    let cached = store.bound_dm_proofs(GROUP)?;
+    assert_eq!((&cached.local, &cached.peer), (&p1, &p2));
+    client.check_bound_queued_dm_attempt(
+        &native,
+        &store.enrolled_witness_policy()?,
+        &attempt,
+        &cached,
+    )?;
     client.check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)?;
     // A successful detached proof check cannot unlock a later proofless send.
     assert!(command(dispatch).is_err());
@@ -562,7 +570,13 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         (PEER, &peer_next)
     )
     .is_err());
+    assert!(store.bound_dm_proofs(GROUP).is_err());
     store.accept_roster(PEER, &[], &peer_next)?;
+    assert!(store.bound_dm_proofs(GROUP).is_err()); // local proof is still from the old head
+    store.accept_roster(ACCOUNT, &[], &local_next)?;
+    let cached = store.bound_dm_proofs(GROUP)?;
+    assert_eq!(cached.checkpoint, next_head);
+    assert_eq!((&cached.local, &cached.peer), (&local_next, &peer_next));
     assert!(check(
         GROUP,
         MSG,

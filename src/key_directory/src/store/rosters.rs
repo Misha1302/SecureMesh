@@ -274,8 +274,61 @@ impl Store {
               params![found.value.0,self.owner,self.vrf_key,account.as_bytes(),root.to_bytes()])?;
             ensure!(rows == 1, "missing account pin");
         }
+        // A replay at a later checkpoint can keep the signed roster unchanged
+        // while producing a new lookup proof. Retain one proof per pinned account.
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS kt_roster_proof(
+                owner TEXT NOT NULL, vrf BLOB NOT NULL, account TEXT NOT NULL,
+                epoch INTEGER NOT NULL, root BLOB NOT NULL, proof BLOB NOT NULL,
+                PRIMARY KEY(owner,vrf,account)
+            ) STRICT;",
+        )?;
+        tx.execute(
+            "INSERT INTO kt_roster_proof(owner,vrf,account,epoch,root,proof) VALUES(?,?,?,?,?,?)
+             ON CONFLICT(owner,vrf,account) DO UPDATE SET
+                 epoch=excluded.epoch,root=excluded.root,proof=excluded.proof
+             WHERE epoch<>excluded.epoch OR root<>excluded.root OR proof<>excluded.proof",
+            params![
+                self.owner,
+                self.vrf_key,
+                account.to_string(),
+                i64::try_from(head.epoch)?,
+                head.root,
+                proof
+            ],
+        )?;
         tx.commit()?;
         Ok((head, next))
+    }
+
+    /// Return both detached proofs for the locally bound accounts in one SQL snapshot.
+    /// The caller must reverify them with the current witness quorum at dispatch.
+    pub fn bound_dm_proofs(&self, group: &str) -> Result<crate::writer::DmRosterProofs> {
+        canonical_id(group)?;
+        self.db
+            .query_row(
+                "SELECT c.epoch,c.root,l.proof,p.proof
+             FROM kt_checkpoint c
+             JOIN kt_dm_accounts b ON b.owner=c.owner AND b.vrf=c.vrf
+             JOIN kt_roster_proof l ON l.owner=c.owner AND l.vrf=c.vrf AND l.account=b.local
+                 AND l.epoch=c.epoch AND l.root=c.root
+             JOIN kt_roster_proof p ON p.owner=c.owner AND p.vrf=c.vrf AND p.account=b.peer
+                 AND p.epoch=c.epoch AND p.root=c.root
+             WHERE c.slot=1 AND c.schema_version=2 AND c.epoch>=0 AND c.owner=? AND c.vrf=? AND b.chat=?
+                 AND length(l.proof) BETWEEN 1 AND ?4 AND length(p.proof) BETWEEN 1 AND ?4",
+                params![self.owner, self.vrf_key, group, i64::try_from(crate::MAX_PROOF_BYTES)?],
+                |r| {
+                    Ok(crate::writer::DmRosterProofs {
+                        checkpoint: Checkpoint {
+                            epoch: r.get::<_, i64>(0)? as u64,
+                            root: r.get(1)?,
+                        },
+                        local: r.get(2)?,
+                        peer: r.get(3)?,
+                    })
+                },
+            )
+            .context("both bound roster proofs required at current checkpoint")
     }
 
     fn roster_at(
