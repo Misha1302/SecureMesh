@@ -4,7 +4,11 @@ import 'package:securemesh_client/account_recovery.dart';
 import 'package:securemesh_client/transport.dart';
 
 void main() {
-  Future<void> checkRecovery(WidgetTester tester, int credentialVersion) async {
+  Future<void> checkRecovery(
+    WidgetTester tester,
+    int credentialVersion, {
+    bool lostReply = false,
+  }) async {
     final endpoint = Uri.parse('https://chat.example.test:8443');
     final token = List.filled(64, 'a').join();
     const newPassword = 'new recovery passphrase';
@@ -19,6 +23,9 @@ void main() {
           credentialVersion: credentialVersion,
           request: (path, {data, token, notFoundCode}) async {
             calls.add((path, data));
+            if (path.endsWith('/complete') && accepted && lostReply) {
+              throw ApiFailure(502, 'HTTP_REJECTED');
+            }
             if (path.endsWith('/complete') && !accepted) {
               throw ApiFailure(400, 'INVALID_RECOVERY');
             }
@@ -72,6 +79,29 @@ void main() {
     );
     accepted = true;
     await tap('Change account password');
+    if (lostReply) {
+      expect(
+        find.textContaining('The server did not confirm the reset'),
+        findsOneWidget,
+      );
+      expect(find.text('Account password changed.'), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.text('Change account password'), findsNothing);
+      expect(calls.where((call) => call.$1.endsWith('/complete')).length, 2);
+      await tap('Request another code');
+      expect(find.text('Account email'), findsOneWidget);
+      expect(
+        calls.length,
+        3,
+      ); // Requesting a new code requires an explicit submission.
+      await tap('I already have a code');
+      for (final field in tester.widgetList<TextFormField>(
+        find.byType(TextFormField),
+      )) {
+        expect(field.controller!.text.isEmpty, isTrue);
+      }
+      return;
+    }
     expect(find.text('Account password changed.'), findsOneWidget);
     expect(find.textContaining('original profile'), findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
@@ -88,6 +118,11 @@ void main() {
       expect(calls.toString(), isNot(contains(newPassword)));
     }
   }
+
+  testWidgets(
+    'unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets',
+    (tester) => checkRecovery(tester, 2, lostReply: true),
+  );
 
   for (final version in [1, 2]) {
     testWidgets(

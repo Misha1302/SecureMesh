@@ -57,6 +57,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
   final confirmation = TextEditingController();
   String? account, error;
   bool busy = false, requestedEmail = false, completed = false;
+  bool resetUnconfirmed = false;
 
   String tr(String ru, String en) => widget.russian ? ru : en;
 
@@ -111,10 +112,29 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
         username: name,
         password: newPassword,
       );
-      await widget.request(
-        '/v${widget.credentialVersion}/auth/recovery/complete',
-        data: {'username': name, 'token': token, ...fields},
-      );
+      try {
+        await widget.request(
+          '/v${widget.credentialVersion}/auth/recovery/complete',
+          data: {'username': name, 'token': token, ...fields},
+        );
+      } catch (failure) {
+        // A proxy error or lost reply can follow an already-committed reset.
+        // A definitive client rejection still allows correction and retry.
+        if (failure is ApiFailure &&
+            failure.status >= 400 &&
+            failure.status < 500 &&
+            failure.status != 408) {
+          rethrow;
+        }
+        if (!mounted) return;
+        setState(() {
+          code.clear();
+          password.clear();
+          confirmation.clear();
+          resetUnconfirmed = true;
+        });
+        return;
+      }
       if (!mounted) return;
       setState(() {
         code.clear();
@@ -141,8 +161,8 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
                 'The code or username did not match. Check them and request a new code if needed.',
               )
             : tr(
-                'Не удалось подтвердить результат. Проверьте соединение. Если вы уже отправили код, попробуйте войти с новым паролем.',
-                'Could not confirm the result. Check the connection. If you submitted the code, try signing in with the new password.',
+                'Не удалось выполнить запрос. Проверьте подключение и повторите.',
+                'Could not complete the request. Check your connection and try again.',
               );
       });
     } finally {
@@ -204,7 +224,29 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
                 children: [
                   Text(widget.endpoint.origin),
                   const SizedBox(height: 16),
-                  if (completed) ...[
+                  if (resetUnconfirmed) ...[
+                    Text(
+                      tr(
+                        'Подтверждение от сервера не получено. Пароль мог уже измениться. Попробуйте войти с новым паролем. Если он не подойдёт, запросите новый код.',
+                        'The server did not confirm the reset. Your password may already have changed. Try the new password. If it does not work, request another code.',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () => Navigator.of(context).pop(account),
+                      child: Text(
+                        tr('Перейти ко входу', 'Continue to sign-in'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: busy ? null : backToRequest,
+                      child: Text(
+                        tr('Запросить другой код', 'Request another code'),
+                      ),
+                    ),
+                  ] else if (completed) ...[
                     Text(
                       tr(
                         'Пароль аккаунта изменён.',
@@ -308,6 +350,18 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
     ),
   );
 
+  void backToRequest() {
+    setState(() {
+      account = null;
+      requestedEmail = false;
+      resetUnconfirmed = false;
+      error = null;
+      code.clear();
+      password.clear();
+      confirmation.clear();
+    });
+  }
+
   Widget codeFields() => Form(
     key: codeForm,
     child: Column(
@@ -354,16 +408,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
           child: Text(tr('Изменить пароль', 'Change account password')),
         ),
         TextButton(
-          onPressed: busy
-              ? null
-              : () => setState(() {
-                  account = null;
-                  requestedEmail = false;
-                  error = null;
-                  code.clear();
-                  password.clear();
-                  confirmation.clear();
-                }),
+          onPressed: busy ? null : backToRequest,
           child: Text(tr('Вернуться к запросу кода', 'Back to code request')),
         ),
       ],

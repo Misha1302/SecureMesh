@@ -112,8 +112,17 @@ void main() {
       await fill('New account password', password);
       await fill('Confirm new password', password);
       await tap('Change account password');
-      await waitFor(find.text('Account password changed.'));
-      await tap('Back to sign-in');
+      if (env['SECUREMESH_TEST_DROP_RESET_REPLY'] == '1') {
+        await waitFor(
+          find.textContaining('The server did not confirm the reset.'),
+        );
+        expect(find.text('Account password changed.'), findsNothing);
+        expect(find.text('Change account password'), findsNothing);
+        await tap('Continue to sign-in');
+      } else {
+        await waitFor(find.text('Account password changed.'));
+        await tap('Back to sign-in');
+      }
       await tester.pumpAndSettle();
       expect(find.text('Sign in on this device'), findsOneWidget);
       expect(find.text(username), findsOneWidget);
