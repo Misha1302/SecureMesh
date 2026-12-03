@@ -13,6 +13,7 @@ import 'package:securemesh_client/tls_client.dart';
 import 'package:securemesh_client/transport.dart';
 
 import 'media_priority_trial.dart';
+import 'outage_upload.dart';
 
 Future<Map<String, dynamic>> command(
   NativeClient store,
@@ -47,6 +48,10 @@ Future<void> main(List<String> args) async {
       count = fixture['count'] as int,
       seed = fixture['seed'] as int;
   final outage = fixture['outage'] as Map?;
+  final ackTarget = outage?['ack_target'] as String?;
+  OutageUpload? upload;
+  Future<void>? uploading;
+  int? bytesAtDelivery;
   final baseline = outage?['baseline'] as int?;
   final outageIds = <Set<String>>[{}, {}];
   double? restoreStarted;
@@ -97,7 +102,9 @@ Future<void> main(List<String> args) async {
       );
       sessions.add(session);
       final transport = MeshTransport(
-        endpoint: endpoint,
+        endpoint: device['stream_endpoint'] == null
+            ? endpoint
+            : Uri.parse(device['stream_endpoint'] as String),
         device: device['id'] as String,
         token: () => profile['accessToken'] as String,
         http: http,
@@ -181,7 +188,10 @@ Future<void> main(List<String> args) async {
         if (remaining > 0) {
           await Future<void>.delayed(Duration(milliseconds: remaining));
         }
-        final id = newUuid(), characters = 1 + rng.nextInt(400);
+        final id = ackTarget != null && index == 0 && i == baseline
+                ? ackTarget
+                : newUuid(),
+            characters = 1 + rng.nextInt(400);
         final text = List.generate(
           characters,
           (_) => alphabet[rng.nextInt(alphabet.length)],
@@ -305,17 +315,35 @@ Future<void> main(List<String> args) async {
           'Baseline outbox not empty',
         );
       }
+      if (ackTarget != null) {
+        final competing = upload = OutageUpload(
+          sessions[0],
+          (op, [args = const {}]) => command(stores[0], op, args),
+          group,
+        );
+        final task = uploading = competing.run(
+          Directory(outage['control'] as String),
+          seed,
+        );
+        // Observe an early transfer failure even if its first chunk never arrives.
+        await Future.any([competing.firstPart.future, task]);
+        if (competing.acknowledged != 32768) {
+          throw StateError('Expected committed upload prefix');
+        }
+        await offer(0, baseline, baseline + 1, offline: true);
+      }
       marker('baseline-ready').createSync();
       await waitUntil(
         () => marker('outage-active').existsSync(),
         'Blackout was not applied',
       );
       await Future.wait([
-        offer(0, baseline, count, offline: true),
+        offer(0, baseline + (ackTarget == null ? 0 : 1), count, offline: true),
         offer(1, baseline, count, offline: true),
       ]);
       Future<void> assertQueuedDuringOutage() async {
-        if (received.length != baseline * 2) {
+        if (received.keys.where((id) => id != ackTarget).length !=
+            baseline * 2) {
           throw StateError('DELIVERED_DURING_OUTAGE');
         }
         for (var i = 0; i < stores.length; i++) {
@@ -350,6 +378,21 @@ Future<void> main(List<String> args) async {
         'Outbox did not drain',
       );
     }
+    if (upload != null) {
+      bytesAtDelivery = upload.acknowledged;
+      if (bytesAtDelivery >= upload.sealed.length) {
+        throw StateError('Upload completed before foreground messages');
+      }
+      await uploading;
+      if (upload.deferrals == 0) {
+        throw StateError('Uploader never yielded to queued messages');
+      }
+      if (!upload.resumeOffsets.any(
+        (offset) => offset > 0 && offset < upload!.sealed.length,
+      )) {
+        throw StateError('No confirmed partial upload resumed');
+      }
+    }
     stop = true;
     await Future.wait(pumping);
     if (sent.length != count * 2 ||
@@ -362,6 +405,7 @@ Future<void> main(List<String> args) async {
             ...e.value,
             'delivery_seconds': received[e.key]! - (e.value['start'] as double),
             if (restoreStarted != null &&
+                e.key != ackTarget &&
                 outageIds.any((ids) => ids.contains(e.key)))
               'recovery_seconds': received[e.key]! - restoreStarted,
           },
@@ -378,6 +422,8 @@ Future<void> main(List<String> args) async {
         .whereType<double>()
         .toList();
     final result = {
+      if (upload != null)
+        'concurrent_upload': upload.evidence(bytesAtDelivery!),
       'profile': fixture['profile'],
       'seed': seed,
       'messages_each_direction': count,
@@ -388,8 +434,9 @@ Future<void> main(List<String> args) async {
         'outage': {
           'requested_blackout_seconds': outage['seconds'],
           'baseline_confirmed_each_direction': baseline,
+          'unacknowledged_committed_id': ?ackTarget,
           'offline_queued_each_direction': outageIds
-              .map((ids) => ids.length)
+              .map((ids) => ids.where((id) => id != ackTarget).length)
               .toList(),
           'offline_delivered_before_restore': 0,
           'recovery_p50': percentile(recovery, .5),
@@ -432,6 +479,7 @@ Future<void> main(List<String> args) async {
     }
   } finally {
     reporting?.cancel();
+    upload?.uploader.close();
     stop = true;
     for (final p in pumps) {
       p.close();

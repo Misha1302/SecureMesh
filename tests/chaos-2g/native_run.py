@@ -121,8 +121,40 @@ def service_outage(server, postgres, database):
     evidence['seconds_until_api_ready'] = time.monotonic() - started
 
 
-def simulate_outage(root, process, setup, seed, check_server, services=None):
+@contextmanager
+def ack_relay(fixture):
+    process = subprocess.Popen([sys.executable, Path(__file__).with_name('ack_relay.py'), fixture])
+    try:
+        port = fixture.parent / 'relay-port'
+        await_marker(port, process, 10)
+        data = json.loads(fixture.read_text())
+        data['devices'][0]['stream_endpoint'] = f'https://127.0.0.1:{int(port.read_text())}'
+        fixture.write_text(json.dumps(data))
+        yield
+    finally:
+        process.terminate()
+        process.wait(timeout=5)
+
+
+def verify_ambiguous_commit(postgres, database, group, target, root):
+    # Compare the ACK that the API emitted with the committed row after its crash.
+    seq = int((root / 'ack-withheld').read_text())
+    blob = uuid.UUID((root / 'upload-blob').read_text())
+    sql = (f"SELECT m.seq,octet_length(u.prefix),u.size FROM messages m JOIN private_blob_uploads u "
+           f"ON m.conversation_id=u.conversation_id WHERE m.conversation_id='{uuid.UUID(group)}' "
+           f"AND m.client_id='{uuid.UUID(target)}' AND u.blob_id='{blob}'")
+    values = postgres('psql', '-U', 'securemesh', '-d', database, '-Atc', sql,
+                      capture_output=True, text=True).stdout.strip().split('|')
+    if len(values) != 3 or int(values[0]) != seq or not 0 < int(values[1]) < int(values[2]):
+        raise RuntimeError('Missing committed row or interrupted upload prefix')
+    return dict(client_id=target, durable_ack_sequence=seq, server_partial_bytes=int(values[1]),
+                sealed_bytes=int(values[2]))
+
+
+def simulate_outage(root, process, setup, seed, check_server, services=None, ambiguous=None):
     await_marker(root / 'baseline-ready', process, 120)
+    if ambiguous:
+        await_marker(root / 'ack-withheld', process, 45)
     blocked = {name: configure(name, EDGE[0], 0, 100, seed + i * 100)
                for i, name in enumerate(setup)}
     started = time.monotonic()
@@ -132,14 +164,15 @@ def simulate_outage(root, process, setup, seed, check_server, services=None):
         time.sleep(max(0, started + OUTAGE_SECONDS - time.monotonic()))
     before_restore = {name: qdisc_stats(name) for name in setup}
     during = check_server()
-    if len(during) != 2 * OUTAGE_BASELINE or len({tuple(row) for row in during}) != len(during):
+    committed = ambiguous() if ambiguous else None
+    if len(during) != 2 * OUTAGE_BASELINE + int(bool(ambiguous)) or len({tuple(row) for row in during}) != len(during):
         raise RuntimeError('Server accepted messages during blackout or baseline is invalid')
     (root / 'restore-starting').touch()
     await_marker(root / 'restore-timer-ready', process, 5)
     restore_at = time.monotonic()
     restored = {name: configure(name, *EDGE[:3], seed + i * 100, EDGE[3])
                 for i, name in enumerate(setup)}
-    return dict(service_fault=service_fault, blocked_qdiscs=blocked, blocked_qdisc_stats_before_restore=before_restore,
+    return dict(**({'ambiguous_commit': committed} if committed else {}), service_fault=service_fault, blocked_qdiscs=blocked, blocked_qdisc_stats_before_restore=before_restore,
                 restored_qdiscs=restored, server_rows_before_restore=len(during),
                 minimum_blackout_seconds=restore_at - started,
                 reconfiguration_seconds=time.monotonic() - restore_at)
@@ -153,9 +186,12 @@ def main():
     scenario.add_argument('--outage', action='store_true', help='60-second total blackout then EDGE')
     parser.add_argument('--crash-services', action='store_true',
                         help='during --outage kill the test API and deny access to its trial database')
+    parser.add_argument('--ack-media', action='store_true', help='withhold a real WSS ACK during a concurrent private upload')
     parser.add_argument('--count', type=int)
     parser.add_argument('--seeds', default='7,19,41')
     args = parser.parse_args()
+    if args.ack_media and not args.crash_services:
+        parser.error('--ack-media requires --outage --crash-services')
     if args.crash_services and not args.outage:
         parser.error('--crash-services requires --outage')
     if args.media_priority and args.count is not None:
@@ -166,6 +202,8 @@ def main():
         conditions = PROFILES['gprs']
     elif args.outage:
         profile = 'edge-outage-crash' if args.crash_services else 'edge-outage'
+        if args.ack_media:
+            profile += '-ack-media'
         args.count = 10 if args.count is None else args.count
         if not OUTAGE_BASELINE < args.count <= OUTAGE_BASELINE + 100:
             parser.error('--outage requires 4–103 messages per direction (at most 100 queued offline)')
@@ -202,6 +240,9 @@ def main():
                     else:
                         data['outage'] = dict(control=str(root), baseline=OUTAGE_BASELINE,
                                               seconds=OUTAGE_SECONDS, p95_limit=OUTAGE_P95_LIMIT)
+                    if args.ack_media:
+                        target = str(uuid.uuid4())
+                        data['outage']['ack_target'] = target
                     fixture.write_text(json.dumps(data))
                 source_head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
                 binary_hashes={str(p.relative_to(ROOT)):hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in [ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so',ROOT/'src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll']}
@@ -212,7 +253,11 @@ def main():
                     for part in ('lib/attachment_transport.dart', 'tool/media_priority_trial.dart'):
                         path = ROOT / 'apps/client_flutter' / part
                         source_hashes[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
-                with (root/'dart.stderr').open('w') as errors:
+                if args.ack_media:
+                    for part in ('tests/chaos-2g/ack_relay.py', 'apps/client_flutter/lib/attachment_transport.dart',
+                                 'apps/client_flutter/tool/outage_upload.dart'):
+                        source_hashes[part] = hashlib.sha256((ROOT / part).read_bytes()).hexdigest()
+                with (ack_relay(fixture) if args.ack_media else nullcontext()), (root/'dart.stderr').open('w') as errors:
                     process=subprocess.Popen([str(ROOT/'.local/flutter/bin/dart'),'run','tool/network_trial.dart',str(fixture)],cwd=ROOT/'apps/client_flutter',env={**os.environ,'PUB_CACHE':str(ROOT/'.local/pub-cache'),'SECUREMESH_CERT_FILE':str(ROOT/'.local/tls.pem')},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors,text=True)
                     try:
                         ready=selectors.DefaultSelector();ready.register(process.stdout,selectors.EVENT_READ)
@@ -230,7 +275,8 @@ def main():
                             try:
                                 outage = simulate_outage(root, process, setup, seed,
                                     lambda: server_deliveries(postgres, test_db, group),
-                                    service_outage(server, postgres, test_db) if args.crash_services else None)
+                                    service_outage(server, postgres, test_db) if args.crash_services else None,
+                                    (lambda: verify_ambiguous_commit(postgres, test_db, group, target, root)) if args.ack_media else None)
                             except (RuntimeError, TimeoutError, subprocess.CalledProcessError) as error:
                                 coordination_error = str(error)
                                 if process.poll() is None:
@@ -278,6 +324,18 @@ def main():
                                 outage['server_missing_ids'] = len(expected - accepted)
                                 outage['server_unexpected_ids'] = len(accepted - expected)
                                 outage['server_duplicates'] = len(rows) - len(accepted)
+                                if args.ack_media:
+                                    media = result['concurrent_upload']
+                                    blob = uuid.UUID(media['blob_id'])
+                                    sql = (f"SELECT encode(sha256(ciphertext),'hex') FROM private_blobs WHERE "
+                                           f"conversation_id='{uuid.UUID(group)}' AND blob_id='{blob}'")
+                                    digest = postgres('psql', '-U', 'securemesh', '-d', test_db, '-Atc', sql,
+                                                      capture_output=True, text=True).stdout.strip()
+                                    if outage['ambiguous_commit']['server_partial_bytes'] not in media['resume_offsets']:
+                                        raise RuntimeError('Uploader did not resume at the persisted prefix')
+                                    media['server_ciphertext_matches'] = digest == media['ciphertext_sha256']
+                                    if not media['server_ciphertext_matches']:
+                                        raise RuntimeError('Completed private blob ciphertext differs')
                                 if args.crash_services:
                                     # Open the two SQLCipher stores in fresh native processes.
                                     stores = []
