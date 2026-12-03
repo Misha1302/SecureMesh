@@ -1,0 +1,41 @@
+SecureMesh native outbox and directory evidence
+Production code revisions: a2f9963, 78a354b, 75842f0, 7daf295, 809f02b.
+Additional attachment regression: 74b824b. Linux local workstation, disposable PostgreSQL and mail fixture, TLS loopback.
+CompilationLab feature route at 8bc9481bd1d63867081fab53b7a31eb94dfbbc1c. SELF_REVIEW.
+
+tests/integration/epochs.py
+PASS native offline text, reply and decryptable attachment preserved at epoch 4, accepted old message reconciled once.
+PASS: two real MLS commits race at epoch 1; exactly one accepted; lost ACK retry preserves commit; winner merges only after durable save; loser discards confirmed-rejected pending commit, processes winner, rebases at epoch 2; both clients resume encrypted text at epoch 3 with contiguous cursors. Group membership workflow remains separate.
+
+tests/integration/native_transport.py
+PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once. Not a GUI or GPRS timing run.
+Fault proxy dropped real TLS-decoded transport bytes: 558
+PASS: native child terminated within 45 seconds including lost close frames; no hanging process accepted as success.
+Fault proxy observed modes: ['badupgrade', 'blocked', 'halfopen', 'lostack', 'malformed', 'pass']
+
+tests/crypto/device_roster.py
+PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
+
+node src/browser_crypto/tests/interop.mjs
+WASM/native MLS interoperability passed in both initiation and messaging directions
+
+tests/pwa/history_search_browser.py
+PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock
+
+cargo +1.94.1 test --offline --locked --manifest-path src/crypto_core/Cargo.toml
+28 passed; one operator snapshot test runs separately with the private_blobs fixture.
+
+cargo +1.100.0 test --offline --locked --manifest-path src/key_directory/Cargo.toml --all-targets
+33 passed. The two package_set tests were also rerun against the final native implementation.
+
+flutter test --no-pub --concurrency=2
+167 passed; 3 skipped. After the final held-message action change the focused timeline and draft suites passed 21 tests.
+flutter analyze --no-pub: No issues found.
+flutter test --no-pub tool/messenger_capture_test.dart: mobile Flutter host capture, 390x844 logical pixels, Russian, synthetic records.
+See held-message-390x844.png for the retained outgoing message and explicit draft action.
+
+tests/integration/private_blobs.py, same checkout (74b824b)
+Two Dart VMs resumed uploads and downloads after restart. A 4 MiB file and PNG survived server restart and pg_dump/restore. Original recipient decrypted the restored object. AT-006 disposable fixture checked the operator snapshot for all four client-side markers including the real media key. All three fixture tests passed.
+
+Limits: these results do not qualify independent directory witnesses, actual operator mobile networks,
+physical devices, cross-device backup recovery or the full release gates.
