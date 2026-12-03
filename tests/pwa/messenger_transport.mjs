@@ -438,6 +438,39 @@ const foregroundTexts = foregroundPeer.recipient.ctx.state().messenger.chats[for
 assert.deepEqual(foregroundTexts.map((row) => row.text),
   Array.from({length: 4}, (_, n) => "Foreground message " + n));
 
+// A server cursor can expire after restore. A truncated replay must not
+// authorize a send, including after a client restart between replay pages.
+const replayClient = foregroundPeer.recipient.ctx;
+const replayGroup = foregroundPeer.group;
+const retryId = await foregroundPeer.receive.send(replayGroup, "wait for complete history");
+const replayApi = replayClient.api;
+let truncate = true;
+replayClient.api = async (path, ...args) => {
+  if (!truncate || !path.startsWith("/v1/sync?")) return replayApi(path, ...args);
+  const cursor = new URL(path, "https://api.example").searchParams.get("cursor");
+  if (cursor === "4") throw Object.assign(new Error("expired"), {code: "INVALID_CURSOR"});
+  const page = await replayApi(path, ...args);
+  if (!cursor) return {...page, messages: page.messages.slice(0, 1), nextCursor: "1", hasMore: true};
+  return {...page, messages: [], nextCursor: cursor, hasMore: false};
+};
+await foregroundPeer.receive.tick();
+const replayed = createMessenger(replayClient);
+await assert.rejects(replayed.tick(), {code: "invalid-envelope"});
+assert(replayClient.state().messenger.outbox[retryId]);
+truncate = false;
+await replayed.tick();
+assert.equal(groups.get(replayGroup).rows.at(-1).clientMessageId, retryId);
+// A legacy vault has no sequence attached to its opaque cursor. Rebase once
+// and fail closed if the relay now reports an entirely empty conversation.
+await replayClient.update(draft => { delete draft.messenger.chats[replayGroup].cursorSequence; });
+replayClient.api = async (path, ...args) => {
+  if (!path.startsWith("/v1/sync?")) return replayApi(path, ...args);
+  assert.equal(new URL(path, "https://api.example").searchParams.get("cursor"), "");
+  return {conversationId: replayGroup, messages: [], nextCursor: "0", hasMore: false};
+};
+await assert.rejects(replayed.tick(), {code: "invalid-envelope"});
+replayClient.api = replayApi;
+
 // Restart during a failed upload. Just one later message can pass the oldest
 // sealed file, even across repeated sync cycles, until the upload resumes.
 const mediaPeer = await establishQueuePeer("media_peer");

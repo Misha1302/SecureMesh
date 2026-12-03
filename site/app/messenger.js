@@ -669,7 +669,10 @@ export function createMessenger(ctx) {
       if (processed?.epoch !== undefined) saved.epoch = processed.epoch;
       saved.envelopes[envelope.seq] = envelope;
       saved.seq = Math.max(saved.seq, envelope.seq);
-      if (nextCursor) saved.cursor = nextCursor;
+      if (nextCursor) {
+        saved.cursor = nextCursor;
+        saved.cursorSequence = envelope.seq;
+      }
     }
     if (previous) {
       requireValue(sameEnvelope(previous, envelope), "invalid-envelope", "A previously saved envelope changed");
@@ -698,8 +701,10 @@ export function createMessenger(ctx) {
   }
 
   async function pull(group, ownId) {
-    const { seq: initialSeq, cursor: savedCursor } = readChat(group);
-    let cursor = savedCursor;
+    const { seq: initialSeq, cursor: savedCursor, cursorSequence } = readChat(group);
+    // Older profiles only recorded the high-water mark. During replay the
+    // opaque cursor can precede it, so rebuild an unlabelled cursor once.
+    let cursor = Number.isSafeInteger(cursorSequence) ? savedCursor : "";
     let rebased = false;
     for (let index = 0; index < 2 && readChat(group).active !== false; index++) {
       ensureUsable(readChat(group));
@@ -715,8 +720,11 @@ export function createMessenger(ctx) {
       }
       requireValue(page?.conversationId === group && Array.isArray(page.messages) && page.messages.length <= pageSize &&
         typeof page.nextCursor === "string" && page.nextCursor.length > 0 && page.nextCursor.length <= 2048 &&
-        typeof page.hasMore === "boolean" && (!page.hasMore || page.messages.length > 0),
+        typeof page.hasMore === "boolean" && (!page.hasMore || (page.messages.length > 0 && page.nextCursor !== cursor)),
         "format", "Invalid conversation sync response");
+      const endSequence = page.messages.at(-1)?.serverSequence ?? (cursor ? cursorSequence : 0);
+      requireValue(page.hasMore || endSequence >= initialSeq, "invalid-envelope",
+        "Conversation sync ended before the previously saved history");
       let pageSequence = 0;
       for (const [offset, row] of page.messages.entries()) {
         requireValue(row.serverSequence > pageSequence, "invalid-envelope", "Messages are out of order");
