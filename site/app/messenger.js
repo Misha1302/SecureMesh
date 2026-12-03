@@ -730,6 +730,31 @@ export function createMessenger(ctx) {
     return { changed: false, hasMore: true };
   }
 
+  function sendBatch(chat, entries) {
+    const mediaIndex = entries.findIndex(queuedBlob);
+    const media = entries[mediaIndex];
+    const next = entries[mediaIndex + 1];
+    if (media && next && mediaIndex < 3 && !queuedBlob(next) &&
+        media.epoch === chat.epoch && next.epoch === chat.epoch) {
+      // Only the immediate outgoing successor can pass a stalled upload. Use
+      // the durable timeline so retries cannot slide the MLS ratchet window.
+      const index = chat.messages.findIndex((message) =>
+        message.direction === "outgoing" && message.id === media.id);
+      if (index >= 0) {
+        for (let i = index + 1; i < chat.messages.length; i++) {
+          const message = chat.messages[i];
+          if (message.direction !== "outgoing") continue;
+          if (message.id === next.id) {
+            entries[mediaIndex] = next;
+            entries[mediaIndex + 1] = media;
+          }
+          break;
+        }
+      }
+    }
+    return entries.slice(0, 3);
+  }
+
   async function cycle(forceDirectory) {
     if (performance.now() < rateLimitedUntil) throw rateLimitFailure;
     let failure;
@@ -788,8 +813,8 @@ export function createMessenger(ctx) {
       }
     }
     if (outboundCaughtUp && readChat(outbound).active !== false) {
-      // Oldest first so one failed send cannot be overtaken within this conversation.
-      for (const entry of pending.filter((row) => row.group === outbound).slice(0, 3)) {
+      const entries = pending.filter((row) => row.group === outbound);
+      for (const entry of sendBatch(readChat(outbound), entries)) {
         if (!await attempt(async () => { await flushOne(entry); return true; })) break;
       }
     }

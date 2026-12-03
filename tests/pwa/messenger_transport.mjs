@@ -364,6 +364,7 @@ await alice.ctx.run("queue", {group, id: photoId, blobId, text: "Фото", phot
   draft.messenger.outbox[photoId] = entry;
   draft.messenger.chats[group].messages.push({id: photoId, direction: "outgoing", text: "Фото"});
 });
+const urgentText = await restored.send(group, "text queued after an attachment");
 const queuedPhoto = structuredClone(alice.ctx.state().messenger.outbox[photoId]);
 const blobPath = `/v1/conversations/${group}/blobs/${blobId}`;
 let uploaded = 0;
@@ -380,7 +381,8 @@ alice.ctx.api = (path, data, method, guard) => {
 };
 await assert.rejects(restored.tick(), {code: "changed-key"});
 assert.equal(uploaded, 1);
-assert.equal(sendCalls.length, beforeDelay + 1); // Earlier text drained before the photo.
+assert.equal(sendCalls.at(-1).clientMessageId, urgentText);
+assert.equal(sendCalls.length, beforeDelay + 2);
 assert.deepEqual(alice.ctx.state().messenger.outbox[photoId], queuedPhoto);
 await restored.tick();
 assert.equal(uploaded, 1);
@@ -399,7 +401,7 @@ await alice.ctx.update((draft) => {
 await assert.rejects(restored.tick(), { code: "changed-key" });
 assert(alice.ctx.state().messenger.chats[group].bindingConflict);
 assert(alice.ctx.state().messenger.outbox[photoId]);
-assert.equal(sendCalls.length, beforeDelay + 1);
+assert.equal(sendCalls.length, beforeDelay + 2);
 
 // One recipient must still receive a queued message when the sender keeps
 // typing in a different chat before every delivery cycle.
@@ -435,6 +437,42 @@ await foregroundPeer.receive.tick();
 const foregroundTexts = foregroundPeer.recipient.ctx.state().messenger.chats[foregroundPeer.group].messages;
 assert.deepEqual(foregroundTexts.map((row) => row.text),
   Array.from({length: 4}, (_, n) => "Foreground message " + n));
+
+// Restart during a failed upload. Just one later message can pass the oldest
+// sealed file, even across repeated sync cycles, until the upload resumes.
+const mediaPeer = await establishQueuePeer("media_peer");
+sendFromBusy.select(mediaPeer.group);
+const fileId = await sendFromBusy.sendFile(mediaPeer.group, new File(["payload"], "media.txt"));
+const earlyText = await sendFromBusy.send(mediaPeer.group, "send before upload");
+const laterText = await sendFromBusy.send(mediaPeer.group, "keep ratchet window bounded");
+const mediaApi = busySender.ctx.api;
+let failUpload = true;
+let uploadedFile;
+busySender.ctx.api = (path, data, method, guard) => {
+  if (method === "PUT" && path.includes("/blobs/")) {
+    return guard(() => {
+      if (failUpload) throw new Error("upload interrupted");
+      uploadedFile = Buffer.from(data).toString("base64");
+    });
+  }
+  return mediaApi(path, data, method, guard);
+};
+const resumeMedia = createMessenger(busySender.ctx);
+for (let retry = 0; retry < 2; retry++) {
+  await assert.rejects(resumeMedia.tick(), /upload interrupted/);
+  assert.deepEqual(groups.get(mediaPeer.group).rows.map(row => row.clientMessageId), [earlyText]);
+}
+await mediaPeer.receive.tick();
+failUpload = false;
+await resumeMedia.tick();
+await mediaPeer.receive.tick();
+const arrival = mediaPeer.recipient.ctx.state().messenger.chats[mediaPeer.group].messages;
+assert.deepEqual(arrival.map(row => row.id), [earlyText, fileId, laterText]);
+const decryptedFile = await mediaPeer.recipient.ctx.run("attachment_open", {
+  group: mediaPeer.group, id: fileId, attachment: arrival[1].attachment, ciphertext: uploadedFile,
+});
+assert.equal(Buffer.from(decryptedFile.data, "base64").toString(), "payload");
+busySender.ctx.api = mediaApi;
 
 // Three persistently nonempty queues must each receive service within three
 // turns, regardless of insertion order. Reopen the scheduler from the stored
