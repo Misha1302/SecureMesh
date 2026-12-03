@@ -77,6 +77,9 @@ def check(devices):
                     dict(approver=peer.identity), dict(device=uid()),
                     dict(activation_signature=proof['grant_signature'])]:
         peer.call('roster_approve', reject=True, **(approval | changed))
+    # Offline content composed for the old pair cannot be silently released
+    # to the newly invited device when the approved roster transition arrives.
+    private_draft = peer.call('queue', group=group, id=uid(), text='for the original pair')
     peer.call('roster_approve', **approval)
     for changed in [dict(sender=candidate.identity), dict(kind=1), dict(epoch=2)]:
         peer.call('ingest', reject=True, **(transition | changed))
@@ -86,6 +89,13 @@ def check(devices):
     assert peer.call('cursor', group=group)['seq'] == 1
     assert peer.call('ingest', **transition)['event']['epoch'] == 2
     assert peer.call('ingest', **transition)['duplicate']
+
+    assert not peer.call('outbox', dispatch=True)['messages']
+    held = next(m for m in peer.call('timeline',group=group)['messages'] if m['id']==private_draft['id'])
+    assert held['status']=='held' and held['text']=='for the original pair'
+    assert not peer.call('outbox_pending')['pending']
+    peer.call('queue',group=group,id=uid(),text='reply',replyTo={'id':private_draft['id'],'sender':peer.identity},reject=True)
+    peer.call('dispatch_current', reject=True, **private_draft)
 
     join=dict(transition=added,confirmed=True,expected_members=[device.identity for device in devices])
     for changed in [dict(confirmed=False),dict(expected_members=[owner.identity,candidate.identity]),

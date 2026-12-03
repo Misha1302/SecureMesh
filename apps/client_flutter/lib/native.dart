@@ -1431,7 +1431,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (online && profile?['trustConfirmed'] == true) {
         unawaited(attachments?.resume(explicit: false, weak: lite));
       }
-      error = null;
+      error = progress.heldGroups.contains(profile?['group'])
+          ? tr(
+              'Некоторые сообщения остались на этом устройстве. Проверьте участников чата перед повторной отправкой.',
+              'Some messages are still on this device. Check the chat members before sending them again.',
+            )
+          : null;
     } catch (failure) {
       if (epoch != generation) return;
       online = false;
@@ -2916,6 +2921,28 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 messages: messages,
                 scroll: chatScroll,
                 replyPreview: replyPreview,
+                onCopyToDraft: sending || profile?['trustConfirmed'] != true
+                    ? null
+                    : (group, text) {
+                        if (profile?['group'] != group ||
+                            drafts?.readyFor(group) != true) {
+                          return;
+                        }
+                        if (drafts!.copyToEmptyDraft(group, text)) {
+                          composerFocus.requestFocus();
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'В поле сообщения уже есть черновик. Завершите его и попробуйте снова.',
+                                  'There is already a draft. Finish it before copying this message.',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      },
                 onRetryQueue: () => unawaited(pump()),
                 pin: pinnedMessage?['group'] == profile?['group']
                     ? pinnedMessage

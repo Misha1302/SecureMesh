@@ -536,6 +536,20 @@ void main() {
       return;
     }
     await save('conversation');
+    state.setState(() {
+      state.messages[7]['status'] = 'held';
+      state.messages[7]['group'] = groupId(0);
+    });
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(conversation[7].$2));
+    await tester.pumpAndSettle();
+    expect(find.text('Скопировать в черновик').hitTestable(), findsOneWidget);
+    expect(find.text('Повторить отправку очереди'), findsNothing);
+    expect(find.text('Ответить'), findsNothing);
+    await save('held-message');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    state.setState(() => state.messages[7]['status'] = 'delivered');
+    await tester.pumpAndSettle();
     if (env['MESH_CAPTURE_SECTIONS'] == '1') {
       await captureVideoStates(tester, save);
       await tester.longPress(find.text(conversation.last.$2));

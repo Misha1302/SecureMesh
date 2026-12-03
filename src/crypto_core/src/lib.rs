@@ -247,7 +247,7 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
     let sender = s(&req["replyTo"], "sender")?;
     uuid::Uuid::parse_str(id)?;
     let found: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM authored WHERE group_id=?1 AND id=?2 AND json_extract(event,'$.sender')=?3
+        "SELECT EXISTS(SELECT 1 FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=?1 AND a.id=?2 AND o.status<>'held' AND json_extract(a.event,'$.sender')=?3
          UNION ALL SELECT 1 FROM incoming WHERE group_id=?1 AND id=?2 AND json_extract(event,'$.sender')=?3)",
         params![group, id, sender], |r| r.get(0),
     )?;
@@ -800,15 +800,22 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 let mut process = req.clone();
                 process["op"] = json!("process");
                 let event = execute(db, p, &process)?;
-                if event["unchangedMembers"] == true {
-                    queued_epoch::record_update(
-                        db,
-                        gid,
-                        group.epoch().as_u64(),
-                        event["epoch"].as_u64().context("missing new epoch")?,
-                    )?;
-                }
-                if req["kind"].as_i64() == Some(1) {
+                if req["kind"].as_i64() == Some(3) {
+                    if event["unchangedMembers"] == true {
+                        queued_epoch::record_update(
+                            db,
+                            gid,
+                            group.epoch().as_u64(),
+                            event["epoch"].as_u64().context("missing new epoch")?,
+                        )?;
+                    } else {
+                        // Contiguous sync has reconciled every own write accepted
+                        // before this change. Preserve remaining texts locally.
+                        db.execute("UPDATE outgoing SET status='held' WHERE group_id=?1 AND status='queued'
+                            AND EXISTS (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)",
+                            [gid])?;
+                    }
+                } else {
                     ensure!(s(&event, "id")? == s(req, "id")?, "message id mismatch");
                 }
                 event
@@ -881,7 +888,8 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 values.push(serde_json::from_str::<Value>(&row.get::<_, String>(3)?)?);
             }
             if dispatch {
-                queued_epoch::refresh(db, p, &signer, &mut values)?;
+                let held = queued_epoch::refresh(db, p, &signer, &mut values)?;
+                return Ok(json!({"messages":values,"heldGroups":held}));
             }
             Ok(json!({"messages":values}))
         }

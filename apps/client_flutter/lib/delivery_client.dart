@@ -18,12 +18,15 @@ class DeliveryProgress {
     this.active = false,
     this.connected = false,
     this.weak = false,
+    this.heldGroups = const {},
+    this.onlyHeld = false,
   });
   final int sent, received, queued;
   final bool active;
-  final bool connected, weak;
+  final bool connected, weak, onlyHeld;
+  final Set<String> heldGroups;
   Duration get delay => Duration(
-    milliseconds: queued > 0
+    milliseconds: queued > 0 && !onlyHeld
         ? 50
         : active || sent > 0 || received > 0
         ? 250
@@ -53,6 +56,7 @@ class NativeDelivery {
   final Map<String, Future<void>> _sends = {};
   Future<void>? _pull;
   String? _lastListedGroup;
+  Set<String> _heldGroups = const {};
   final _syncedGeneration = <String, int>{};
   bool _ready(String group) =>
       _syncedGeneration[group] == transport.recoveryGeneration;
@@ -143,6 +147,8 @@ class NativeDelivery {
         received,
         remaining.length,
         active: recentlyActive || _pull != null || _sends.isNotEmpty,
+        heldGroups: _heldGroups,
+        onlyHeld: pending.isEmpty && _heldGroups.isNotEmpty,
         connected: _connected,
         weak: _weak,
       );
@@ -153,10 +159,13 @@ class NativeDelivery {
 
   Future<List> _outbox({bool dispatch = false}) async {
     try {
-      return (await crypto('outbox', {
-            if (dispatch) 'dispatch': true,
-          }))['messages']
-          as List;
+      final result = await crypto('outbox', {if (dispatch) 'dispatch': true});
+      if (dispatch) {
+        _heldGroups = (result['heldGroups'] as List? ?? const [])
+            .cast<String>()
+            .toSet();
+      }
+      return result['messages'] as List;
     } catch (error) {
       diagnostics.record(DeliveryEvent.outboxReadFailed, _failure(error));
       rethrow;

@@ -30,34 +30,39 @@ pub(super) fn refresh(
     db: &Connection,
     p: &Provider,
     signer: &SignatureKeyPair,
-    envelopes: &mut [Value],
-) -> Result<()> {
-    let mut spans = HashMap::new();
-    for envelope in envelopes {
+    envelopes: &mut Vec<Value>,
+) -> Result<std::collections::BTreeSet<String>> {
+    let mut groups = HashMap::new();
+    let mut held = std::collections::BTreeSet::new();
+    for mut envelope in std::mem::take(envelopes) {
         if envelope["kind"] != 1 {
+            envelopes.push(envelope);
             continue;
         }
-        let gid = s(envelope, "group")?.to_owned();
-        if !spans.contains_key(&gid) {
-            spans.insert(gid.clone(), span(db, &gid)?);
-        }
-        let Some((start, end)) = spans[&gid] else {
-            continue;
+        let gid = s(&envelope, "group")?.to_owned();
+        let entry = groups.entry(gid.clone());
+        let (group, span) = match entry {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert((load_group(p, &gid)?, span(db, &gid)?))
+            }
         };
         let epoch = envelope["epoch"].as_u64().context("missing epoch")?;
-        if !(start..end).contains(&epoch) {
+        let current = group.epoch().as_u64();
+        if group.is_active() && epoch == current {
+            envelopes.push(envelope);
             continue;
         }
-        let mut group = load_group(p, &gid)?;
-        if group.epoch().as_u64() != end
-            || !group.is_active()
+        if !group.is_active()
+            || !span.is_some_and(|(start, end)| end == current && (start..end).contains(&epoch))
             || group.pending_commit().is_some()
             || roster::reserved(db, &gid)?
         {
+            held.insert(gid);
             continue;
         }
-        check_group(db, &group)?;
-        let id = s(envelope, "id")?.to_owned();
+        check_group(db, group)?;
+        let id = s(&envelope, "id")?.to_owned();
         // Only ordinary locally authored messages have an authored record.
         let raw: Option<String> = db
             .query_row(
@@ -67,6 +72,7 @@ pub(super) fn refresh(
             )
             .optional()?;
         let Some(raw) = raw else {
+            held.insert(gid);
             continue;
         };
         let original: Value = serde_json::from_str(&raw)?;
@@ -85,11 +91,12 @@ pub(super) fn refresh(
         }
         let msg = group.create_message(p, signer, &serde_json::to_vec(&payload)?)?;
         envelope["ciphertext"] = json!(B64.encode(msg.tls_serialize_detached()?));
-        envelope["epoch"] = json!(end);
+        envelope["epoch"] = json!(current);
         db.execute(
             "UPDATE outgoing SET envelope=? WHERE group_id=? AND id=? AND status='queued'",
-            params![serde_json::to_string(envelope)?, gid, id],
+            params![serde_json::to_string(&envelope)?, gid, id],
         )?;
+        envelopes.push(envelope);
     }
-    Ok(())
+    Ok(held)
 }
