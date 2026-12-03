@@ -405,10 +405,30 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     store.accept_checkpoint_freshness(&policy, &observations)?;
     fresh(&policy, head, &p2)?;
     assert!(fresh(&other_policy, head, &p2).is_err());
-    // Reset only the disposable profile's local bookkeeping to make the failed
-    // roster check the sole operation capable of advancing its clock floor.
     let inspector = rusqlite::Connection::open(&path)?;
     inspector.pragma_update(None, "key", PASSWORD)?;
+    let foreign_vrf = SigningKey::from_bytes(&[55; 32]).verifying_key().to_bytes();
+    let foreign_policy = Policy::new([8; 32], foreign_vrf, public_keys)?;
+    assert!(
+        securemesh_key_directory::Client::from_pin(foreign_vrf, head)
+            .check_fresh_queued_dm_rosters(
+                &native,
+                &foreign_policy,
+                GROUP,
+                MSG,
+                (ACCOUNT, &p1),
+                (PEER, &p2)
+            )
+            .is_err()
+    );
+    let clocks: i64 =
+        inspector.query_row("SELECT COUNT(*) FROM kt_checkpoint_clock", [], |row| {
+            row.get(0)
+        })?;
+    assert_eq!(clocks, 1);
+
+    // Reset only the disposable profile's local bookkeeping to make the failed
+    // roster check the sole operation capable of advancing its clock floor.
     inspector.execute("UPDATE kt_checkpoint_clock SET local_time=1", [])?;
     inspector.execute("UPDATE kt_checkpoint_freshness SET local_time=1", [])?;
     assert!(fresh(&policy, head, &p1).is_err());
