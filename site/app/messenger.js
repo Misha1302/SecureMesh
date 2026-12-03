@@ -272,6 +272,7 @@ export function createMessenger(ctx) {
   function refresh() {
     if (performance.now() < rateLimitedUntil) return Promise.reject(rateLimitFailure);
     directoryRequest ??= fetchDirectory().catch((error) => {
+      directoryDue = 0;
       rememberRateLimit(error);
       throw error;
     }).finally(() => { directoryRequest = undefined; });
@@ -709,7 +710,7 @@ export function createMessenger(ctx) {
       }
       return { changed: pageSequence > initialSeq, hasMore: page.hasMore };
     }
-    return { changed: false, hasMore: false };
+    return { changed: false, hasMore: true };
   }
 
   async function cycle(forceDirectory) {
@@ -739,7 +740,7 @@ export function createMessenger(ctx) {
       previousAction = nextAfter(actionIds, previousAction);
       await attempt(pendingActions.get(previousAction));
     }
-    if (forceDirectory || performance.now() >= directoryDue) await attempt(refresh);
+    if (forceDirectory || performance.now() >= directoryDue) await refresh();
 
     const usable = Object.values(state().chats ?? {}).filter((chat) => (
       chat.active !== false && !chat.welcomePending && !chat.bindingConflict && !remoteBlocked.has(chat.id)
@@ -760,14 +761,16 @@ export function createMessenger(ctx) {
       backgroundDue = performance.now() + jitter(backgroundPullInterval);
     }
     let busy = pending.length > 0 || pendingActions.size > 2;
+    let outboundCaughtUp = false;
     if (foreground || background) {
       const ownId = await identity();
       for (const id of [foreground, background].filter(Boolean)) {
         const result = await attempt(() => pull(id, ownId));
+        if (id === outbound && result?.hasMore === false) outboundCaughtUp = true;
         if (result?.changed || result?.hasMore) busy = true;
       }
     }
-    if (outbound && readChat(outbound).active !== false) {
+    if (outboundCaughtUp && readChat(outbound).active !== false) {
       // Oldest first so one failed send cannot be overtaken within this conversation.
       for (const entry of pending.filter((row) => row.group === outbound).slice(0, 3)) {
         if (!await attempt(async () => { await flushOne(entry); return true; })) break;

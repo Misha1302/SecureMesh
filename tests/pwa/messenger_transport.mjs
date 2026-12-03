@@ -206,6 +206,19 @@ assert.deepEqual(bob.ctx.state().messenger.chats[group].messages, []);
 wrongSender = false;
 const second = await a.send(group, "second queue entry");
 const blockedRetry = structuredClone(alice.ctx.state().messenger.outbox[second]);
+// A failed directory refresh or incomplete foreground sync must keep the original outbox entry.
+const healthyApi = alice.ctx.api;
+for (const unavailable of ["/v1/conversations", "/v1/sync?"]) {
+  const count = sendCalls.length;
+  alice.ctx.api = async (path, ...args) => {
+    if (path.startsWith(unavailable)) throw new Error("temporarily unavailable");
+    return healthyApi(path, ...args);
+  };
+  await assert.rejects(reopened.tick(), /temporarily unavailable/);
+  assert.equal(sendCalls.length, count);
+  assert.deepEqual(alice.ctx.state().messenger.outbox[second], blockedRetry);
+}
+alice.ctx.api = healthyApi;
 const apiBeforeBlock = alice.ctx.api;
 alice.ctx.api = (path, ...args) => {
   if (path === "/v1/messages")
