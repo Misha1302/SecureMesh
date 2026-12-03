@@ -321,56 +321,94 @@ impl crate::Client {
         local: (&str, &[u8]),
         peer: (&str, &[u8]),
     ) -> Result<()> {
-        let local_account = canonical_id(local.0)?;
-        let peer_account = canonical_id(peer.0)?;
-        ensure!(
-            local_account != peer_account,
-            "distinct DM accounts required"
-        );
         native
             .with_queued_dispatch_snapshot(group_id, message_id, |db, snapshot| {
                 let device: String =
                     db.query_row("SELECT value FROM app_meta WHERE key='identity'", [], |r| {
                         r.get(0)
                     })?;
-                let owner = canonical_id(&device)?;
-                ensure!(
-                    Store::checkpoint_on(db, &device, &self.vrf_key)? == self.checkpoint,
-                    "stale directory checkpoint"
-                );
-                let local_roster = Store::roster_at(db, &device, self, local_account, local.1)?;
-                let peer_roster = Store::roster_at(db, &device, self, peer_account, peer.1)?;
-                ensure!(
-                    local_roster.active_devices().any(|(id, _)| id == owner),
-                    "local device absent from roster"
-                );
-                ensure!(
-                    peer_roster.active_device_count() > 0,
-                    "peer has no active devices"
-                );
-                let mut expected = BTreeMap::new();
-                let mut keys = BTreeSet::new();
-                for (id, key) in local_roster
-                    .active_devices()
-                    .chain(peer_roster.active_devices())
-                {
-                    ensure!(
-                        expected.insert(id, *key).is_none() && keys.insert(*key),
-                        "ambiguous device ownership"
-                    );
-                }
-                for member in &snapshot.members {
-                    let id = canonical_id(&member.device_id)?;
-                    ensure!(
-                        expected
-                            .remove(&id)
-                            .is_some_and(|key| key.as_slice() == member.signing_key),
-                        "MLS device differs from approved rosters"
-                    );
-                }
-                ensure!(expected.is_empty(), "MLS group is missing approved devices");
-                Ok(())
+                self.match_dm_members(db, snapshot, &device, local, peer)
             })
             .map_err(anyhow::Error::msg)
+    }
+
+    /// Revalidate the enrolled witness quorum and both rosters for this exact queued
+    /// envelope. Returns no ciphertext or durable permission to send after the lock.
+    pub fn check_fresh_queued_dm_rosters(
+        &self,
+        native: &securemesh_crypto::api::NativeClient,
+        policy: &crate::witness::Policy,
+        group_id: &str,
+        message_id: &str,
+        local: (&str, &[u8]),
+        peer: (&str, &[u8]),
+    ) -> Result<()> {
+        native
+            .with_queued_dispatch_snapshot(group_id, message_id, |db, snapshot| {
+                let device: String =
+                    db.query_row("SELECT value FROM app_meta WHERE key='identity'", [], |r| {
+                        r.get(0)
+                    })?;
+                let now = crate::witness::unix_time_seconds()?;
+                // Return the verdict after transaction commit. The only writes here
+                // are freshness bookkeeping, which must survive a rejected roster.
+                let verdict = Store::current_freshness_on(db, &device, &self.vrf_key, policy, now)
+                    .and_then(|_| self.match_dm_members(db, snapshot, &device, local, peer));
+                Ok(verdict)
+            })
+            .map_err(anyhow::Error::msg)?
+    }
+
+    fn match_dm_members(
+        &self,
+        db: &Connection,
+        snapshot: &securemesh_crypto::api::QueuedDispatchSnapshot,
+        device: &str,
+        local: (&str, &[u8]),
+        peer: (&str, &[u8]),
+    ) -> Result<()> {
+        let local_account = canonical_id(local.0)?;
+        let peer_account = canonical_id(peer.0)?;
+        ensure!(
+            local_account != peer_account,
+            "distinct DM accounts required"
+        );
+        let owner = canonical_id(device)?;
+        ensure!(
+            Store::checkpoint_on(db, device, &self.vrf_key)? == self.checkpoint,
+            "stale directory checkpoint"
+        );
+        let local_roster = Store::roster_at(db, device, self, local_account, local.1)?;
+        let peer_roster = Store::roster_at(db, device, self, peer_account, peer.1)?;
+        ensure!(
+            local_roster.active_devices().any(|(id, _)| id == owner),
+            "local device absent from roster"
+        );
+        ensure!(
+            peer_roster.active_device_count() > 0,
+            "peer has no active devices"
+        );
+        let mut expected = BTreeMap::new();
+        let mut keys = BTreeSet::new();
+        for (id, key) in local_roster
+            .active_devices()
+            .chain(peer_roster.active_devices())
+        {
+            ensure!(
+                expected.insert(id, *key).is_none() && keys.insert(*key),
+                "ambiguous device ownership"
+            );
+        }
+        for member in &snapshot.members {
+            let id = canonical_id(&member.device_id)?;
+            ensure!(
+                expected
+                    .remove(&id)
+                    .is_some_and(|key| key.as_slice() == member.signing_key),
+                "MLS device differs from approved rosters"
+            );
+        }
+        ensure!(expected.is_empty(), "MLS group is missing approved devices");
+        Ok(())
     }
 }

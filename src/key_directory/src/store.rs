@@ -201,7 +201,7 @@ impl Store {
     }
 }
 
-fn check_policy(tx: &Transaction<'_>, expected: Option<[u8; 32]>) -> Result<()> {
+fn check_policy(tx: &Connection, expected: Option<[u8; 32]>) -> Result<()> {
     let version: i64 = tx.query_row(
         "SELECT schema_version FROM kt_checkpoint WHERE slot=1",
         [],

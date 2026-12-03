@@ -369,6 +369,56 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     assert!(check(GROUP, MSG, head, (ACCOUNT, &p2), (PEER, &p1)).is_err());
     assert!(check("wrong-group", MSG, head, (ACCOUNT, &p1), (PEER, &p2)).is_err());
 
+    use securemesh_key_directory::witness::{Policy, Witness};
+    let keys = [1, 2, 3, 4].map(|i| SigningKey::from_bytes(&[i; 32]));
+    let public_keys = keys.each_ref().map(|k| k.verifying_key().to_bytes());
+    let policy = Policy::new([8; 32], vrf, public_keys)?;
+    let other_policy = Policy::new([9; 32], vrf, public_keys)?;
+    let fresh = |policy: &Policy, head, peer_proof: &[u8]| {
+        securemesh_key_directory::Client::from_pin(vrf, head).check_fresh_queued_dm_rosters(
+            &native,
+            policy,
+            GROUP,
+            MSG,
+            (ACCOUNT, &p1),
+            (PEER, peer_proof),
+        )
+    };
+    assert!(fresh(&policy, head, &p2).is_err());
+    store.enroll_witnesses(head, &policy)?;
+    let mut witnesses = Vec::new();
+    let mut observations = Vec::new();
+    for slot in 0..3u8 {
+        let w = Witness::provision(
+            &temp.path().join(format!("w{slot}")),
+            policy.clone(),
+            slot,
+            head,
+        )?;
+        observations.push(w.observe_current(&keys[usize::from(slot)])?);
+        witnesses.push(w);
+    }
+    assert!(store
+        .accept_checkpoint_freshness(&policy, &observations[..2])
+        .is_err());
+    assert!(fresh(&policy, head, &p2).is_err());
+    store.accept_checkpoint_freshness(&policy, &observations)?;
+    fresh(&policy, head, &p2)?;
+    assert!(fresh(&other_policy, head, &p2).is_err());
+    // Reset only the disposable profile's local bookkeeping to make the failed
+    // roster check the sole operation capable of advancing its clock floor.
+    let inspector = rusqlite::Connection::open(&path)?;
+    inspector.pragma_update(None, "key", PASSWORD)?;
+    inspector.execute("UPDATE kt_checkpoint_clock SET local_time=1", [])?;
+    inspector.execute("UPDATE kt_checkpoint_freshness SET local_time=1", [])?;
+    assert!(fresh(&policy, head, &p1).is_err());
+    let floor: i64 =
+        inspector.query_row("SELECT local_time FROM kt_checkpoint_clock", [], |row| {
+            row.get(0)
+        })?;
+    assert!(floor > 1);
+    fresh(&policy, head, &p2)?;
+
     let third_key = SigningKey::from_bytes(&[43; 32]).verifying_key().to_bytes();
     let expanded = Roster::new(
         PEER,
@@ -385,7 +435,14 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         root: next.hash(),
     };
     let consistency = encode_consistency(&tree.audit(head.epoch, next_head.epoch).await?)?;
-    store.advance(head, next_head, &consistency).await?;
+    let mut votes = Vec::new();
+    for (w, key) in witnesses.iter_mut().zip(&keys) {
+        votes.push(w.cosign(key, head, next_head, &consistency).await?);
+    }
+    store
+        .advance_witnessed(head, next_head, &consistency, &policy, &votes)
+        .await?;
+    assert!(fresh(&policy, head, &p2).is_err());
     let local_next = encode_lookup(&tree.lookup(a).await?.0)?;
     let peer_next = encode_lookup(&tree.lookup(b).await?.0)?;
     assert!(check(
