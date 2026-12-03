@@ -32,7 +32,12 @@ def csv_rows(path, fields):
         headers = reader.fieldnames or []
         if len(set(headers)) != len(headers) or not set(fields).issubset(headers):
             raise ValueError(f"{path.name}: missing or duplicate column")
-        return [tuple(row[f] for f in fields) for row in reader]
+        result = []
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"{path.name}:{reader.line_num}: incorrect number of columns")
+            result.append(tuple(row[f] for f in fields))
+        return result
 
 
 def compare_rows(source, working, fields):
