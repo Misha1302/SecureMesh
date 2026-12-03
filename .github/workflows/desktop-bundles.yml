@@ -105,9 +105,13 @@ jobs:
       - name: Preserve bundle permissions
         shell: bash
         working-directory: apps/client_flutter
-        run: tar -C 'build/${{ matrix.bundle }}' -czf 'securemesh-${{ matrix.target }}-x64.tar.gz' .
+        run: |
+          tar -C 'build/${{ matrix.bundle }}' -czf 'securemesh-${{ matrix.target }}-x64.tar.gz' .
+          if [[ "$RUNNER_OS" == Linux ]]; then git rev-parse HEAD > linux-checkout.txt; fi
       - uses: actions/upload-artifact@v4
         with:
           name: securemesh-${{ matrix.target }}-candidate
-          path: apps/client_flutter/securemesh-${{ matrix.target }}-x64.tar.gz
+          path: |
+            apps/client_flutter/securemesh-${{ matrix.target }}-x64.tar.gz
+            apps/client_flutter/linux-checkout.txt
           if-no-files-found: error

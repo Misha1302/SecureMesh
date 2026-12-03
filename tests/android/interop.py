@@ -82,6 +82,10 @@ def exchange(root, phase):
         'sourceCommit': subprocess.check_output(
             ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
     }
+    if 'LINUX_SOURCE_ARTIFACT' in os.environ:
+        evidence.update(linuxSourceRun=os.environ['LINUX_SOURCE_RUN'],
+                        linuxSourceArtifact=os.environ['LINUX_SOURCE_ARTIFACT'],
+                        linuxBundleSha256=os.environ['LINUX_BUNDLE_SHA256'])
     (report / 'interop.json').write_text(json.dumps(evidence, indent=2) + '\n')
     if phase == 'video':
         capture(root, report, peer, linux['session']['accessToken'], group, d, lambda: setup_android(phone))
