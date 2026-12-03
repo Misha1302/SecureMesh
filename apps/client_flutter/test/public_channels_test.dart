@@ -186,6 +186,21 @@ void main() {
         'Hello!',
       );
       await tester.tap(find.text('Publish'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Publish to “Bulletin”?'), findsOneWidget);
+      expect(
+        find.text('All SecureMesh users and the server can read this post.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(ids, isEmpty);
+      expect(find.text('Hello!'), findsOneWidget);
+      await tester.tap(find.text('Publish'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.widgetWithText(FilledButton, 'Publish').last);
       await tester.pumpAndSettle();
       expect(find.textContaining('Check the connection'), findsOneWidget);
       await tester.tap(find.text('Publish'));

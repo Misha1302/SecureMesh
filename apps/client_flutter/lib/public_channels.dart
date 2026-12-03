@@ -33,6 +33,7 @@ class _PublicChannelsState extends State<PublicChannels> {
   int? feedCursor;
   String activeQuery = '';
   bool restricted = false;
+  bool audienceConfirmed = false;
   String? inviteNote;
   bool mine = false, creating = false, busy = false, aggregate = false;
   String? createId, creationKey, postId, postKey;
@@ -167,6 +168,7 @@ class _PublicChannelsState extends State<PublicChannels> {
 
   Future<void> open(Map target) async {
     room = Map.of(target);
+    audienceConfirmed = false;
     inviteName.clear();
     inviteNote = null;
     posts = [];
@@ -331,6 +333,26 @@ class _PublicChannelsState extends State<PublicChannels> {
   Future<void> publish() async {
     final body = post.text.trim();
     if (body.isEmpty) return;
+    if (!audienceConfirmed) {
+      final destination = room!;
+      final name = destination['title'];
+      final audience = destination['inviteOnly'] == true
+          ? tr(
+              'Публикацию смогут прочитать подписчики канала и сервер.',
+              'Channel subscribers and the server can read this post.',
+            )
+          : tr(
+              'Публикацию смогут прочитать все пользователи SecureMesh и сервер.',
+              'All SecureMesh users and the server can read this post.',
+            );
+      final approved = await confirm(
+        tr('Опубликовать в «$name»?', 'Publish to “$name”?'),
+        detail: audience,
+        positive: tr('Опубликовать', 'Publish'),
+      );
+      if (!mounted || !approved || !identical(room, destination)) return;
+      audienceConfirmed = true;
+    }
     if (postId == null || postKey != body) {
       postId = newUuid();
       postKey = body;
@@ -345,11 +367,16 @@ class _PublicChannelsState extends State<PublicChannels> {
     await feed();
   }
 
-  Future<bool> confirm(String question, {String? positive}) async =>
+  Future<bool> confirm(
+    String question, {
+    String? positive,
+    String? detail,
+  }) async =>
       await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(question),
+          content: detail == null ? null : Text(detail),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
