@@ -15,6 +15,24 @@ public sealed record ProcessedAckRequest(Guid ConversationId, long Sequence);
 public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protection)
 {
     private readonly IDataProtector cursorProtector=protection.CreateProtector("SecureMesh.device-conversation-cursor.v1");
+    // The caller holds the conversation row lock through commit.
+    internal static async Task RequireWritableRoster(NpgsqlConnection c, Guid group, CancellationToken ct)
+    {
+        await ConversationMessageBlocks.RequireOpen(c,group,ct);
+        // Revocation does not remove an MLS leaf. Serialize acceptance with device
+        // revocation so no new envelope can be saved for a known stale roster.
+        await using(var cmd=Sql.Cmd(c,"""
+            SELECT d.trusted, d.revoked FROM conversation_devices m JOIN devices d ON d.id=m.device_id
+            WHERE m.conversation_id=$1 ORDER BY d.id FOR SHARE OF d
+            """,group))
+        await using(var reader=await cmd.ExecuteReaderAsync(ct))
+        {
+            while(await reader.ReadAsync(ct))
+                if(!reader.GetBoolean(0) || reader.GetBoolean(1))
+                    throw new ApiError(409,"MLS_ROSTER_REKEY_REQUIRED");
+        }
+    }
+
     public async Task<Saved> Send(Actor actor, SendRequest input, CancellationToken ct=default)
     {
         if(input.ConversationId==Guid.Empty || input.ClientMessageId==Guid.Empty || input.MlsEpoch<0 || input.EnvelopeKind is <1 or >4 || input.Ciphertext.Length is <1 or >32768)
@@ -46,19 +64,7 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         }
         if(existing is not null) {await tx.CommitAsync(ct); return existing;}
         if(removed) throw new ApiError(409,"CONVERSATION_READ_ONLY");
-        await ConversationMessageBlocks.RequireOpen(c,input.ConversationId,ct);
-        // Revocation does not remove an MLS leaf. Serialize acceptance with device
-        // revocation so no new envelope can be saved for a known stale roster.
-        await using(var cmd=Sql.Cmd(c,"""
-            SELECT d.trusted, d.revoked FROM conversation_devices m JOIN devices d ON d.id=m.device_id
-            WHERE m.conversation_id=$1 ORDER BY d.id FOR SHARE OF d
-            """,input.ConversationId))
-        await using(var reader=await cmd.ExecuteReaderAsync(ct))
-        {
-            while(await reader.ReadAsync(ct))
-                if(!reader.GetBoolean(0) || reader.GetBoolean(1))
-                    throw new ApiError(409,"MLS_ROSTER_REKEY_REQUIRED");
-        }
+        await RequireWritableRoster(c, input.ConversationId, ct);
         if(input.MlsEpoch!=epoch) throw new ApiError(409,"MLS_EPOCH_CONFLICT");
         seq=checked(seq+1);
         var id=Guid.NewGuid();

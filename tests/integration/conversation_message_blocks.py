@@ -145,6 +145,10 @@ def run(pre_block):
         d.request(f'/v1/devices/{a.identity}', token=at, method='DELETE', expected=204)
         d.request(f'/v1/sync?conversationId={group}', token=at, expected=401)
         assert not d.request(route, token=bt, method='DELETE')['paused']
+        revoked_peer_upload = f'/v1/conversations/{group}/blobs/{uuid.uuid4()}'
+        assert json.loads(blob(revoked_peer_upload, bt, 'PUT', 409, payload))['code'] == 'MLS_ROSTER_REKEY_REQUIRED'
+        assert json.loads(blob(revoked_peer_upload + '/parts?offset=0', bt, 'PUT', 409,
+                               payload[:CHUNK], extra=headers))['code'] == 'MLS_ROSTER_REKEY_REQUIRED'
         after_revoke = queue(b, 'Must remain queued until a safe roster is available')
         assert d.request(messages, d.envelope(after_revoke, group), token=bt, expected=409)['code'] == 'MLS_ROSTER_REKEY_REQUIRED'
         assert scalar(db, f"SELECT next_seq,epoch FROM conversations WHERE id='{group}'") == '3|1'

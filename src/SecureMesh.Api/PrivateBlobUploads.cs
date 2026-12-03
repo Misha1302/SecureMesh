@@ -127,7 +127,7 @@ public static partial class PrivateBlobs
                     throw new ApiError(409, "BLOB_PART_CONFLICT");
                 return Ack(next, upload.Complete, digest);
             }
-            await ConversationMessageBlocks.RequireOpen(c, group, ct);
+            await Delivery.RequireWritableRoster(c, group, ct);
             if (upload is null)
             {
                 await Reserve(c, actor.UserId, size, ct);
