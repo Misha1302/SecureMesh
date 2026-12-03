@@ -10,6 +10,11 @@ typedef CryptoCommand = Future<Map<String, dynamic>> Function(
   Map<String, dynamic>,
 ]);
 
+// A transport generation change invalidates writes scheduled before reconnection.
+class _GroupNeedsSync implements Exception {
+  const _GroupNeedsSync();
+}
+
 class DeliveryProgress {
   DeliveryProgress(
     this.sent,
@@ -199,6 +204,7 @@ class NativeDelivery {
   }
 
   void _startSend(String key, Map<String, dynamic> message) {
+    final generation = transport.recoveryGeneration;
     diagnostics.record(DeliveryEvent.sendStarted);
     _sends[key] =
         () async {
@@ -207,10 +213,18 @@ class NativeDelivery {
                 message,
                 beforeWrite: () async {
                   if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
+                  final group = message['group'] as String;
+                  if (generation != transport.recoveryGeneration) {
+                    throw const _GroupNeedsSync();
+                  }
                   final verdict = await crypto('dispatch_current', message);
-                  if (_closed ||
-                      !_ready(message['group'] as String) ||
-                      verdict['current'] != true) {
+                  if (_closed || verdict['current'] != true) {
+                    throw StateError('DELIVERY_NOT_AVAILABLE');
+                  }
+                  if (generation != transport.recoveryGeneration) {
+                    throw const _GroupNeedsSync();
+                  }
+                  if (!_ready(group)) {
                     throw StateError('DELIVERY_NOT_AVAILABLE');
                   }
                 },
@@ -231,10 +245,10 @@ class NativeDelivery {
               diagnostics.record(DeliveryEvent.outboxCommitted);
               _sent++;
             }()
-            .catchError(
-              (Object error, StackTrace stack) =>
-                  _rememberError(DeliveryEvent.sendFailed, error, stack),
-            )
+            .catchError((Object error, StackTrace stack) {
+              if (error is _GroupNeedsSync) return;
+              _rememberError(DeliveryEvent.sendFailed, error, stack);
+            })
             .whenComplete(() {
               _sends.remove(key);
             });

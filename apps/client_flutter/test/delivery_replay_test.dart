@@ -97,6 +97,63 @@ class Inbox {
 }
 
 void main() {
+  for (final throwFromCrypto in [false, true]) {
+    test(
+      'an invalid dispatch verdict still surfaces (throw=$throwFromCrypto)',
+      () async {
+        final relay = ReplayRelay();
+        final inbox = Inbox('', 0, hasReceived: false);
+        final client = NativeDelivery(
+          transport: relay,
+          crypto: (op, [args = const {}]) async {
+            if (op == 'dispatch_current') {
+              if (throwFromCrypto) throw FormatException('invalid envelope');
+              return {'current': false};
+            }
+            return inbox.crypto(op, args);
+          },
+        );
+        addTearDown(client.close);
+        await client.tick('g');
+        await client.tick('g');
+        await expectLater(
+          client.tick('g'),
+          throwsA(throwFromCrypto ? isA<FormatException>() : isA<StateError>()),
+        );
+        expect(inbox.queued, true);
+        expect(relay.sends, 0);
+      },
+    );
+  }
+
+  test('a generation change during the write guard requires fresh sync before retry', () async {
+    final relay = ReplayRelay();
+    final inbox = Inbox('', 0, hasReceived: false);
+    var interrupt = true;
+    final client = NativeDelivery(
+      transport: relay,
+      crypto: (op, [args = const {}]) async {
+        final verdict = await inbox.crypto(op, args);
+        if (op == 'dispatch_current' && interrupt) {
+          relay.recoveryGeneration++;
+          interrupt = false;
+        }
+        return verdict;
+      },
+    );
+    addTearDown(client.close);
+    await client.tick('g');
+    await client.tick('g');
+    expect(inbox.queued, true);
+    expect(relay.sends, 0);
+    for (var i = 0; i < 5 && inbox.queued; i++) {
+      await client.tick('g');
+    }
+    expect(relay.requests.length, greaterThan(1));
+    expect(inbox.queued, false);
+    expect(relay.sends, 1);
+  });
+
   test(
     'an unproven old cursor cannot authorize an empty or truncated relay tail',
     () async {
