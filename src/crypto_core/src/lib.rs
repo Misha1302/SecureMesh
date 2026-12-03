@@ -255,6 +255,24 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
     Ok(Some(json!({"id":id,"sender":sender})))
 }
 
+// Keep the wire cursor readable by older clients. If an older writer later
+// moves it, the saved sequence/token pair stops matching automatically.
+fn save_delivery_cursor(db: &Connection, group: &str, seq: i64, cursor: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO local_cursors VALUES(?,?,?) ON CONFLICT(group_id)
+         DO UPDATE SET seq=excluded.seq,cursor=excluded.cursor",
+        params![group, seq, cursor],
+    )?;
+    if !cursor.is_empty() {
+        set_meta(
+            db,
+            &format!("verified-delivery-cursor:{group}"),
+            &format!("{seq}:{cursor}"),
+        )?;
+    }
+    Ok(())
+}
+
 fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let op = s(req, "op")?;
     if op == "init" {
@@ -750,10 +768,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 }
                 ensure!(old == envelope, "sequence payload changed");
                 if let Some(cursor) = req["cursor"].as_str().filter(|value| !value.is_empty()) {
-                    db.execute(
-                        "UPDATE local_cursors SET cursor=? WHERE group_id=?",
-                        params![cursor, gid],
-                    )?;
+                    if seq == last {
+                        save_delivery_cursor(db, gid, seq, cursor)?;
+                    }
                 }
                 return Ok(json!({"duplicate":true,"seq":last}));
             }
@@ -824,21 +841,26 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 "INSERT INTO received VALUES(?,?,?)",
                 params![gid, seq, canonical],
             )?;
-            db.execute("INSERT INTO local_cursors VALUES(?,?,?) ON CONFLICT(group_id) DO UPDATE SET seq=excluded.seq,cursor=excluded.cursor",params![gid,seq,req["cursor"].as_str().unwrap_or("")])?;
+            save_delivery_cursor(db, gid, seq, req["cursor"].as_str().unwrap_or(""))?;
             Ok(json!({"event":result,"seq":seq}))
         }
         "cursor" => {
-            let value: Option<(i64, String, bool)> = db
+            let value: Option<(i64, String, bool, bool)> = db
                 .query_row(
                     "SELECT c.seq,c.cursor,EXISTS(
                         SELECT 1 FROM received r WHERE r.group_id=c.group_id AND r.seq=c.seq
+                     ),EXISTS(
+                        SELECT 1 FROM app_meta m WHERE m.key='verified-delivery-cursor:' || c.group_id
+                        AND m.value=c.seq || ':' || c.cursor
                      ) FROM local_cursors c WHERE c.group_id=?",
                     [s(req, "group")?],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
-            let (seq, cursor, has_received) = value.unwrap_or_default();
-            Ok(json!({"seq":seq,"cursor":cursor,"hasReceived":has_received}))
+            let (seq, cursor, has_received, verified) = value.unwrap_or_default();
+            Ok(
+                json!({"seq":seq,"cursor":cursor,"hasReceived":has_received,"cursorVerified":verified}),
+            )
         }
         "dispatch_current" => {
             let group_id = s(req, "group")?;

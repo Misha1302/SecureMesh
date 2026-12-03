@@ -255,6 +255,10 @@ class NativeDelivery {
     final checkpoint = await crypto('cursor', {'group': group});
     var savedSequence = checkpoint['seq'] as int;
     final savedCursor = checkpoint['cursor'] as String;
+    var needsCursorProof =
+        savedCursor.isNotEmpty &&
+        checkpoint['hasReceived'] == true &&
+        checkpoint['cursorVerified'] != true;
     if (savedCursor.isEmpty && checkpoint['hasReceived'] == true) {
       _replayCursor.putIfAbsent(group, () => '');
     }
@@ -279,6 +283,15 @@ class NativeDelivery {
       }
       if (_closed) return;
       final messages = page['messages'] as List;
+      if (messages.isEmpty &&
+          needsCursorProof &&
+          !_replayCursor.containsKey(group)) {
+        // Older versions could persist a valid opaque token from a duplicate
+        // page below the inbox sequence. An empty page cannot bind that token.
+        _syncedGeneration.remove(group);
+        cursor = _replayCursor[group] = '';
+        continue;
+      }
       final lastSequence = messages.isEmpty
           ? 0
           : messages.last['serverSequence'] as int;
@@ -286,6 +299,7 @@ class NativeDelivery {
           lastSequence < savedSequence &&
           (_replayCursor.containsKey(group) || messages.isNotEmpty);
       if (behindCheckpoint && page['hasMore'] != true) {
+        _syncedGeneration.remove(group);
         _replayCursor[group] = '';
         throw ApiFailure(502, 'INCOMPLETE_SYNC_REPLAY');
       }
@@ -351,6 +365,7 @@ class NativeDelivery {
         _replayCursor[group] = cursor;
         continue;
       }
+      needsCursorProof = false;
       _replayCursor.remove(group);
       if (lastSequence > savedSequence) savedSequence = lastSequence;
       final processed = page['peerProcessedSequence'];

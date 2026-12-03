@@ -50,17 +50,22 @@ class ReplayRelay implements MeshTransport {
 }
 
 class Inbox {
-  Inbox(this.cursor, this.seq, {this.hasReceived = true});
+  Inbox(this.cursor, this.seq, {this.hasReceived = true, this.verified = true});
   String cursor;
   int seq;
-  bool hasReceived, queued = true;
+  bool hasReceived, verified, queued = true;
   Future<Map<String, dynamic>> crypto(
     String op, [
     Map<String, dynamic> args = const {},
   ]) async {
     switch (op) {
       case 'cursor':
-        return {'cursor': cursor, 'seq': seq, 'hasReceived': hasReceived};
+        return {
+          'cursor': cursor,
+          'seq': seq,
+          'hasReceived': hasReceived,
+          'cursorVerified': verified,
+        };
       case 'outbox':
         return {
           'messages': [
@@ -80,6 +85,7 @@ class Inbox {
         if (!duplicate) expect(next, seq + 1);
         if (!duplicate || args['cursor'] != '') {
           cursor = args['cursor'] as String;
+          verified = cursor.isNotEmpty;
         }
         if (!duplicate) seq = next;
         hasReceived = true;
@@ -91,6 +97,27 @@ class Inbox {
 }
 
 void main() {
+  test(
+    'an unproven old cursor cannot authorize an empty or truncated relay tail',
+    () async {
+      final relay = ReplayRelay()..tail = 2;
+      final inbox = Inbox('2', 4, verified: false);
+      final client = NativeDelivery(crypto: inbox.crypto, transport: relay);
+      addTearDown(client.close);
+      await client.tick('g');
+      await expectLater(client.tick('g'), throwsA(isA<ApiFailure>()));
+      expect(relay.requests, ['2', '', '1']);
+      expect(relay.sends, 0);
+      expect(relay.receipts, isEmpty);
+      relay.tail = 4;
+      await client.tick('g');
+      expect(inbox.cursor, '4');
+      expect(inbox.verified, true);
+      await client.tick('g');
+      expect(relay.sends, 1);
+      expect(relay.requests.last, '4');
+    },
+  );
   for (final tail in [0, 2]) {
     test(
       'terminal replay at $tail below saved sequence keeps the outbox closed',

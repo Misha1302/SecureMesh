@@ -63,6 +63,7 @@ void main() {
     });
     await receiver('join', {...group, 'welcome': added['welcome']});
     expect((await receiver('cursor', group))['hasReceived'], false);
+    late Map<String, dynamic> earlier;
     for (var seq = 1; seq <= 13; seq++) {
       final id = '00000000-0000-4000-8000-${seq.toString().padLeft(12, '0')}';
       final envelope = await sender('queue', {
@@ -70,6 +71,9 @@ void main() {
         'id': id,
         'text': 'message $seq',
       });
+      if (seq == 3) {
+        earlier = {...envelope, 'sender': 'a', 'seq': seq, 'cursor': '3'};
+      }
       await receiver('ingest', {
         ...envelope,
         'sender': 'a',
@@ -94,14 +98,39 @@ void main() {
     expect(relay.receipts, isEmpty);
     client.close();
     b.dispose();
+    final earlierBinary =
+        Platform.environment['SECUREMESH_PREVIOUS_CRYPTO_BIN'];
+    if (earlierBinary != null) {
+      // Reproduce the old durable state using its original SQLCipher writer.
+      final old = await Process.start(earlierBinary, [
+        '${directory.path}/b.db',
+      ]);
+      old.stdin.write(
+        jsonEncode({
+          'op': 'ingest',
+          ...earlier,
+          'passphrase': 'fixture-only-passphrase',
+        }),
+      );
+      await old.stdin.close();
+      final response = jsonDecode(
+        await old.stdout.transform(utf8.decoder).join(),
+      );
+      expect(await old.exitCode, 0);
+      expect(response['duplicate'], true);
+    }
     b = await open('b');
     receiver = commands(b);
     client = NativeDelivery(crypto: receiver, transport: relay);
+    final reopened = await receiver('cursor', group);
+    expect(reopened['seq'], 13);
+    expect(reopened['cursor'], earlierBinary == null ? 'expired' : '3');
+    expect(reopened['cursorVerified'], earlierBinary == null);
     relay.tail = 3;
     await client.tick('g');
     await expectLater(client.tick('g'), throwsA(isA<ApiFailure>()));
     expect(relay.sends, 0);
-    expect((await receiver('cursor', group))['cursor'], 'expired');
+    expect((await receiver('cursor', group))['cursor'], reopened['cursor']);
     relay.tail = 13;
     await client.tick('g');
     await client.tick('g');
