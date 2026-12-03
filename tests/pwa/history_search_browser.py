@@ -101,12 +101,11 @@ def exercise(root, origin, port, pin):
                     # Offline polling can report a problem after the first layout pass.
                     expect(page.locator("#notice")).to_contain_text("Нет соединения", timeout=25_000)
                     # Different system font metrics change wrapping at this viewport.
-                    for family in ("", "DejaVu Sans, sans-serif"):
+                    for family in ("", "DejaVu Sans, sans-serif", "DejaVu Serif, serif"):
                         page.evaluate("family => document.documentElement.style.fontFamily = family", family)
                         height = page.locator("#timeline").evaluate("el => el.getBoundingClientRect().height")
                         assert height >= 320, f"390×844 chat search ({family or 'default'}): {height}px"
                         expect(page.locator("#notice")).to_be_in_viewport(ratio=1)
-                        query.scroll_into_view_if_needed()
                         expect(query).to_be_in_viewport(ratio=1)
                         expect(page.locator("#compose button")).to_be_in_viewport(ratio=1)
                     page.evaluate("document.documentElement.style.removeProperty('font-family')")
