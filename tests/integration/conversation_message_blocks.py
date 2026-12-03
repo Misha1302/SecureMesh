@@ -38,7 +38,11 @@ def run(pre_block):
         saved = d.request(messages, d.envelope(first, group), token=at)
         assert saved['durable'] and saved['serverSequence'] == 1
         assert d.request(route, token=bt) == {'blockedByYou': False, 'paused': False}
-        d.request(route, token=ot, method='PUT', expected=404)
+        missing = f'/v1/conversations/{uuid.uuid4()}/message-block'
+        for method in ('GET', 'PUT', 'DELETE'):
+            denied = d.request(route, token=ot, method=method, expected=404)
+            assert denied == d.request(missing, token=ot, method=method, expected=404)
+            assert denied == {'code': 'MESSAGE_BLOCK_UNAVAILABLE'}
         d.request(route, method='PUT', expected=401)
 
         # Start an attachment, then pause delivery before its final chunk.
@@ -55,8 +59,10 @@ def run(pre_block):
         # Both observed requests begin before the artificial lock is released.
         with ThreadPoolExecutor(max_workers=2) as pool:
             with hold_row(db, f"SELECT id FROM conversations WHERE id='{group}' FOR UPDATE"):
+                # A nonmember's access decision is independent of the member's held row.
+                assert d.request(route, token=ot, expected=404) == {'code': 'MESSAGE_BLOCK_UNAVAILABLE'}
                 blocking = pool.submit(d.request, route, token=bt, method='PUT')
-                wait_for(db, "wait_event_type='Lock' AND query LIKE 'SELECT account_removed FROM conversations WHERE id=$1 FOR UPDATE%'")
+                wait_for(db, "wait_event_type='Lock' AND query LIKE 'SELECT c.account_removed FROM conversations c%FOR UPDATE OF c%'")
                 late = pool.submit(d.request, messages, d.envelope(pending, group), token=at, expected=409)
                 wait_for(db, "wait_event_type='Lock' AND query LIKE 'SELECT epoch,next_seq,account_removed FROM conversations%'")
             assert blocking.result(timeout=10) == {'blockedByYou': True, 'paused': True}
