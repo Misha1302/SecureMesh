@@ -52,6 +52,17 @@ class OutageCoordination(unittest.TestCase):
             self.assertGreaterEqual(result['minimum_blackout_seconds'], 60)
             self.assertEqual(result['blocked_qdiscs'], {'netem-a': 'netem-a: 100%', 'netem-b': 'netem-b: 100%'})
 
+    def test_service_fault_rejects_non_trial_and_different_trial_before_touching_services(self):
+        own = 'securemesh_test_' + '1' * 32
+        server = Mock(database=own)
+        postgres = Mock()
+        for other in ['postgres', 'securemesh_test_' + '2' * 32]:
+            with self.subTest(database=other), self.assertRaises(ValueError):
+                with native_run.service_outage(server, postgres, other):
+                    self.fail('Should reject before starting the fault')
+        self.assertEqual(server.mock_calls, [])
+        postgres.assert_not_called()
+
     def test_stops_waiting_when_child_has_exited(self):
         with tempfile.TemporaryDirectory() as tmp:
             process = Mock()
