@@ -53,6 +53,9 @@ class NativeDelivery {
   final Map<String, Future<void>> _sends = {};
   Future<void>? _pull;
   String? _lastListedGroup;
+  final _syncedGeneration = <String, int>{};
+  bool _ready(String group) =>
+      _syncedGeneration[group] == transport.recoveryGeneration;
   Object? _error;
   StackTrace? _errorStack;
   int _sent = 0, _received = 0;
@@ -83,9 +86,15 @@ class NativeDelivery {
       // Refill available write slots independently of a slow sync or another
       // write's ACK. Waiting for a whole batch makes one TCP retransmission
       // stall all future writes and builds an unbounded queue on 2G.
+      final waiting = <String>{};
       for (final raw in pending) {
         final message = Map<String, dynamic>.from(raw as Map);
-        final key = '${message['group']}/${message['id']}';
+        final destination = message['group'] as String;
+        if (!_ready(destination)) {
+          waiting.add(destination);
+          continue;
+        }
+        final key = '$destination/${message['id']}';
         // Control epochs remain serial barriers. Never overtake earlier
         // application writes, including ones still awaiting durable ACKs.
         if (message['kind'] != 1) {
@@ -97,17 +106,19 @@ class NativeDelivery {
         _startSend(key, message);
       }
       if (_pull == null) {
-        var next = group;
-        if (listedGroups.isNotEmpty) {
-          final previous = listedGroups.indexOf(_lastListedGroup ?? '');
-          next = listedGroups[(previous + 1) % listedGroups.length];
-          _lastListedGroup = next;
-        }
+        final candidates = {
+          ...listedGroups,
+          if (listedGroups.isEmpty) group,
+          ...waiting,
+        }.toList();
+        final previous = candidates.indexOf(_lastListedGroup ?? '');
+        final next = candidates[(previous + 1) % candidates.length];
+        _lastListedGroup = next;
         _pull = _pullMessages(next)
-            .catchError(
-              (Object error, StackTrace stack) =>
-                  _rememberError(DeliveryEvent.syncFailed, error, stack),
-            )
+            .catchError((Object error, StackTrace stack) {
+              _syncedGeneration.remove(next);
+              _rememberError(DeliveryEvent.syncFailed, error, stack);
+            })
             .whenComplete(() => _pull = null);
       }
       await Future.any<void>([
@@ -173,7 +184,18 @@ class NativeDelivery {
     _sends[key] =
         () async {
               final elapsed = Stopwatch()..start();
-              final ack = await transport.send(message);
+              final ack = await transport.send(
+                message,
+                beforeWrite: () async {
+                  if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
+                  final verdict = await crypto('dispatch_current', message);
+                  if (_closed ||
+                      !_ready(message['group'] as String) ||
+                      verdict['current'] != true) {
+                    throw StateError('DELIVERY_NOT_AVAILABLE');
+                  }
+                },
+              );
               if (_closed) {
                 return; // durable ciphertext remains retryable after reopen.
               }
@@ -222,6 +244,7 @@ class NativeDelivery {
     if (_closed) return;
     for (var pages = 0; pages < 10 && !_closed; pages++) {
       Map<String, dynamic> page;
+      final receivedGeneration = transport.recoveryGeneration;
       try {
         final elapsed = Stopwatch()..start();
         page = await transport.sync(group, cursor);
@@ -230,6 +253,7 @@ class NativeDelivery {
       } on ApiFailure catch (failure) {
         if (failure.code == 'INVALID_CURSOR' && cursor.isNotEmpty) {
           diagnostics.record(DeliveryEvent.cursorRestarted);
+          _syncedGeneration.remove(group);
           cursor = '';
           continue;
         }
@@ -237,6 +261,10 @@ class NativeDelivery {
       }
       if (_closed) return;
       final messages = page['messages'] as List;
+      if (page['hasMore'] == true ||
+          messages.any((m) => m['envelopeKind'] == 3)) {
+        _syncedGeneration.remove(group);
+      }
       for (var i = 0; i < messages.length; i++) {
         if (_closed) return;
         final message = messages[i] as Map;
@@ -295,7 +323,10 @@ class NativeDelivery {
       }
       _received += messages.length;
       cursor = page['nextCursor'] as String;
-      if (page['hasMore'] != true) break;
+      if (page['hasMore'] != true) {
+        _syncedGeneration[group] = receivedGeneration;
+        break;
+      }
     }
     if (_closed) return;
     final seq = (await crypto('cursor', {'group': group}))['seq'] as int;

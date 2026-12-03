@@ -5,6 +5,8 @@ import 'package:securemesh_client/delivery_client.dart';
 import 'package:securemesh_client/transport.dart';
 
 class _Relay implements MeshTransport {
+  @override
+  int recoveryGeneration = 0;
   final pulled = <String>[];
   final sent = <String>[];
 
@@ -19,7 +21,11 @@ class _Relay implements MeshTransport {
   }
 
   @override
-  Future<Map<String, dynamic>> send(Map<String, dynamic> message) async {
+  Future<Map<String, dynamic>> send(
+    Map<String, dynamic> message, {
+    Future<void> Function()? beforeWrite,
+  }) async {
+    await beforeWrite!();
     sent.add(message['id'] as String);
     return {'durable': true, 'serverSequence': 1};
   }
@@ -29,27 +35,30 @@ class _Relay implements MeshTransport {
 }
 
 void main() {
-  test('closing while reading the outbox does not dispatch the pending envelope', () async {
-    final relay = _Relay();
-    final pending = Completer<Map<String, dynamic>>();
-    final delivery = NativeDelivery(
-      transport: relay,
-      crypto: (op, [args = const {}]) async {
-        if (op == 'outbox') return pending.future;
-        return {'cursor': '', 'seq': 0};
-      },
-    );
-    final tick = delivery.tick('chat');
-    delivery.close();
-    pending.complete({
-      'messages': [
-        {'kind': 1, 'id': 'queued', 'group': 'chat'},
-      ],
-    });
-    await expectLater(tick, throwsStateError);
-    expect(relay.sent, isEmpty);
-    expect(relay.pulled, isEmpty);
-  });
+  test(
+    'closing while reading the outbox does not dispatch the pending envelope',
+    () async {
+      final relay = _Relay();
+      final pending = Completer<Map<String, dynamic>>();
+      final delivery = NativeDelivery(
+        transport: relay,
+        crypto: (op, [args = const {}]) async {
+          if (op == 'outbox') return pending.future;
+          return {'cursor': '', 'seq': 0};
+        },
+      );
+      final tick = delivery.tick('chat');
+      delivery.close();
+      pending.complete({
+        'messages': [
+          {'kind': 1, 'id': 'queued', 'group': 'chat'},
+        ],
+      });
+      await expectLater(tick, throwsStateError);
+      expect(relay.sent, isEmpty);
+      expect(relay.pulled, isEmpty);
+    },
+  );
 
   test('list view drains the outbox and rotates verified chats; an open chat takes precedence', () async {
     final relay = _Relay();
@@ -62,6 +71,8 @@ void main() {
         switch (op) {
           case 'outbox':
             return {'messages': outbox.toList()};
+          case 'dispatch_current':
+            return {'current': true};
           case 'cursor':
             return {'cursor': '', 'seq': 0};
           case 'saved':

@@ -30,6 +30,7 @@ class MeshTransport {
     required this.token,
     required this.http,
     required this.https,
+    this.guardedHttps,
     Duration? timeout,
     Duration? upgradeTimeout,
     this.probeDelay = const Duration(seconds: 30),
@@ -46,6 +47,12 @@ class MeshTransport {
   final String Function() token;
   final HttpClient http;
   final HttpsRequest https;
+  final Future<dynamic> Function(
+    String route,
+    Map<String, dynamic> data,
+    Future<void> Function() beforeWrite,
+  )?
+  guardedHttps;
   final Duration timeout, upgradeTimeout, probeDelay;
   int upgradeAttempts = 0,
       upgradeTimeouts = 0,
@@ -63,6 +70,8 @@ class MeshTransport {
   DateTime _probeAfter = DateTime.fromMillisecondsSinceEpoch(0);
   bool _closed = false;
   int _operations = 0;
+  int _recoveryGeneration = 0;
+  int get recoveryGeneration => _recoveryGeneration;
   String mode = 'disconnected';
   int sentApplicationBytes = 0, receivedApplicationBytes = 0;
   static const maxFrame = 131072;
@@ -79,6 +88,7 @@ class MeshTransport {
     _socket = null;
     _rawSocket = null;
     if (socket != null) {
+      _recoveryGeneration++;
       unawaited(socket.close(WebSocketStatus.goingAway).catchError((_) {}));
     }
     // Upgrade sockets leave HttpClient ownership. The SDK close handshake can
@@ -322,6 +332,7 @@ class MeshTransport {
     dynamic Function(wire.Frame) decode,
     String route, {
     Map<String, dynamic>? data,
+    Future<void> Function()? beforeWrite,
   }) async {
     if (_closed) throw const SocketException('TRANSPORT_CLOSED');
     if (_operations >= maxInFlight) throw StateError('TRANSPORT_BACKPRESSURE');
@@ -333,6 +344,12 @@ class MeshTransport {
           await _connect();
           owner = _socket;
           if (owner == null) throw const SocketException('STREAM_DISCONNECTED');
+          if (beforeWrite != null) {
+            await beforeWrite();
+            if (!identical(owner, _socket)) {
+              throw const SocketException('STREAM_CHANGED');
+            }
+          }
           return decode(await _exchange(frame));
         } on ApiFailure catch (failure) {
           if (failure.status != 401) {
@@ -361,11 +378,20 @@ class MeshTransport {
         if (_closed) throw const SocketException('TRANSPORT_CLOSED');
         if (_socket == null) mode = 'https';
         fallbackAttempts++;
+        if (beforeWrite != null) {
+          if (guardedHttps != null) {
+            return await guardedHttps!(route, data!, beforeWrite);
+          }
+          await beforeWrite();
+          if (_closed) throw const SocketException('TRANSPORT_CLOSED');
+        }
         return await https(route, data: data);
       } on TimeoutException {
+        _recoveryGeneration++;
         fallbackTimeouts++;
         rethrow;
       } on IOException {
+        _recoveryGeneration++;
         if (!_closed) fallbackIoFailures++;
         rethrow;
       } finally {
@@ -376,7 +402,10 @@ class MeshTransport {
     }
   }
 
-  Future<Map<String, dynamic>> send(Map<String, dynamic> message) async {
+  Future<Map<String, dynamic>> send(
+    Map<String, dynamic> message, {
+    Future<void> Function()? beforeWrite,
+  }) async {
     final result = await _perform(
       wire.Frame(
         kind: wire.FrameKind.SEND_ENCRYPTED,
@@ -404,6 +433,7 @@ class MeshTransport {
         };
       },
       '/v1/messages',
+      beforeWrite: beforeWrite,
       data: {
         'conversationId': message['group'],
         'clientMessageId': message['id'],

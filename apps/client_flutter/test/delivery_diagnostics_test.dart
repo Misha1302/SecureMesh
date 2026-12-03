@@ -4,6 +4,8 @@ import 'package:securemesh_client/delivery_diagnostics.dart';
 import 'package:securemesh_client/transport.dart';
 
 class _RejectingRelay implements MeshTransport {
+  @override
+  int recoveryGeneration = 0;
   _RejectingRelay(this.marker);
   final String marker;
 

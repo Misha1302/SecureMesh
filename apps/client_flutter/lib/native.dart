@@ -589,6 +589,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         token: () => profile!['accessToken'] as String,
         http: http!,
         https: (route, {data}) => api(route, data: data),
+        guardedHttps: (route, data, check) =>
+            api(route, data: data, beforeWrite: check),
       );
       delivery = NativeDelivery(
         crypto: crypto,
@@ -1045,12 +1047,18 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     String route, {
     Map<String, dynamic>? data,
     String? method,
+    Future<void> Function()? beforeWrite,
   }) async {
     final owner = session!;
     final epoch = generation;
     final access = profile?['accessToken'];
     try {
-      return await owner.request(route, data: data, method: method);
+      return await owner.request(
+        route,
+        data: data,
+        method: method,
+        beforeWrite: beforeWrite,
+      );
     } on ApiFailure catch (failure) {
       if (failure.status == 401 &&
           mounted &&

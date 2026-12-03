@@ -117,9 +117,25 @@ Future<void> main(List<String> args) async {
     for (var i = 0; i < 3; i++) {
       await queue(0);
     }
+    // Change the epoch while the sender has three offline envelopes. The
+    // normal client must sync first, then hand only new-epoch bytes to WSS.
+    final update = await crypto(stores[1], 'stage_rekey', {
+      'group': group,
+      'id': uuidString(List.generate(16, (_) => Random.secure().nextInt(256))),
+    });
+    final updated = await transports[1].send(update);
+    await crypto(stores[1], 'commit_saved', {
+      'group': group,
+      'id': update['id'],
+      'seq': updated['serverSequence'],
+    });
+    final attempts = <int>[];
     final cycle = NativeDelivery(
       transport: transports[0],
-      crypto: (op, [args = const {}]) => crypto(stores[0], op, args),
+      crypto: (op, [args = const {}]) {
+        if (op == 'dispatch_current') attempts.add(args['epoch'] as int);
+        return crypto(stores[0], op, args);
+      },
     );
     var saved = 0;
     final draining = Stopwatch()..start();
@@ -133,6 +149,11 @@ Future<void> main(List<String> args) async {
     // Include completions since the final tick took its progress snapshot.
     saved += (await cycle.tick(group)).sent;
     require(saved == 3, 'PIPELINED_NATIVE_CYCLE_FAILED');
+    require(
+      attempts.length == 3 &&
+          attempts.every((epoch) => epoch == (update['epoch'] as int) + 1),
+      'STALE_EPOCH_HANDOFF',
+    );
     cycle.close();
     require(transports.every((t) => t.mode == 'wss'), 'WSS_NOT_PRIMARY');
     mode.writeAsStringSync('halfopen');
@@ -214,7 +235,7 @@ Future<void> main(List<String> args) async {
       final seq =
           (await crypto(stores[index], 'cursor', {'group': group}))['seq']
               as int;
-      require(seq == sent.length, 'CURSOR_NOT_CONTIGUOUS');
+      require(seq == sent.length + 1, 'CURSOR_NOT_CONTIGUOUS');
       await transports[index].ack(group, seq);
       final timeline =
           (await crypto(stores[index], 'timeline', {
@@ -266,7 +287,7 @@ Future<void> main(List<String> args) async {
     }
     await Future<void>.delayed(const Duration(seconds: 7));
     stdout.writeln(
-      'PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle pipelines three immutable sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once. Not a GUI or GPRS timing run.',
+      'PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once. Not a GUI or GPRS timing run.',
     );
   } finally {
     mode.writeAsStringSync('pass');

@@ -131,8 +131,10 @@ class FixtureSession extends Fake implements AccountSession {
     Map<String, dynamic>? data,
     String? method,
     String? notFoundCode,
+    Future<void> Function()? beforeWrite,
     bool retried = false,
   }) async {
+    if (beforeWrite != null) await beforeWrite();
     if (route ==
         '/v1/conversations/${groupId(0)}/profile-text/${groupId(100)}') {
       return {'bio': 'Люблю пешие прогулки и выставки.'};

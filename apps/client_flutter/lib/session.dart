@@ -51,6 +51,7 @@ class AccountSession {
     Map<String, dynamic>? data,
     String? method,
     String? notFoundCode,
+    Future<void> Function()? beforeWrite,
     bool retried = false,
   }) async {
     final result = await authorized(
@@ -62,6 +63,7 @@ class AccountSession {
         method: method,
         token: token,
         notFoundCode: notFoundCode,
+        beforeWrite: beforeWrite,
       ),
       retried: retried,
     );

@@ -13,6 +13,7 @@ Future<dynamic> meshHttp(
   String? method,
   String? token,
   String? notFoundCode,
+  Future<void> Function()? beforeWrite,
 }) async {
   final uri = endpoint.resolve(route);
   if (uri.scheme != 'https' ||
@@ -29,8 +30,9 @@ Future<dynamic> meshHttp(
   if (token != null) {
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
   }
-  if (data != null) request.write(jsonEncode(data));
   try {
+    if (beforeWrite != null) await beforeWrite();
+    if (data != null) request.write(jsonEncode(data));
     final response = await request.close().timeout(const Duration(seconds: 20));
     if (response.statusCode == 404 && notFoundCode != null) {
       await response.listen(null).cancel();
