@@ -30,10 +30,10 @@ def postgres(tool, *args, **kwargs):
 
 
 @contextmanager
-def database():
+def database(pg=postgres):
     name = 'securemesh_test_' + uuid.uuid4().hex
-    postgres('createdb', '-U', 'securemesh', name)
+    pg('createdb', '-U', 'securemesh', name)
     try:
         yield name
     finally:
-        postgres('dropdb', '-U', 'securemesh', name)
+        pg('dropdb', '-U', 'securemesh', name)
