@@ -755,6 +755,7 @@ function layout() {
   byId("login").querySelector("button").textContent = supports && state.bootstrapCredential
     ? "Создать ключ доступа и войти" : "Войти на этом устройстве";
   show("register", !stage && !state.userId);
+  show("retry-signup", !state.userId && stage === "registered");
   show("existing-account", !state.userId && (!stage || stage === "registered"));
   show("verify", !state.userId && ["registered", "verifying"].includes(stage));
   show("resend-verification", !state.userId && ["registered", "verifying"].includes(stage));
@@ -1384,18 +1385,18 @@ bind(byId("entry"), async () => {
     throw err;
   }
 });
-for (const id of ["register", "existing-login", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
+for (const id of ["register", "retry-registration", "existing-login", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
   const form = byId(id);
   bind(form, async () => {
     const current = opened,
       state = current.handle.state;
-    if (id === "register") {
+    if (id === "register" || id === "retry-registration") {
       await current.account.register(
         state.username,
         form.elements.email.value,
         undefined,
         state.displayName,
-        current.supportsPasskeySignup && form.elements.withPasskey.checked,
+        id === "register" && current.supportsPasskeySignup && form.elements.withPasskey.checked,
       );
       notice("Запрос обработан. Если это ваш первый аккаунт, введите код из письма.");
     } else if (id === "existing-login") {
@@ -1415,7 +1416,7 @@ for (const id of ["register", "existing-login", "verify", "resend-verification",
       form.reset();
     } else if (id === "resend-verification") {
       await current.account.resendVerification();
-      notice("Проверьте почту. Новый код можно запрашивать раз в пять минут, до пяти раз в сутки.");
+      notice("Если регистрация ещё действует, проверьте почту. Новый код можно запросить через пять минут. Если аккаунт был удалён, зарегистрируйтесь заново.");
     } else if (id === "recovery-request") {
       await current.account.requestRecovery(form.elements.email.value);
       notice("Если адрес подтверждён, письмо с кодом восстановления отправлено.");

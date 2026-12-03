@@ -96,6 +96,12 @@
           ><button>Подтвердить почту</button>
         </form>
         <form id="resend-verification" hidden><button>Запросить новый код</button></form>
+        <details id="retry-signup" hidden><summary>Аккаунт был удалён? Зарегистрироваться заново</summary>
+          <form id="retry-registration">
+            <label>Почта для новой регистрации<input name="email" type="email" required autocomplete="email"></label>
+            <button>Зарегистрироваться заново</button>
+          </form>
+        </details>
         <p id="pending-help" hidden>Если на другом устройстве открыт доверенный профиль, используйте его для подтверждения. Если вы входили здесь раньше, откройте прежний профиль в том же браузере. Вход по почте или ключу доступа сам по себе не возвращает старую переписку.</p>
         <form id="passkey-login" hidden><button>Войти с ключом доступа</button></form>
         <p id="recovery-uncertain" hidden>Подтверждение восстановления не получено. Попробуйте войти с новым паролем. Если он не подходит, запросите код ещё раз.</p>

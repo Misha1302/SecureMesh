@@ -231,9 +231,33 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     draft = (await setup!.state())['draft'] as Map<String, dynamic>;
   }
 
+  Future<void> sendRegistration(Uri base) async {
+    await meshHttp(
+      http!,
+      base,
+      passkeyDraft == null ? '/v2/auth/register' : '/v2/auth/passkeys/register',
+      notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
+      data: {
+        'username': username.text.trim(),
+        'email': email.text.trim(),
+        'displayName': displayName.text.trim(),
+        if (passkeyDraft != null) 'bootstrapOnly': true,
+        if (passkeyDraft != null)
+          'credential': passkeyDraft!['credential']
+        else
+          ...await accountCredentialFields(
+            version: 2,
+            endpoint: base,
+            username: username.text.trim(),
+            password: password.text,
+          ),
+      },
+    );
+  }
+
   bool resendRequested = false;
 
-  Future<void> resendVerification() async {
+  Future<void> resendVerification({bool registerAgain = false}) async {
     if (busy || step != 1) return;
     setState(() {
       busy = true;
@@ -244,23 +268,27 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       final base = httpsServerOrigin(endpoint.text);
       if (base == null) throw ApiFailure(400, 'TLS_REQUIRED');
       http ??= nativeHttpClient();
-      await meshHttp(
-        http!,
-        base,
-        '/v2/auth/resend-verification',
-        data: {
-          'username': username.text.trim(),
-          if (passkeyDraft != null)
-            'credential': passkeyDraft!['credential']
-          else
-            ...await accountCredentialFields(
-              version: 2,
-              endpoint: base,
-              username: username.text.trim(),
-              password: password.text,
-            ),
-        },
-      );
+      if (registerAgain) {
+        await sendRegistration(base);
+      } else {
+        await meshHttp(
+          http!,
+          base,
+          '/v2/auth/resend-verification',
+          data: {
+            'username': username.text.trim(),
+            if (passkeyDraft != null)
+              'credential': passkeyDraft!['credential']
+            else
+              ...await accountCredentialFields(
+                version: 2,
+                endpoint: base,
+                username: username.text.trim(),
+                password: password.text,
+              ),
+          },
+        );
+      }
       if (mounted) setState(() => resendRequested = true);
     } catch (_) {
       if (mounted) {
@@ -385,29 +413,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                 'displayName': displayName.text.trim(),
               });
         try {
-          await meshHttp(
-            http!,
-            base,
-            passkeyDraft == null
-                ? '/v2/auth/register'
-                : '/v2/auth/passkeys/register',
-            notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
-            data: {
-              'username': username.text.trim(),
-              'email': email.text.trim(),
-              'displayName': displayName.text.trim(),
-              if (passkeyDraft != null) 'bootstrapOnly': true,
-              if (passkeyDraft != null)
-                'credential': passkeyDraft!['credential']
-              else
-                ...await accountCredentialFields(
-                  version: 2,
-                  endpoint: base,
-                  username: username.text.trim(),
-                  password: password.text,
-                ),
-            },
-          );
+          await sendRegistration(base);
         } on ApiFailure catch (failure) {
           if (attempt?['priorUncertain'] == false &&
               failure.status == 400 &&
@@ -1021,12 +1027,21 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           ),
                         ),
                       if (step == 1 && resendRequested)
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => resendVerification(registerAgain: true),
+                          child: Text(
+                            tr('Зарегистрироваться заново', 'Register again'),
+                          ),
+                        ),
+                      if (step == 1 && resendRequested)
                         Semantics(
                           liveRegion: true,
                           child: Text(
                             tr(
-                              'Проверьте почту. Новый код можно запрашивать раз в пять минут, до пяти раз в сутки.',
-                              'Check your email. You can request a new code once every five minutes, up to five times a day.',
+                              'Если регистрация ещё действует, проверьте почту. Новый код можно запросить через пять минут. Если аккаунт был удалён, зарегистрируйтесь заново с указанной почтой.',
+                              'If registration is still pending, check your email. You can request a new code after five minutes. If the account was deleted, register again with the email shown above.',
                             ),
                           ),
                         ),
