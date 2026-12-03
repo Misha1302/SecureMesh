@@ -203,6 +203,21 @@ def exercise(root, origin, port, pin):
                     ack = stream.send(commit, group)
                     assert ack.kind == d.wire.DURABLE_ACK
                     native.call("commit_saved", group=group, id=commit["id"], seq=ack.durable_ack.server_sequence)
+                    d.sync(native, session["accessToken"], group)
+                    for n in range(7):
+                        send(f"Страница новой эпохи {n}")
+                    # Let one real page advance MLS, then stop sync before the
+                    # browser can dispatch. Newly composed texts now use the new epoch.
+                    sync_route = live.API_ORIGIN + "/v1/sync?*"
+                    allowed = True
+                    def one_page(route):
+                        nonlocal allowed
+                        if allowed:
+                            allowed = False
+                            route.continue_()
+                        else:
+                            route.abort()
+                    page.route(sync_route, one_page)
                     attempts = []
                     def record_epoch(request):
                         if request.method == "POST" and request.url.endswith("/v1/messages"):
@@ -211,10 +226,20 @@ def exercise(root, origin, port, pin):
                                 attempts.append(body["mlsEpoch"])
                     page.on("request", record_epoch)
                     page.context.set_offline(False)
+                    expect(messages.get_by_text("Страница новой эпохи 0", exact=True)).to_be_visible(timeout=40_000)
+                    burst = [f"Новая очередь {n}" for n in range(8)]
+                    for text in burst:
+                        page.locator("#compose textarea").fill(text)
+                        page.locator("#compose button").click()
+                        expect(messages.locator("li.out").filter(has_text=text)).to_contain_text("В очереди")
+                    page.unroute(sync_route, one_page)
+                    expect(messages.locator("li.out").filter(has_text=burst[-1])).to_contain_text(
+                        "Принято сервером", timeout=50_000)
                     expect(queued).to_contain_text("Принято сервером", timeout=40_000)
                     assert attempts and set(attempts) == {commit["epoch"] + 1}, attempts
                     d.sync(native, session["accessToken"], group)
-                    assert sum(event.get("text") == after_rekey for event in native.call("history", group=group)["events"]) == 1
+                    received = [event.get("text") for event in native.call("history", group=group)["events"]]
+                    assert all(received.count(text) == 1 for text in [after_rekey, *burst])
 
                     # Lose a genuine durable ACK, then change epoch before the retry.
                     # The verified own sync record must finish the send without a second POST.
@@ -256,4 +281,4 @@ if __name__ == "__main__":
         root = Path(scratch)
         with live.origins(root, db) as (origin, port, pin):
             exercise(root, origin, port, pin)
-    print("PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock")
+    print("PASS real MLS history search, offline queue across mixed epochs, recipient decryption, draft and lock")

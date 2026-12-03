@@ -583,6 +583,7 @@ export function createMessenger(ctx) {
       if (!echo) {
         const message = latest.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
         requireValue(message?.text, "conflict", "Missing queued message");
+        let earlierGenerationPending = false;
         await ctx.run("queue", { group: entry.group, id: entry.id, text: message.text,
           ...(blob && { attachment: blob.descriptor }) }, (draft, replacement) => {
           const data = transport(draft);
@@ -592,9 +593,17 @@ export function createMessenger(ctx) {
             data.outbox[entry.id]?.ciphertext === entry.ciphertext &&
             replacement.epoch === current.epoch && replacement.epoch > entry.epoch,
             "conflict", "The queued message changed");
-          data.outbox[entry.id] = blob ? { ...replacement, [blob.descriptor.media]: blob } : replacement;
+          // Queue order within an epoch follows MLS sender generations. The
+          // replacement was encrypted after any current-epoch entries, even
+          // when its original plaintext was composed before all of them.
+          delete data.outbox[entry.id];
+          earlierGenerationPending = Object.values(data.outbox).some(row =>
+            row.group === entry.group && row.epoch === replacement.epoch);
+          data.outbox[entry.id] = { ...replacement, rekeyed: true,
+            ...(blob && { [blob.descriptor.media]: blob }) };
         });
-        return flushOne(state().outbox[entry.id]);
+        if (!earlierGenerationPending) await flushOne(state().outbox[entry.id]);
+        return;
       }
       requireValue(echo.digest === digest && echo.kind === entry.kind && echo.epoch === entry.epoch,
         "invalid-envelope", "Own echo conflicts with queued message");
@@ -756,7 +765,7 @@ export function createMessenger(ctx) {
     const mediaIndex = entries.findIndex(queuedBlob);
     const media = entries[mediaIndex];
     const next = entries[mediaIndex + 1];
-    if (media && next && mediaIndex < 3 && !queuedBlob(next) &&
+    if (media && next && mediaIndex < 3 && !media.rekeyed && !next.rekeyed && !queuedBlob(next) &&
         media.epoch === chat.epoch && next.epoch === chat.epoch) {
       // Only the immediate outgoing successor can pass a stalled upload. Use
       // the durable timeline so retries cannot slide the MLS ratchet window.
