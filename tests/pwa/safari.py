@@ -43,13 +43,13 @@ class SafariWebDriverError(RuntimeError):
 class SafariSession:
     def __init__(self, endpoint, simulator):
         self.endpoint = endpoint
-        capabilities = {"capabilities": {"alwaysMatch": {
+        self.capabilities = {"capabilities": {"alwaysMatch": {
             "browserName": "safari", "platformName": "iOS",
             "safari:useSimulator": True, "safari:deviceType": "iPhone",
             "safari:deviceUDID": simulator, "acceptInsecureCerts": False,
         }}}
         try:
-            session = self.command("/session", capabilities)
+            session = self.command("/session", self.capabilities)
         except SafariWebDriverError as error:
             if error.code != "session not created" or "waiting for its RWIApplication to appear" not in str(error):
                 raise
@@ -63,7 +63,7 @@ class SafariSession:
                 # The launch request may already have reached the simulator.
                 # Session creation is the readiness check for the inspector.
                 print("simctl launch timed out; checking the reserved WebDriver retry", flush=True)
-            session = self.command("/session", capabilities)
+            session = self.command("/session", self.capabilities)
         self.identifier = session["sessionId"]
 
     def command(self, path, body=None, method=None):
@@ -73,17 +73,42 @@ class SafariSession:
             with urlopen(request, timeout=150) as response:
                 return json.load(response)["value"]
         except HTTPError as error:
-            value = json.load(error)["value"]
+            with error:
+                value = json.load(error)["value"]
             raise SafariWebDriverError(value["error"], value.get("message", "")) from error
 
     def navigate(self, url):
         self.command(f"/session/{self.identifier}/url", {"url": url})
 
+    def open_guide(self, url):
+        # This is the first navigation, before any offline or profile actions.
+        try:
+            self.navigate(url)
+            return
+        except SafariWebDriverError as original:
+            if original.code == "unknown error":
+                try:
+                    self.command(f"/session/{self.identifier}/url")
+                except SafariWebDriverError as probe:
+                    if probe.code != "invalid session id":
+                        raise original from probe
+                else:
+                    raise original
+            elif original.code != "invalid session id":
+                raise
+        print("Mobile Safari lost the session on initial navigation; opening one replacement", flush=True)
+        self.identifier = self.command("/session", self.capabilities)["sessionId"]
+        self.navigate(url)
+
     def javascript(self, script, *args):
         return self.command(f"/session/{self.identifier}/execute/sync", {"script": script, "args": args})
 
     def close(self):
-        self.command(f"/session/{self.identifier}", method="DELETE")
+        try:
+            self.command(f"/session/{self.identifier}", method="DELETE")
+        except SafariWebDriverError as error:
+            if error.code != "invalid session id":
+                raise
 
 
 class DesktopSession:
@@ -119,7 +144,6 @@ def wait(browser, description, script, *args):
 
 
 def exercise(browser, fixture, origin, expect_ios):
-    browser.navigate(origin + "/app/")
     navigator = browser.javascript("return [navigator.userAgent, isSecureContext];")
     if not navigator[1]:
         raise AssertionError("Fixture did not load in a secure browsing context")
@@ -203,6 +227,10 @@ def main():
         try:
             browser = (SafariSession(args.webdriver, args.simulator) if args.simulator
                        else DesktopSession(args.desktop_engine))
+            if args.simulator:
+                browser.open_guide(origin + "/app/")
+            else:
+                browser.navigate(origin + "/app/")
             exercise(browser, fixture, origin, bool(args.simulator))
         finally:
             try:
