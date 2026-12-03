@@ -278,9 +278,16 @@ def run(origin, engine):
             )
             page.locator("#restore [name=secret]").fill("archive password string")
             page.evaluate("""() => {
-              const file = document.querySelector('#restore input[type=file]').files[0];
-              const read = file.text.bind(file);
-              file.text = () => new Promise(resolve => { window.resumeArchiveRead = () => resolve(read()); });
+              // File wrappers can be recreated between DOM accesses in WebKit.
+              // Intercept this named fixture once and preserve the real bytes.
+              const read = Blob.prototype.text;
+              Blob.prototype.text = function () {
+                if (this.name !== "pending.smbackup") return read.call(this);
+                Blob.prototype.text = read;
+                return new Promise(resolve => {
+                  window.resumeArchiveRead = () => resolve(read.call(this));
+                });
+              };
             }""")
             page.locator("#restore button").click()
             page.wait_for_function("typeof window.resumeArchiveRead === 'function'")
