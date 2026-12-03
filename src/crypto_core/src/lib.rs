@@ -12,6 +12,7 @@ mod history_page;
 mod history_search;
 mod onboarding;
 mod profile_archive;
+mod queued_epoch;
 mod roster;
 mod server_credential;
 mod session;
@@ -206,11 +207,23 @@ fn save_outgoing(
         // Older clients could persist the ACK before merging the pending commit.
         let pending_key = format!("pending:{gid}");
         if meta(db, &pending_key)? == id {
-            let mut group = load_group(p, gid)?;
-            group.merge_pending_commit(p)?;
-            calls::reset(db, gid)?;
-            set_meta(db, &pending_key, "")?;
-            result["epoch"] = json!(group.epoch().as_u64());
+            // A durable ACK can overtake older incoming ciphertext. Merge only
+            // when the local cursor already covers everything before this commit.
+            let cursor: i64 = db.query_row(
+                "SELECT coalesce((SELECT seq FROM local_cursors WHERE group_id=?),0)",
+                [gid],
+                |row| row.get(0),
+            )?;
+            if cursor >= seq - 1 {
+                let mut group = load_group(p, gid)?;
+                let old_epoch = group.epoch().as_u64();
+                group.merge_pending_commit(p)?;
+                calls::reset(db, gid)?;
+                set_meta(db, &pending_key, "")?;
+                // stage_rekey creates only a local self-update.
+                queued_epoch::record_update(db, gid, old_epoch, group.epoch().as_u64())?;
+                result["epoch"] = json!(group.epoch().as_u64());
+            }
         } else {
             ensure!(already_saved, "pending commit mismatch");
         }
@@ -493,10 +506,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             );
             let mut group = load_group(p, gid)?;
             group.clear_pending_commit(p.storage())?;
-            db.execute(
-                "UPDATE outgoing SET status='rejected' WHERE group_id=? AND id=?",
+            ensure!(db.execute(
+                "UPDATE outgoing SET status='rejected' WHERE group_id=? AND id=? AND status='queued'",
                 params![gid, id],
-            )?;
+            )? == 1, "cannot reject an accepted commit");
             set_meta(db, &format!("pending:{gid}"), "")?;
             Ok(json!({"epoch":group.epoch().as_u64()}))
         }
@@ -671,21 +684,21 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     g.merge_staged_commit(p, *commit)?;
                     calls::reset(db, gid)?;
                     check_group(db, &g)?;
+                    let mut unchanged_members = false;
                     if let Some(before) = before {
                         // A device removed from the group must not be able to veto its own removal.
                         // On all remaining devices, roster, cursor and consent commit atomically.
                         if g.is_active() {
+                            let after = roster::members(&g)?;
+                            unchanged_members = before == after;
                             roster::validate_change(
-                                db,
-                                gid,
-                                old_epoch,
-                                &sender_id,
-                                &before,
-                                &roster::members(&g)?,
+                                db, gid, old_epoch, &sender_id, &before, &after,
                             )?;
                         }
                     }
-                    Ok(json!({"epoch":g.epoch().as_u64(),"active":g.is_active()}))
+                    Ok(
+                        json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members}),
+                    )
                 }
                 _ => bail!("unsupported event"),
             }
@@ -787,6 +800,14 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 let mut process = req.clone();
                 process["op"] = json!("process");
                 let event = execute(db, p, &process)?;
+                if event["unchangedMembers"] == true {
+                    queued_epoch::record_update(
+                        db,
+                        gid,
+                        group.epoch().as_u64(),
+                        event["epoch"].as_u64().context("missing new epoch")?,
+                    )?;
+                }
                 if req["kind"].as_i64() == Some(1) {
                     ensure!(s(&event, "id")? == s(req, "id")?, "message id mismatch");
                 }
@@ -809,6 +830,28 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .optional()?;
             let (seq, cursor) = value.unwrap_or((0, String::new()));
             Ok(json!({"seq":seq,"cursor":cursor}))
+        }
+        "dispatch_current" => {
+            let group_id = s(req, "group")?;
+            let group = load_group(p, group_id)?;
+            ensure!(
+                group.is_active() && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
+                "outdated send attempt"
+            );
+            check_group(db, &group)?;
+            let raw: String = db.query_row(
+                "SELECT envelope FROM outgoing WHERE group_id=? AND id=? AND status='queued'",
+                params![group_id, s(req, "id")?],
+                |row| row.get(0),
+            )?;
+            let queued: Value = serde_json::from_str(&raw)?;
+            ensure!(
+                queued["kind"] == req["kind"]
+                    && queued["epoch"] == req["epoch"]
+                    && queued["ciphertext"] == req["ciphertext"],
+                "queued envelope changed"
+            );
+            Ok(json!({"current":true}))
         }
         "outbox_pending" => {
             let pending: bool = db.query_row(
@@ -836,6 +879,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     }
                 }
                 values.push(serde_json::from_str::<Value>(&row.get::<_, String>(3)?)?);
+            }
+            if dispatch {
+                queued_epoch::refresh(db, p, &signer, &mut values)?;
             }
             Ok(json!({"messages":values}))
         }
