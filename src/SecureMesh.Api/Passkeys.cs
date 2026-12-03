@@ -180,17 +180,31 @@ internal sealed class Passkeys
         CheckClientContext(input.Credential.Response.ClientDataJson);
         var t = JsonSerializer.Deserialize<LoginTicket>(Open(LoginTickets(), input.ChallengeId, out var expires))!;
         var options = AssertionOptions.FromJson(t.Options);
-        var handle = t.User.ToByteArray();
-        if (input.Credential.Response.UserHandle is null || !input.Credential.Response.UserHandle.AsSpan().SequenceEqual(handle))
-            throw new ApiError(401, "INVALID_PASSKEY");
         await using var c = await db.OpenConnectionAsync(ct);
         await using var tx = await c.BeginTransactionAsync(ct);
         await using var owner = Sql.Cmd(c, "SELECT id FROM users WHERE id=$1 AND username=$2 AND verified AND sha256(convert_to(password_hash,'UTF8'))=$3 FOR UPDATE",
             t.User, t.Device.Username, t.PasswordRevision);
         if (await owner.ExecuteScalarAsync(ct) is null || (t.Device.ExpectedUserId.HasValue && t.Device.ExpectedUserId != t.User))
             throw new ApiError(401, "INVALID_PASSKEY");
+        var passkeyId = await VerifyAssertion(c, t.User, input, options, expires, ct);
+        var login = new Login(t.Device.Username, t.Device.DeviceId, t.Device.PublicKey, Guid.Empty, input.Proof,
+            ExpectedUserId: t.Device.ExpectedUserId, ExpectedTrustState: t.Device.ExpectedTrustState, DeviceBoundRefresh: t.Device.DeviceBoundRefresh);
+        var session = await Identity.FinishDeviceSignIn(c, t.User, login, DeviceStatement("login", options.Challenge),
+            existingDeviceOnly: t.Device.ExpectedUserId.HasValue, allowFirstTrust: false, passkeyId: passkeyId);
+        await tx.CommitAsync(ct);
+        return Results.Ok(session);
+    }
+
+    private async Task<Guid> VerifyAssertion(NpgsqlConnection c, Guid user, Assertion input, AssertionOptions options, DateTimeOffset expires, CancellationToken ct)
+    {
+        var handle = user.ToByteArray();
+        // An assertion scoped to the logged-in user and an explicit allow-list
+        // may omit its user handle. Discoverable login must identify its owner.
+        var suppliedHandle = input.Credential.Response.UserHandle;
+        if (suppliedHandle is null ? options.AllowCredentials.Count == 0 : !suppliedHandle.AsSpan().SequenceEqual(handle))
+            throw new ApiError(401, "INVALID_PASSKEY");
         Guid passkeyId; byte[] key; uint counter;
-        await using (var find = Sql.Cmd(c, "SELECT id,public_key,sign_count FROM account_passkeys WHERE user_id=$1 AND credential_id=$2 FOR UPDATE", t.User, input.Credential.RawId))
+        await using (var find = Sql.Cmd(c, "SELECT id,public_key,sign_count FROM account_passkeys WHERE user_id=$1 AND credential_id=$2 FOR UPDATE", user, input.Credential.RawId))
         await using (var row = await find.ExecuteReaderAsync(ct)) {
             if (!await row.ReadAsync(ct)) throw new ApiError(401, "INVALID_PASSKEY");
             passkeyId = row.GetGuid(0); key = (byte[])row[1]; counter = checked((uint)row.GetInt64(2));
@@ -205,12 +219,48 @@ internal sealed class Passkeys
         await Spend(c, options.Challenge, expires, ct);
         await using var update = Sql.Cmd(c, "UPDATE account_passkeys SET sign_count=$1 WHERE id=$2", (long)result.SignCount, passkeyId);
         await update.ExecuteNonQueryAsync(ct);
-        var login = new Login(t.Device.Username, t.Device.DeviceId, t.Device.PublicKey, Guid.Empty, input.Proof,
-            ExpectedUserId: t.Device.ExpectedUserId, ExpectedTrustState: t.Device.ExpectedTrustState, DeviceBoundRefresh: t.Device.DeviceBoundRefresh);
-        var session = await Identity.FinishDeviceSignIn(c, t.User, login, DeviceStatement("login", options.Challenge),
-            existingDeviceOnly: t.Device.ExpectedUserId.HasValue, allowFirstTrust: false, passkeyId: passkeyId);
+        return passkeyId;
+    }
+
+    private ITimeLimitedDataProtector RemovalTickets(Actor actor, Guid requestId) =>
+        tickets.CreateProtector("remove-account", actor.UserId.ToString(), actor.DeviceId.ToString(), actor.SessionId.ToString(), requestId.ToString()).ToTimeLimitedDataProtector();
+
+    private sealed record RemovalIntent(Guid RequestId);
+    private sealed record RemovalAssertion(Guid RequestId, string ChallengeId, string Proof, AuthenticatorAssertionRawResponse Credential);
+
+    private async Task<IResult> RemovalOptions(RemovalIntent intent, HttpContext ctx, NpgsqlDataSource db, CancellationToken ct)
+    {
+        if (intent.RequestId == Guid.Empty) throw Invalid();
+        var actor = await Sql.Authenticate(ctx, db);
+        await using var c = await db.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await Sql.LockTrustedProfileOwner(c, actor, ct);
+        var allowed = new List<PublicKeyCredentialDescriptor>();
+        await using (var cmd = Sql.Cmd(c, "SELECT credential_id FROM account_passkeys WHERE user_id=$1", actor.UserId))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct)) allowed.Add(new((byte[])r[0]));
+        if (allowed.Count == 0) throw new ApiError(404, "PASSKEY_NOT_FOUND");
+        var options = fido.GetAssertionOptions(new GetAssertionOptionsParams { AllowedCredentials = allowed, UserVerification = UserVerificationRequirement.Required });
         await tx.CommitAsync(ct);
-        return Results.Ok(session);
+        return Results.Ok(new { challengeId = RemovalTickets(actor, intent.RequestId).Protect(options.ToJson(), Lifetime), publicKey = options });
+    }
+
+    private async Task<IResult> RemovalFinish(RemovalAssertion input, HttpContext ctx, NpgsqlDataSource db, IDataProtectionProvider protection, CancellationToken ct)
+    {
+        var actor = await Sql.Authenticate(ctx, db);
+        if (input.Credential?.Response is null || input.Credential.RawId is not { Length: > 0 and <= 1023 }) throw Invalid();
+        CheckClientContext(input.Credential.Response.ClientDataJson);
+        var options = AssertionOptions.FromJson(Open(RemovalTickets(actor, input.RequestId), input.ChallengeId, out var expires));
+        await using var c = await db.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await Sql.LockTrustedProfileOwner(c, actor, ct);
+        await using var device = Sql.Cmd(c, "SELECT public_key FROM devices WHERE id=$1", actor.DeviceId);
+        var key = PublicKey.Import(SignatureAlgorithm.Ed25519, (byte[])(await device.ExecuteScalarAsync(ct))!, KeyBlobFormat.RawPublicKey);
+        if (!SignatureAlgorithm.Ed25519.Verify(key, DeviceStatement("remove-account", options.Challenge), Convert.FromBase64String(input.Proof)))
+            throw new ApiError(401, "DEVICE_PROOF_REQUIRED");
+        var passkey = await VerifyAssertion(c, actor.UserId, new(input.ChallengeId,input.Proof,input.Credential), options, expires, ct);
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { confirmation = AccountRemoval.Grant(protection, actor, input.RequestId).Protect(passkey.ToString(), expires) });
     }
 
     private static async Task<IResult> List(HttpContext ctx, NpgsqlDataSource db, CancellationToken ct)
@@ -253,14 +303,19 @@ internal sealed class Passkeys
         var androidOrigins = app.Configuration.GetSection("Passkeys:AndroidOrigins").Get<string[]>() ?? [];
         if (origin is null && androidOrigins.Length != 0)
             throw new InvalidOperationException("Android passkeys require the HTTPS relying party origin.");
+        var accountRemoval = origin is not null && AccountRemoval.Enabled(app);
         var rpId = origin is null ? null : new Uri(origin).IdnHost;
-        app.MapGet(prefix + "/capabilities", () => Results.Ok(new { enabled = origin is not null, bootstrapOnlyRegistration = origin is not null, origin, rpId, androidOrigins }));
+        app.MapGet(prefix + "/capabilities", () => Results.Ok(new { enabled = origin is not null, bootstrapOnlyRegistration = origin is not null, accountRemoval, origin, rpId, androidOrigins }));
         if (origin is null) return;
         var api = new Passkeys(origin, androidOrigins, app.Services.GetRequiredService<IDataProtectionProvider>());
         app.MapPost(prefix + "/enroll/options", api.EnrollmentOptions);
         app.MapPost(prefix + "/enroll/finish", api.Enroll);
         app.MapPost(prefix + "/login/options", api.LoginOptions);
         app.MapPost(prefix + "/login/finish", api.LoginFinish);
+        if (accountRemoval) {
+            app.MapPost(prefix + "/remove-account/options", api.RemovalOptions);
+            app.MapPost(prefix + "/remove-account/finish", api.RemovalFinish);
+        }
         app.MapGet(prefix, List);
         var remove = app.MapDelete(prefix + "/{id:guid}", Revoke);
         if (app.Configuration["BrowserClientOrigin"] is not null) remove.RequireCors("BrowserContactUnblock");

@@ -121,17 +121,19 @@ final class AccountPasskeys: NSObject, ASAuthorizationControllerDelegate {
     guard let (active, _, result) = pending, active === controller else { return }
     pending = nil
     let id: String
-    let response: [String: Any]
+    var response: [String: Any]
     if let creation = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration,
        let attestation = creation.rawAttestationObject {
       id = creation.credentialID.webEncoding
       response = ["attestationObject": attestation.webEncoding, "clientDataJSON": creation.rawClientDataJSON.webEncoding]
     } else if let assertion = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion,
-              let signature = assertion.signature as Data?, let authenticatorData = assertion.rawAuthenticatorData as Data?,
-              let user = assertion.userID as Data?, !user.isEmpty {
+              let signature = assertion.signature as Data?, let authenticatorData = assertion.rawAuthenticatorData as Data? {
       id = assertion.credentialID.webEncoding
       response = ["signature": signature.webEncoding, "authenticatorData": authenticatorData.webEncoding,
-                  "clientDataJSON": assertion.rawClientDataJSON.webEncoding, "userHandle": user.webEncoding]
+                  "clientDataJSON": assertion.rawClientDataJSON.webEncoding]
+      if let user = assertion.userID as Data?, !user.isEmpty {
+        response["userHandle"] = user.webEncoding
+      }
     } else { result(error("FAILED")); return }
     let credential: [String: Any] = ["id": id, "rawId": id, "type": "public-key", "response": response,
                                      "clientExtensionResults": [:]]

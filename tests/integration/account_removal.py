@@ -131,7 +131,9 @@ def hosted_ui(root, keyring):
         'SECUREMESH_REMOVE_PASSPHRASE':device.password,'SECUREMESH_REMOVE_PASSWORD':account['password'],
         'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),
         'SECUREMESH_CERT_FILE':str(d.ROOT/'.local/tls.pem'),'FLUTTER_SUPPRESS_ANALYTICS':'true','DART_SUPPRESS_ANALYTICS':'true'}
-    env.update(SECUREMESH_REMOVE_KEYRING=keyring, SECUREMESH_REMOVE_DEVICE=device.identity)
+    # A fresh XDG config has no cached Flutter host detection. This isolated
+    # runner is an automated host, so avoid probing cloud instance metadata.
+    env.update(BOT='true', SECUREMESH_REMOVE_KEYRING=keyring, SECUREMESH_REMOVE_DEVICE=device.identity)
     for name in ('XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR'):
         private_dir=root/name
         private_dir.mkdir(mode=0o700)

@@ -3314,11 +3314,74 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final file = path.text.trim();
     if (owner == null || device is! String || file.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
+    final keys = nativePasskeys;
+    Future<bool> passkeyAvailable() async {
+      if (keys == null || !await keys.removalAvailable) return false;
+      try {
+        final saved = await owner.request('/v2/auth/passkeys');
+        return identical(session, owner) &&
+            saved is Map &&
+            saved['passkeys'] is List &&
+            (saved['passkeys'] as List).isNotEmpty;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    Future<bool> confirmedReceipt() async {
+      try {
+        final receipt = await owner.request(
+          '/v1/users/me/removal/receipt/$device',
+        );
+        return identical(session, owner) &&
+            receipt is Map &&
+            receipt['removed'] == true &&
+            receipt['requestId'] == device;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final receipt = confirmedReceipt();
+    final available = passkeyAvailable();
+    String? grant;
     final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AccountRemovalDialog(
         russian: ru,
+        passkeyAvailable: available,
+        removalReceipt: receipt,
+        removeWithPasskey: keys == null
+            ? null
+            : () async {
+                if (!identical(session, owner) ||
+                    profile?['deviceId'] != device) {
+                  throw CryptoFailure();
+                }
+                grant ??= await keys.confirmRemoval(
+                  profile: Map.of(profile!),
+                  identity: await crypto('identity'),
+                  authenticated: (route, {data, token, notFoundCode}) =>
+                      owner.request(route, data: data),
+                  sign: (payload) => crypto('sign', {'payload': payload}),
+                );
+                if (!identical(session, owner) ||
+                    profile?['deviceId'] != device) {
+                  throw CryptoFailure();
+                }
+                try {
+                  await owner.request(
+                    '/v1/users/me/removal',
+                    data: {'requestId': device, 'passkeyConfirmation': grant},
+                  );
+                } on ApiFailure catch (failure) {
+                  if (failure.status == 401 || failure.status == 403) {
+                    grant = null;
+                  }
+                  rethrow;
+                }
+              },
         remove: (password) async {
           final account = profile;
           if (account == null || !identical(session, owner)) {

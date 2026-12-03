@@ -357,8 +357,7 @@ public static class Identity
             await using var user = await cmd.ExecuteReaderAsync();
             if (!await user.ReadAsync()) throw new ApiError(401,"AUTH_REQUIRED");
             var name = user.IsDBNull(0) ? null : user.GetString(0);
-            var labAccountRemoval = actor.Trusted && app.Environment.IsDevelopment()
-                && app.Configuration.GetValue<bool>("EnableLabAccountRemoval");
+            var labAccountRemoval = actor.Trusted && AccountRemoval.Enabled(app);
             return Results.Ok(new { userId=actor.UserId, deviceId=actor.DeviceId,
                 trustState=actor.Trusted ? "DEVICE_TRUSTED" : "DEVICE_PENDING_TRUST", displayName=name, labAccountRemoval });
         });

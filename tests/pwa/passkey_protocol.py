@@ -2,6 +2,7 @@
 """Real Chromium CTAP2 + native device signing + loopback HTTPS API + PostgreSQL."""
 import base64
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+from unittest.mock import patch
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -98,7 +100,7 @@ def exercise(directory, site, api_port, pin, database, mode):
         access = session["accessToken"]
         me = request("/v1/users/me", token=access, method="GET")
         prefix = "/v2/auth/passkeys"
-        assert request(prefix+"/capabilities", method="GET") == {"enabled": True, "bootstrapOnlyRegistration": True, "origin": site, "rpId": "localhost", "androidOrigins": []}
+        assert request(prefix+"/capabilities", method="GET") == {"enabled": True, "bootstrapOnlyRegistration": True, "accountRemoval": True, "origin": site, "rpId": "localhost", "androidOrigins": []}
 
         def enroll(label, first=False):
             opts = request(prefix+"/enroll/options", {}, access)
@@ -154,6 +156,26 @@ def exercise(directory, site, api_port, pin, database, mode):
             return {"challengeId":opts["challengeId"], "credential":cred,
                     "proof":proof(device,"login",opts["publicKey"]["challenge"])}
 
+        def removal_grant(token):
+            request_id = str(uuid.uuid4())
+            start = request(prefix+"/remove-account/options", {"requestId":request_id}, token)
+            options = start["publicKey"]
+            assert options["userVerification"] == "required" and options["allowCredentials"]
+            credential = page.evaluate("""async o => (await navigator.credentials.get({
+                publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(o)
+            })).toJSON()""", options)
+            # A user-bound assertion with allowCredentials can omit userHandle.
+            credential["response"].pop("userHandle", None)
+            finish = {"requestId":request_id, "challengeId":start["challengeId"], "credential":credential,
+                      "proof":proof(trusted, "remove-account", options["challenge"])}
+            request(prefix+"/remove-account/finish", {**finish, "requestId":str(uuid.uuid4())}, token, status=401)
+            request(prefix+"/remove-account/finish", {**finish, "proof":proof(trusted,"login",options["challenge"])}, token, status=401)
+            wrong_handle = {**credential, "response":{**credential["response"], "userHandle":"Aw"}}
+            request(prefix+"/remove-account/finish", {**finish, "credential":wrong_handle}, token, status=401)
+            grant = request(prefix+"/remove-account/finish", finish, token)["confirmation"]
+            request(prefix+"/remove-account/finish", finish, token, status=401)
+            return {"requestId":request_id,"passkeyConfirmation":grant}
+
         # Sign a real discoverable assertion at the same RP ID on a different HTTPS origin.
         # The second port is the loopback API from the same fixture and presents the pinned certificate.
         opts = request(prefix+"/login/options", {"username":name, "deviceId":trusted.identity,"publicKey":trusted.public})
@@ -174,6 +196,15 @@ def exercise(directory, site, api_port, pin, database, mode):
         known = request(prefix+"/login/finish", assertion(trusted, True))
         assert known["deviceId"] == trusted.identity and known["trustState"] == "DEVICE_TRUSTED"
         other = Device(directory)
+        grant = removal_grant(access)
+        remove = "/v1/users/me/removal"
+        request(remove, {**grant, "requestId":str(uuid.uuid4())}, access, status=403)
+        request(remove, grant, known["accessToken"], status=403)
+        if mode == "bootstrap" and os.environ.get("SECUREMESH_TEST_REAL_PASSKEY_EXPIRY") == "1":
+            time.sleep(181)
+            request(remove, grant, access, status=403)
+            request("/v1/users/me", token=access, method="GET")
+            print("PASS passkey removal confirmation expired on the original authenticated session", flush=True)
         pending = request(prefix+"/login/finish", assertion(other, False))
         assert pending["deviceId"] == other.identity and pending["trustState"] == "DEVICE_PENDING_TRUST"
         request(prefix+"/enroll/options", {}, pending["accessToken"], status=403)
@@ -195,7 +226,9 @@ def exercise(directory, site, api_port, pin, database, mode):
         restored = request(prefix+"/login/finish", assertion(trusted, True))
         rotated = request("/v1/auth/refresh", {"token":restored["refreshToken"]})
         request("/v1/users/me", token=rotated["accessToken"], method="GET")
+        grant = removal_grant(access)
         request(prefix+"/"+keys[1]["id"], token=access, status=204, method="DELETE")
+        request(remove, grant, access, status=403)
         request("/v1/users/me", token=rotated["accessToken"], status=401, method="GET")
         request(prefix+"/login/finish", assertion(trusted, True), status=401)
         assert [k["name"] for k in request(prefix, token=access, method="GET")["passkeys"]] == ["Первый ключ"]
@@ -205,11 +238,11 @@ def exercise(directory, site, api_port, pin, database, mode):
         access = rotated_password["accessToken"]
         request(prefix+"/enroll/options", {}, access, status=403)
         request(prefix+"/"+keys[0]["id"], token=access, method="DELETE", status=403)
-        print(f"PASS Chromium CTAP2 ({mode} registration): two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation, optional passkey notice and transactional recovery-completion notice")
+        print(f"PASS Chromium CTAP2 ({mode} registration): two credentials, exact HTTPS origin, challenge single-use under concurrent finish, existing device reentry, new device pending, stale enrollment after refresh, email reset invalidates in-flight ceremony, rotated-family revocation, optional passkey notice, transactional recovery-completion notice, action-scoped deletion confirmation bound to request, session and active credential")
 
 
 if __name__ == "__main__":
     for mode in ("bootstrap", "regular", "legacy"):
         with tempfile.TemporaryDirectory() as tmp, live.postgres_database() as db:
-            with live.origins(Path(tmp), db, passkeys=True) as args:
+            with patch.dict(os.environ, {"EnableLabAccountRemoval":"true"}), live.origins(Path(tmp), db, passkeys=True) as args:
                 exercise(Path(tmp), *args, db, mode)
