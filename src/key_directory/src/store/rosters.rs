@@ -7,7 +7,7 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use ed25519_dalek::VerifyingKey;
-use rusqlite::{params, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
@@ -102,9 +102,18 @@ impl Store {
     }
 
     pub(super) fn pinned_roster(&self, account: Uuid) -> Result<(VerifyingKey, Option<Vec<u8>>)> {
-        let (root, bytes): ([u8;32],Option<Vec<u8>>) = self.db.query_row(
+        Self::pinned_roster_on(&self.db, &self.owner, &self.vrf_key, account)
+    }
+
+    fn pinned_roster_on(
+        db: &Connection,
+        owner: &str,
+        vrf: &[u8; 32],
+        account: Uuid,
+    ) -> Result<(VerifyingKey, Option<Vec<u8>>)> {
+        let (root, bytes): ([u8;32],Option<Vec<u8>>) = db.query_row(
           "SELECT root,signed_roster FROM kt_account_roster WHERE owner=? AND vrf=? AND account=?",
-          params![self.owner,self.vrf_key,account.as_bytes()],|r|Ok((r.get(0)?,r.get(1)?)))
+          params![owner,vrf,account.as_bytes()],|r|Ok((r.get(0)?,r.get(1)?)))
           .context("missing account root pin")?;
         Ok((public_key(&root)?, bytes))
     }
@@ -175,6 +184,23 @@ impl Store {
         Ok((head, next))
     }
 
+    fn roster_at(
+        db: &Connection,
+        owner: &str,
+        client: &crate::Client,
+        account: Uuid,
+        roster_proof: &[u8],
+    ) -> Result<Roster> {
+        let (root, accepted) = Self::pinned_roster_on(db, owner, &client.vrf_key, account)?;
+        let accepted = accepted.context("account roster has not been accepted")?;
+        let found = client.lookup(label(account), roster_proof)?;
+        ensure!(
+            found.value.0 == accepted,
+            "roster proof is not the currently accepted roster"
+        );
+        Roster::verify(&found.value.0, account, &root)
+    }
+
     /// Verify the exact non-empty active KeyPackage set under one SQLCipher snapshot.
     ///
     /// The current directory roster must exactly equal the already accepted owner-signed
@@ -204,19 +230,8 @@ impl Store {
             "stale directory checkpoint"
         );
 
-        let (root, accepted) = self.pinned_roster(account)?;
-        let accepted = accepted.context("account roster has not been accepted")?;
-        let (head, found) = self.lookup(label(account), roster_proof)?;
-        ensure!(head == checkpoint, "roster proof checkpoint changed");
-        ensure!(
-            found.value.0 == accepted,
-            "roster proof is not the currently accepted roster"
-        );
-        let roster = Roster::verify(&found.value.0, account, &root)?;
-        ensure!(
-            self.pinned_roster(account)?.0 == root,
-            "account root changed during package verification"
-        );
+        let client = crate::Client::from_pin(self.vrf_key, checkpoint);
+        let roster = Self::roster_at(&tx, &self.owner, &client, account, roster_proof)?;
         let active: Vec<(Uuid, [u8; 32])> = roster
             .active_devices()
             .map(|(device, key)| (device, *key))
@@ -292,5 +307,70 @@ impl Store {
             roster_version: roster.version(),
             packages,
         })
+    }
+}
+
+impl crate::Client {
+    /// Check membership only. The caller supplies independently bound local and peer
+    /// accounts. A successful read does not authorize dispatch or prove freshness.
+    pub fn check_queued_dm_rosters(
+        &self,
+        native: &securemesh_crypto::api::NativeClient,
+        group_id: &str,
+        message_id: &str,
+        local: (&str, &[u8]),
+        peer: (&str, &[u8]),
+    ) -> Result<()> {
+        let local_account = canonical_id(local.0)?;
+        let peer_account = canonical_id(peer.0)?;
+        ensure!(
+            local_account != peer_account,
+            "distinct DM accounts required"
+        );
+        native
+            .with_queued_dispatch_snapshot(group_id, message_id, |db, snapshot| {
+                let device: String =
+                    db.query_row("SELECT value FROM app_meta WHERE key='identity'", [], |r| {
+                        r.get(0)
+                    })?;
+                let owner = canonical_id(&device)?;
+                ensure!(
+                    Store::checkpoint_on(db, &device, &self.vrf_key)? == self.checkpoint,
+                    "stale directory checkpoint"
+                );
+                let local_roster = Store::roster_at(db, &device, self, local_account, local.1)?;
+                let peer_roster = Store::roster_at(db, &device, self, peer_account, peer.1)?;
+                ensure!(
+                    local_roster.active_devices().any(|(id, _)| id == owner),
+                    "local device absent from roster"
+                );
+                ensure!(
+                    peer_roster.active_device_count() > 0,
+                    "peer has no active devices"
+                );
+                let mut expected = BTreeMap::new();
+                let mut keys = BTreeSet::new();
+                for (id, key) in local_roster
+                    .active_devices()
+                    .chain(peer_roster.active_devices())
+                {
+                    ensure!(
+                        expected.insert(id, *key).is_none() && keys.insert(*key),
+                        "ambiguous device ownership"
+                    );
+                }
+                for member in &snapshot.members {
+                    let id = canonical_id(&member.device_id)?;
+                    ensure!(
+                        expected
+                            .remove(&id)
+                            .is_some_and(|key| key.as_slice() == member.signing_key),
+                        "MLS device differs from approved rosters"
+                    );
+                }
+                ensure!(expected.is_empty(), "MLS group is missing approved devices");
+                Ok(())
+            })
+            .map_err(anyhow::Error::msg)
     }
 }

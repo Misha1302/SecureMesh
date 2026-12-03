@@ -87,12 +87,15 @@ impl Store {
     }
 
     pub fn checkpoint(&self) -> Result<Checkpoint> {
-        let (epoch, root): (i64, [u8; 32]) = self
-            .db
+        Self::checkpoint_on(&self.db, &self.owner, &self.vrf_key)
+    }
+
+    fn checkpoint_on(db: &Connection, owner: &str, vrf: &[u8; 32]) -> Result<Checkpoint> {
+        let (epoch, root): (i64, [u8; 32]) = db
             .query_row(
                 "SELECT epoch,root FROM kt_checkpoint WHERE slot=1 AND schema_version IN (1,2)
              AND owner=? AND vrf=? AND (previous_root IS NULL OR length(previous_root)=32)",
-                params![self.owner, self.vrf_key],
+                params![owner, vrf],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .context("missing or incompatible directory pin")?;

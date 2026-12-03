@@ -294,3 +294,117 @@ async fn exact_active_package_set_is_verified_at_one_pinned_checkpoint() -> Resu
 
     Ok(())
 }
+
+#[tokio::test]
+async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile() -> Result<()> {
+    use serde_json::json;
+    const PEER: &str = "00000000-0000-4000-8000-000000000099";
+    const MSG: &str = "00000000-0000-4000-8000-000000000010";
+    const GROUP: &str = "roster-check";
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("sender");
+    let sender = native_device(&path, D1)?;
+    let receiver = native_device(&temp.path().join("receiver"), D2)?;
+    let native = NativeClient::open(path.to_string_lossy().into_owned(), PASSWORD.into())
+        .map_err(anyhow::Error::msg)?;
+    let command = |value: serde_json::Value| {
+        native
+            .execute(value.to_string())
+            .map_err(anyhow::Error::msg)
+    };
+    command(
+        json!({"op":"pin","identity":D2,"public_key":B64.encode(receiver.key),"confirmed":true}),
+    )?;
+    command(json!({"op":"create","group":GROUP}))?;
+    command(json!({"op":"add","group":GROUP,"keypackage":B64.encode(&receiver.package)}))?;
+    command(json!({"op":"queue","group":GROUP,"id":MSG,"text":"local roster check"}))?;
+
+    let tree = Directory::<WhatsAppV1Configuration, _, _>::new(
+        StorageManager::new_no_cache(AsyncInMemoryDatabase::new()),
+        HardCodedAkdVRF,
+        AzksParallelismConfig::disabled(),
+    )
+    .await?;
+    let roots = [41, 42].map(|seed| SigningKey::from_bytes(&[seed; 32]));
+    let local = Roster::new(
+        ACCOUNT,
+        1,
+        [0; 32],
+        vec![Device::new(D1, sender.key, false)?],
+    )?;
+    let remote = Roster::new(
+        PEER,
+        1,
+        [0; 32],
+        vec![Device::new(D2, receiver.key, false)?],
+    )?;
+    let (a, av) = local.publication(&roots[0])?;
+    let (b, bv) = remote.publication(&roots[1])?;
+    let first = tree.publish(vec![(a.clone(), av), (b.clone(), bv)]).await?;
+    let head = Checkpoint {
+        epoch: first.epoch(),
+        root: first.hash(),
+    };
+    let p1 = encode_lookup(&tree.lookup(a.clone()).await?.0)?;
+    let p2 = encode_lookup(&tree.lookup(b.clone()).await?.0)?;
+    let mut store = Store::provision(
+        &path,
+        PASSWORD,
+        D1,
+        *tree.get_public_key().await?.as_bytes(),
+        head,
+    )?;
+    for (account, key, proof) in [(ACCOUNT, &roots[0], &p1), (PEER, &roots[1], &p2)] {
+        store.pin_account_root(account, key.verifying_key().to_bytes())?;
+        store.accept_roster(account, &[], proof)?;
+    }
+    let vrf = *tree.get_public_key().await?.as_bytes();
+    let check = |group, msg, head, local, peer| {
+        securemesh_key_directory::Client::from_pin(vrf, head)
+            .check_queued_dm_rosters(&native, group, msg, local, peer)
+    };
+    check(GROUP, MSG, head, (ACCOUNT, &p1), (PEER, &p2))?;
+    assert!(check(GROUP, MSG, head, (PEER, &p2), (ACCOUNT, &p1)).is_err());
+    assert!(check(GROUP, MSG, head, (ACCOUNT, &p1), (ACCOUNT, &p1)).is_err());
+    assert!(check(GROUP, MSG, head, (ACCOUNT, &p2), (PEER, &p1)).is_err());
+    assert!(check("wrong-group", MSG, head, (ACCOUNT, &p1), (PEER, &p2)).is_err());
+
+    let third_key = SigningKey::from_bytes(&[43; 32]).verifying_key().to_bytes();
+    let expanded = Roster::new(
+        PEER,
+        2,
+        remote.digest(),
+        vec![
+            Device::new(D2, receiver.key, false)?,
+            Device::new(D3, third_key, false)?,
+        ],
+    )?;
+    let next = tree.publish(vec![expanded.publication(&roots[1])?]).await?;
+    let next_head = Checkpoint {
+        epoch: next.epoch(),
+        root: next.hash(),
+    };
+    let consistency = encode_consistency(&tree.audit(head.epoch, next_head.epoch).await?)?;
+    store.advance(head, next_head, &consistency).await?;
+    let local_next = encode_lookup(&tree.lookup(a).await?.0)?;
+    let peer_next = encode_lookup(&tree.lookup(b).await?.0)?;
+    assert!(check(
+        GROUP,
+        MSG,
+        next_head,
+        (ACCOUNT, &local_next),
+        (PEER, &peer_next)
+    )
+    .is_err());
+    store.accept_roster(PEER, &[], &peer_next)?;
+    assert!(check(
+        GROUP,
+        MSG,
+        next_head,
+        (ACCOUNT, &local_next),
+        (PEER, &peer_next)
+    )
+    .is_err());
+    assert!(check(GROUP, MSG, head, (ACCOUNT, &p1), (PEER, &p2)).is_err());
+    Ok(())
+}
