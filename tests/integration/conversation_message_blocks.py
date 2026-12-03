@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Established MLS message pause through HTTPS/WSS and live PostgreSQL."""
 import argparse
+import hashlib
+import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from subprocess import CalledProcessError
@@ -11,7 +14,7 @@ import uuid
 import delivery as d
 from delivery_recovery_serialization import hold_row, scalar, wait_for
 from directory import establish
-from private_blobs import database, postgres
+from private_blobs import CHUNK, blob, database, postgres
 
 
 def run(pre_block):
@@ -38,6 +41,16 @@ def run(pre_block):
         d.request(route, token=ot, method='PUT', expected=404)
         d.request(route, method='PUT', expected=401)
 
+        # Start an attachment, then pause delivery before its final chunk.
+        upload = f'/v1/conversations/{group}/blobs/{uuid.uuid4()}'
+        single = f'/v1/conversations/{group}/blobs/{uuid.uuid4()}'
+        payload = os.urandom(CHUNK + 32)
+        headers = {'X-Blob-Length': str(len(payload)), 'X-Blob-SHA256': hashlib.sha256(payload).hexdigest()}
+        def chunk(offset, status):
+            return json.loads(blob(f'{upload}/parts?offset={offset}', at, 'PUT', status,
+                                   payload[offset:offset+CHUNK], extra=headers))
+        assert chunk(0, 200)['offset'] == CHUNK
+
         # Make the block waiter first on the same conversation row, then send.
         # Both observed requests begin before the artificial lock is released.
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -52,6 +65,10 @@ def run(pre_block):
         assert d.request(route, token=bt, method='PUT')['blockedByYou']
         assert d.request(messages, d.envelope(first, group), token=at)['serverSequence'] == 1
         assert d.request(messages, d.envelope(reverse, group), token=bt, expected=409)['code'] == 'CONVERSATION_MESSAGES_BLOCKED'
+        assert chunk(0, 200)['offset'] == CHUNK
+        assert chunk(CHUNK, 409)['code'] == 'CONVERSATION_MESSAGES_BLOCKED'
+        assert json.loads(blob(single, bt, 'PUT', 409, payload))['code'] == 'CONVERSATION_MESSAGES_BLOCKED'
+        assert json.loads(blob(upload + '/parts', at, 'GET', 200))['offset'] == CHUNK
         stream = d.Stream(at, a)
         try:
             denied = stream.send(pending, group)
@@ -108,6 +125,9 @@ def run(pre_block):
         assert d.request(route, token=bt, method='DELETE') == {'blockedByYou': False, 'paused': True}
         d.request(messages, d.envelope(pending, group), token=at, expected=409)
         assert d.request(route, token=at, method='DELETE') == {'blockedByYou': False, 'paused': False}
+        assert chunk(CHUNK, 200)['complete']
+        blob(single, bt, 'PUT', 201, payload)
+        assert blob(upload, bt, 'GET', 200) == payload
         assert d.request(messages, d.envelope(pending, group), token=at)['serverSequence'] == 2
         assert d.request(messages, d.envelope(reverse, group), token=bt)['serverSequence'] == 3
         d.sync(b, bt, group)
