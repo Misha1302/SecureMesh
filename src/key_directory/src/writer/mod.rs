@@ -1,4 +1,5 @@
 //! Local single-database AKD publisher. All records and receipts are server data.
+mod dm_roster_wire;
 mod names;
 mod records;
 pub use names::NameEvidence;

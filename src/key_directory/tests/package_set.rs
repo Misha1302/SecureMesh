@@ -321,7 +321,7 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         json!({"op":"queue","group":GROUP,"id":MSG,"text":"local roster check"}),
     )?)?;
     use akd::ecvrf::VRFKeyStorage;
-    use securemesh_key_directory::writer::Writer;
+    use securemesh_key_directory::writer::{DmRosterProofs, Writer};
     let writer_path = temp.path().join("writer");
     let writer = Writer::create(&writer_path, PASSWORD, HardCodedAkdVRF).await?;
     let roots = [41, 42].map(|seed| SigningKey::from_bytes(&[seed; 32]));
@@ -365,7 +365,12 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         .dm_roster_proofs(head, ACCOUNT, ACCOUNT)
         .await
         .is_err());
-    let evidence = writer.dm_roster_proofs(head, ACCOUNT, PEER).await?;
+    let response = writer
+        .dm_roster_proofs(head, ACCOUNT, PEER)
+        .await?
+        .encode_wire()?;
+    assert!(DmRosterProofs::decode_wire(&response, initial).is_err());
+    let evidence = DmRosterProofs::decode_wire(&response, head)?;
     let p1 = evidence.local.clone();
     let p2 = evidence.peer.clone();
     let mut store = Store::provision(&path, PASSWORD, D1, vrf, head)?;
@@ -435,12 +440,24 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     fresh(&policy, head, &p2)?;
     let client = securemesh_key_directory::Client::from_pin(vrf, head);
     client.check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)?;
+    let mut damaged = response.clone();
+    // Framing and anchor survive, but the embedded local AKD proof does not.
+    let first_proof = response.len() - evidence.local.len() - evidence.peer.len();
+    damaged[first_proof] = 0;
+    let damaged = DmRosterProofs::decode_wire(&damaged, head)?;
+    assert!(client
+        .check_bound_queued_dm_attempt(&native, &policy, &attempt, &damaged)
+        .is_err());
     let mut changed_attempt = attempt.clone();
     changed_attempt["ciphertext"] = json!("AA==");
     assert!(client
         .check_bound_queued_dm_attempt(&native, &policy, &changed_attempt, &evidence)
         .is_err());
-    let swapped = writer.dm_roster_proofs(head, PEER, ACCOUNT).await?;
+    let swapped = writer
+        .dm_roster_proofs(head, PEER, ACCOUNT)
+        .await?
+        .encode_wire()?;
+    let swapped = DmRosterProofs::decode_wire(&swapped, head)?;
     assert!(client
         .check_bound_queued_dm_attempt(&native, &policy, &attempt, &swapped)
         .is_err());
