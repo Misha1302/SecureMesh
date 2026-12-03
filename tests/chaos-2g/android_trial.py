@@ -36,6 +36,9 @@ def main(serial, apk, fixture):
     if shell('sha256sum', installed).split()[0] != digest:
         raise RuntimeError('Installed Android APK digest differs')
     adb('shell', 'am', 'force-stop', PACKAGE)
+    # A host watchdog can kill this adapter before its finally block.
+    # Drop stale SQLCipher sidecars, control markers and results before each launch.
+    app('rm', '-rf', ROOT)
     app('mkdir', '-p', ROOT)
     ports = []
     data = json.loads(fixture.read_text())
@@ -50,8 +53,17 @@ def main(serial, apk, fixture):
             put(f'device-{i}.db', path.read_bytes())
             device['path'] = f'{base}/device-{i}.db'
             port = f'tcp:{15990+i}'
+            owner = 'files/securemesh-netem-port-' + str(15990+i)
+            mappings = [line.split()[-2:] for line in
+                        adb('reverse', '--list', capture_output=True, text=True).stdout.splitlines()]
+            existing = [pair for pair in mappings if len(pair) == 2 and pair[0] == port]
+            if existing:
+                if existing != [[port, port]] or owner.split('/')[-1] not in app('ls', 'files').split():
+                    raise RuntimeError(f'Android port {port} is owned by a different fixture')
+                adb('reverse', '--remove', port)
+            app('touch', owner)
             adb('reverse', '--no-rebind', port, port, stdout=sys.stderr)
-            ports.append(port)
+            ports.append((port, owner))
         put('tls.pem', Path(data['cert']).read_bytes())
         data['clock_ticks_per_second'] = int(shell('getconf', 'CLK_TCK'))
         data.update(cert=f'{base}/tls.pem', output=f'{base}/result.json', progress=f'{base}/progress.json',
@@ -89,8 +101,9 @@ def main(serial, apk, fixture):
     finally:
         adb('shell', 'am', 'force-stop', PACKAGE)
         app('rm', '-rf', ROOT)
-        for port in ports:
+        for port, owner in ports:
             adb('reverse', '--remove', port)
+            app('rm', '-f', owner)
 
 
 if __name__ == '__main__':
