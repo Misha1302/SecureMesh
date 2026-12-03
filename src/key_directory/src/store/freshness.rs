@@ -233,6 +233,34 @@ impl Store {
         result
     }
 
+    /// Verify the roster within the witness validity window. The caller holds
+    /// the native transaction through both clock samples and commits its floor.
+    pub(super) fn check_while_fresh(
+        db: &Connection,
+        owner: &str,
+        vrf: &[u8; 32],
+        policy: &Policy,
+        mut clock: impl FnMut() -> Result<u64>,
+        verify_rosters: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let start = clock()?;
+        let receipt = Self::current_freshness_on(db, owner, vrf, policy, start)?;
+        let verdict = verify_rosters();
+        let end = clock()?;
+        if end != start {
+            let (clock_ok, floor) = Self::persist_clock_floor(db, owner, vrf, end)?;
+            ensure!(
+                clock_ok && end >= start,
+                "clock moved backward during roster check"
+            );
+            ensure!(
+                floor <= receipt.valid_until_unix_secs(),
+                "checkpoint freshness expired"
+            );
+        }
+        verdict
+    }
+
     /// The caller commits the monotonic clock observation even when validation fails.
     pub(super) fn current_freshness_on(
         tx: &Connection,
@@ -371,6 +399,52 @@ mod tests {
             .map_err(anyhow::Error::msg)?;
         drop(native);
         Store::provision(path, PASSWORD, OWNER, vrf, checkpoint)
+    }
+
+    #[test]
+    fn roster_validation_must_finish_before_witness_evidence_expires() -> Result<()> {
+        let (policy, keys, vrf, head) = fixture();
+        let temp = tempfile::tempdir()?;
+        let mut store = provision(&temp.path().join("profile"), vrf, head)?;
+        store.enroll_witnesses(head, &policy)?;
+        let base = 10_000;
+        let signed = observations(&policy, &keys, head, [base; 3]);
+        let receipt = store.accept_checkpoint_freshness_at(&policy, &signed, Some(base))?;
+        let expiry = receipt.valid_until_unix_secs();
+        let run = |start, end| -> Result<()> {
+            let tx = Transaction::new_unchecked(&store.db, TransactionBehavior::Immediate)?;
+            let time = std::cell::Cell::new(start);
+            let result = Store::check_while_fresh(
+                &tx,
+                OWNER,
+                &vrf,
+                &policy,
+                || Ok(time.get()),
+                || {
+                    time.set(end);
+                    Ok(())
+                },
+            );
+            tx.commit()?;
+            result
+        };
+        run(base, expiry)?;
+        assert!(run(expiry, expiry - 1)
+            .unwrap_err()
+            .to_string()
+            .contains("clock moved backward"));
+        assert!(run(expiry, expiry + 1)
+            .unwrap_err()
+            .to_string()
+            .contains("freshness expired"));
+        // Expiry is durable even if the wall clock returns to the last valid second.
+        assert!(store
+            .current_checkpoint_freshness_at(&policy, Some(expiry))
+            .is_err());
+        let renewed = observations(&policy, &keys, head, [expiry + 1; 3]);
+        store.accept_checkpoint_freshness_at(&policy, &renewed, Some(expiry + 1))?;
+        run(expiry + 1, expiry + 2)?;
+        Ok(())
     }
 
     #[test]

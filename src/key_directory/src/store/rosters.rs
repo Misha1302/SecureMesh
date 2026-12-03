@@ -489,10 +489,14 @@ impl crate::Client {
                     db.query_row("SELECT value FROM app_meta WHERE key='identity'", [], |r| {
                         r.get(0)
                     })?;
-                let now = crate::witness::unix_time_seconds()?;
                 // Return the verdict after commit to retain the observed clock floor.
-                let verdict = Store::current_freshness_on(db, &device, &self.vrf_key, policy, now)
-                    .and_then(|_| {
+                let verdict = Store::check_while_fresh(
+                    db,
+                    &device,
+                    &self.vrf_key,
+                    policy,
+                    crate::witness::unix_time_seconds,
+                    || {
                         let (local, peer): (String, String) = db
                             .query_row(
                                 "SELECT local,peer FROM kt_dm_accounts
@@ -522,7 +526,8 @@ impl crate::Client {
                             (&local, proofs[0]),
                             (&peer, proofs[1]),
                         )
-                    });
+                    },
+                );
                 Ok(verdict)
             })
             .map_err(anyhow::Error::msg)?
