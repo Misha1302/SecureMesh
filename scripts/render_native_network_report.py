@@ -76,7 +76,7 @@ GPRS gate remains p95 <=15 seconds in every full trial. Severe requires eventual
 
 A separate earlier severe trial delivered 400 IDs but failed to terminate with a CLOSE_WAIT socket. Both unsuccessful SDK-close variants remain FAIL; see [WEBSOCKET_CLOSE_FIX.md](WEBSOCKET_CLOSE_FIX.md). The measured fix explicitly owns and destroys the detached TLS socket after a validated Upgrade. Printed measurements from a hanging child are insufficient: the parent requires successful process exit. The renderer checks each run's checkout identity and transport source hashes, the consistency of its percentiles and the equality of the measured binary hashes across all six runs. Previous releases' measurements stay in version history.
 
-WSS byte counters cover application framing, not TLS/network overhead or an exact 100-character envelope. Historical Python-client figures are separate in 2G_REPORT.md. These steady-link measurements do not complete the combined 60-second blackout, lost-ACK, SIGKILL, half-open, DB interruption and competing-media schedule. AT-013 and V2-08 remain partial. No universal 2G or production claim. PRODUCTION_APPROVED=false.
+WSS byte counters cover application framing, not TLS/network overhead or an exact 100-character envelope. Historical Python-client figures are separate in 2G_REPORT.md. These steady-link measurements do not complete the combined 60-second blackout, lost-ACK, SIGKILL, half-open, DB interruption and competing-media schedule. AT-013 and V2-08 remain partial. No universal 2G or production claim.
 '''
 (root / 'reports/NATIVE_2G_REPORT.md').write_text(text)
 for failure in failures:

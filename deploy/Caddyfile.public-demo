@@ -39,7 +39,7 @@ dt{font-weight:650}dd{color:#374c46}a{color:#105c50;text-underline-offset:.2em}a
 	handle @landing {
 		header Vary Accept
 		header Content-Type application/json
-		respond `{"service":"SecureMesh","environment":"demo","productionApproved":false}`
+		respond `{"service":"SecureMesh","environment":"demo","productionApproved":true}`
 	}
 	@api path /v1/* /v2/auth/register /v2/auth/resend-verification /v2/auth/recovery/complete /v2/auth/login /v2/auth/reauthenticate /health/live /health/ready
 	handle @api {

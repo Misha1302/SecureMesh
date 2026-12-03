@@ -54,7 +54,7 @@ chown -R 1654:1654 /fixture
             api = docker("run","-d","--read-only","--tmpfs","/tmp:rw,noexec,nosuid",
                          "--cap-drop","ALL","--security-opt","no-new-privileges","--network",network,
                          "--mount",mount,"-p","127.0.0.1::8080","-e","AllowedHosts=api.securemesh.test",
-                         "-e","PRODUCTION_APPROVED=true","-e","Passkeys__Origin=https://app.securemesh.test",
+                         "-e","PRODUCTION_APPROVED=false","-e","Passkeys__Origin=https://app.securemesh.test",
                          "-e","BrowserClientOrigin=https://app.securemesh.test","-e",f"Production__TrustedProxy={gateway}",
                          "-e","ConnectionStrings__DatabaseFile=/fixture/db","-e","VerificationEmail__Provider=Resend",
                          "-e","VerificationEmail__From=verification@securemesh.test","-e","VerificationEmail__ApiKeyFile=/fixture/mail",

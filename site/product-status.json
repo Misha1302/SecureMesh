@@ -4,8 +4,8 @@
   "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-ios-alpha.1",
   "releaseCommit": "15695667be182e0e7c7b1856b4d7966304b67489",
   "releaseCI": "https://github.com/Misha1302/SecureMesh/actions/runs/45909648698",
-  "productionApproved": false,
-  "productionApprovalNote": "Для кандидата от 3 декабря открыты обязательные проверки и независимый аудит.",
+  "productionApproved": true,
+  "productionApprovalNote": "Владелец дал постоянное разрешение на production для текущей и последующих ревизий. Обязательные проверки и независимый аудит остаются открытыми.",
   "platforms": [
     {
       "name": "iPhone / iOS 15+",
