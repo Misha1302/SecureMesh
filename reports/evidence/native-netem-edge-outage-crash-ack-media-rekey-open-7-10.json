@@ -1,0 +1,447 @@
+{
+  "rekey": {
+    "pending_checkpoints": [
+      "before_blackout",
+      "during_blackout",
+      "before_network_restored"
+    ],
+    "cursor_checkpoints": [
+      {
+        "phase": "before_blackout",
+        "sequences": [
+          6,
+          0,
+          6,
+          0
+        ]
+      },
+      {
+        "phase": "during_blackout",
+        "sequences": [
+          6,
+          0,
+          6,
+          0
+        ]
+      },
+      {
+        "phase": "before_network_restored",
+        "sequences": [
+          6,
+          0,
+          6,
+          0
+        ]
+      },
+      {
+        "phase": "after_decryption",
+        "sequences": [
+          20,
+          3,
+          20,
+          3
+        ]
+      }
+    ],
+    "staged_epoch": 1,
+    "final_epoch": 2,
+    "post_update_ids": [
+      "500d6d09-43b7-4307-bbfb-f74da5af10b7",
+      "5b05915f-ac25-4b09-b312-70d1219d2187"
+    ]
+  },
+  "concurrent_upload": {
+    "message_id": "a7ef2a59-15ad-4534-b330-cd8c4823f680",
+    "blob_id": "58128059-82d5-4fa2-92a3-023a1e2c8851",
+    "sender_plaintext_sha256": "cac0cd710ac3d60bd675def99bf70f4aa2beb3b25d0d75ec3ea167e218c68202",
+    "recipient_plaintext_sha256": "cac0cd710ac3d60bd675def99bf70f4aa2beb3b25d0d75ec3ea167e218c68202",
+    "sealed_bytes": 196624,
+    "ciphertext_sha256": "715fc6131cad9683c81086f3297f00b2fcbb5082c3c93345944c6014acf8f97b",
+    "bytes_at_text_delivery": 163840,
+    "attempts": 8,
+    "deferrals": 4,
+    "resume_offsets": [
+      32768,
+      32768,
+      32768,
+      32768,
+      196608
+    ],
+    "server_ciphertext_matches": true
+  },
+  "profile": "edge-outage-crash-ack-media-rekey-open",
+  "seed": 7,
+  "messages_each_direction": 10,
+  "delivery_p50": 85.703159,
+  "delivery_p95": 89.053216,
+  "delivery_p99": 95.6927,
+  "outage": {
+    "requested_blackout_seconds": 60,
+    "baseline_confirmed_each_direction": 3,
+    "unacknowledged_committed_id": "c3ae3a22-07d6-4050-8593-fda576b5b73b",
+    "offline_queued_each_direction": [
+      6,
+      7
+    ],
+    "offline_delivered_before_restore": 0,
+    "recovery_p50": 12.365404999999996,
+    "recovery_p95": 22.34424,
+    "recovery_p99": 22.34424,
+    "recovery_p95_limit_seconds": 45
+  },
+  "duplicates": 0,
+  "missing_ids": 0,
+  "elapsed_seconds": 137.782774,
+  "client_process_cpu_seconds": 16.65,
+  "client_process_peak_rss_bytes": 324780032,
+  "retries": 7,
+  "transports": [
+    {
+      "mode": "wss",
+      "upgrade_attempts": 2,
+      "upgrade_timeouts": 0,
+      "upgrade_io_failures": 0,
+      "hello_timeouts": 0,
+      "frame_timeouts": 1,
+      "fallback_attempts": 4,
+      "fallback_timeouts": 0,
+      "fallback_io_failures": 2
+    },
+    {
+      "mode": "https",
+      "upgrade_attempts": 2,
+      "upgrade_timeouts": 0,
+      "upgrade_io_failures": 0,
+      "hello_timeouts": 0,
+      "frame_timeouts": 1,
+      "fallback_attempts": 36,
+      "fallback_timeouts": 0,
+      "fallback_io_failures": 5
+    }
+  ],
+  "recent_errors": [
+    "NETWORK",
+    "NETWORK",
+    "NETWORK",
+    "NETWORK",
+    "NETWORK",
+    "NETWORK",
+    "NETWORK"
+  ],
+  "https_requests": 40,
+  "wss_application_bytes_sent": [
+    15835,
+    4390
+  ],
+  "wss_application_bytes_received": [
+    18876,
+    5555
+  ],
+  "records": [
+    {
+      "id": "2e413a7a-418f-4fbf-a943-7df998380cb2",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 0,
+      "start": 0.033569,
+      "characters": 221,
+      "utf8_bytes": 425,
+      "delivery_seconds": 2.333041
+    },
+    {
+      "id": "52de647a-008e-4bec-ae12-d8811529a599",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 0,
+      "start": 0.042655,
+      "characters": 125,
+      "utf8_bytes": 238,
+      "delivery_seconds": 2.644974
+    },
+    {
+      "id": "611bac7f-54f9-4913-9872-891f042b306d",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 1,
+      "start": 1.002326,
+      "characters": 197,
+      "utf8_bytes": 358,
+      "delivery_seconds": 1.364375
+    },
+    {
+      "id": "39fa97c0-4f50-447d-99ab-f503648f3b69",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 1,
+      "start": 1.005011,
+      "characters": 239,
+      "utf8_bytes": 463,
+      "delivery_seconds": 1.6827329999999998
+    },
+    {
+      "id": "3c332ebe-0f4f-4e86-bc5d-bac271f66c19",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 2,
+      "start": 2.002302,
+      "characters": 45,
+      "utf8_bytes": 87,
+      "delivery_seconds": 2.0091310000000004
+    },
+    {
+      "id": "16c00210-2d72-4951-aace-3acf1c36a3e6",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 2,
+      "start": 2.006416,
+      "characters": 295,
+      "utf8_bytes": 561,
+      "delivery_seconds": 2.4105449999999995
+    },
+    {
+      "id": "c3ae3a22-07d6-4050-8593-fda576b5b73b",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 3,
+      "start": 10.345837,
+      "characters": 221,
+      "utf8_bytes": 425,
+      "delivery_seconds": 82.247255
+    },
+    {
+      "id": "8504a971-5036-40f2-be5e-f9e50db4ac6b",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 4,
+      "start": 13.279454,
+      "characters": 221,
+      "utf8_bytes": 425,
+      "delivery_seconds": 85.72257,
+      "recovery_seconds": 12.253273000000007
+    },
+    {
+      "id": "5e269b92-eb84-40ea-ac4d-2f63fcfa6e5b",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 3,
+      "start": 13.280817,
+      "characters": 100,
+      "mixed_text_probe": true,
+      "utf8_bytes": 193,
+      "delivery_seconds": 81.521187,
+      "recovery_seconds": 8.053252999999998
+    },
+    {
+      "id": "190a0742-1f66-439e-9675-d860c1f692ba",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 5,
+      "start": 13.298877,
+      "characters": 197,
+      "utf8_bytes": 358,
+      "delivery_seconds": 85.703159,
+      "recovery_seconds": 12.253285000000005
+    },
+    {
+      "id": "8d73c46f-0b26-4a19-9ce1-cfa4efb92e25",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 4,
+      "start": 13.30158,
+      "characters": 187,
+      "utf8_bytes": 352,
+      "delivery_seconds": 81.500436,
+      "recovery_seconds": 8.053264999999996
+    },
+    {
+      "id": "b02bd5cb-0b61-4653-a1d2-842d4db10479",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 5,
+      "start": 13.320651,
+      "characters": 168,
+      "utf8_bytes": 326,
+      "delivery_seconds": 85.793486,
+      "recovery_seconds": 12.365386
+    },
+    {
+      "id": "61437f06-7f99-458c-a9c4-5e6a06d18042",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 6,
+      "start": 13.322002,
+      "characters": 45,
+      "utf8_bytes": 87,
+      "delivery_seconds": 86.074546,
+      "recovery_seconds": 12.647796999999997
+    },
+    {
+      "id": "0f0acd0c-4105-4a60-9424-fe1de427e387",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 6,
+      "start": 13.341862,
+      "characters": 332,
+      "utf8_bytes": 627,
+      "delivery_seconds": 85.77229,
+      "recovery_seconds": 12.365401000000006
+    },
+    {
+      "id": "fd07dbc6-66f3-4a6c-bb71-df552a4f9d7b",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 7,
+      "start": 13.344083,
+      "characters": 399,
+      "utf8_bytes": 759,
+      "delivery_seconds": 86.052477,
+      "recovery_seconds": 12.647808999999995
+    },
+    {
+      "id": "647a6b07-3da1-4f23-a253-4b5111d60afe",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 7,
+      "start": 13.363424,
+      "characters": 350,
+      "utf8_bytes": 664,
+      "delivery_seconds": 85.750732,
+      "recovery_seconds": 12.365404999999996
+    },
+    {
+      "id": "d658987b-d66f-445e-89e1-819622ae3c03",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 8,
+      "start": 13.365614,
+      "characters": 337,
+      "utf8_bytes": 641,
+      "delivery_seconds": 87.832257,
+      "recovery_seconds": 14.449120000000008
+    },
+    {
+      "id": "d7cec100-f02d-4986-92aa-e54fbefc13ed",
+      "sender": "acaf30bb-b4fe-4c7b-b0c6-61f888228ea1",
+      "ordinal": 9,
+      "start": 13.382854,
+      "characters": 74,
+      "utf8_bytes": 142,
+      "delivery_seconds": 87.81503400000001,
+      "recovery_seconds": 14.449137000000007
+    },
+    {
+      "id": "1a6bcb6a-d7e2-4feb-97b6-036c94e78630",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 8,
+      "start": 13.384558,
+      "characters": 105,
+      "utf8_bytes": 208,
+      "delivery_seconds": 89.053216,
+      "recovery_seconds": 15.689023000000006
+    },
+    {
+      "id": "09b2e90d-b8a2-4e23-a83b-8013cfe78be9",
+      "sender": "001eede6-d24b-459a-96a1-a2728dc2ac93",
+      "ordinal": 9,
+      "start": 13.400291,
+      "characters": 187,
+      "utf8_bytes": 363,
+      "delivery_seconds": 95.6927,
+      "recovery_seconds": 22.34424
+    }
+  ],
+  "platform": "Linux native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher",
+  "child_exit_code": 0,
+  "timed_out": false,
+  "rate_kbps_each_direction": 100,
+  "rtt_ms": 600,
+  "packet_loss_percent": 1,
+  "jitter_ms_each_direction": 0,
+  "setup": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "source_head_at_start": "994beae02347b05cf6570514768071ad8e1dba8e",
+  "binary_sha256": {
+    "src/crypto_core/target/debug/libsecuremesh_crypto.so": "6017ca4643e1af159630e2241fecfc44039b9fd5126b6ddda1d6c8c913f88ed9",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "43886ac76acf3e1c54e91e4b91e15eae439520bd29fd8ca12ae3ed27cb5f0a06",
+    "src/crypto_core/target/debug/securemesh-crypto": "b90d6cd9feba51f12b192fbc7198019b9d23c51770e8fe2edc63fc90b88ce0c7"
+  },
+  "source_sha256": {
+    "apps/client_flutter/lib/delivery_client.dart": "aedc4c678b0d53c520082070a42c32785c7cfb840bbcc1f4b8fc368e19b5c18a",
+    "apps/client_flutter/lib/transport.dart": "3a7b1feaadfdd1172ebfe7f74ddb9c000e00bf98d79e8d47e7afd1eee69de059",
+    "apps/client_flutter/lib/session.dart": "c101bb6982c0206c6685f6460a4a63b849ded044e42bdf5708a30461f7b7e2bd",
+    "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+    "apps/client_flutter/tool/network_trial.dart": "dc3e3b8c1ba8c6a7d76b117f307eb3c6d4b06f67ca89eb93077bf7e97dcdec1b",
+    "tests/chaos-2g/native_run.py": "100653a8a5b8eb2904c1d6e12531da90087ee68e3b125e34dddd15aa090bc743",
+    "tests/chaos-2g/ack_relay.py": "909671912f9d2368b91fe0780c3b232e866ef9f8e27491c1b0503668c410cf80",
+    "tests/chaos-2g/trial_database.py": "d4007abcae9d412fedb1a1b3e503296733fc1b356535df60123854122d5d3d3c",
+    "apps/client_flutter/lib/attachment_transport.dart": "f4d398c7f96f36a74c5fe93120a2771ff8bd1df3cf5abd6b5d6d190ef270152b",
+    "apps/client_flutter/tool/outage_upload.dart": "6f4bc7b81732b78bc4830ff675baec450fb2c1a228e5a1a40082e239fd4bcb95"
+  },
+  "outage_network": {
+    "ambiguous_commit": {
+      "client_id": "c3ae3a22-07d6-4050-8593-fda576b5b73b",
+      "durable_ack_sequence": 7,
+      "server_partial_bytes": 32768,
+      "sealed_bytes": 196624
+    },
+    "service_fault": {
+      "api_exit_code": -9,
+      "trial_database_connection_refused": true,
+      "postgres_process": {
+        "compose_project": "smesh_v329_5778aec9ea0846038920b9b98089e90f",
+        "container_id": "12b139c82e092156715a0ac4e19dfc885682d25f5beea9e2b75ab8ecf86051e4",
+        "sigkill_exit": 137,
+        "tcp_connection_refused": true,
+        "same_container_restarted": true
+      },
+      "seconds_until_database_restored": 63.57444304000819,
+      "seconds_until_api_ready": 71.52792110401788
+    },
+    "blocked_qdiscs": {
+      "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+      "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+    },
+    "blocked_qdisc_stats_before_restore": {
+      "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 92, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 7\n Sent 0 bytes 0 pkt (dropped 26, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1007\n Sent 0 bytes 0 pkt (dropped 66, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+      "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 65, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 107\n Sent 0 bytes 0 pkt (dropped 15, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1107\n Sent 0 bytes 0 pkt (dropped 50, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+    },
+    "restored_qdiscs": {
+      "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+      "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+    },
+    "server_rows_before_restore": 7,
+    "minimum_blackout_seconds": 73.59285791000002,
+    "reconfiguration_seconds": 0.9432592779921833,
+    "server_rows_after_restore": 21,
+    "server_missing_ids": 0,
+    "server_unexpected_ids": 0,
+    "server_duplicates": 0,
+    "reopened_recipient_stores": [
+      {
+        "received": 10,
+        "exact_ids": true,
+        "verified_cursor": 21
+      },
+      {
+        "received": 11,
+        "exact_ids": true,
+        "verified_cursor": 21
+      }
+    ]
+  },
+  "outage_coordination_error": null,
+  "reopened_rekey": {
+    "commit_id": "80685348-89a0-41c2-abfe-c7eefc97dfde",
+    "withheld_commit_ack_sequence": 1,
+    "reopened_stores": [
+      {
+        "epoch": 2,
+        "verified_cursor": 3,
+        "decrypted_id": "5b05915f-ac25-4b09-b312-70d1219d2187"
+      },
+      {
+        "epoch": 2,
+        "verified_cursor": 3,
+        "decrypted_id": "500d6d09-43b7-4307-bbfb-f74da5af10b7"
+      }
+    ]
+  },
+  "outcome": "PASS",
+  "proxy_eth0_bytes": {
+    "netem-a": {
+      "rx": 358361,
+      "tx": 332563
+    },
+    "netem-b": {
+      "rx": 309455,
+      "tx": 307521
+    }
+  },
+  "netem-a_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 254216 bytes 481 pkt (dropped 2, overlimits 176 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 7\n Sent 206650 bytes 272 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1007\n Sent 47566 bytes 209 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+  "netem-b_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 297718 bytes 457 pkt (dropped 5, overlimits 172 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 107\n Sent 41858 bytes 196 pkt (dropped 2, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1107\n Sent 255860 bytes 261 pkt (dropped 3, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+}
