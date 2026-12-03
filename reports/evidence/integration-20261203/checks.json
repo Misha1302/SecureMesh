@@ -162,6 +162,16 @@
       "pub_packages_scanned": 112,
       "verification": "28 native and 34 directory tests passed. WASM/native MLS interop passed in both directions. Rebuilt PWA matched all 20 package checksums.",
       "wasm_sha256": "bdae53fabf8964ed24742c6dc7527971f289c8c03e5c8424bbe5459aa7599a17"
+    },
+    "account_removal": {
+      "revision": "11a50ca",
+      "scope": "Development, EnableLabAccountRemoval. Flutter Linux, Chromium CTAP2, .NET, PostgreSQL and Mailpit. Physical mobile passkeys pending.",
+      "commands": [
+        "tests/integration/native_passkeys.py",
+        "tests/pwa/passkey_protocol.py",
+        "tests/integration/account_removal.py"
+      ],
+      "observed": "Passkey user verification and the trusted device authorize this request only. An expired grant, a changed session and a revoked key were rejected. After a lost response a fresh Flutter process opened the original encrypted profile, obtained the 24-hour server receipt and completed local erasure after confirmation. The password path passed with and without Secret Service."
     }
   }
 }
