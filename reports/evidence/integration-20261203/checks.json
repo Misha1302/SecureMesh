@@ -1,8 +1,9 @@
 {
   "kt": {
-    "revision": "0bf5257",
+    "revision": "a91cced",
     "command": "cargo +1.100.0 test --offline --locked --manifest-path src/key_directory/Cargo.toml --all-targets",
-    "passed": 33
+    "passed": 33,
+    "scenario": "Encrypted queued DM with exact local and peer rosters, three witness signatures, rejection with wrong policy or proof, persistent time floor after rejection and invalidation on checkpoint change."
   },
   "calls": {
     "revision": "6d109c6",
