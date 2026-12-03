@@ -36,6 +36,7 @@ check linked-device .local/venv/bin/python tests/integration/linked_device.py
 check enrollment-quota .local/venv/bin/python tests/integration/enrollment_quota.py
 check migrations .local/venv/bin/python tests/integration/migrations.py
 check account-removal .local/venv/bin/python tests/integration/account_removal.py
+check conversation-message-blocks .local/venv/bin/python tests/integration/conversation_message_blocks.py
 check private-blobs .local/venv/bin/python tests/integration/private_blobs.py
 check verification-email-queue .local/venv/bin/python tests/integration/verification_email_queue.py
 check account-recovery .local/venv/bin/python tests/integration/account_recovery.py

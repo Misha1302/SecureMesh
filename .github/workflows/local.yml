@@ -48,6 +48,10 @@ jobs:
           python3 tests/integration/readiness_recovery.py
       - name: Check API and PostgreSQL diagnostics on registration and storage failure
         run: python3 tests/integration/diagnostic_secrecy.py
+      - name: Check blocked and revoked attachment writes against the running API
+        run: |
+          bash scripts/bootstrap.sh --services-only
+          .local/venv/bin/python tests/integration/conversation_message_blocks.py
       - name: Preserve the same executables for all six measurements
         run: |
           tar -czf "$RUNNER_TEMP/netem-runtime.tgz" src/SecureMesh.Api/bin/Debug/net10.0 \
