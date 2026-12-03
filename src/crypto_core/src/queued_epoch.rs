@@ -31,9 +31,10 @@ pub(super) fn refresh(
     p: &Provider,
     signer: &SignatureKeyPair,
     envelopes: &mut Vec<Value>,
-) -> Result<std::collections::BTreeSet<String>> {
+) -> Result<(std::collections::BTreeSet<String>, bool)> {
     let mut groups = HashMap::new();
     let mut held = std::collections::BTreeSet::new();
+    let mut reordered = false;
     for mut envelope in std::mem::take(envelopes) {
         if envelope["kind"] != 1 {
             envelopes.push(envelope);
@@ -92,11 +93,27 @@ pub(super) fn refresh(
         let msg = group.create_message(p, signer, &serde_json::to_vec(&payload)?)?;
         envelope["ciphertext"] = json!(B64.encode(msg.tls_serialize_detached()?));
         envelope["epoch"] = json!(current);
+        // A fresh epoch can already contain user-composed ciphertext. Its MLS
+        // generations precede this replacement, even if its authored rows are
+        // newer. Reposition only the dispatch row, preserving chat history.
+        let serialized = serde_json::to_string(&envelope)?;
+        let moved = db.execute(
+            "UPDATE outgoing SET rowid=(SELECT max(rowid)+1 FROM outgoing), envelope=?1
+             WHERE group_id=?2 AND id=?3 AND status='queued' AND EXISTS (
+               SELECT 1 FROM outgoing later WHERE later.group_id=?2 AND later.status='queued'
+                 AND later.rowid>outgoing.rowid AND json_extract(later.envelope,'$.epoch')=?4)",
+            params![serialized, gid, id, i64::try_from(current)?],
+        )?;
+        if moved != 0 {
+            // The caller selected its ratchet window before the move.
+            reordered = true;
+            continue;
+        }
         db.execute(
             "UPDATE outgoing SET envelope=? WHERE group_id=? AND id=? AND status='queued'",
-            params![serde_json::to_string(&envelope)?, gid, id],
+            params![serialized, gid, id],
         )?;
         envelopes.push(envelope);
     }
-    Ok(held)
+    Ok((held, reordered))
 }

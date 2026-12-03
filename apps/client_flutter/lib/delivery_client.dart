@@ -57,6 +57,7 @@ class NativeDelivery {
   Future<void>? _pull;
   String? _lastListedGroup;
   Set<String> _heldGroups = const {};
+  bool _preparingOutbox = false;
   // Replay progress below the encrypted inbox watermark is only a continuation
   // for this process. A restarted client must verify the watermark again.
   final _replayCursor = <String, String>{};
@@ -149,9 +150,14 @@ class NativeDelivery {
         sent,
         received,
         remaining.length,
-        active: recentlyActive || _pull != null || _sends.isNotEmpty,
+        active:
+            _preparingOutbox ||
+            recentlyActive ||
+            _pull != null ||
+            _sends.isNotEmpty,
         heldGroups: _heldGroups,
-        onlyHeld: pending.isEmpty && _heldGroups.isNotEmpty,
+        onlyHeld:
+            !_preparingOutbox && pending.isEmpty && _heldGroups.isNotEmpty,
         connected: _connected,
         weak: _weak,
       );
@@ -164,6 +170,7 @@ class NativeDelivery {
     try {
       final result = await crypto('outbox', {if (dispatch) 'dispatch': true});
       if (dispatch) {
+        _preparingOutbox = result['preparing'] == true;
         _heldGroups = (result['heldGroups'] as List? ?? const [])
             .cast<String>()
             .toSet();

@@ -90,6 +90,42 @@ def main():
         assert copies[0]['replyTo']=={'id':lost['id'],'sender':da.identity}
         d.sync(da,at,group)
         assert not da.call('outbox',dispatch=True)['messages']
+        # During catch-up the UI can already compose in the new epoch while
+        # an offline envelope still needs re-encryption. Cross the MLS
+        # out-of-order window and decrypt in the relay's actual arrival order.
+        expected = {}
+        for n in range(7):
+            text = f'older queued text {n}'
+            old = da.call('queue', group=group, id=str(uuid.uuid4()), text=text)
+            expected[old['id']] = text
+        rotate = db.call('stage_rekey', group=group, id=str(uuid.uuid4()))
+        accepted = d.request('/v1/messages', d.envelope(rotate, group), token=bt)
+        db.call('commit_saved', group=group, id=rotate['id'], seq=accepted['serverSequence'])
+        d.sync(da, at, group)
+        for n in range(8):
+            text = f'new epoch message {n}'
+            message = da.call('queue', group=group, id=str(uuid.uuid4()), text=text)
+            expected[message['id']] = text
+        preparation_windows = 0
+        for _ in range(len(expected) + 1):
+            dispatch = da.call('outbox', dispatch=True)
+            batch = dispatch['messages']
+            if dispatch['preparing']:
+                assert not batch
+                preparation_windows += 1
+                continue
+            if not batch:
+                break
+            for message in batch:
+                assert da.call('dispatch_current', **message)['current']
+                ack = d.request('/v1/messages', d.envelope(message, group), token=at)
+                da.call('saved', group=group, id=message['id'], seq=ack['serverSequence'])
+        assert preparation_windows > 0
+        assert not da.call('outbox')['messages']
+        d.sync(db, bt, group, limit=1)
+        received = [(row['id'], row['text']) for row in db.call('history', group=group)['events'] if row['id'] in expected]
+        assert sorted(received) == sorted(expected.items())
+        print(f'PASS mixed epochs: {len(received)} distinct queued texts decrypted, {preparation_windows} bounded preparation window(s).')
         print('PASS native offline text, reply and decryptable attachment preserved at epoch 4, accepted old message reconciled once.')
         print('PASS: two real MLS commits race at epoch 1; exactly one accepted; lost ACK retry preserves commit; winner merges only after durable save; loser discards confirmed-rejected pending commit, processes winner, rebases at epoch 2; both clients resume encrypted text at epoch 3 with contiguous cursors. Group membership workflow remains separate.')
 

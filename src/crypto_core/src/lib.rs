@@ -912,8 +912,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 values.push(serde_json::from_str::<Value>(&row.get::<_, String>(3)?)?);
             }
             if dispatch {
-                let held = queued_epoch::refresh(db, p, &signer, &mut values)?;
-                return Ok(json!({"messages":values,"heldGroups":held}));
+                let (held, reordered) = queued_epoch::refresh(db, p, &signer, &mut values)?;
+                // Yield the write transaction between bounded MLS windows.
+                let preparing = reordered && values.is_empty();
+                return Ok(json!({"messages":values,"heldGroups":held,"preparing":preparing}));
             }
             Ok(json!({"messages":values}))
         }
