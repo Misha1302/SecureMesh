@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
+import base64
 import concurrent.futures
 import tempfile
 import uuid
 from pathlib import Path
 import delivery as d
+from private_blobs import blob
 
 def main():
     d.BASE='https://127.0.0.1:5092'
@@ -51,13 +53,21 @@ def main():
         d.request('/v1/messages',d.envelope(lost,group),token=at)
         queued=da.call('queue',group=group,id=str(uuid.uuid4()),text='offline before update',
                        replyTo={'id':lost['id'],'sender':da.identity})
+        file_id = str(uuid.uuid4())
+        plaintext = b'attachment prepared before peer update'
+        staged = da.call('attachment_prepare', group=group, id=file_id, name='offline.txt',
+                         media='file', data=base64.b64encode(plaintext).decode())
+        sealed = da.call('attachment_ciphertext', group=group, id=file_id)['ciphertext']
+        route = f"/v1/conversations/{group}/blobs/{staged['blobId']}"
+        blob(route, at, 'PUT', 201, base64.b64decode(sealed))
+        old_file = da.call('attachment_queue', group=group, id=file_id)
         update=db.call('stage_rekey',group=group,id=str(uuid.uuid4()))
         ack=d.request('/v1/messages',d.envelope(update,group),token=bt)
         db.call('commit_saved',group=group,id=update['id'],seq=ack['serverSequence'])
         db.call('commit_rejected',group=group,id=update['id'],epoch_conflict_confirmed=True,reject=True)
         d.sync(da,at,group,limit=1)
         pending=da.call('outbox',dispatch=True)['messages']
-        assert len(pending)==1 and pending[0]['id']==queued['id']
+        assert [m['id'] for m in pending] == [queued['id'], file_id]
         replacement=pending[0]
         assert replacement['epoch']==4 and replacement['ciphertext']!=queued['ciphertext'], replacement['epoch']
         da.call('dispatch_current',reject=True,**queued)
@@ -65,15 +75,22 @@ def main():
         assert da.call('outbox',dispatch=True)['messages']==pending
         ack=d.request('/v1/messages',d.envelope(replacement,group),token=at)
         assert not ack['alreadyCommitted']
+        assert pending[1]['epoch']==4 and pending[1]['ciphertext']!=old_file['ciphertext']
+        d.request('/v1/messages',d.envelope(pending[1],group),token=at)
         d.sync(db,bt,group,limit=1)
         events=db.call('history',group=group)['events']
         assert sum(e['id']==lost['id'] for e in events)==1
+        file_event = next(e for e in events if e['id']==file_id)
+        assert file_event['attachment']['blobId'] == staged['blobId'] and 'key' not in file_event['attachment']
+        received = blob(route, bt, 'GET', 200)
+        opened = db.call('attachment_open',group=group,id=file_id,ciphertext=base64.b64encode(received).decode())
+        assert base64.b64decode(opened['data']) == plaintext
         copies=[e for e in events if e['id']==queued['id']]
         assert len(copies)==1 and copies[0]['text']=='offline before update'
         assert copies[0]['replyTo']=={'id':lost['id'],'sender':da.identity}
         d.sync(da,at,group)
         assert not da.call('outbox',dispatch=True)['messages']
-        print('PASS native offline text and reply preserved at epoch 4, accepted old message reconciled once.')
+        print('PASS native offline text, reply and decryptable attachment preserved at epoch 4, accepted old message reconciled once.')
         print('PASS: two real MLS commits race at epoch 1; exactly one accepted; lost ACK retry preserves commit; winner merges only after durable save; loser discards confirmed-rejected pending commit, processes winner, rebases at epoch 2; both clients resume encrypted text at epoch 3 with contiguous cursors. Group membership workflow remains separate.')
 
 if __name__=='__main__':main()
