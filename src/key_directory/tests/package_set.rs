@@ -317,14 +317,13 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     )?;
     command(json!({"op":"create","group":GROUP}))?;
     command(json!({"op":"add","group":GROUP,"keypackage":B64.encode(&receiver.package)}))?;
-    command(json!({"op":"queue","group":GROUP,"id":MSG,"text":"local roster check"}))?;
-
-    let tree = Directory::<WhatsAppV1Configuration, _, _>::new(
-        StorageManager::new_no_cache(AsyncInMemoryDatabase::new()),
-        HardCodedAkdVRF,
-        AzksParallelismConfig::disabled(),
-    )
-    .await?;
+    let attempt: serde_json::Value = serde_json::from_str(&command(
+        json!({"op":"queue","group":GROUP,"id":MSG,"text":"local roster check"}),
+    )?)?;
+    use akd::ecvrf::VRFKeyStorage;
+    use securemesh_key_directory::writer::Writer;
+    let writer_path = temp.path().join("writer");
+    let writer = Writer::create(&writer_path, PASSWORD, HardCodedAkdVRF).await?;
     let roots = [41, 42].map(|seed| SigningKey::from_bytes(&[seed; 32]));
     let local = Roster::new(
         ACCOUNT,
@@ -340,7 +339,11 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     )?;
     let (a, av) = local.publication(&roots[0])?;
     let (b, bv) = remote.publication(&roots[1])?;
-    let vrf = *tree.get_public_key().await?.as_bytes();
+    let vrf = *HardCodedAkdVRF
+        .get_vrf_public_key()
+        .await
+        .unwrap()
+        .as_bytes();
     use securemesh_key_directory::witness::{Policy, Witness};
     let keys = [1, 2, 3, 4].map(|i| SigningKey::from_bytes(&[i; 32]));
     let public_keys = keys.each_ref().map(|k| k.verifying_key().to_bytes());
@@ -348,27 +351,24 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     use securemesh_key_directory::names;
     let mut rows = vec![(a.clone(), av), (b.clone(), bv)];
     rows.extend(names::publication(&policy, "bob", PEER, &roots[1], 1, 1)?);
-    let first = tree.publish(rows).await?;
-    let forward = encode_lookup(&tree.lookup(names::name_label(&policy, "bob")?).await?.0)?;
-    let reverse = encode_lookup(
-        &tree
-            .lookup(names::account_label(&policy, PEER.parse()?))
-            .await?
-            .0,
-    )?;
-    let head = Checkpoint {
-        epoch: first.epoch(),
-        root: first.hash(),
-    };
-    let p1 = encode_lookup(&tree.lookup(a.clone()).await?.0)?;
-    let p2 = encode_lookup(&tree.lookup(b.clone()).await?.0)?;
-    let mut store = Store::provision(
-        &path,
-        PASSWORD,
-        D1,
-        *tree.get_public_key().await?.as_bytes(),
-        head,
-    )?;
+    let initial = writer.checkpoint().await?;
+    let head = writer.publish([1; 16], initial, rows).await?;
+    drop(writer);
+    let writer = Writer::open(&writer_path, PASSWORD, HardCodedAkdVRF).await?;
+    let name = writer.name_evidence(&policy, "bob", false).await?;
+    let (forward, reverse) = (name.forward, name.reverse);
+    assert!(writer
+        .dm_roster_proofs(initial, ACCOUNT, PEER)
+        .await
+        .is_err());
+    assert!(writer
+        .dm_roster_proofs(head, ACCOUNT, ACCOUNT)
+        .await
+        .is_err());
+    let evidence = writer.dm_roster_proofs(head, ACCOUNT, PEER).await?;
+    let p1 = evidence.local.clone();
+    let p2 = evidence.peer.clone();
+    let mut store = Store::provision(&path, PASSWORD, D1, vrf, head)?;
     for (account, key, proof) in [(ACCOUNT, &roots[0], &p1), (PEER, &roots[1], &p2)] {
         store.pin_account_root(account, key.verifying_key().to_bytes())?;
         store.accept_roster(account, &[], proof)?;
@@ -433,6 +433,17 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     assert!(fresh(&policy, head, &p2).is_err());
     profile(ACCOUNT)?;
     fresh(&policy, head, &p2)?;
+    let client = securemesh_key_directory::Client::from_pin(vrf, head);
+    client.check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)?;
+    let mut changed_attempt = attempt.clone();
+    changed_attempt["ciphertext"] = json!("AA==");
+    assert!(client
+        .check_bound_queued_dm_attempt(&native, &policy, &changed_attempt, &evidence)
+        .is_err());
+    let swapped = writer.dm_roster_proofs(head, PEER, ACCOUNT).await?;
+    assert!(client
+        .check_bound_queued_dm_attempt(&native, &policy, &attempt, &swapped)
+        .is_err());
     assert!(fresh(&other_policy, head, &p2).is_err());
     let inspector = rusqlite::Connection::open(&path)?;
     inspector.pragma_update(None, "key", PASSWORD)?;
@@ -478,12 +489,10 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
             Device::new(D3, third_key, false)?,
         ],
     )?;
-    let next = tree.publish(vec![expanded.publication(&roots[1])?]).await?;
-    let next_head = Checkpoint {
-        epoch: next.epoch(),
-        root: next.hash(),
-    };
-    let consistency = encode_consistency(&tree.audit(head.epoch, next_head.epoch).await?)?;
+    let next_head = writer
+        .publish([2; 16], head, vec![expanded.publication(&roots[1])?])
+        .await?;
+    let consistency = writer.consistency(head.epoch, next_head.epoch).await?;
     let mut votes = Vec::new();
     for (w, key) in witnesses.iter_mut().zip(&keys) {
         votes.push(w.cosign(key, head, next_head, &consistency).await?);
@@ -492,8 +501,11 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         .advance_witnessed(head, next_head, &consistency, &policy, &votes)
         .await?;
     assert!(fresh(&policy, head, &p2).is_err());
-    let local_next = encode_lookup(&tree.lookup(a).await?.0)?;
-    let peer_next = encode_lookup(&tree.lookup(b).await?.0)?;
+    assert!(client
+        .check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)
+        .is_err());
+    let next = writer.dm_roster_proofs(next_head, ACCOUNT, PEER).await?;
+    let (local_next, peer_next) = (next.local, next.peer);
     assert!(check(
         GROUP,
         MSG,

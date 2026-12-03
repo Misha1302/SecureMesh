@@ -437,6 +437,52 @@ impl crate::Client {
         local: (&str, &[u8]),
         peer: (&str, &[u8]),
     ) -> Result<()> {
+        self.check_bound_attempt(
+            native,
+            policy,
+            group_id,
+            message_id,
+            [local.1, peer.1],
+            Some([local.0, peer.0]),
+            None,
+        )
+    }
+
+    /// Check the exact native outbox envelope selected by the transport.
+    /// Both account IDs come from the encrypted binding. The response carries
+    /// only proofs. An old attempt with a reused stable message ID cannot pass.
+    pub fn check_bound_queued_dm_attempt(
+        &self,
+        native: &securemesh_crypto::api::NativeClient,
+        policy: &crate::witness::Policy,
+        attempt: &serde_json::Value,
+        proofs: &crate::writer::DmRosterProofs,
+    ) -> Result<()> {
+        ensure!(
+            proofs.checkpoint == self.checkpoint,
+            "different proof checkpoint"
+        );
+        self.check_bound_attempt(
+            native,
+            policy,
+            attempt["group"].as_str().context("missing conversation")?,
+            attempt["id"].as_str().context("missing message")?,
+            [&proofs.local, &proofs.peer],
+            None,
+            Some(attempt),
+        )
+    }
+
+    fn check_bound_attempt(
+        &self,
+        native: &securemesh_crypto::api::NativeClient,
+        policy: &crate::witness::Policy,
+        group_id: &str,
+        message_id: &str,
+        proofs: [&[u8]; 2],
+        expected: Option<[&str; 2]>,
+        attempt: Option<&serde_json::Value>,
+    ) -> Result<()> {
         native
             .with_queued_dispatch_snapshot(group_id, message_id, |db, snapshot| {
                 let device: String =
@@ -444,14 +490,38 @@ impl crate::Client {
                         r.get(0)
                     })?;
                 let now = crate::witness::unix_time_seconds()?;
-                // Return the verdict after transaction commit. The only writes here
-                // are freshness bookkeeping, which must survive a rejected roster.
+                // Return the verdict after commit to retain the observed clock floor.
                 let verdict = Store::current_freshness_on(db, &device, &self.vrf_key, policy, now)
                     .and_then(|_| {
-                        let bound: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM kt_dm_accounts WHERE owner=? AND vrf=? AND chat=? AND local=? AND peer=? AND EXISTS (SELECT 1 FROM app_meta WHERE key='local_profile' AND json_extract(value,'$.userId')=kt_dm_accounts.local AND json_extract(value,'$.deviceId')=kt_dm_accounts.owner))",
-                            params![device, self.vrf_key, group_id, local.0, peer.0], |r| r.get(0))?;
-                        ensure!(bound, "missing matching conversation account binding");
-                        self.match_dm_members(db, snapshot, &device, local, peer)
+                        let (local, peer): (String, String) = db
+                            .query_row(
+                                "SELECT local,peer FROM kt_dm_accounts
+                         WHERE owner=? AND vrf=? AND chat=? AND EXISTS (
+                           SELECT 1 FROM app_meta WHERE key='local_profile'
+                           AND json_extract(value,'$.userId')=kt_dm_accounts.local
+                           AND json_extract(value,'$.deviceId')=kt_dm_accounts.owner)",
+                                params![device, self.vrf_key, group_id],
+                                |r| Ok((r.get(0)?, r.get(1)?)),
+                            )
+                            .context("missing matching conversation account binding")?;
+                        if let Some(accounts) = expected {
+                            ensure!(
+                                accounts == [local.as_str(), peer.as_str()],
+                                "conversation account mismatch"
+                            );
+                        }
+                        if let Some(wire) = attempt {
+                            let queued: serde_json::Value =
+                                serde_json::from_str(&snapshot.envelope)?;
+                            ensure!(wire == &queued, "outdated transport attempt");
+                        }
+                        self.match_dm_members(
+                            db,
+                            snapshot,
+                            &device,
+                            (&local, proofs[0]),
+                            (&peer, proofs[1]),
+                        )
                     });
                 Ok(verdict)
             })
