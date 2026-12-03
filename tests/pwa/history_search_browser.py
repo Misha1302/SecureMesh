@@ -187,6 +187,60 @@ def exercise(root, origin, port, pin):
                     query.fill("идентификатора")
                     expect(match).to_have_text(re.compile("Совпадение идентификатора"))
                     expect(match).to_have_count(1)
+
+                    # An offline draft must cross the wire only under the updated MLS epoch.
+                    toggle.click()
+                    page.context.set_offline(True)
+                    after_rekey = "Сообщение после смены ключа"
+                    page.locator("#compose textarea").fill(after_rekey)
+                    page.locator("#compose button").click()
+                    queued = messages.locator("li.out").filter(has_text=after_rekey)
+                    expect(queued).to_contain_text("В очереди")
+                    queued_id = queued.get_attribute("data-message")
+                    commit = native.call("stage_rekey", group=group, id=str(uuid.uuid4()))
+                    ack = stream.send(commit, group)
+                    assert ack.kind == d.wire.DURABLE_ACK
+                    native.call("commit_saved", group=group, id=commit["id"], seq=ack.durable_ack.server_sequence)
+                    attempts = []
+                    def record_epoch(request):
+                        if request.method == "POST" and request.url.endswith("/v1/messages"):
+                            body = request.post_data_json
+                            if body["clientMessageId"] == queued_id:
+                                attempts.append(body["mlsEpoch"])
+                    page.on("request", record_epoch)
+                    page.context.set_offline(False)
+                    expect(queued).to_contain_text("Принято сервером", timeout=40_000)
+                    assert attempts and set(attempts) == {commit["epoch"] + 1}, attempts
+                    d.sync(native, session["accessToken"], group)
+                    assert sum(event.get("text") == after_rekey for event in native.call("history", group=group)["events"]) == 1
+
+                    # Lose a genuine durable ACK, then change epoch before the retry.
+                    # The verified own sync record must finish the send without a second POST.
+                    lost = "Ответ сервера потерян до смены ключа"
+                    posts = []
+                    def commit_before_retry(route):
+                        request = route.request
+                        if request.method != "POST":
+                            route.continue_()
+                            return
+                        posts.append(request.post_data_json["clientMessageId"])
+                        if len(posts) > 1:
+                            route.abort()
+                            return
+                        forwarded = direct.post(endpoint + "/v1/messages", data=request.post_data_buffer,
+                            headers={"authorization": request.header_value("authorization"), "content-type": "application/json"})
+                        assert forwarded.ok and forwarded.json()["durable"]
+                        transition = native.call("stage_rekey", group=group, id=str(uuid.uuid4()))
+                        confirmed = stream.send(transition, group)
+                        assert confirmed.kind == d.wire.DURABLE_ACK
+                        native.call("commit_saved", group=group, id=transition["id"], seq=confirmed.durable_ack.server_sequence)
+                        route.abort("connectionreset")
+                    page.route(live.API_ORIGIN + "/v1/messages", commit_before_retry)
+                    page.locator("#compose textarea").fill(lost)
+                    page.locator("#compose button").click()
+                    receipt = messages.locator("li.out").filter(has_text=lost)
+                    expect(receipt).to_contain_text("Принято сервером", timeout=40_000)
+                    assert posts == [receipt.get_attribute("data-message")]
                 finally:
                     if stream is not None:
                         stream.close()

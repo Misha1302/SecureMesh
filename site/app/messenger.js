@@ -551,7 +551,7 @@ export function createMessenger(ctx) {
     }
     const handoff = async (request) => {
       const send = () => {
-        assertQueued();
+        requireValue(assertQueued().epoch === entry.epoch, "epoch-changed", "Conversation keys changed before sending");
         return request();
       };
       requireValue(ctx.handoff, "handoff-unavailable", "A profile lock is required to send");
@@ -559,6 +559,46 @@ export function createMessenger(ctx) {
     };
     assertQueued();
     const digest = await ciphertextDigest(entry.ciphertext);
+    const owner = await identity();
+    const ownEcho = (current) => Object.values(current.envelopes).find(
+      (row) => row.sender === owner && row.id === entry.id);
+    const latest = assertQueued();
+    function recordSaved(sequence, serverId) {
+      return ctx.update((draft) => {
+        const data = transport(draft);
+        const saved = data.chats[entry.group];
+        const message = saved.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
+        const echo = ownEcho(saved);
+        requireValue(!echo || (echo.digest === digest && echo.seq === sequence && echo.serverId === serverId),
+          "invalid-envelope", "The durable response conflicts with the saved envelope");
+        Object.assign(message, { status: "saved", seq: sequence, serverId, digest, epoch: entry.epoch, kind: entry.kind });
+        delete data.outbox[entry.id];
+      });
+    }
+    // Pull committed the authenticated MLS update and every preceding sequence.
+    // The relay serializes the epoch transition with writes to this conversation.
+    if (latest.epoch > entry.epoch) {
+      const echo = ownEcho(latest);
+      if (!echo) {
+        const message = latest.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
+        requireValue(message?.text, "conflict", "Missing queued message");
+        await ctx.run("queue", { group: entry.group, id: entry.id, text: message.text,
+          ...(blob && { attachment: blob.descriptor }) }, (draft, replacement) => {
+          const data = transport(draft);
+          const current = data.chats[entry.group];
+          ensureUsable(current);
+          requireValue(samePeer(chat, current) && !ownEcho(current) &&
+            data.outbox[entry.id]?.ciphertext === entry.ciphertext &&
+            replacement.epoch === current.epoch && replacement.epoch > entry.epoch,
+            "conflict", "The queued message changed");
+          data.outbox[entry.id] = blob ? { ...replacement, [blob.descriptor.media]: blob } : replacement;
+        });
+        return flushOne(state().outbox[entry.id]);
+      }
+      requireValue(echo.digest === digest && echo.kind === entry.kind && echo.epoch === entry.epoch,
+        "invalid-envelope", "Own echo conflicts with queued message");
+      return recordSaved(echo.seq, echo.serverId);
+    }
     let ack;
     try {
       if (blob) {
@@ -581,35 +621,12 @@ export function createMessenger(ctx) {
       if (error.code === "changed-key" && remoteBlocked.has(entry.group) && !readChat(entry.group).bindingConflict) {
         await persistConflicts([entry.group]);
       }
-      if (error.code !== "MLS_EPOCH_CONFLICT") throw error;
-      const latest = assertQueued();
-      const text = latest.messages.find((message) => message.direction === "outgoing" && message.id === entry.id)?.text;
-      if (!(latest.epoch > entry.epoch) || !text ||
-          Object.values(latest.envelopes).some((old) => old.id === entry.id)) throw error;
-      // A definite epoch rejection allows this unsaved ID to be re-encrypted.
-      await ctx.run("queue", { group: entry.group, id: entry.id, text,
-        ...(blob && { attachment: blob.descriptor }) }, (draft, replacement) => {
-        const data = transport(draft);
-        ensureUsable(data.chats[entry.group]);
-        requireValue(data.outbox[entry.id]?.ciphertext === entry.ciphertext && replacement.epoch > entry.epoch,
-          "conflict", "The queued message changed");
-        data.outbox[entry.id] = blob ? { ...replacement, [blob.descriptor.media]: blob } : replacement;
-      });
-      return flushOne(state().outbox[entry.id]);
+      throw error;
     }
     requireValue(ack?.durable === true && Number.isSafeInteger(ack.serverSequence) && ack.serverSequence > 0,
       "durability", "The server did not confirm a durable save");
     const serverId = uuid(ack.serverMessageId);
-    await ctx.update((draft) => {
-      const data = transport(draft);
-      const saved = data.chats[entry.group];
-      const message = saved.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
-      const echo = Object.values(saved.envelopes).find((old) => old.id === entry.id && old.digest === digest);
-      requireValue(!echo || (echo.seq === ack.serverSequence && echo.serverId === serverId),
-        "invalid-envelope", "The durable response conflicts with the saved envelope");
-      Object.assign(message, { status: "saved", seq: ack.serverSequence, serverId, digest, epoch: entry.epoch, kind: entry.kind });
-      delete data.outbox[entry.id];
-    });
+    return recordSaved(ack.serverSequence, serverId);
   }
 
   async function ingest(group, row, ownId, nextCursor) {
