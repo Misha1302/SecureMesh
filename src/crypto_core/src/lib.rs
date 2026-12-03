@@ -88,6 +88,16 @@ const OUTBOX_DISPATCH_QUERY: &str = "SELECT o.rowid,o.group_id,o.id,o.envelope,c
           AND earlier.status='queued' AND earlier.rowid<o.rowid)))
     ORDER BY o.rowid LIMIT 100";
 
+// A directory pin is created only by explicit provisioning. Its presence must
+// survive retries and restarts, including partially enrolled witness policies.
+fn directory_provisioned(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='kt_checkpoint')",
+        [],
+        |row| row.get(0),
+    )?)
+}
+
 fn dispatch_window_allows(
     first_pending: &mut std::collections::HashMap<String, i64>,
     group_id: String,
@@ -863,6 +873,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             )
         }
         "dispatch_current" => {
+            // The ordinary transport currently supplies no signed directory
+            // evidence. Recheck even if this envelope was selected before
+            // provisioning or by a previous connection.
+            ensure!(!directory_provisioned(db)?, "directory proof required");
             let group_id = s(req, "group")?;
             let group = load_group(p, group_id)?;
             ensure!(
@@ -895,6 +909,12 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "outbox" => {
             let mut q = db.prepare(OUTBOX_DISPATCH_QUERY)?;
             let dispatch = req["dispatch"].as_bool().unwrap_or(false);
+            if dispatch && directory_provisioned(db)? {
+                let held = q
+                    .query_map([], |row| row.get::<_, String>(1))?
+                    .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;
+                return Ok(json!({"messages":[],"heldGroups":held,"preparing":false}));
+            }
             let mut first_pending = std::collections::HashMap::<String, i64>::new();
             let mut rows = q.query([])?;
             let mut values = Vec::new();

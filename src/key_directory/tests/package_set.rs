@@ -320,6 +320,12 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     let attempt: serde_json::Value = serde_json::from_str(&command(
         json!({"op":"queue","group":GROUP,"id":MSG,"text":"local roster check"}),
     )?)?;
+    let mut dispatch = attempt.clone();
+    dispatch["op"] = json!("dispatch_current");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&command(dispatch.clone())?)?["current"],
+        true
+    );
     use akd::ecvrf::VRFKeyStorage;
     use securemesh_key_directory::writer::{DmRosterProofs, Writer};
     let writer_path = temp.path().join("writer");
@@ -374,6 +380,29 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     let p1 = evidence.local.clone();
     let p2 = evidence.peer.clone();
     let mut store = Store::provision(&path, PASSWORD, D1, vrf, head)?;
+    // A real pin made after queue selection blocks the generic transport
+    // check, including a retry after reopening the encrypted profile.
+    for client in [
+        &native,
+        &NativeClient::open(path.to_string_lossy().into_owned(), PASSWORD.into())
+            .map_err(anyhow::Error::msg)?,
+    ] {
+        assert!(client.execute(dispatch.to_string()).is_err());
+        let outbox = |request: serde_json::Value| -> Result<serde_json::Value> {
+            Ok(serde_json::from_str(
+                &client
+                    .execute(request.to_string())
+                    .map_err(anyhow::Error::msg)?,
+            )?)
+        };
+        let held = outbox(json!({"op":"outbox","dispatch":true}))?;
+        assert_eq!(held["messages"], json!([]));
+        assert_eq!(held["heldGroups"], json!([GROUP]));
+        assert_eq!(
+            outbox(json!({"op":"outbox"}))?["messages"],
+            json!([attempt.clone()])
+        );
+    }
     for (account, key, proof) in [(ACCOUNT, &roots[0], &p1), (PEER, &roots[1], &p2)] {
         store.pin_account_root(account, key.verifying_key().to_bytes())?;
         store.accept_roster(account, &[], proof)?;
@@ -440,6 +469,8 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     fresh(&policy, head, &p2)?;
     let client = securemesh_key_directory::Client::from_pin(vrf, head);
     client.check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)?;
+    // A successful detached proof check cannot unlock a later proofless send.
+    assert!(command(dispatch).is_err());
     let mut damaged = response.clone();
     // Framing and anchor survive, but the embedded local AKD proof does not.
     let first_proof = response.len() - evidence.local.len() - evidence.peer.len();
