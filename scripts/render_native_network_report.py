@@ -2,6 +2,7 @@
 """Render only observed production-native measurements; missing/failed trials fail the gate."""
 import hashlib
 import json
+import math
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -12,6 +13,7 @@ rows = []
 failures = []
 binary_set = None
 for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)]:
+    seen_ids = set()
     for seed in (7, 19, 41):
         path = root / f'reports/evidence/native-netem-{profile}-{seed}-200.json'
         if not path.exists():
@@ -36,7 +38,11 @@ for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)
             continue
         if (data['profile'], data['seed'], data['messages_each_direction'], data['rate_kbps_each_direction'], data['rtt_ms'], data['packet_loss_percent']) != (profile, seed, 200, rate, rtt, loss):
             reasons.append('profile/count mismatch')
-        if len(records) != 400 or len({r['id'] for r in records}) != 400 or sorted(counts.values()) != [200, 200] or data['duplicates'] or data['missing_ids']:
+        trial_ids = {r['id'] for r in records}
+        if seen_ids.intersection(trial_ids):
+            reasons.append('message ID reused across seeds')
+        seen_ids.update(trial_ids)
+        if len(records) != 400 or len(trial_ids) != 400 or sorted(counts.values()) != [200, 200] or data['duplicates'] or data['missing_ids']:
             reasons.append('missing/duplicate/direction mismatch')
         if len(records) < 380:
             failures.append(f'{profile}/{seed}: only {len(records)} observations; p95 gate cannot be evaluated')
@@ -44,10 +50,15 @@ for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)
             continue
         if data.get('source_head_at_start') != head:
             reasons.append('measurement belongs to a different checkout')
-        measured = sorted(r['delivery_seconds'] for r in records)[379]
-        if abs(measured - data['delivery_p95']) > 1e-8 or measured < 0:
-            reasons.append('inconsistent measured percentile')
-        if profile == 'gprs' and measured > 15:
+        delays = sorted(r['delivery_seconds'] for r in records)
+        if any(not math.isfinite(delay) or delay < 0 for delay in delays):
+            reasons.append('invalid delivery latency')
+        for percentile in (50, 95, 99):
+            measured = delays[math.ceil(len(delays) * percentile / 100) - 1]
+            reported = data[f'delivery_p{percentile}']
+            if not math.isclose(measured, reported, rel_tol=0, abs_tol=1e-8):
+                reasons.append(f'inconsistent measured p{percentile}')
+        if profile == 'gprs' and data['delivery_p95'] > 15:
             reasons.append('p95 exceeds unchanged 15-second gate')
         if not data['source_sha256'] or not data['binary_sha256'] or not all(data[n + '_tc_stats'] for n in ('netem-a', 'netem-b')):
             reasons.append('provenance/counters missing')
@@ -60,7 +71,7 @@ for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)
         status = 'FAIL' if reasons else 'PASS'
         if reasons:
             failures.append(f'{profile}/{seed}: ' + ', '.join(reasons))
-        rows.append(f"| {profile} | {seed} | {status} | {data['delivery_p50']:.3f} | {measured:.3f} | {data['delivery_p99']:.3f} | [{path.name}](evidence/{path.name}) |")
+        rows.append(f"| {profile} | {seed} | {status} | {data['delivery_p50']:.3f} | {data['delivery_p95']:.3f} | {data['delivery_p99']:.3f} | [{path.name}](evidence/{path.name}) |")
 
 text = '''# Native Linux 2G measurements — component gate
 

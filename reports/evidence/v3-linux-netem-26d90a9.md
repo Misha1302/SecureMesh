@@ -14,3 +14,7 @@ The six CI trials used two headless Linux Dart clients running NativeDelivery, M
 The GPRS link used 20 kbit/s per direction, 1.5 s RTT and 3% loss. All three p95 values met the 15 s gate. Severe used 10 kbit/s, 3 s RTT and 10% loss. Counting IDs across seeds confirmed 1,200 distinct deliveries per profile. Each seed delivered 200 messages in each direction and exited with code 0, with zero missing IDs, duplicates or watchdog timeouts. Review checked the six archive hashes against GitHub metadata, matched recorded source hashes to the candidate tree, compared binary hashes across trials and recalculated p95 from the 400 individual records per seed.
 
 Both matrix rows require additional clients. The archived trials cover Linux only. Additional-platform network runs remain open for both rows. The Linux verification job also recorded a failed rekey fixture and the three incomplete product acceptance gates. [Linux job log](https://github.com/Misha1302/SecureMesh/actions/runs/47154492440/job/144440602022)
+
+### Повтор на кандидате fd960e8
+
+Все шесть артефактов повторно проверены на дереве CI `a5d1162`. В каждом профиле получено по 1 200 уникальных сообщений. Для seed 7, 19 и 41 p95 в GPRS составил соответственно 4,822, 5,319 и 4,623 с. В severe — 153,105, 127,700 и 205,865 с. Проверены сырые задержки каждого сообщения и p50/p95/p99 каждого прогона. Контроль с повторённым между прогонами ID, отрицательной задержкой и изменённым p99 был отклонён. [Артефакты шести Linux-прогонов](https://github.com/Misha1302/SecureMesh/actions/runs/47205607882)
