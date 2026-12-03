@@ -172,6 +172,8 @@ def exercise(root, origin, port, pin):
                     expect(messages.locator("li").filter(has_text="Черновик при поиске")).to_contain_text(
                         "Принято сервером", timeout=25_000)
                     d.sync(native, session["accessToken"], group)
+                    expect(messages.locator("li").filter(has_text="Черновик при поиске")).to_contain_text(
+                        "Сервер сообщил о доставке", timeout=25_000)
                     history = native.call("history", group=group)["events"]
                     assert any(event["text"] == "Черновик при поиске" for event in history)
                     toggle.click()

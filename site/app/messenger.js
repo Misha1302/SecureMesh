@@ -102,6 +102,7 @@ export function createMessenger(ctx) {
   let rateLimitedUntil = 0;
   let rateLimitFailure;
   const remoteBlocked = new Map();
+  const acknowledged = new Map();
   const reconfirming = new Set();
   const privateImageUrls = new Set();
   let privateImageGeneration = 0;
@@ -725,6 +726,9 @@ export function createMessenger(ctx) {
       const endSequence = page.messages.at(-1)?.serverSequence ?? (cursor ? cursorSequence : 0);
       requireValue(page.hasMore || endSequence >= initialSeq, "invalid-envelope",
         "Conversation sync ended before the previously saved history");
+      const peerProcessed = page.peerProcessedSequence;
+      requireValue(peerProcessed === undefined || (Number.isSafeInteger(peerProcessed) && peerProcessed >= 0),
+        "format", "Invalid recipient delivery cursor");
       let pageSequence = 0;
       for (const [offset, row] of page.messages.entries()) {
         requireValue(row.serverSequence > pageSequence, "invalid-envelope", "Messages are out of order");
@@ -733,7 +737,17 @@ export function createMessenger(ctx) {
         await ingest(group, row, ownId, last ? page.nextCursor : "");
         if (readChat(group).active === false) break;
       }
-      return { changed: pageSequence > initialSeq, hasMore: page.hasMore };
+      const chat = readChat(group);
+      // Legacy relays also counted devices which joined after the message.
+      const peerThrough = page.peerProcessedFromStart === true ? Math.min(peerProcessed ?? 0, chat.seq) : 0;
+      if (peerThrough > (chat.peerFromStartThrough ?? 0)) {
+        await ctx.update((draft) => {
+          const saved = transport(draft).chats[group];
+          saved.peerFromStartThrough = Math.max(saved.peerFromStartThrough ?? 0, peerThrough);
+        });
+      }
+      return { changed: pageSequence > initialSeq, hasMore: page.hasMore,
+        receipt: peerProcessed === undefined || chat.active === false ? 0 : Math.min(endSequence, chat.seq) };
     }
     return { changed: false, hasMore: true };
   }
@@ -812,12 +826,14 @@ export function createMessenger(ctx) {
     }
     let busy = pending.length > 0 || pendingActions.size > 2;
     let outboundCaughtUp = false;
+    const receipts = [];
     if (foreground || background) {
       const ownId = await identity();
       for (const id of [foreground, background].filter(Boolean)) {
         const result = await attempt(() => pull(id, ownId));
         if (id === outbound && result?.hasMore === false) outboundCaughtUp = true;
         if (result?.changed || result?.hasMore) busy = true;
+        if (result?.receipt > (acknowledged.get(id) ?? 0)) receipts.push([id, result.receipt]);
       }
     }
     if (outboundCaughtUp && readChat(outbound).active !== false) {
@@ -825,6 +841,12 @@ export function createMessenger(ctx) {
       for (const entry of sendBatch(readChat(outbound), entries)) {
         if (!await attempt(async () => { await flushOne(entry); return true; })) break;
       }
+    }
+    for (const [conversationId, sequence] of receipts) {
+      await attempt(async () => {
+        await ctx.api("/v1/acks", { conversationId, sequence });
+        acknowledged.set(conversationId, sequence);
+      });
     }
     if (failure) throw failure;
     return busy;

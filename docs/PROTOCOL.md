@@ -20,12 +20,19 @@ Still missing: multi-device MLS leaf enrollment and server-authorized group chan
 
 ### Recipient delivery watermark
 
-Native DM sync pages may carry peerProcessedSequence (protobuf field 5). It is
-the greatest contiguous cursor acknowledged by a trusted, active device of a
-different member account. A sender's own cursor cannot advance it. The server
-computes this delivery indicator. A compromised server can advance the watermark. The UI attributes the delivery report to the server. There is no recipient-signed delivery proof or read receipt. Clients cache
-only positive increases in SQLCipher, so retries, reordered pages and an older
-server omitting this additive field cannot regress the displayed state.
+DM sync pages carry `peerProcessedSequence` (protobuf field 5). It is the greatest
+contiguous cursor acknowledged by an active, trusted device of another member
+account that joined at sequence zero. A later member can acknowledge its Welcome
+without ever receiving earlier messages. Its cursor cannot establish delivery
+from the start of the conversation.
+
+The HTTP capability `peerProcessedFromStart: true` identifies this narrower
+aggregation. After a durable local page write the PWA posts its processed cursor
+to `/v1/acks`. On the sender, the PWA displays «Сервер сообщил о доставке» only
+for a saved message with a matching relay echo covered by the reported cursor.
+An older server without the capability supplies only the ordinary acceptance
+status. The encrypted browser profile retains the greatest confirmed prefix.
+This status is a server report. Read receipts and recipient signatures are separate.
 
 The build and generation scripts consume `contracts/runtime/wire.proto`.
 The original brief schema remains in `contracts/wire.proto` for compatibility comparison.

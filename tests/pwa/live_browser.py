@@ -683,7 +683,7 @@ def exercise(app_origin, api_port, pin, connection, engine="chromium", outage=No
         alice.locator("#compose button").click()
         if engine == "chromium":
             first_row = alice.locator("#messages li").filter(has_text=first)
-            expect(first_row).to_contain_text("Принято сервером", timeout=45_000)
+            expect(first_row).to_contain_text("Сервер сообщил о доставке", timeout=45_000)
         expect(badge).to_have_text("1", timeout=25_000)
         if engine == "chromium":
             assert bob.evaluate(notifications) == []
@@ -810,7 +810,7 @@ def exercise(app_origin, api_port, pin, connection, engine="chromium", outage=No
         # reach 30s (+15% jitter), followed by the recipient's poll and decrypt.
         reconnect_deadline = 20_000 if engine == "chromium" else 65_000
         expect(bob.locator("#messages").get_by_text(queued, exact=True)).to_be_visible(timeout=reconnect_deadline)
-        expect(row).to_contain_text("Принято сервером")
+        expect(row).to_contain_text("Сервер сообщил о доставке", timeout=reconnect_deadline)
 
         if engine == "chromium":
             assert len(accepted_before_disconnect) == 1, "The lost-ACK fault did not occur"

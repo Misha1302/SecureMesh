@@ -974,6 +974,16 @@ function centerSearchMatch(timeline, row) {
   chatSearch.center = false;
 }
 
+function outgoingStatus(chat, message) {
+  if (message.status !== "saved") return "В очереди";
+  const echo = chat.envelopes?.[message.seq];
+  if (message.seq <= chat.peerFromStartThrough && echo?.id === message.id &&
+      echo.serverId === message.serverId && echo.digest === message.digest) {
+    return "Сервер сообщил о доставке";
+  }
+  return "Принято сервером";
+}
+
 function renderChats() {
   const chats = opened?.handle.state.messenger?.chats ?? {};
   notifyNewMessages(opened, chats);
@@ -1102,7 +1112,7 @@ function renderChats() {
   const rows = chat.messages.slice(start, end);
   const version = JSON.stringify([
     selected, match, chatSearch?.direction,
-    rows.map(({ id, status, direction }) => [id, status, direction]),
+    rows.map(m => [m.id, m.direction, m.direction === "outgoing" ? outgoingStatus(chat, m) : m.status]),
   ]);
   const timeline = byId("timeline");
   if (opened.timelineSignature === version) {
@@ -1188,7 +1198,7 @@ function renderChats() {
     }
     if (message.direction === "outgoing") {
       row.classList.add("out");
-      footer.append(element("span", message.status === "saved" ? "Принято сервером" : "В очереди"));
+      footer.append(element("span", outgoingStatus(chat, message)));
     }
     if (footer.childNodes.length) row.append(footer);
     messages.append(row);

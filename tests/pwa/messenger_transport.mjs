@@ -13,6 +13,7 @@ await init({ module_or_path: readFileSync(new URL("../../site/app/crypto/securem
 
 const invitations = new Map();
 const groups = new Map();
+const receipts = new Map();
 const packages = new Map();
 const clients = new Map();
 let loseAck = false;
@@ -116,12 +117,19 @@ function client(username) {
       }
       return { durable: true, serverSequence: row.serverSequence, serverMessageId: row.serverMessageId };
     }
+    if (pathname === "/v1/acks") {
+      const key = data.conversationId + username;
+      receipts.set(key, Math.max(receipts.get(key) ?? 0, data.sequence));
+      return null;
+    }
     if (pathname === "/v1/sync") {
       const group = searchParams.get("conversationId");
       const offset = Number(searchParams.get("cursor") || 0);
       const limit = Number(searchParams.get("limit"));
       const rows = groups.get(group).rows;
-      return { conversationId: group, nextCursor: String(Math.min(offset + limit, rows.length)),
+      const peer = groups.get(group).members.find(name => name !== username);
+      return { conversationId: group, peerProcessedFromStart: true, peerProcessedSequence: receipts.get(group + peer) ?? 0,
+        nextCursor: String(Math.min(offset + limit, rows.length)),
         hasMore: rows.length > offset + limit, messages: rows.slice(offset, offset + limit).map((row) => ({
           ...row, senderDeviceId: wrongSender ? randomUUID() : row.senderDeviceId,
           ciphertext: row.senderDeviceId === device ? "" : row.ciphertext,
@@ -238,12 +246,34 @@ assert.equal(bob.ctx.state().messenger.chats[group].cursor, "");
 assert.deepEqual(bob.ctx.state().messenger.chats[group].messages.map((message) => message.text),
   ["first queue entry 🔐"]);
 assert.equal(bob.ctx.state().messenger.chats[group].receivedCount, 1);
+assert.equal(receipts.get(group + "bobby") ?? 0, 0);
 bob.failOn(undefined);
+const receiptApi = bob.ctx.api;
+let receiptAttempts = 0;
+bob.ctx.api = async (...args) => {
+  const result = await receiptApi(...args);
+  if (args[0] === "/v1/acks" && ++receiptAttempts === 1) throw new Error("receipt reply lost");
+  return result;
+};
+await assert.rejects(b.tick(), /receipt reply lost/);
 await b.tick();
+assert.equal(receiptAttempts, 2);
+bob.ctx.api = receiptApi;
 assert.equal(bob.ctx.state().messenger.chats[group].cursor, "2");
 assert.deepEqual(bob.ctx.state().messenger.chats[group].messages.map((message) => message.text),
   ["first queue entry 🔐", "second queue entry"]);
 
+assert.equal(receipts.get(group + "bobby"), 2);
+alice.ctx.api = async (...args) => {
+  const page = await healthyApi(...args);
+  if (args[0].startsWith("/v1/sync?")) delete page.peerProcessedFromStart;
+  return page;
+};
+await reopened.tick();
+assert.equal(alice.ctx.state().messenger.chats[group].peerFromStartThrough ?? 0, 0);
+alice.ctx.api = healthyApi;
+await reopened.tick();
+assert.equal(alice.ctx.state().messenger.chats[group].peerFromStartThrough, 2);
 await b.send(group, "reverse direction");
 await b.tick();
 await reopened.tick();
