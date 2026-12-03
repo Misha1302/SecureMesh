@@ -10,9 +10,9 @@ def run(request, devices, tokens):
     group=str(uuid.uuid4())
     def post(route,data,token,expected=200):
         return request(route,data,token=token,expected=expected)
-    def send(wire):
+    def send(wire, token=at):
         return post('/v1/messages',dict(conversationId=group,clientMessageId=wire['id'],mlsEpoch=wire['epoch'],
-                         envelopeKind=wire['kind'],ciphertext=wire['ciphertext']),at)
+                         envelopeKind=wire['kind'],ciphertext=wire['ciphertext']),token)
     def sync(token):
         return request('/v1/sync?conversationId='+group,token=token)['messages']
     def ingest(client,row):
@@ -24,8 +24,8 @@ def run(request, devices, tokens):
     initial=a.call('add',group=group,keypackage=b.call('keypackage')['keypackage'])
     b.call('join',group=group,welcome=initial['welcome'])
     post('/v1/conversations',dict(id=group,deviceIds=[a.identity,b.identity],initialEpoch=1),at,201)
-    first=a.call('queue',group=group,id=str(uuid.uuid4()),text='before enrollment')
-    send(first);ingest(a,sync(at)[0]);ingest(b,sync(bt)[0])
+    first=b.call('queue',group=group,id=str(uuid.uuid4()),text='before enrollment')
+    send(first,bt);ingest(a,sync(at)[0]);ingest(b,sync(bt)[0])
     e=post('/v1/devices/enrollment',{},ct)
     path='/v1/devices/enrollment/'+e['id']
     proof=dict(account=request('/v1/users/me',token=ct)['userId'],payload=e['payload'])
@@ -66,6 +66,15 @@ def run(request, devices, tokens):
     messages=sync(ct)
     assert [x['serverSequence'] for x in messages]==[3]
     assert ingest(c,messages[0])['event']['text']=='new device future only'
+    # From B's perspective only the original device of account A can ratify
+    # delivery of B's pre-join message. C belongs to A but only saw sequence 3.
+    post('/v1/acks',dict(conversationId=group,sequence=3),ct,204)
+    post('/v1/acks',dict(conversationId=group,sequence=3),bt,204)
+    receipt=request('/v1/sync?conversationId='+group,token=bt)
+    assert receipt['peerProcessedSequence']==0, 'linked or own-device ACK covered pre-join history'
+    assert receipt['peerProcessedFromStart'] is True
+    post('/v1/acks',dict(conversationId=group,sequence=1),at,204)
+    assert request('/v1/sync?conversationId='+group,token=bt)['peerProcessedSequence']==1
     request('/v1/devices/'+c.identity,token=at,method='DELETE',expected=204)
     request('/v1/sync?conversationId='+group,token=ct,expected=401)
     remove=dict(group=group,device=c.identity,epoch=2,action='remove')

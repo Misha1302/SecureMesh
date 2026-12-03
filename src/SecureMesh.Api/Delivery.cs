@@ -9,7 +9,10 @@ public sealed record ConversationRequest(Guid Id, Guid[] DeviceIds, long Initial
 public sealed record SendRequest(Guid ConversationId, Guid ClientMessageId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext);
 public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, bool Durable = true);
 public sealed record Message(Guid ConversationId, Guid ClientMessageId, Guid SenderDeviceId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext, long ServerSequence, Guid ServerMessageId, byte[] CiphertextSha256);
-public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence);
+public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence)
+{
+    public bool PeerProcessedFromStart => true;
+}
 public sealed record ProcessedAckRequest(Guid ConversationId, long Sequence);
 
 public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protection)
@@ -109,11 +112,13 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         var last=messages.Count==0?after:messages[^1].ServerSequence;
         var next=cursorProtector.Protect($"{actor.DeviceId:D}/{conversation:D}/{last.ToString(CultureInfo.InvariantCulture)}");
         await r.CloseAsync();
+        // This scalar represents a contiguous prefix. A linked device only sees
+        // messages after its join sequence and cannot acknowledge the full prefix.
         await using var receipt = Sql.Cmd(c, """
             SELECT COALESCE(max(cur.seq), 0) FROM cursors cur
             JOIN conversation_devices m ON m.conversation_id=cur.conversation_id AND m.device_id=cur.device_id
             JOIN devices d ON d.id=m.device_id
-            WHERE cur.conversation_id=$1 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
+            WHERE cur.conversation_id=$1 AND m.join_seq=0 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
             """, conversation, actor.UserId);
         var peerProcessed = (long)(await receipt.ExecuteScalarAsync(ct))!;
         await tx.CommitAsync(ct);
