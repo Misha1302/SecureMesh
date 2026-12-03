@@ -828,15 +828,17 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             Ok(json!({"event":result,"seq":seq}))
         }
         "cursor" => {
-            let value: Option<(i64, String)> = db
+            let value: Option<(i64, String, bool)> = db
                 .query_row(
-                    "SELECT seq,cursor FROM local_cursors WHERE group_id=?",
+                    "SELECT c.seq,c.cursor,EXISTS(
+                        SELECT 1 FROM received r WHERE r.group_id=c.group_id AND r.seq=c.seq
+                     ) FROM local_cursors c WHERE c.group_id=?",
                     [s(req, "group")?],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            let (seq, cursor) = value.unwrap_or((0, String::new()));
-            Ok(json!({"seq":seq,"cursor":cursor}))
+            let (seq, cursor, has_received) = value.unwrap_or_default();
+            Ok(json!({"seq":seq,"cursor":cursor,"hasReceived":has_received}))
         }
         "dispatch_current" => {
             let group_id = s(req, "group")?;

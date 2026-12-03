@@ -57,6 +57,9 @@ class NativeDelivery {
   Future<void>? _pull;
   String? _lastListedGroup;
   Set<String> _heldGroups = const {};
+  // Replay progress below the encrypted inbox watermark is only a continuation
+  // for this process. A restarted client must verify the watermark again.
+  final _replayCursor = <String, String>{};
   final _syncedGeneration = <String, int>{};
   bool _ready(String group) =>
       _syncedGeneration[group] == transport.recoveryGeneration;
@@ -249,7 +252,13 @@ class NativeDelivery {
         });
       }
     }
-    var cursor = (await crypto('cursor', {'group': group}))['cursor'] as String;
+    final checkpoint = await crypto('cursor', {'group': group});
+    var savedSequence = checkpoint['seq'] as int;
+    final savedCursor = checkpoint['cursor'] as String;
+    if (savedCursor.isEmpty && checkpoint['hasReceived'] == true) {
+      _replayCursor.putIfAbsent(group, () => '');
+    }
+    var cursor = _replayCursor[group] ?? savedCursor;
     if (_closed) return;
     for (var pages = 0; pages < 10 && !_closed; pages++) {
       Map<String, dynamic> page;
@@ -263,13 +272,23 @@ class NativeDelivery {
         if (failure.code == 'INVALID_CURSOR' && cursor.isNotEmpty) {
           diagnostics.record(DeliveryEvent.cursorRestarted);
           _syncedGeneration.remove(group);
-          cursor = '';
+          cursor = _replayCursor[group] = '';
           continue;
         }
         rethrow;
       }
       if (_closed) return;
       final messages = page['messages'] as List;
+      final lastSequence = messages.isEmpty
+          ? 0
+          : messages.last['serverSequence'] as int;
+      final behindCheckpoint =
+          lastSequence < savedSequence &&
+          (_replayCursor.containsKey(group) || messages.isNotEmpty);
+      if (behindCheckpoint && page['hasMore'] != true) {
+        _replayCursor[group] = '';
+        throw ApiFailure(502, 'INCOMPLETE_SYNC_REPLAY');
+      }
       if (page['hasMore'] == true ||
           messages.any((m) => m['envelopeKind'] == 3)) {
         _syncedGeneration.remove(group);
@@ -311,7 +330,9 @@ class NativeDelivery {
           'kind': message['envelopeKind'],
           'ciphertext': message['ciphertext'],
           'digest': message['ciphertextSha256'],
-          'cursor': i == messages.length - 1 ? page['nextCursor'] : '',
+          'cursor': i == messages.length - 1 && !behindCheckpoint
+              ? page['nextCursor']
+              : '',
         });
         if (committed['duplicate'] != true) {
           diagnostics.record(DeliveryEvent.inboxCommitted);
@@ -325,19 +346,25 @@ class NativeDelivery {
         }
       }
       if (_closed) return;
+      cursor = page['nextCursor'] as String;
+      if (behindCheckpoint) {
+        _replayCursor[group] = cursor;
+        continue;
+      }
+      _replayCursor.remove(group);
+      if (lastSequence > savedSequence) savedSequence = lastSequence;
       final processed = page['peerProcessedSequence'];
       if (processed is int && processed > (_peerProcessed[group] ?? 0)) {
         await crypto('peer_processed', {'group': group, 'seq': processed});
         _peerProcessed[group] = processed;
       }
       _received += messages.length;
-      cursor = page['nextCursor'] as String;
       if (page['hasMore'] != true) {
         _syncedGeneration[group] = receivedGeneration;
         break;
       }
     }
-    if (_closed) return;
+    if (_closed || _replayCursor.containsKey(group)) return;
     final seq = (await crypto('cursor', {'group': group}))['seq'] as int;
     _scheduleReceipt(group, seq);
   }

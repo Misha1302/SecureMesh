@@ -1,0 +1,174 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:securemesh_client/delivery_client.dart';
+import 'package:securemesh_client/transport.dart';
+
+class ReplayRelay implements MeshTransport {
+  @override
+  int recoveryGeneration = 0;
+  int tail = 0;
+  final requests = <String>[];
+  final receipts = <int>[];
+  final envelopes = <int, Map<String, dynamic>>{};
+  int sends = 0;
+
+  @override
+  Future<Map<String, dynamic>> sync(
+    String group,
+    String cursor, {
+    int limit = 6,
+  }) async {
+    requests.add(cursor);
+    if (cursor == 'expired') throw ApiFailure(400, 'INVALID_CURSOR');
+    final after = int.tryParse(cursor) ?? 0;
+    final next = after < tail ? after + 1 : after;
+    return {
+      'messages': [
+        if (next != after)
+          {'serverSequence': next, 'envelopeKind': 1, ...?envelopes[next]},
+      ],
+      'nextCursor': next.toString(),
+      'hasMore': next < tail,
+      'peerProcessedSequence': tail,
+    };
+  }
+
+  @override
+  Future<void> ack(String group, int sequence) async => receipts.add(sequence);
+
+  @override
+  Future<Map<String, dynamic>> send(
+    Map<String, dynamic> message, {
+    Future<void> Function()? beforeWrite,
+  }) async {
+    await beforeWrite!();
+    sends++;
+    return {'durable': true, 'serverSequence': tail + 1};
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class Inbox {
+  Inbox(this.cursor, this.seq, {this.hasReceived = true});
+  String cursor;
+  int seq;
+  bool hasReceived, queued = true;
+  Future<Map<String, dynamic>> crypto(
+    String op, [
+    Map<String, dynamic> args = const {},
+  ]) async {
+    switch (op) {
+      case 'cursor':
+        return {'cursor': cursor, 'seq': seq, 'hasReceived': hasReceived};
+      case 'outbox':
+        return {
+          'messages': [
+            if (queued) {'group': 'g', 'id': 'queued', 'kind': 1},
+          ],
+        };
+      case 'dispatch_current':
+        return {'current': true};
+      case 'saved':
+        queued = false;
+        return {};
+      case 'peer_processed':
+        return {};
+      case 'ingest':
+        final next = args['seq'] as int;
+        final duplicate = next <= seq;
+        if (!duplicate) expect(next, seq + 1);
+        if (!duplicate || args['cursor'] != '') {
+          cursor = args['cursor'] as String;
+        }
+        if (!duplicate) seq = next;
+        hasReceived = true;
+        return {'duplicate': duplicate};
+      default:
+        throw StateError(op);
+    }
+  }
+}
+
+void main() {
+  for (final tail in [0, 2]) {
+    test(
+      'terminal replay at $tail below saved sequence keeps the outbox closed',
+      () async {
+        final relay = ReplayRelay()..tail = tail;
+        final inbox = Inbox('expired', 3);
+        final client = NativeDelivery(crypto: inbox.crypto, transport: relay);
+        addTearDown(client.close);
+        await client.tick('g');
+        await expectLater(
+          client.tick('g'),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.code,
+              'code',
+              'INCOMPLETE_SYNC_REPLAY',
+            ),
+          ),
+        );
+        expect(inbox.cursor, 'expired');
+        expect(inbox.seq, 3);
+        expect(relay.sends, 0);
+        expect(relay.receipts, isEmpty);
+        relay.tail = 3;
+        await client.tick('g');
+        expect(inbox.cursor, '3');
+        expect(relay.sends, 0);
+        await client.tick('g');
+        expect(relay.sends, 1);
+      },
+    );
+  }
+
+  for (final restart in [false, true]) {
+    test(
+      'replay spans the page budget then recovers (restart=$restart)',
+      () async {
+        final relay = ReplayRelay()..tail = 13;
+        final inbox = Inbox('expired', 13);
+        var client = NativeDelivery(crypto: inbox.crypto, transport: relay);
+        addTearDown(() => client.close());
+        await client.tick('g');
+        expect(relay.requests.length, 10);
+        expect(inbox.cursor, 'expired');
+        expect(relay.receipts, isEmpty);
+        if (restart) {
+          client.close();
+          client = NativeDelivery(crypto: inbox.crypto, transport: relay);
+          await client.tick('g');
+          expect(relay.requests[10], 'expired');
+        }
+        await client.tick('g');
+        expect(relay.requests, contains('9'));
+        expect(inbox.cursor, '13');
+        expect(relay.sends, 0);
+        await client.tick('g');
+        expect(relay.sends, 1);
+      },
+    );
+  }
+
+  test(
+    'empty durable cursor distinguishes interrupted ingest from an MLS Welcome',
+    () async {
+      for (final hasReceived in [true, false]) {
+        final relay = ReplayRelay();
+        final inbox = Inbox('', 12, hasReceived: hasReceived);
+        final client = NativeDelivery(crypto: inbox.crypto, transport: relay);
+        addTearDown(client.close);
+        await client.tick('g');
+        if (hasReceived) {
+          await expectLater(client.tick('g'), throwsA(isA<ApiFailure>()));
+          expect(relay.sends, 0);
+        } else {
+          await client.tick('g');
+          expect(relay.sends, 1);
+        }
+      }
+    },
+  );
+}
