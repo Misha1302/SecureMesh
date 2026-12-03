@@ -49,6 +49,13 @@ Future<void> main(List<String> args) async {
       seed = fixture['seed'] as int;
   final outage = fixture['outage'] as Map?;
   final ackTarget = outage?['ack_target'] as String?;
+  final rekeyGroup = outage?['rekey_group'] as String?;
+  final rekeyId = outage?['rekey_id'] as String?;
+  Map<String, dynamic>? stagedRekey;
+  final pendingCheckpoints = <String>[];
+  final cursorCheckpoints = <Map<String, dynamic>>[];
+  final newEpochIds = <String>[];
+  int? finalEpoch;
   OutageUpload? upload;
   Future<void>? uploading;
   int? bytesAtDelivery;
@@ -111,6 +118,10 @@ Future<void> main(List<String> args) async {
         https: (route, {data}) {
           httpsRequests++;
           return session.request(route, data: data);
+        },
+        guardedHttps: (route, data, check) {
+          httpsRequests++;
+          return session.request(route, data: data, beforeWrite: check);
         },
       );
       transports.add(transport);
@@ -220,7 +231,10 @@ Future<void> main(List<String> args) async {
       while (!stop) {
         Duration delay;
         try {
-          final progress = await pumps[index].tick(group);
+          final progress = await pumps[index].tick(
+            group,
+            listedGroups: [group, ?rekeyGroup],
+          );
           failures = 0;
           delay = progress.delay;
           final history =
@@ -302,6 +316,45 @@ Future<void> main(List<String> args) async {
       return rows.map((row) => row['id'] as String).toSet();
     }
 
+    Future<void> recordCursors(String phase) async {
+      final values = <int>[];
+      for (final store in stores) {
+        for (final id in [group, rekeyGroup!]) {
+          final cursor = await command(store, 'cursor', {'group': id});
+          values.add(cursor['seq'] as int);
+        }
+      }
+      if (cursorCheckpoints.isNotEmpty) {
+        final previous = cursorCheckpoints.last['sequences'] as List<int>;
+        for (var i = 0; i < values.length; i++) {
+          if (values[i] < previous[i]) {
+            throw StateError('Cursor moved backward');
+          }
+        }
+      }
+      cursorCheckpoints.add({'phase': phase, 'sequences': values});
+    }
+
+    Future<void> checkPendingRekey(String phase) async {
+      if (rekeyGroup == null) return;
+      final rows = (await command(stores[1], 'outbox'))['messages'] as List;
+      final pending = rows.where((row) => row['id'] == rekeyId);
+      final state = await command(stores[1], 'roster_state', {
+        'group': rekeyGroup,
+      });
+      if (pending.length != 1 ||
+          pending.single['kind'] != 3 ||
+          pending.single['ciphertext'] != stagedRekey!['ciphertext'] ||
+          pending.single['group'] != rekeyGroup ||
+          state['epoch'] != stagedRekey['epoch']) {
+        throw StateError(
+          'Expected the original durable unmerged MLS self-update',
+        );
+      }
+      pendingCheckpoints.add(phase);
+      await recordCursors(phase);
+    }
+
     if (outage != null && baseline != null) {
       File marker(String phase) => File('${outage['control']}/$phase');
       await Future.wait([offer(0, 0, baseline), offer(1, 0, baseline)]);
@@ -331,8 +384,20 @@ Future<void> main(List<String> args) async {
           throw StateError('Expected committed upload prefix');
         }
         await offer(0, baseline, baseline + 1, offline: true);
+        stagedRekey = await command(stores[1], 'stage_rekey', {
+          'group': rekeyGroup,
+          'id': rekeyId,
+        });
       }
       marker('baseline-ready').createSync();
+      if (rekeyGroup != null) {
+        await waitUntil(
+          () => marker('ack-withheld-1').existsSync(),
+          'Commit ACK was not withheld',
+        );
+        await checkPendingRekey('before_blackout');
+        marker('rekey-pending').createSync();
+      }
       await waitUntil(
         () => marker('outage-active').existsSync(),
         'Blackout was not applied',
@@ -348,20 +413,22 @@ Future<void> main(List<String> args) async {
         }
         for (var i = 0; i < stores.length; i++) {
           final ids = await outboxIds(i);
-          if (ids.length != outageIds[i].length ||
-              !ids.containsAll(outageIds[i])) {
+          final expected = {...outageIds[i], if (i == 1) ?rekeyId};
+          if (ids.length != expected.length || !ids.containsAll(expected)) {
             throw StateError('OFFLINE_OUTBOX_NOT_DURABLE');
           }
         }
       }
 
       await assertQueuedDuringOutage();
+      await checkPendingRekey('during_blackout');
       marker('offline-queued').createSync();
       await waitUntil(
         () => marker('restore-starting').existsSync(),
         'Restoration was not signalled',
       );
       await assertQueuedDuringOutage();
+      await checkPendingRekey('before_network_restored');
       // Start the clock before Linux restores either network path.
       restoreStarted = now();
       marker('restore-timer-ready').createSync();
@@ -382,6 +449,69 @@ Future<void> main(List<String> args) async {
       bytesAtDelivery = upload.acknowledged;
       if (bytesAtDelivery >= upload.sealed.length) {
         throw StateError('Upload completed before foreground messages');
+      }
+      if (rekeyGroup != null) {
+        finalEpoch = (stagedRekey!['epoch'] as int) + 1;
+        await waitUntil(() async {
+          for (final store in stores) {
+            final state = await command(store, 'roster_state', {
+              'group': rekeyGroup,
+            });
+            final cursor = await command(store, 'cursor', {
+              'group': rekeyGroup,
+            });
+            if (state['epoch'] != finalEpoch || cursor['seq'] != 1) {
+              return false;
+            }
+          }
+          return true;
+        }, 'Both clients must resolve the held commit');
+        for (var i = 0; i < stores.length; i++) {
+          final id = newUuid();
+          final message = await command(stores[i], 'queue', {
+            'group': rekeyGroup,
+            'id': id,
+            'text': 'post-update $i',
+          });
+          if (message['epoch'] != finalEpoch) {
+            throw StateError('Incorrect post-update epoch');
+          }
+          newEpochIds.add(id);
+        }
+        await waitUntil(() async {
+          for (var i = 0; i < stores.length; i++) {
+            final history =
+                (await command(stores[i], 'history', {
+                      'group': rekeyGroup,
+                    }))['events']
+                    as List;
+            final cursor = await command(stores[i], 'cursor', {
+              'group': rekeyGroup,
+            });
+            if (history.isEmpty ||
+                cursor['seq'] != 3 ||
+                (await outboxIds(i)).isNotEmpty) {
+              return false;
+            }
+            if (history.length != 1 ||
+                history.single['id'] != newEpochIds[1 - i] ||
+                history.single['text'] != 'post-update ${1 - i}') {
+              throw StateError('Unexpected decrypted post-update message');
+            }
+          }
+          return true;
+        }, 'Post-update texts not confirmed on both clients');
+        await waitUntil(() async {
+          for (final store in stores) {
+            final cursor = await command(store, 'cursor', {'group': group});
+            if (cursor['seq'] != 2 * count ||
+                cursor['cursorVerified'] != true) {
+              return false;
+            }
+          }
+          return true;
+        }, 'Original conversation cursors did not converge');
+        await recordCursors('after_decryption');
       }
       await uploading;
       if (upload.deferrals == 0) {
@@ -422,6 +552,14 @@ Future<void> main(List<String> args) async {
         .whereType<double>()
         .toList();
     final result = {
+      if (rekeyGroup != null)
+        'rekey': {
+          'pending_checkpoints': pendingCheckpoints,
+          'cursor_checkpoints': cursorCheckpoints,
+          'staged_epoch': stagedRekey!['epoch'],
+          'final_epoch': finalEpoch,
+          'post_update_ids': newEpochIds,
+        },
       if (upload != null)
         'concurrent_upload': upload.evidence(bytesAtDelivery!),
       'profile': fixture['profile'],

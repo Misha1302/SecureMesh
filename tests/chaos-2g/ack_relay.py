@@ -23,11 +23,14 @@ def frame(raw):
     return d.wire.Frame.FromString(raw[offset:])
 
 
-async def main(fixture_path):
+async def main(fixture_path, index):
     fixture = json.loads(fixture_path.read_text())
-    sender = fixture['devices'][0]
-    target = uuid.UUID(fixture['outage']['ack_target']).bytes
-    group = uuid.UUID(fixture['group']).bytes
+    sender = fixture['devices'][index]
+    outage = fixture['outage']
+    target = uuid.UUID(outage['ack_target'] if index == 0 else outage['rekey_id']).bytes
+    group = uuid.UUID(fixture['group'] if index == 0 else outage['rekey_group']).bytes
+    kind = 1 if index == 0 else 3
+    marker = fixture_path.parent / f'ack-withheld-{index}'
     directory = fixture_path.parent
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(fixture['cert'], ROOT / '.local/tls.key')
@@ -45,8 +48,8 @@ async def main(fixture_path):
                     nonlocal waiting
                     async for raw in client:
                         packet = frame(raw)
-                        if (not (directory / 'ack-withheld').exists() and packet.kind == d.wire.SEND_ENCRYPTED
-                                and packet.encrypted.client_message_id == target and packet.encrypted.conversation_id == group):
+                        if (not marker.exists() and packet.kind == d.wire.SEND_ENCRYPTED
+                                and packet.encrypted.envelope_kind == kind and packet.encrypted.client_message_id == target and packet.encrypted.conversation_id == group):
                             waiting = packet.request_id
                         await api.send(raw)
 
@@ -61,7 +64,7 @@ async def main(fixture_path):
                                     raise ValueError('Unexpected trial commit acknowledgement')
                                 # Keep this connection silent through the API crash. A concurrent sync
                                 # reply must not resolve the ambiguous write before the blackout.
-                                (directory / 'ack-withheld').write_text(str(ack.server_sequence))
+                                marker.write_text(str(ack.server_sequence))
                             continue
                         await client.send(raw)
 
@@ -78,9 +81,9 @@ async def main(fixture_path):
             return
     async with serve(relay, '127.0.0.1', 0, ssl=tls, compression=None, ping_interval=None,
                      close_timeout=1, max_size=131077) as server:
-        (directory / 'relay-port').write_text(str(server.sockets[0].getsockname()[1]))
+        (directory / f'relay-port-{index}').write_text(str(server.sockets[0].getsockname()[1]))
         await server.serve_forever()
 
 
 if __name__ == '__main__':
-    asyncio.run(main(Path(sys.argv[1])))
+    asyncio.run(main(Path(sys.argv[1]), int(sys.argv[2])))

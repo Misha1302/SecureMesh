@@ -122,13 +122,13 @@ def service_outage(server, postgres, database):
 
 
 @contextmanager
-def ack_relay(fixture):
-    process = subprocess.Popen([sys.executable, Path(__file__).with_name('ack_relay.py'), fixture])
+def ack_relay(fixture, index):
+    process = subprocess.Popen([sys.executable, Path(__file__).with_name('ack_relay.py'), fixture, str(index)])
     try:
-        port = fixture.parent / 'relay-port'
+        port = fixture.parent / f'relay-port-{index}'
         await_marker(port, process, 10)
         data = json.loads(fixture.read_text())
-        data['devices'][0]['stream_endpoint'] = f'https://127.0.0.1:{int(port.read_text())}'
+        data['devices'][index]['stream_endpoint'] = f'https://127.0.0.1:{int(port.read_text())}'
         fixture.write_text(json.dumps(data))
         yield
     finally:
@@ -138,7 +138,7 @@ def ack_relay(fixture):
 
 def verify_ambiguous_commit(postgres, database, group, target, root):
     # Compare the ACK that the API emitted with the committed row after its crash.
-    seq = int((root / 'ack-withheld').read_text())
+    seq = int((root / 'ack-withheld-0').read_text())
     blob = uuid.UUID((root / 'upload-blob').read_text())
     sql = (f"SELECT m.seq,octet_length(u.prefix),u.size FROM messages m JOIN private_blob_uploads u "
            f"ON m.conversation_id=u.conversation_id WHERE m.conversation_id='{uuid.UUID(group)}' "
@@ -151,10 +151,38 @@ def verify_ambiguous_commit(postgres, database, group, target, root):
                 sealed_bytes=int(values[2]))
 
 
+def verify_rekey(postgres, database, group, rekey_id, ack_seq, devices, rekey):
+    sql = (f"SELECT client_id,device_id,kind,epoch,seq FROM messages WHERE conversation_id='{uuid.UUID(group)}' "
+           "ORDER BY seq")
+    raw = postgres('psql', '-U', 'securemesh', '-d', database, '-Atc', sql, capture_output=True, text=True)
+    rows = [line.split('|') for line in raw.stdout.splitlines()]
+    epoch = int(rekey['final_epoch'])
+    old = int(rekey['staged_epoch'])
+    if (len(rows) != 3 or ack_seq != 1 or epoch != old + 1
+            or rows[0] != [rekey_id, devices[1].identity, '3', str(old), str(ack_seq)]):
+        raise RuntimeError('Expected exactly one acknowledged MLS self-update')
+    expected = {(message, device.identity, '1', str(epoch)) for message, device in
+                zip(rekey['post_update_ids'], devices, strict=True)}
+    if {tuple(row[:4]) for row in rows[1:]} != expected or [int(row[4]) for row in rows] != [1, 2, 3]:
+        raise RuntimeError('Post-update message IDs, epochs or sequence differ')
+    verified = []
+    for index, device in enumerate(devices):
+        cursor = device.call('cursor', group=group)
+        history = device.call('history', group=group)['events']
+        state = device.call('roster_state', group=group)
+        if (state['epoch'] != epoch or cursor['seq'] != 3 or cursor.get('cursorVerified') is not True
+                or len(history) != 1 or history[0]['id'] != rekey['post_update_ids'][1-index]
+                or history[0]['text'] != f'post-update {1-index}' or device.call('outbox')['messages']):
+            raise RuntimeError('Reopened MLS state, cursor, decrypted peer text or outbox differs')
+        verified.append(dict(epoch=epoch, verified_cursor=cursor['seq'], decrypted_id=history[0]['id']))
+    return dict(commit_id=rekey_id, withheld_commit_ack_sequence=ack_seq, reopened_stores=verified)
+
+
 def simulate_outage(root, process, setup, seed, check_server, services=None, ambiguous=None):
     await_marker(root / 'baseline-ready', process, 120)
     if ambiguous:
-        await_marker(root / 'ack-withheld', process, 45)
+        await_marker(root / 'ack-withheld-0', process, 45)
+        await_marker(root / 'rekey-pending', process, 45)
     blocked = {name: configure(name, EDGE[0], 0, 100, seed + i * 100)
                for i, name in enumerate(setup)}
     started = time.monotonic()
@@ -203,7 +231,7 @@ def main():
     elif args.outage:
         profile = 'edge-outage-crash' if args.crash_services else 'edge-outage'
         if args.ack_media:
-            profile += '-ack-media'
+            profile += '-ack-media-rekey'
         args.count = 10 if args.count is None else args.count
         if not OUTAGE_BASELINE < args.count <= OUTAGE_BASELINE + 100:
             parser.error('--outage requires 4–103 messages per direction (at most 100 queued offline)')
@@ -242,7 +270,11 @@ def main():
                                               seconds=OUTAGE_SECONDS, p95_limit=OUTAGE_P95_LIMIT)
                     if args.ack_media:
                         target = str(uuid.uuid4())
-                        data['outage']['ack_target'] = target
+                        # The MLS author cannot queue application messages in its own pending group.
+                        # Use the same two devices and real delivery pumps for both established groups.
+                        rekey_group = establish(b, a)
+                        rekey_id = str(uuid.uuid4())
+                        data['outage'].update(ack_target=target, rekey_group=rekey_group, rekey_id=rekey_id)
                     fixture.write_text(json.dumps(data))
                 source_head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
                 binary_hashes={str(p.relative_to(ROOT)):hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in [ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so',ROOT/'src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll']}
@@ -254,10 +286,13 @@ def main():
                         path = ROOT / 'apps/client_flutter' / part
                         source_hashes[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
                 if args.ack_media:
+                    cli = 'src/crypto_core/target/debug/securemesh-crypto'
+                    with (ROOT / cli).open('rb') as binary:
+                        binary_hashes[cli] = hashlib.file_digest(binary, 'sha256').hexdigest()
                     for part in ('tests/chaos-2g/ack_relay.py', 'apps/client_flutter/lib/attachment_transport.dart',
                                  'apps/client_flutter/tool/outage_upload.dart'):
                         source_hashes[part] = hashlib.sha256((ROOT / part).read_bytes()).hexdigest()
-                with (ack_relay(fixture) if args.ack_media else nullcontext()), (root/'dart.stderr').open('w') as errors:
+                with (ack_relay(fixture, 0) if args.ack_media else nullcontext()), (ack_relay(fixture, 1) if args.ack_media else nullcontext()), (root/'dart.stderr').open('w') as errors:
                     process=subprocess.Popen([str(ROOT/'.local/flutter/bin/dart'),'run','tool/network_trial.dart',str(fixture)],cwd=ROOT/'apps/client_flutter',env={**os.environ,'PUB_CACHE':str(ROOT/'.local/pub-cache'),'SECUREMESH_CERT_FILE':str(ROOT/'.local/tls.pem')},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors,text=True)
                     try:
                         ready=selectors.DefaultSelector();ready.register(process.stdout,selectors.EVENT_READ)
@@ -325,6 +360,8 @@ def main():
                                 outage['server_unexpected_ids'] = len(accepted - expected)
                                 outage['server_duplicates'] = len(rows) - len(accepted)
                                 if args.ack_media:
+                                    result['reopened_rekey'] = verify_rekey(postgres, test_db, rekey_group, rekey_id,
+                                        int((root / 'ack-withheld-1').read_text()), [a['device'], b['device']], result['rekey'])
                                     media = result['concurrent_upload']
                                     blob = uuid.UUID(media['blob_id'])
                                     sql = (f"SELECT encode(sha256(ciphertext),'hex') FROM private_blobs WHERE "
@@ -344,6 +381,11 @@ def main():
                                         peer_ids = {message for device, message in expected if device == sender.identity}
                                         stores.append(dict(received=len(ids), exact_ids=len(peer_ids) == args.count
                                                            and len(ids) == len(peer_ids) and set(ids) == peer_ids))
+                                        if args.ack_media:
+                                            cursor = recipient.call('cursor', group=group)
+                                            if cursor.get('cursorVerified') is not True or cursor['seq'] != len(rows):
+                                                raise RuntimeError('Reopened primary conversation cursor differs')
+                                            stores[-1]['verified_cursor'] = cursor['seq']
                                     outage['reopened_recipient_stores'] = stores
                                     result['outcome'] = 'PASS' if (
                                         all(store['exact_ids'] for store in stores)
