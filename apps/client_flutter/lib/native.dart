@@ -33,6 +33,7 @@ import 'android_notifications.dart';
 import 'notification_preferences.dart';
 import 'message_markup.dart';
 import 'history_search.dart';
+import 'history_transfer.dart';
 import 'earlier_history.dart';
 import 'saved_messages.dart';
 import 'onboarding.dart';
@@ -251,6 +252,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   Map<String, dynamic>? profile;
   List<dynamic> messages = [];
   Map<String, dynamic>? olderHistory, pinnedMessage;
+  String? restoredHistoryGroup;
   List<dynamic> devices = [];
   Timer? timer;
   bool busy = false,
@@ -937,6 +939,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final result = await crypto('timeline', {'group': group, 'limit': 64});
     if (mounted && epoch == generation && view == chatView) {
       pinnedMessage = result['pinned'] as Map<String, dynamic>?;
+      restoredHistoryGroup = result['hasRestoredHistory'] == true
+          ? group as String
+          : null;
       olderHistory = result['older'] as Map<String, dynamic>?;
       unseenId = result['unseenThrough'] as String?;
       unseenGroup = group as String;
@@ -1594,6 +1599,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       profile = null;
       messages = [];
       olderHistory = pinnedMessage = null;
+      restoredHistoryGroup = null;
       devices = [];
       composer.clear();
       showUnlockPassword = false;
@@ -2795,6 +2801,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
           );
         },
+        onTransfer:
+            profile?['trustConfirmed'] == true && supportsLocalProfile(profile!)
+            ? () => showLinkedHistory(context)
+            : null,
         onSaved: () {
           final epoch = generation;
           final ownProfile = profile!;
@@ -2900,6 +2910,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           child: Text(
             error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      if (profile?['trustConfirmed'] == true &&
+          restoredHistoryGroup == profile?['group'] &&
+          restoredHistoryGroup != null)
+        TextButton.icon(
+          icon: const Icon(Icons.history),
+          onPressed: () => showLinkedHistory(context, readOnly: true),
+          label: Text(
+            tr(
+              'Ранее · с предыдущего устройства',
+              'Earlier · from your previous device',
+            ),
           ),
         ),
       Expanded(
@@ -3107,6 +3130,60 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       ),
     ],
   );
+  Future<void> showLinkedHistory(
+    BuildContext context, {
+    bool readOnly = false,
+  }) async {
+    final group = profile!['group'] as String;
+    final actor = profile!['deviceId'];
+    final account = profile!['userId'];
+    final epoch = generation;
+    final owner = session;
+    void check() {
+      if (epoch != generation ||
+          owner == null ||
+          !identical(session, owner) ||
+          profile?['group'] != group ||
+          profile?['trustConfirmed'] != true) {
+        throw CryptoFailure();
+      }
+    }
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LinkedHistory(
+          tr: tr,
+          readOnly: readOnly,
+          run: (op, input) async {
+            check();
+            final args = <String, dynamic>{...input, 'group': group};
+            if (op != 'list') {
+              final self = await api('/v1/users/me') as Map;
+              check();
+              if (self['userId'] != account ||
+                  self['deviceId'] != actor ||
+                  self['trustState'] != 'DEVICE_TRUSTED') {
+                throw CryptoFailure();
+              }
+              final devices = await api('/v1/devices') as List;
+              check();
+              args['activeDevices'] = [
+                for (final d in devices)
+                  if (d['revoked'] == false &&
+                      d['trustState'] == 'DEVICE_TRUSTED')
+                    d['id'],
+              ];
+            }
+            return crypto('history_transfer_$op', args);
+          },
+        ),
+      ),
+    );
+    if (mounted && epoch == generation && profile?['group'] == group) {
+      await reload();
+    }
+  }
+
   Future<void> loadDevices() async {
     nativePasskeys?.resetAvailability();
     final epoch = generation;
@@ -3960,7 +4037,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 }
 
-enum _ChatAction { audio, video, search, verify, saved, back }
+enum _ChatAction { audio, video, search, verify, saved, transfer, back }
 
 class ConversationHeader extends StatelessWidget {
   const ConversationHeader({
@@ -3975,13 +4052,14 @@ class ConversationHeader extends StatelessWidget {
     required this.onSearch,
     required this.onVerify,
     this.onSaved,
+    this.onTransfer,
   });
 
   final String peerName;
   final Widget? avatar;
   final bool verified, canCall;
   final String Function(String, String) tr;
-  final VoidCallback? onBack, onSaved;
+  final VoidCallback? onBack, onSaved, onTransfer;
   final ValueChanged<bool> onCall;
   final VoidCallback onSearch, onVerify;
 
@@ -4019,6 +4097,11 @@ class ConversationHeader extends StatelessWidget {
                 value: _ChatAction.back,
                 child: Text(back),
               ),
+            if (onTransfer != null)
+              PopupMenuItem(
+                value: _ChatAction.transfer,
+                child: Text(tr('Перенос истории', 'History transfer')),
+              ),
             if (onSaved != null)
               PopupMenuItem(value: _ChatAction.saved, child: Text(saved)),
             PopupMenuItem(value: _ChatAction.search, child: Text(search)),
@@ -4038,6 +4121,8 @@ class ConversationHeader extends StatelessWidget {
             switch (action) {
               case _ChatAction.back:
                 onBack?.call();
+              case _ChatAction.transfer:
+                onTransfer?.call();
               case _ChatAction.saved:
                 onSaved?.call();
               case _ChatAction.search:
@@ -4226,6 +4311,12 @@ class ConversationHeader extends StatelessWidget {
                               ],
                               onSelected: onCall,
                             ),
+                            if (onTransfer != null)
+                              IconButton(
+                                tooltip: tr('Перенос истории', 'History transfer'),
+                                onPressed: onTransfer,
+                                icon: const Icon(Icons.history),
+                              ),
                             if (onSaved != null)
                               IconButton(
                                 tooltip: saved,

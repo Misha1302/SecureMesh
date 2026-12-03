@@ -127,6 +127,7 @@ void main() {
                   peerName: name,
                   verified: verified,
                   canCall: verified,
+                  onTransfer: verified ? () => actions.add('transfer') : null,
                   tr: (ru, en) => ru,
                   onBack: () => actions.add('back'),
                   onCall: (video) => actions.add(video ? 'video' : 'audio'),
@@ -159,6 +160,7 @@ void main() {
       expect(find.text('Ключи проверены'), findsOneWidget);
       await tester.tap(find.byTooltip('Все чаты'));
       for (final label in [
+        'Перенос истории',
         'Поиск в переписке',
         'Аудиозвонок',
         'Видеозвонок',
@@ -169,14 +171,23 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
       }
-      expect(actions, ['back', 'search', 'audio', 'video', 'verify']);
+      expect(actions, [
+        'back',
+        'transfer',
+        'search',
+        'audio',
+        'video',
+        'verify',
+      ]);
 
+      final beforeUnverified = List.of(actions);
       await render(verified: false);
       await tester.tap(find.byTooltip('Действия чата'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Аудиозвонок'));
       await tester.pumpAndSettle();
-      expect(actions.length, 5);
+      expect(actions, beforeUnverified);
+      expect(find.text('Перенос истории'), findsNothing);
       expect(find.text('Проверить ключи'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

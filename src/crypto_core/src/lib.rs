@@ -10,6 +10,7 @@ mod enrollment;
 mod favorites;
 mod history_page;
 mod history_search;
+mod history_transfer;
 mod onboarding;
 mod profile_archive;
 mod queued_epoch;
@@ -332,6 +333,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     }
     if matches!(op, "call_queue" | "call_events") {
         return calls::execute(db, p, req, &identity, &signer);
+    }
+    if op.starts_with("history_transfer_") {
+        return history_transfer::execute(db, p, req, &identity, &signer);
     }
     if op.starts_with("enrollment_") {
         return enrollment::execute(db, p, req, &identity, &signer);
@@ -1085,7 +1089,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 || json!({"group":gid,"ownThrough":own_before,"incomingThrough":incoming_before}),
             );
             Ok(
-                json!({"messages":entries,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
+                json!({"messages":entries,"hasRestoredHistory":db.query_row("SELECT EXISTS(SELECT 1 FROM restored_history WHERE group_id=?)", [gid], |r|r.get::<_,bool>(0))?,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
             )
         }
         _ => bail!("unknown operation"),
@@ -1156,6 +1160,12 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
                       CREATE INDEX IF NOT EXISTS incoming_search_group ON incoming(group_id);",
     )?;
     history_page::create_indices(&db)?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS restored_history(
+        group_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL,
+        source TEXT NOT NULL, body TEXT NOT NULL, local_ms INTEGER NOT NULL,
+        PRIMARY KEY(group_id,seq), UNIQUE(group_id,id))",
+    )?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS message_favorites(
         position INTEGER PRIMARY KEY AUTOINCREMENT,group_id TEXT NOT NULL,own INTEGER NOT NULL,
         message_id TEXT NOT NULL,UNIQUE(group_id,own,message_id));
@@ -1178,6 +1188,7 @@ pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
         Some(
             "search_history"
                 | "timeline"
+                | "history_transfer_list"
                 | "history_page"
                 | "conversation_media"
                 | "favorites_list"

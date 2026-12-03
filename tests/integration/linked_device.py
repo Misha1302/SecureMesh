@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 
 
-def run(request, devices, tokens):
+def run(request, devices, tokens, on_joined=None, on_revoked=None):
     a,b,c=devices
     at,bt,ct=tokens
     group=str(uuid.uuid4())
@@ -61,6 +61,8 @@ def run(request, devices, tokens):
     c.call('roster_join',transition=welcome,confirmed=True,expected_members=[x.identity for x in devices])
     post('/v1/acks',dict(conversationId=group,sequence=2),ct,204)
     assert request('/v1/roster/welcomes',token=ct)==[]
+    if on_joined:
+        on_joined(group)
     future=a.call('queue',group=group,id=str(uuid.uuid4()),text='new device future only')
     send(future);ingest(a,sync(at)[-1]);ingest(b,sync(bt)[-1])
     messages=sync(ct)
@@ -77,6 +79,8 @@ def run(request, devices, tokens):
     assert request('/v1/sync?conversationId='+group,token=bt)['peerProcessedSequence']==1
     request('/v1/devices/'+c.identity,token=at,method='DELETE',expected=204)
     request('/v1/sync?conversationId='+group,token=ct,expected=401)
+    if on_revoked:
+        on_revoked(group)
     remove=dict(group=group,device=c.identity,epoch=2,action='remove')
     for client in (a,b):
         client.call('roster_approve',**remove,approver=a.identity,confirmed=True)
