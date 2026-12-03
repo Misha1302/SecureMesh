@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:securemesh_client/delivery_client.dart';
 import 'package:securemesh_client/transport.dart';
@@ -27,6 +29,28 @@ class _Relay implements MeshTransport {
 }
 
 void main() {
+  test('closing while reading the outbox does not dispatch the pending envelope', () async {
+    final relay = _Relay();
+    final pending = Completer<Map<String, dynamic>>();
+    final delivery = NativeDelivery(
+      transport: relay,
+      crypto: (op, [args = const {}]) async {
+        if (op == 'outbox') return pending.future;
+        return {'cursor': '', 'seq': 0};
+      },
+    );
+    final tick = delivery.tick('chat');
+    delivery.close();
+    pending.complete({
+      'messages': [
+        {'kind': 1, 'id': 'queued', 'group': 'chat'},
+      ],
+    });
+    await expectLater(tick, throwsStateError);
+    expect(relay.sent, isEmpty);
+    expect(relay.pulled, isEmpty);
+  });
+
   test('list view drains the outbox and rotates verified chats; an open chat takes precedence', () async {
     final relay = _Relay();
     final outbox = <Map<String, dynamic>>[

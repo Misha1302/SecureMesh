@@ -79,6 +79,7 @@ class NativeDelivery {
         Error.throwWithStackTrace(error, stack);
       }
       final pending = await _outbox(dispatch: true);
+      if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
       // Refill available write slots independently of a slow sync or another
       // write's ACK. Waiting for a whole batch makes one TCP retransmission
       // stall all future writes and builds an unbounded queue on 2G.
@@ -116,7 +117,9 @@ class NativeDelivery {
       ]);
       final sent = _sent, received = _received;
       _sent = _received = 0;
+      if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
       final remaining = await _outbox();
+      if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
       // A gap between consecutive messages in an active chat should not
       // trigger a full idle delay at both sender and recipient.
       if (sent > 0 || received > 0) {
@@ -201,11 +204,13 @@ class NativeDelivery {
       final pending = (await crypto('roster_pending', {
         'group': group,
       }))['transition'];
+      if (_closed) return;
       if (pending is Map) {
         final ack = await transport.https(
           '/v1/roster/transitions',
           data: Map<String, dynamic>.from(pending),
         ) as Map;
+        if (_closed) return;
         await crypto('roster_saved', {
           'group': group,
           'id': pending['id'],
@@ -214,6 +219,7 @@ class NativeDelivery {
       }
     }
     var cursor = (await crypto('cursor', {'group': group}))['cursor'] as String;
+    if (_closed) return;
     for (var pages = 0; pages < 10 && !_closed; pages++) {
       Map<String, dynamic> page;
       try {
@@ -245,6 +251,7 @@ class NativeDelivery {
           } on ApiFailure catch (failure) {
             if (failure.status != 404) rethrow;
           }
+          if (_closed) return;
           if (change != null) {
             final t = change['transition'] as Map;
             if (t['id'] != message['clientMessageId'] ||
@@ -280,6 +287,7 @@ class NativeDelivery {
           onIncomingText?.call(group);
         }
       }
+      if (_closed) return;
       final processed = page['peerProcessedSequence'];
       if (processed is int && processed > (_peerProcessed[group] ?? 0)) {
         await crypto('peer_processed', {'group': group, 'seq': processed});
