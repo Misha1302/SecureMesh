@@ -10,7 +10,7 @@ typedef CryptoCommand = Future<Map<String, dynamic>> Function(
   Map<String, dynamic>,
 ]);
 
-// A transport generation change invalidates writes scheduled before reconnection.
+// A reconnect or an incomplete sync page invalidates a previously scheduled write.
 class _GroupNeedsSync implements Exception {
   const _GroupNeedsSync();
 }
@@ -224,9 +224,7 @@ class NativeDelivery {
                   if (generation != transport.recoveryGeneration) {
                     throw const _GroupNeedsSync();
                   }
-                  if (!_ready(group)) {
-                    throw StateError('DELIVERY_NOT_AVAILABLE');
-                  }
+                  if (!_ready(group)) throw const _GroupNeedsSync();
                 },
               );
               if (_closed) {

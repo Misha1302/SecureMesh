@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:securemesh_client/delivery_client.dart';
 import 'package:securemesh_client/transport.dart';
@@ -97,6 +99,41 @@ class Inbox {
 }
 
 void main() {
+  test(
+    'an incomplete concurrent page defers a valid write in the same generation',
+    () async {
+      final relay = ReplayRelay();
+      final inbox = Inbox('', 0, hasReceived: false);
+      final ingesting = Completer<void>();
+      final allowIngest = Completer<void>();
+      final client = NativeDelivery(
+        transport: relay,
+        crypto: (op, [args = const {}]) async {
+          if (op == 'dispatch_current') await ingesting.future;
+          if (op == 'ingest' && args['seq'] == 1) {
+            ingesting.complete();
+            await allowIngest.future;
+          }
+          return inbox.crypto(op, args);
+        },
+      );
+      addTearDown(client.close);
+      await client.tick('g');
+      relay.tail = 2;
+      await client.tick('g');
+      expect(relay.recoveryGeneration, 0);
+      expect(relay.sends, 0);
+      expect(inbox.queued, true);
+      allowIngest.complete();
+      for (var i = 0; i < 5 && inbox.queued; i++) {
+        await client.tick('g');
+      }
+      expect(inbox.seq, 2);
+      expect(inbox.queued, false);
+      expect(relay.sends, 1);
+    },
+  );
+
   for (final throwFromCrypto in [false, true]) {
     test(
       'an invalid dispatch verdict still surfaces (throw=$throwFromCrypto)',
