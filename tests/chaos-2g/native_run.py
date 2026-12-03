@@ -303,7 +303,7 @@ def main():
                             result['proxy_eth0_bytes'][name] = {k: after[k] - before[k] for k in before}
                             result[name + '_tc_stats'] = qdisc_stats(name)
                         output.write_text(json.dumps(result,indent=2)+'\n')
-                        if args.crash_services and result.get('outcome') != 'PASS':
+                        if args.crash_services and process.returncode == 0 and result.get('outcome') != 'PASS':
                             raise RuntimeError('Combined network/service recovery failed; see measurement artifact')
                         if result.get('postgres_order_matches') is False:
                             raise RuntimeError('Unexpected stored text, epoch commit or attachment order')
