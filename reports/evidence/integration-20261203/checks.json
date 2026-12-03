@@ -84,5 +84,84 @@
     "positive_control": "removed marker detected",
     "historical_fingerprints": 182,
     "new_unreviewed": 0
+  },
+  "p0_followup": {
+    "offline_queue": {
+      "revisions": [
+        "8a58fee",
+        "58eaf86",
+        "d44cb3b",
+        "b853ee3"
+      ],
+      "checks": [
+        "node tests/pwa/messenger_transport.mjs",
+        "Flutter delivery_replay_test + delivery_replay_hosted_test with Rust FFI and SQLCipher"
+      ],
+      "observed": "Browser recipient decrypted text before the stalled file and decrypted the file after retry. Replayed empty or truncated tails could not release the pending send. Native migration exercised old writer seq 3 vs stored watermark 13 and a restart across the ten-page budget."
+    },
+    "account_recovery": {
+      "revision": "a9df76b",
+      "check": "apps/client_flutter/integration/recovery_lost_reply.py",
+      "observed": "Live Flutter/Linux, Kestrel, PostgreSQL and Mailpit: reset committed despite dropped response, old password and session rejected, original trusted device and encrypted history retained."
+    },
+    "native_regression": {
+      "revision": "b853ee3",
+      "flutter_passed": 174,
+      "flutter_skipped": 3,
+      "analysis": "No issues found"
+    },
+    "dm_roster_wire": {
+      "revision": "ad1dda1",
+      "check": "cargo +1.100.0 test --offline --locked --manifest-path src/key_directory/Cargo.toml --all-targets",
+      "passed": 34,
+      "scope": "Local writer, bounded pair decoding against independently pinned checkpoint, queued envelope verifier. Production witness operators and client handoff pending."
+    },
+    "delivery_ui": {
+      "revisions": [
+        "16894ba",
+        "6ed00af"
+      ],
+      "checks": [
+        "tests/integration/linked_device.py",
+        "tests/pwa/messenger_transport.mjs",
+        "tests/pwa/history_search_browser.py",
+        "tests/pwa/live_browser.py"
+      ],
+      "observed": "Three stores rejected a late member as a source of receipt for earlier messages. Two Chromium profiles retried a lost relay ACK with one database row. Chromium and native verified server acceptance then a separately reported processing cursor. The browser ignores ambiguous older-server watermarks."
+    },
+    "archive_ui": {
+      "revision": "86f5e7d",
+      "checks": [
+        "tests/pwa/live_browser.py --browser firefox",
+        "tests/pwa/vault_browser.py --browser chromium",
+        "tests/pwa/vault_browser.py --browser firefox"
+      ],
+      "observed": "On profile creation, previously displayed archive disappears; a delayed file read cannot render after switching owner. Firefox live and vault runs passed on repeat. The earlier concurrent run timed out at the unrelated fingerprint or unlock UI step."
+    },
+    "access_control": {
+      "revision": "1f3587c",
+      "check": "tests/integration/conversation_message_blocks.py",
+      "observed": "GET, PUT and DELETE from an unrelated device returned 404 during row contention. Members could pause and resume real HTTPS/WSS delivery."
+    },
+    "ios_fixture": {
+      "revision": "46cad5f",
+      "unit_tests": 6,
+      "scope": "One replacement session on confirmed loss during initial navigation. Previous macOS job lost its WebDriver session. Linux WebKit evidence does not qualify iPhone."
+    },
+    "dependency_refresh": {
+      "revision": "45b9852",
+      "advisory_db": "9afcb8773b181437b23d6cb3bed67e416adb0e66",
+      "remediation": "Replaced yanked pin-project-lite 0.2.17/0.2.18 with 0.2.19 across three lockfiles. No remaining yanked warnings. RUSTSEC-2026-0173 (unmaintained) remains.",
+      "cargo_audit": {
+        "crypto_core": 295,
+        "browser_crypto": 187,
+        "key_directory": 330
+      },
+      "known_rust_vulnerabilities": 0,
+      "nuget_packages_scanned": 20,
+      "pub_packages_scanned": 112,
+      "verification": "28 native and 34 directory tests passed. WASM/native MLS interop passed in both directions. Rebuilt PWA matched all 20 package checksums.",
+      "wasm_sha256": "bdae53fabf8964ed24742c6dc7527971f289c8c03e5c8424bbe5459aa7599a17"
+    }
   }
 }
