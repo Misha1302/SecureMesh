@@ -52,18 +52,35 @@ class AccountSession {
     String? method,
     String? notFoundCode,
     bool retried = false,
-  }) => authorized(
-    (token) => meshHttp(
-      http,
-      endpoint,
-      route,
-      data: data,
-      method: method,
-      token: token,
-      notFoundCode: notFoundCode,
-    ),
-    retried: retried,
-  );
+  }) async {
+    final result = await authorized(
+      (token) => meshHttp(
+        http,
+        endpoint,
+        route,
+        data: data,
+        method: method,
+        token: token,
+        notFoundCode: notFoundCode,
+      ),
+      retried: retried,
+    );
+    _check();
+    if (route == '/v1/users/me' &&
+        data == null &&
+        (method == null || method == 'GET')) {
+      final owner = profile();
+      if (result is! Map ||
+          result['userId'] is! String ||
+          result['deviceId'] is! String ||
+          (owner['userId'] != null && result['userId'] != owner['userId']) ||
+          (owner['deviceId'] != null &&
+              result['deviceId'] != owner['deviceId'])) {
+        throw ApiFailure(403, 'ACCOUNT_BINDING_MISMATCH');
+      }
+    }
+    return result;
+  }
 
   Future<T> authorized<T>(
     Future<T> Function(String token) action, {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:securemesh_client/session.dart';
+import 'package:securemesh_client/transport.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 import 'package:securemesh_client/src/rust/frb_generated.dart';
 
@@ -50,6 +51,26 @@ Future<void> main(List<String> args) async {
     if (rotations != input['expectedRotations'] ||
         responses.any((r) => r['deviceId'] != input['device'])) {
       throw StateError('SESSION_ROTATION_RACE');
+    }
+    for (final field in ['deviceId', 'userId']) {
+      final differentProfile = {
+        ...profile,
+        field: 'aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee',
+      };
+      final other = AccountSession(
+        http: http,
+        endpoint: session.endpoint,
+        profile: () => differentProfile,
+        persist: (_) async => throw StateError('MISMATCH_ROTATED_SESSION'),
+      );
+      try {
+        await other.request('/v1/users/me');
+        throw StateError('ACCOUNT_MISMATCH_ACCEPTED');
+      } on ApiFailure catch (failure) {
+        if (failure.code != 'ACCOUNT_BINDING_MISMATCH') rethrow;
+      } finally {
+        other.close();
+      }
     }
     final saved = jsonDecode(
       await store.execute(request: jsonEncode({'op': 'profile'})),
