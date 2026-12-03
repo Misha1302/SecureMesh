@@ -22,18 +22,40 @@ def main(serial, apk, fixture):
         return shell('run-as', PACKAGE, *args)
 
     def put(name, data):
-        adb('shell', '-T', 'run-as', PACKAGE, 'tee', f'{ROOT}/{name}', input=data, stdout=subprocess.DEVNULL)
+        path = f'{ROOT}/{name}'
+        digest = hashlib.sha256(data).hexdigest()
+        for attempt in range(3):
+            try:
+                # A one-way copy avoids echoing the SQLCipher database back through adbd.
+                adb('shell', '-T', 'run-as', PACKAGE, 'dd', 'bs=65536', f'of={path}',
+                    input=data, capture_output=True, timeout=15)
+                if app('sha256sum', path).split()[0] != digest:
+                    raise RuntimeError(f'Android fixture digest differs: {name}')
+                return
+            except subprocess.CalledProcessError as error:
+                details = error.stderr or b''
+                if isinstance(details, str):
+                    details = details.encode()
+                if attempt == 2 or not (b'offline' in details or b'not found' in details and b'device' in details):
+                    raise
+                adb('wait-for-device', timeout=10)
+                if adb('emu', 'avd', 'name', capture_output=True, text=True).stdout.splitlines()[0].strip() != avd:
+                    raise RuntimeError('Android fixture device changed during staging')
 
     if not re.fullmatch(r'emulator-[0-9]+', serial):
         raise ValueError('Expected a local disposable emulator')
     avd = adb('emu', 'avd', 'name', capture_output=True, text=True).stdout.splitlines()[0].strip()
     if not re.fullmatch(r'securemesh-netem-[A-Za-z0-9_-]+', avd):
         raise ValueError('Expected a project-owned securemesh-netem AVD')
-    adb('install', '-r', '-t', apk, stdout=sys.stderr)
-    installed = shell('pm', 'path', PACKAGE).removeprefix('package:')
+    def installed_hash():
+        path = shell('pm', 'path', PACKAGE).removeprefix('package:')
+        return shell('sha256sum', path).split()[0] if path else None
+
     with apk.open('rb') as binary:
         digest = hashlib.file_digest(binary, 'sha256').hexdigest()
-    if shell('sha256sum', installed).split()[0] != digest:
+    if installed_hash() != digest:
+        adb('install', '-r', '-t', apk, stdout=sys.stderr)
+    if installed_hash() != digest:
         raise RuntimeError('Installed Android APK digest differs')
     adb('shell', 'am', 'force-stop', PACKAGE)
     # A host watchdog can kill this adapter before its finally block.
@@ -69,7 +91,7 @@ def main(serial, apk, fixture):
         data.update(cert=f'{base}/tls.pem', output=f'{base}/result.json', progress=f'{base}/progress.json',
                     library='libsecuremesh_crypto.so')
         put('fixture.json', json.dumps(data).encode())
-        adb('shell', 'am', 'start', '-W', '-n', PACKAGE+'/.MainActivity', stdout=sys.stderr)
+        adb('shell', 'am', 'start', '-n', PACKAGE+'/.MainActivity', stdout=sys.stderr)
         def wait_marker(name, timeout):
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
