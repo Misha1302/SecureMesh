@@ -1,0 +1,19 @@
+# Post-quantum migration boundaries for SecureMesh v1
+
+The native client keeps a single MLS 1.0 suite in existing conversations. A change to the suite requires an authenticated migration involving every remaining device. A server capability flag cannot authorize that change. This decision covers the native integration candidate. The browser crypto implementation and platform-specific key stores still need separate compatibility evidence.
+
+| Boundary | Current mechanism and evidence in source | Consequence for migration |
+|---|---|---|
+| Conversation content and membership | OpenMLS, X25519 / AES-128-GCM / SHA-256 / Ed25519. See `src/crypto_core/src/lib.rs` and `roster.rs`. | Stored welcomes and commits enter the recorded-traffic threat model. Bind any future suite transition to the group, epoch and authenticated roster. Include revoked and offline devices in interoperability trials. |
+| Identity and directory | Ed25519 device keys, owner-signed roster and Ed25519 witness quorum. See `src/key_directory/README.md`. | A hybrid KEM alone leaves active impersonation and forged directory attestations in scope. Rotate identity and witness trust anchors with independently authenticated continuity. |
+| TLS | The Dart native client uses the configured SecurityContext for HTTPS and WSS. See `apps/client_flutter/lib/tls_client.dart`. | Record the actual TLS negotiation on each platform. Application MLS cannot protect server-readable metadata or channel publications from the server. |
+| Local history and recovery | SQLCipher stores live state. The Standard archive reader opens a separate read-only snapshot. Linked history uses a recipient-bound HPKE transfer. See `profile_archive.rs` and `history_transfer.rs`. | Previously issued transfers and archived secrets retain their original exposure. Recovery must preserve the authenticated minimum policy across restart and restore. Endpoint compromise can reveal unlocked plaintext under either suite. |
+| Attachments and calls | Attachments use AES-256-GCM. Call invitations and SDP travel inside MLS, while the platform WebRTC stack establishes its own media session. See `attachments.rs` and `calls.rs`. | Review attachment key distribution and lifetime. Verify negotiated media security separately on both endpoints. A new MLS KEM alone cannot establish the protection of recorded media. |
+
+## Provider decision
+
+The native lockfile pins OpenMLS 0.10.0-rc.1, RustCrypto 0.7.0-rc.1 and SQLite storage 0.4.0-rc.1. RustCrypto exposes draft hybrid suites behind the feature `draft-ietf-mls-pq-ciphersuites`. The provider's `supports` implementation explicitly excludes several hybrid variants. Inspect the resolved release graph with `cargo tree --locked -e features --manifest-path src/crypto_core/Cargo.toml` when evaluating a candidate.
+
+Evaluate the upstream hybrid provider in an isolated two-client trial. Compare encoded KeyPackage, Welcome and Commit sizes, CPU, peak memory, and delivery over the existing GPRS profile with the same message and group sizes. Include persisted-state reopen and interrupted migration. Enabling draft suites by default would change wire compatibility before these measurements. A bespoke KEM combiner would introduce an additional protocol and audit burden.
+
+RFC 9420 specifies MLS. FIPS 203 and FIPS 204 specify primitives. Consult the IETF draft and suite registry for wire-level interoperability before adopting a profile. [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html) · [IETF MLS PQ suites](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/) · [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) · [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204)
