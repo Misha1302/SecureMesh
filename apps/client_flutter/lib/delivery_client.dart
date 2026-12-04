@@ -61,7 +61,11 @@ class NativeDelivery {
   final CryptoCommand crypto;
   final MeshTransport transport;
   final diagnostics = DeliveryDiagnostics();
+  static const _slowResponse = Duration(milliseconds: 2500);
+  static const _slowReceiptInterval = Duration(seconds: 6);
+  final _receiptClock = Stopwatch()..start();
   Future<void>? _receipt;
+  final Map<String, Duration> _receiptAfter = {};
   final Map<String, int> _peerProcessed = {};
   final Map<String, int> _acknowledged = {};
   final Map<String, int> _verifiedThrough = {};
@@ -272,7 +276,7 @@ class NativeDelivery {
                 return; // durable ciphertext remains retryable after reopen.
               }
               _connected = true;
-              _weak = elapsed.elapsedMilliseconds > 2500;
+              _weak = elapsed.elapsed > _slowResponse;
               if (ack['durable'] != true) {
                 throw StateError('DURABLE_ACK_REQUIRED');
               }
@@ -371,7 +375,7 @@ class NativeDelivery {
           knownDeviceSequence: _verifiedThrough[group] ?? 0,
         );
         _connected = true;
-        _weak = elapsed.elapsedMilliseconds > 2500;
+        _weak = elapsed.elapsed > _slowResponse;
       } on ApiFailure catch (failure) {
         if (failure.code == 'INVALID_CURSOR' && cursor.isNotEmpty) {
           diagnostics.record(DeliveryEvent.cursorRestarted);
@@ -516,6 +520,9 @@ class NativeDelivery {
       }
     }
     if (_closed || _receipt != null || _replayCursor.containsKey(group)) return;
+    // On slow links, coalesce receipt updates before signing or writing them.
+    // The next eligible sync reads the latest durable sequence and proof.
+    if (_receiptClock.elapsed < (_receiptAfter[group] ?? Duration.zero)) return;
     final stored = await crypto('cursor', {
       'group': group,
       'receiptAfter': _signedThrough[group] ?? 0,
@@ -537,12 +544,19 @@ class NativeDelivery {
     }
     // Receipt loss does not invalidate an already committed local inbox. Keep
     // one pending receipt, expose failure and retry the latest durable cursor.
+    final started = _receiptClock.elapsed;
     _receipt = transport
         .ack(group, seq, deviceProof: proof)
         .then((_) {
           diagnostics.record(DeliveryEvent.receiptConfirmed);
           _acknowledged[group] = seq;
           if (proof != null) _signedThrough[group] = seq;
+          final confirmed = _receiptClock.elapsed;
+          if (confirmed - started > _slowResponse) {
+            _receiptAfter[group] = confirmed + _slowReceiptInterval;
+          } else {
+            _receiptAfter.remove(group);
+          }
           receiptError = null;
         })
         .catchError((Object error) {
