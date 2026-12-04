@@ -1216,7 +1216,7 @@ fn linked_target_quarantines_its_own_sends_on_verified_detached_recovery() {
 
     let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
     fs::create_dir(&dir).unwrap();
-    let open = |name| {
+    let open = |name: &str| {
         NativeClient::open(
             dir.join(name).display().to_string(),
             "self-target-recovery-quarantine".into(),
@@ -1299,56 +1299,118 @@ fn linked_target_quarantines_its_own_sends_on_verified_detached_recovery() {
         .is_err());
     with_standard_dispatch(token, &queued, || Ok(())).unwrap();
 
-    call(&target_client, &authorize(&recovery));
-    let blocked = |token| {
-        assert!(
-            with_standard_dispatch(token, &queued, || -> anyhow::Result<()> {
-                panic!("a quarantined local device reached enqueue");
-            })
-            .is_err()
-        );
-    };
-    blocked(token);
-    assert_eq!(
-        call(&target_client, &json!({"op":"cursor","group":group}))["seq"],
-        1
-    );
-    assert_eq!(
-        call(
-            &target_client,
-            &json!({"op":"roster_state","group":group,"forRemoval":true})
-        )["epoch"],
-        1
-    );
-    assert!(target_client
-        .execute(packet(&recovery).to_string())
-        .is_err());
-    drop(target_client);
+    let own = call(&target_client, &json!({"op":"identity"}));
+    let pin = json!({"op":"peer_key_status","identity":target,"public_key":own["public_key"]});
+    let cursor = json!({"op":"cursor","group":group});
+    let roster = json!({"op":"roster_state","group":group,"forRemoval":true});
+    let history = json!({"op":"history","group":group});
+    let journal = packet(&recovery);
+    let signed = authorize(&recovery);
+    drop((owner, target_client));
 
-    let reopened = open("target");
-    call(&reopened, &authorize(&recovery));
-    let policy = call(&reopened, &json!({"op":"dispatch_policy"}));
-    blocked(policy["handle"].as_str().unwrap());
-    let own = call(&reopened, &json!({"op":"identity"}));
-    let pin = call(
-        &reopened,
-        &json!({"op":"peer_key_status","identity":target,"public_key":own["public_key"]}),
-    );
-    assert_eq!(pin["status"], "matches");
-    assert_eq!(
-        call(&reopened, &before_remove)["event"]["text"],
-        "legitimate earlier history"
-    );
-    assert_eq!(
-        call(&reopened, &packet(&recovery))["event"]["active"],
-        false
-    );
-    call(&reopened, &authorize(&recovery));
-    assert_eq!(
-        call(&reopened, &json!({"op":"history","group":group}))["events"][0]["text"],
-        "legitimate earlier history"
-    );
-    drop((owner, reopened));
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Event {
+        Observe,
+        Send,
+        Reopen,
+        Journal,
+        Replay,
+    }
+    use Event::*;
+
+    let handle = |client: &NativeClient| {
+        call(client, &json!({"op":"dispatch_policy"}))["handle"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    // Every schedule starts with exactly the same queued MLS envelope in a
+    // closed SQLCipher snapshot. Observation precedes both ordered Remove and
+    // replay in the early-notice case. Send and reopen can occur anywhere.
+    let mut cases = 0;
+    for order in permutations([Observe, Send, Reopen, Journal, Replay]) {
+        let position = |event| order.iter().position(|&item| item == event).unwrap();
+        if position(Observe) > position(Journal) || position(Observe) > position(Replay) {
+            continue;
+        }
+        cases += 1;
+        let name = format!("order-{cases}");
+        fs::copy(dir.join("target"), dir.join(&name)).unwrap();
+        let mut client = open(&name);
+        let queued_handle = handle(&client);
+        let mut current_handle = queued_handle.clone();
+        let mut observed = false;
+        let mut journaled = false;
+        let check_send = |token: &str, allowed: bool| {
+            let mut callbacks = 0;
+            let result = with_standard_dispatch(token, &queued, || {
+                callbacks += 1;
+                Ok(())
+            });
+            assert_eq!(result.is_ok(), allowed, "enqueue decision in {order:?}");
+            assert_eq!(callbacks, usize::from(allowed), "callback in {order:?}");
+        };
+        for event in order {
+            match event {
+                Observe | Replay => {
+                    assert_eq!(call(&client, &signed)["approved"], true, "{order:?}");
+                    observed = true;
+                }
+                Send => {
+                    if current_handle != queued_handle {
+                        check_send(&queued_handle, false);
+                    }
+                    check_send(&current_handle, !observed);
+                }
+                Reopen => {
+                    drop(client);
+                    client = open(&name);
+                    current_handle = handle(&client);
+                    assert_ne!(queued_handle, current_handle, "{order:?}");
+                }
+                Journal => {
+                    assert!(client.execute(journal.to_string()).is_err(), "{order:?}");
+                    assert_eq!(
+                        call(&client, &before_remove)["event"]["text"],
+                        "legitimate earlier history",
+                        "{order:?}"
+                    );
+                    assert_eq!(
+                        call(&client, &journal)["event"]["active"],
+                        false,
+                        "{order:?}"
+                    );
+                    journaled = true;
+                }
+            }
+            // Detached replay, reopening, and a send request cannot consume the
+            // journal. Removal preserves previously authenticated history.
+            assert_eq!(
+                call(&client, &cursor)["seq"],
+                if journaled { 3 } else { 1 },
+                "{order:?} after {event:?}"
+            );
+            if journaled {
+                assert!(client.execute(roster.to_string()).is_err(), "{order:?}");
+                assert_eq!(
+                    call(&client, &history)["events"][0]["text"],
+                    "legitimate earlier history",
+                    "{order:?}"
+                );
+            } else {
+                assert_eq!(call(&client, &roster)["epoch"], 1, "{order:?}");
+            }
+        }
+        check_send(&current_handle, false);
+        assert_eq!(call(&client, &pin)["status"], "matches", "{order:?}");
+        assert_eq!(call(&client, &journal)["duplicate"], true, "{order:?}");
+        assert_eq!(
+            call(&client, &history)["events"].as_array().unwrap().len(),
+            1,
+            "{order:?}"
+        );
+    }
+    assert_eq!(cases, 40);
     fs::remove_dir_all(dir).unwrap();
 }
 
