@@ -23,16 +23,7 @@ pub unsafe extern "C" fn securemesh_establish_handoff_v1(
                 !directory_provisioned(tx)?,
                 "directory proof required for establishment"
             );
-            let identity = meta(tx, "identity")?;
-            let profile: Value = serde_json::from_str(&meta(tx, "local_profile")?)?;
-            ensure!(
-                supports_local_profile(&profile)
-                    && profile["deviceId"] == identity
-                    && profile["trustState"] == "DEVICE_TRUSTED"
-                    && (profile["requiresEnrollment"] != true
-                        || profile["enrollmentVerified"] == true),
-                "trusted establishment owner required"
-            );
+            let (identity, _) = trusted_handoff_owner(tx)?;
             let provider = Provider {
                 crypto: RustCrypto::default(),
                 storage: SqliteStorageProvider::new(tx),

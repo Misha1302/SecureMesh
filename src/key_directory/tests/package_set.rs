@@ -457,11 +457,13 @@ async fn queued_dm_trial(revoke: bool) -> Result<()> {
     assert!(fresh(&policy, head, &p2).is_err());
     store.accept_checkpoint_freshness(&policy, &observations)?;
     assert!(fresh(&policy, head, &p2).is_err());
-    let profile = |user: &str| {
-        command(
-            json!({"op":"profile_put","profile":{"userId":user,"deviceId":D1,"verifiedChats":{(GROUP):{"device":D2,"key":B64.encode(receiver.key),"name":"bob"}}}}),
-        )
+    let owner_profile = |user: &str| {
+        json!({
+            "userId":user, "deviceId":D1, "trustState":"DEVICE_TRUSTED",
+            "verifiedChats":{(GROUP):{"device":D2,"key":B64.encode(receiver.key),"name":"bob"}}
+        })
     };
+    let profile = |user: &str| command(json!({"op":"profile_put","profile":owner_profile(user)}));
     profile(ACCOUNT)?;
     assert!(store
         .bind_verified_dm(GROUP, &policy, PEER, &reverse, &forward, &p2)
@@ -516,6 +518,26 @@ async fn queued_dm_trial(revoke: bool) -> Result<()> {
         assert!(!present);
         Ok(())
     })?;
+    for (field, value) in [
+        ("trustState", json!("DEVICE_PENDING_TRUST")),
+        ("deviceId", json!(D2)),
+        ("requiresEnrollment", json!(true)),
+    ] {
+        let mut blocked = owner_profile(ACCOUNT);
+        blocked[field] = value;
+        other_unlock
+            .execute(json!({"op":"profile_put","profile":blocked}).to_string())
+            .map_err(anyhow::Error::msg)?;
+        let denial = Store::handoff_queued_dm(handle, &attempt, || {
+            panic!("unauthorized witnessed owner reached transport")
+        })
+        .unwrap_err();
+        assert_eq!(denial.to_string(), "trusted handoff owner required");
+    }
+    let mut enrolled = owner_profile(ACCOUNT);
+    enrolled["requiresEnrollment"] = json!(true);
+    enrolled["enrollmentVerified"] = json!(true);
+    command(json!({"op":"profile_put","profile":enrolled}))?;
     other_unlock
         .execute(json!({"op":"lock"}).to_string())
         .map_err(anyhow::Error::msg)?;
@@ -538,6 +560,7 @@ async fn queued_dm_trial(revoke: bool) -> Result<()> {
         Ok(())
     })?;
     assert!(handed_off);
+    profile(ACCOUNT)?;
     #[cfg(unix)]
     if let Some(dir) = std::env::var_os("SECUREMESH_KT_TRIAL_DIR") {
         use std::{fs, os::unix::fs::PermissionsExt};

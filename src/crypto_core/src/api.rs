@@ -65,6 +65,18 @@ fn profile_lock_error<T>(error: std::sync::TryLockError<T>) -> anyhow::Error {
     }
 }
 
+/// Check the authenticated account device in the same writer transaction as
+/// the witnessed policy and transport enqueue.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn require_trusted_handoff_owner(
+    tx: &rusqlite::Transaction<'_>,
+    expected: &str,
+) -> anyhow::Result<()> {
+    let (owner, _) = crate::trusted_handoff_owner(tx)?;
+    anyhow::ensure!(owner == expected, "handoff owner changed");
+    Ok(())
+}
+
 /// Borrow the exact unlocked native connection for synchronous directory
 /// transport verification. Tokens are local to this process and unlock.
 #[flutter_rust_bridge::frb(ignore)]

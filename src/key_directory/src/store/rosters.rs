@@ -501,6 +501,7 @@ impl Store {
         for _ in 0..3 {
             let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
             let version: i64 = tx.pragma_query_value(None, "data_version", |r| r.get(0))?;
+            securemesh_crypto::api::require_trusted_handoff_owner(&tx, &owner)?;
             let snapshot =
                 securemesh_crypto::api::queued_dispatch_in_transaction(&tx, group, message)?;
             let verdict = client.check_bound_snapshot(

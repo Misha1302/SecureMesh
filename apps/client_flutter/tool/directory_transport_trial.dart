@@ -122,9 +122,13 @@ Future<void> main(List<String> args) async {
     probeDelay: const Duration(minutes: 2),
   );
   final transport = openTransport();
-  Future<void> expectDenied(WriteGuard guard) async {
+  Future<void> expectDenied(WriteGuard guard, {MeshTransport? link}) async {
     try {
-      await transport.send(attempt, beforeWrite: () async {}, guard: guard);
+      await (link ?? transport).send(
+        attempt,
+        beforeWrite: () async {},
+        guard: guard,
+      );
     } on StateError catch (e) {
       if (e.message == 'DIRECTORY_HANDOFF_REQUIRED') return;
       rethrow;
@@ -160,6 +164,33 @@ Future<void> main(List<String> args) async {
     if (httpWrites.single != attempt['ciphertext'] ||
         socketWrites.length != 1) {
       throw StateError('Unexpected wire ciphertext');
+    }
+    final ownerProfile = jsonDecode(
+      await native.execute(request: '{"op":"profile"}'),
+    ) as Map<String, dynamic>;
+    Future<void> saveOwnerProfile(Map<String, dynamic> profile) =>
+        native.execute(
+          request: jsonEncode({'op': 'profile_put', 'profile': profile}),
+        );
+    await saveOwnerProfile({
+      ...ownerProfile,
+      'trustState': 'DEVICE_PENDING_TRUST',
+    });
+    final downgradedSocket = openTransport();
+    try {
+      await expectDenied((write) => verify(attempt, write));
+      await expectDenied(
+        (write) => verify(attempt, write),
+        link: downgradedSocket,
+      );
+    } finally {
+      downgradedSocket.close();
+      await saveOwnerProfile(ownerProfile);
+    }
+    if (socketWrites.length != 1 ||
+        httpWrites.length != 1 ||
+        verificationMicros.length != 2) {
+      throw StateError('Untrusted witnessed owner reached transport');
     }
     // Model a separate delivery worker committing an ACK between selection and
     // handoff. The prior wire observer still never manufactured an ACK.

@@ -120,16 +120,10 @@ fn check_handoff(db: &Connection, transition: &Value) -> Result<()> {
         storage: SqliteStorageProvider::new(db),
     };
     let group = load_group(&p, gid)?;
-    let owner = meta(db, "identity")?;
+    let (owner, profile) = trusted_handoff_owner(db)?;
     let public = B64.decode(meta(db, "public")?)?;
-    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
     ensure!(
-        supports_local_profile(&profile)
-            && profile["deviceId"] == owner
-            && profile["trustState"] == "DEVICE_TRUSTED"
-            && profile
-                .get("requiresEnrollment")
-                .is_none_or(|value| value == false),
+        profile["requiresEnrollment"] != true,
         "trusted enrolled roster owner required"
     );
     // A pin check does not consume detached KT revocations. Until the KT
