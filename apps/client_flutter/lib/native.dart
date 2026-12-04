@@ -1142,12 +1142,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           result is List) {
         await observeMessageBlocks(owner, epoch, result);
       }
-      if (route == '/v1/devices' && (method == null || method == 'GET') &&
-          result is List && generation == epoch && identical(owner, session)) {
+      if (route == '/v1/devices' &&
+          (method == null || method == 'GET') &&
+          result is List &&
+          generation == epoch &&
+          identical(owner, session)) {
         final rows = result.whereType<Map>();
-        if (rows.any((row) => row['isCurrent'] == true && row['id'] == profile?['deviceId'])) {
-          await rememberDeviceRevocations(rows.where((row) => row['revoked'] == true)
-              .map((row) => row['id']).whereType<String>());
+        if (rows.any((row) =>
+            row['isCurrent'] == true && row['id'] == profile?['deviceId'])) {
+          await rememberDeviceRevocations(
+            rows.where((row) => row['revoked'] == true)
+                .map((row) => row['id'])
+                .whereType<String>(),
+          );
         }
       }
       return result;

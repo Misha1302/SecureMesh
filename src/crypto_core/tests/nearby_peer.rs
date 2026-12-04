@@ -549,7 +549,11 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     let fresh = cmd(&alice, wire_exchange(&wire_id));
     assert_ne!(sealed, fresh);
     rejected(&bob, &wire_receive(&sealed));
-    assert_eq!(cmd(&bob, wire_receive(&fresh)), json!({"received":true}));
+    let committed = cmd(&bob, wire_receive(&fresh));
+    assert_eq!(committed["received"], true);
+    let sealed_text_ack = json!({"op":"direct_receipt_verify","group":"first","id":wire_id,
+                                "deviceReceipt":committed["deviceReceipt"]});
+    assert_eq!(cmd(&alice, sealed_text_ack)["accepted"], true);
     rejected(&bob, &wire_receive(&fresh));
     assert_eq!(
         cmd(&bob, json!({"op":"history","group":"first"}))["events"]

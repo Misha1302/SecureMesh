@@ -35,7 +35,7 @@ impl Binding {
                 && roster::pending_removal_notice(db, gid)?.is_none(),
             "receipt epoch or roster unavailable"
         );
-        check_group(db, &group)?;
+        roster::check_change_members(db, &group, None)?;
         let mut members = roster::members(&group)?;
         ensure!(members.len() == 2, "direct receipt requires two devices");
         let own = members.remove(identity).context("local leaf missing")?;
