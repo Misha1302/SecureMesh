@@ -43,14 +43,18 @@ public static class MlsDirectory
         {
             var actor = await Sql.Authenticate(ctx, db);
             var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_CHAT_REQUEST");
-            await using var c = await db.OpenConnectionAsync(ctx.RequestAborted);
+            var ct = ctx.RequestAborted;
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var tx = await c.BeginTransactionAsync(ct);
+            await Sql.LockTrustedDeliverySession(c, actor, ct);
             await using var cmd = Sql.Cmd(c, """
                 SELECT u.id FROM users u WHERE u.username=$1 AND u.verified
                 AND NOT EXISTS (SELECT 1 FROM contact_blocks WHERE owner_id=u.id AND blocked_id=$2)
                 """, username, actor.UserId);
-            if (await cmd.ExecuteScalarAsync(ctx.RequestAborted) is not Guid recipient)
+            if (await cmd.ExecuteScalarAsync(ct) is not Guid recipient)
                 throw new ApiError(404, "USER_NOT_FOUND");
             if (recipient == actor.UserId) throw new ApiError(400, "SELF_REQUEST_NOT_SUPPORTED");
+            await tx.CommitAsync(ct);
             return Results.Ok(new { recipientAccountId = recipient });
         });
         app.MapPost("/v1/chat-requests",async(ChatRequestInput input,HttpContext ctx,NpgsqlDataSource db)=>

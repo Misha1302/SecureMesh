@@ -22,6 +22,9 @@ def main():
             resolve = '/v1/chat-requests/resolve'
             requests = '/v1/chat-requests'
             d.request(resolve, {'username': old_handle}, expected=401)
+            pending_device = d.Device(root)
+            pending_token = d.login(sender['username'], sender['password'], pending_device)['accessToken']
+            d.request(resolve, {'username': old_handle}, pending_token, expected=403)
             target = d.request(resolve, {'username': old_handle.upper()}, sender_token)
             assert target == {'recipientAccountId': original_id}
 
