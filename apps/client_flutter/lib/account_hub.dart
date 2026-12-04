@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'local_client.dart';
 import 'linked_roster.dart';
+import 'roster_reconciliation.dart';
 import 'transport.dart';
 
 typedef LocalCrypto = Future<Map<String, dynamic>> Function(
@@ -971,6 +972,18 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> manageRoster(Map chat, bool adding) async {
     final group = chat['id'] as String;
+    final initial = await widget.crypto('roster_pending', {'group': group});
+    if (!mounted) return;
+    if (initial['reconciliation'] case final Map reservation) {
+      await reconcileRevokedRoster(
+        group: group,
+        reservation: reservation,
+        get: (path) => widget.api(path),
+        crypto: widget.crypto,
+        active: () => mounted,
+      );
+      if (!mounted) return;
+    }
     final state = await widget.crypto('roster_state', {
       'group': group,
       if (!adding) 'forRemoval': true,
@@ -1051,9 +1064,13 @@ class _AccountHubState extends State<AccountHub> {
       'approver': me,
       'action': actionName,
     };
-    final pending = (await widget.crypto('roster_pending', {
+    final pendingState = await widget.crypto('roster_pending', {
       'group': group,
-    }))['transition'];
+    });
+    if (pendingState['reconciliation'] != null) {
+      throw StateError('DIFFERENT_PENDING_TRANSITION');
+    }
+    final pending = pendingState['transition'];
     Map transition;
     if (pending is Map) {
       if (pending['device'] != target || pending['action'] != actionName) {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'delivery_diagnostics.dart';
 import 'linux_notifications.dart' show isNewIncomingText;
+import 'roster_reconciliation.dart';
 import 'transport.dart';
 
 typedef CryptoCommand = Future<Map<String, dynamic>> Function(
@@ -294,11 +295,19 @@ class NativeDelivery {
 
   Future<void> _pullMessages(String group) async {
     if (onRosterChange != null) {
-      final pending = (await crypto('roster_pending', {
-        'group': group,
-      }))['transition'];
+      final status = await crypto('roster_pending', {'group': group});
       if (_closed) return;
-      if (pending is Map) {
+      final pending = status['transition'];
+      if (status['reconciliation'] case final Map reservation) {
+        await reconcileRevokedRoster(
+          group: group,
+          reservation: reservation,
+          get: (path) => transport.https(path),
+          crypto: crypto,
+          active: () => !_closed,
+        );
+        if (_closed) return;
+      } else if (pending is Map) {
         final ack = await transport.https(
           '/v1/roster/transitions',
           data: Map<String, dynamic>.from(pending),

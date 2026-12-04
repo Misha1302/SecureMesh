@@ -1,0 +1,39 @@
+V3-13 · Recovery of a pending Add after device revocation
+Candidate based on 939b1bf. Fedora 43 Linux x86_64, Rust 1.94.1,
+.NET SDK 10.0.115, Flutter 3.50.0, PostgreSQL 17 and Mailpit.
+Real loopback TLS API, two synthetic accounts and three independent
+SQLCipher/OpenMLS profiles. Each CLI operation reopens its native store.
+
+The regression was identified in 14c240d. The revocation tombstone caused
+roster_pending to fail before the ordinary sync path. An unresolved local
+MLS Add blocked Remove even if the original server Add had already committed.
+
+Observed exit 0:
+- dotnet build src/SecureMesh.Api -m:2 -p:RestoreLockedMode=true
+- cargo build -j 2 --locked --offline --manifest-path src/crypto_core/Cargo.toml
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-committed
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-unsaved
+- .local/venv/bin/python -u tests/integration/linked_device.py --flutter-roster
+  with the real hosted Add and Remove pickers and signed-receipt regression.
+- flutter analyze --no-pub lib/roster_reconciliation.dart lib/delivery_client.dart
+  lib/account_hub.dart
+- flutter test --no-pub --concurrency=1 test/roster_reconciliation_test.dart
+  test/delivery_replay_test.dart test/linked_roster_test.dart, 16 passed.
+
+The committed case discarded the original Add response before the owner MLS
+store could merge it. After revocation, the local pending result exposed
+only ID, target, position and digest. An exact authenticated GET settled the
+reservation without retransmitting its commit or Welcome. Wrong digest or
+position was rejected. The owner consumed the existing echo and successfully
+removed the revoked leaf. The original peer decrypted a subsequent text.
+
+The uncommitted case observed the server's terminal revoked status under
+the same conversation lock as Commit. The old Add could not commit after
+revocation. An incorrect status binding could not clear the local
+reservation. The matching response cleared the pending Add without an
+epoch advance, and the original chat resumed. Both cases covered another
+account and the revoked session, immutable retries and a usable outbox.
+
+This is scoped to the current native linked-device flow. Durable server
+status uses the authenticated API storage contract. Independent proof of
+current account trust against a dishonest service remains a separate gate.

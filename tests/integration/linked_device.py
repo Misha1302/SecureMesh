@@ -6,10 +6,11 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from urllib.parse import urlencode
 from pathlib import Path
 
 
-def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None):
+def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None, revoke_pending=None):
     from delivery import Stream, wire
 
     a,b,c=devices
@@ -74,6 +75,62 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
         a.call('roster_approve',**add,approver=a.identity,confirmed=True,**proof)
         t=a.call('roster_stage',**add,id=rid,**package)
         post(endpoint,t|dict(seq=9),at,403)
+        if revoke_pending is not None:
+            locate=f'/v1/conversations/{group}/roster-status/{rid}'
+            coordinate=dict(device=c.identity,seq=t['seq'],digest=t['digest'])
+            def lookup(token=at, expected=200, **changes):
+                return request(locate+'?'+urlencode(coordinate|changes),token=token,expected=expected)
+            lookup(expected=404)
+            a.call('roster_rejected',group=group,id=rid,seq=t['seq'],digest=t['digest'],
+                   revokedUncommitted=True,reject=True)
+            if revoke_pending == 'committed':
+                assert post(endpoint,t,at)['durable']  # Response intentionally never reaches local MLS.
+            request('/v1/devices/'+c.identity,token=at,method='DELETE',expected=204)
+            a.call('profile_put',profile=dict(deviceId=a.identity,trustState='DEVICE_TRUSTED'))
+            a.call('remember_device_revocations',actor=a.identity,devices=[c.identity])
+            redacted=a.call('roster_pending',group=group)
+            assert redacted==dict(transition=None,reconciliation=dict(id=rid,**coordinate))
+            a.call('roster_stage',**add,id=rid,**package,reject=True)
+            lookup(token=bt,expected=404)
+            lookup(token=ct,expected=401)
+            verdict=lookup()
+            assert verdict == dict(durable=revoke_pending=='committed',
+                                   revokedUncommitted=revoke_pending=='unsaved',
+                                   seq=t['seq'],digest=t['digest'])
+            if verdict['durable']:
+                lookup(expected=409,seq=t['seq']+1)
+                lookup(expected=409,digest=base64.b64encode(bytes(32)).decode())
+                a.call('roster_saved',group=group,id=rid,**verdict)
+                assert a.call('roster_saved',group=group,id=rid,**verdict)['already_saved']
+                a.call('roster_rejected',group=group,id=rid,seq=t['seq'],digest=t['digest'],
+                       revokedUncommitted=True,reject=True)
+                ingest(a,sync(at)[-1])
+                change=request(f'/v1/conversations/{group}/roster/{t["seq"]}',token=bt)
+                b.call('roster_approve',**add,approver=a.identity,confirmed=True,**change['certificate'])
+                ingest(b,sync(bt)[-1])
+                remove=dict(group=group,device=c.identity,epoch=2,action='remove')
+                for device in (a,b):
+                    device.call('roster_approve',**remove,approver=a.identity,confirmed=True)
+                removal=a.call('roster_stage',**remove,id=str(uuid.uuid4()))
+                a.call('roster_saved',group=group,id=removal['id'],**post(endpoint,removal,at))
+                ingest(a,sync(at)[-1])
+                ingest(b,sync(bt)[-1])
+                assert a.call('roster_state',group=group)['epoch']==3
+            else:
+                post(endpoint,t,at,403)
+                a.call('roster_rejected',group=group,id=rid,**(verdict|dict(seq=t['seq']+1)),reject=True)
+                assert a.call('roster_pending',group=group)==redacted
+                a.call('roster_rejected',group=group,id=rid,**verdict)
+                assert a.call('roster_rejected',group=group,id=rid,**verdict)['rejected']
+                assert a.call('roster_state',group=group)['epoch']==1
+                assert len(sync(at))==1
+            assert a.call('roster_pending',group=group)=={'transition':None}
+            after=a.call('queue',group=group,id=str(uuid.uuid4()),text='after recovery')
+            send(after)
+            assert ingest(b,sync(bt)[-1])['event']['text']=='after recovery'
+            request('/v1/sync?conversationId='+group,token=ct,expected=401)
+            print(f'PASS revoked pending Add ({revoke_pending}): exact redacted reconciliation, no phantom Welcome, original chat usable.')
+            return
         acknowledgment=post(endpoint,t,at)
         a.call('roster_saved',group=group,id=rid,**acknowledgment)
     assert post(endpoint,t,at)['alreadySaved']
@@ -241,7 +298,9 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 
 if __name__=='__main__':
     import delivery as d
-    d.BASE=('https://127.0.0.1:35150' if '--flutter-notice' in sys.argv else
+    revoked_mode=next((mode for mode in ('committed','unsaved') if f'--reconcile-{mode}' in sys.argv),None)
+    d.BASE=('https://127.0.0.1:35219' if revoked_mode else
+            'https://127.0.0.1:35150' if '--flutter-notice' in sys.argv else
             'https://127.0.0.1:35149' if '--flutter-roster' in sys.argv else 'https://127.0.0.1:5123')
     with d.local_services.database() as db,d.Server(database=db),tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
         a,b=[d.account(Path(tmp)) for _ in range(2)]
@@ -275,4 +334,5 @@ if __name__=='__main__':
                     for owner,device in ((a,a['device']),(b,b['device']),(a,c))]
         run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
             renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None,
-            show_peer_notice=show_peer_notice if '--flutter-notice' in sys.argv else None)
+            show_peer_notice=show_peer_notice if '--flutter-notice' in sys.argv else None,
+            revoke_pending=revoked_mode)

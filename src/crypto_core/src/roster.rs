@@ -344,6 +344,15 @@ pub(super) fn stage(
     Ok(result)
 }
 
+fn revoked_add(db: &Connection, transition: &Value) -> Result<bool> {
+    Ok(transition["action"] == "add"
+        && db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM app_meta WHERE key='revoked-device:' || ?)",
+            [s(transition, "device")?],
+            |row| row.get::<_, bool>(0),
+        )?)
+}
+
 pub(super) fn resolve(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let gid = s(req, "group")?;
     let id = s(req, "id")?;
@@ -359,8 +368,20 @@ pub(super) fn resolve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
     );
     let mut group = load_group(p, gid)?;
     if s(req, "op")? == "roster_rejected" {
+        let revoked = req["revokedUncommitted"] == true;
+        if revoked {
+            ensure!(
+                revoked_add(db, &transition)? && req["seq"] == transition["seq"],
+                "revoked reservation mismatch"
+            );
+            if status == "rejected" {
+                return Ok(json!({"rejected":true}));
+            }
+        }
         ensure!(
-            req["epoch_conflict_confirmed"].as_bool() == Some(true) && status == "pending",
+            (revoked || req["epoch_conflict_confirmed"] == true)
+                && status == "pending"
+                && transition["epoch"].as_u64() == Some(group.epoch().as_u64()),
             "confirmed reservation conflict required"
         );
         group.clear_pending_commit(p.storage())?;
@@ -420,6 +441,13 @@ pub(super) fn pending(db: &Connection, p: &Provider, gid: &str) -> Result<Value>
         .optional()?;
     let transition = raw.map(|s| serde_json::from_str::<Value>(&s)).transpose()?;
     if let Some(value) = &transition {
+        if revoked_add(db, value)? {
+            // Recover only the exact existing reservation. The revoked leaf's
+            // pending Commit and Welcome cannot leave the unlocked store.
+            return Ok(json!({"transition":null,"reconciliation":{
+                "id":value["id"],"device":value["device"],"seq":value["seq"],"digest":value["digest"]
+            }}));
+        }
         check_retry(db, p, value)?;
     }
     Ok(json!({"transition":transition}))

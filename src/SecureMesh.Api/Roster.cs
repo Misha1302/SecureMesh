@@ -13,6 +13,7 @@ public static class Roster
     public static void MapRoster(this WebApplication app)
     {
         app.MapPost("/v1/roster/transitions", Commit);
+        app.MapGet("/v1/conversations/{group:guid}/roster-status/{id:guid}", Reconcile);
         app.MapPost("/v1/conversations/{group:guid}/roster-packages/{device:guid}/{id:guid}", Lease);
         app.MapGet("/v1/roster/welcomes", async (HttpContext ctx,NpgsqlDataSource db) =>
         {
@@ -51,6 +52,52 @@ public static class Roster
             object? certificate=await reader.ReadAsync()? new{account=reader.GetGuid(0),payload=(byte[])reader[1],candidate_signature=(byte[])reader[2],grant_signature=(byte[])reader[3],activation_signature=(byte[])reader[4]}:null;
             return Results.Ok(new{transition=JsonSerializer.Deserialize<JsonElement>(json),certificate});
         });
+    }
+
+    private static async Task<IResult> Reconcile(Guid group, Guid id, Guid device, long seq, string digest,
+        HttpContext ctx, NpgsqlDataSource db)
+    {
+        var actor = await Sql.Authenticate(ctx, db);
+        var supplied = new byte[32];
+        if (group == Guid.Empty || id == Guid.Empty || device == Guid.Empty || device == actor.DeviceId || seq <= 0 ||
+            digest.Length != 44 || !Convert.TryFromBase64String(digest, supplied, out var length) || length != supplied.Length)
+            throw new ApiError(400, "INVALID_ROSTER_STATUS");
+
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        // Order the lookup with Commit. Never declare a concurrently committed Add absent.
+        await using (var command = Sql.Cmd(connection, """
+            SELECT 1 FROM conversations c WHERE id=$1
+            AND COALESCE((to_jsonb(c)->>'account_removed')::boolean,false)=false FOR SHARE
+            """, group))
+            if (await command.ExecuteScalarAsync() is null)
+                throw new ApiError(404, "ROSTER_STATUS_UNAVAILABLE");
+        await using (var command = Sql.Cmd(connection, """
+            SELECT 1 FROM devices d JOIN devices s ON s.user_id=d.user_id
+            JOIN members m ON m.device_id=s.id AND m.conversation_id=$1
+            WHERE s.id=$2 AND d.id=$3 AND s.trusted AND NOT s.revoked AND d.revoked
+            FOR SHARE OF s,d
+            """, group, actor.DeviceId, device))
+            if (await command.ExecuteScalarAsync() is null)
+                throw new ApiError(404, "ROSTER_STATUS_UNAVAILABLE");
+
+        var durable = false;
+        await using (var command = Sql.Cmd(connection, """
+            SELECT seq,digest,committer,device_id,transition->>'action' FROM roster_changes
+            WHERE conversation_id=$1 AND id=$2
+            """, group, id))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                if (reader.GetInt64(0) != seq || !CryptographicOperations.FixedTimeEquals((byte[])reader[1], supplied) ||
+                    reader.GetGuid(2) != actor.DeviceId || reader.GetGuid(3) != device || reader.GetString(4) != "add")
+                    throw new ApiError(409, "IDEMPOTENCY_CONFLICT");
+                durable = true;
+            }
+        }
+        await transaction.CommitAsync();
+        return Results.Ok(new { durable, revokedUncommitted = !durable, seq, digest = Convert.ToBase64String(supplied) });
     }
 
     private static async Task<IResult> Lease(Guid group,Guid device,Guid id,HttpContext ctx,NpgsqlDataSource db)
