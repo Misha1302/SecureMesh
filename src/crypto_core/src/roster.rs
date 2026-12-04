@@ -39,6 +39,59 @@ fn quarantine_slot(group: &str, device: &str) -> String {
     format!("roster-quarantined:{group}:{device}")
 }
 
+fn remember_quarantine(db: &Connection, group: &str, device: &str, key: &[u8]) -> Result<()> {
+    db.execute(
+        "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING",
+        params![quarantine_slot(group, device), B64.encode(key)],
+    )?;
+    Ok(())
+}
+
+/// Older clients kept verified recovery evidence in the ordinary approval
+/// slot. Preserve its group-scoped quarantine before any profile commands.
+pub(super) fn migrate_legacy_quarantines(db: &Connection) -> Result<()> {
+    let approvals = db
+        .prepare("SELECT key,value FROM app_meta WHERE key GLOB 'roster-approval:*'")?
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (slot, raw) in approvals {
+        let grant: Value = serde_json::from_str(&raw)?;
+        // Manual Remove grants never carried the verified recovery envelope.
+        if grant["action"] != "remove"
+            || grant["recoveryId"]
+                .as_str()
+                .is_none_or(|id| uuid::Uuid::parse_str(id).is_err())
+            || !grant["recoverySeq"].as_u64().is_some_and(|seq| seq > 0)
+            || !grant["recoveryCommit"]
+                .as_str()
+                .is_some_and(|commit| !commit.is_empty())
+        {
+            continue;
+        }
+        let group = slot
+            .strip_prefix("roster-approval:")
+            .context("approval slot")?;
+        let target = s(&grant, "device")?;
+        let approver = s(&grant, "approver")?;
+        let key = bytes(&grant, "key")?;
+        // A previous grant can outlive its short application window. That
+        // does not erase the verified observation or extend the old approval.
+        let bound: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM receipt_links l
+             JOIN pins p ON p.identity=l.device AND p.public_key=?4
+             WHERE l.group_id=?1 AND l.device=?2 AND l.approver=?3)",
+            params![group, target, approver, key],
+            |row| row.get(0),
+        )?;
+        if bound && target != approver && target != meta(db, "identity")? {
+            remember_quarantine(db, group, target, &key)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn quarantined(db: &Connection, group: &str, device: &str) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM app_meta WHERE key=?)",
@@ -769,10 +822,7 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         signer_key,
         &bytes(t, "signature")?,
     )?;
-    db.execute(
-        "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING",
-        params![quarantine_slot(gid, target), B64.encode(key)],
-    )?;
+    remember_quarantine(db, gid, target, key)?;
     // A verified future control withdraws local release authorization only.
     // Reauthorize against the actual epoch's roster when journal sync catches up.
     if epoch != group.epoch().as_u64() {

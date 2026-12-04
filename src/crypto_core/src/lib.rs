@@ -1563,6 +1563,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     if !has_reply {
         migration.execute_batch("ALTER TABLE conversation_drafts ADD COLUMN reply_ref TEXT")?;
     }
+    roster::migrate_legacy_quarantines(&migration)?;
     migration.commit()?;
     Ok(db)
 }

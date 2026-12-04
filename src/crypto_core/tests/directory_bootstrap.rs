@@ -958,6 +958,134 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
     assert!(observer.execute(authorize(&tampered).to_string()).is_err());
     with_standard_dispatch(token, &queued, || Ok(())).unwrap();
 
+    // Preserve a separate old-format profile and have the old authorizer
+    // verify the actual signed Commit when its executable is supplied.
+    let observer_id = call(&observer, &json!({"op":"identity"}))["identity"].clone();
+    call(
+        &observer,
+        &json!({"op":"roster_approve","group":other,"epoch":1,"approver":observer_id,
+                "device":target,"action":"remove","confirmed":true}),
+    );
+    drop(observer);
+    let legacy_path = dir.join("legacy-observer");
+    fs::copy(dir.join("observer"), &legacy_path).unwrap();
+    let approval_slot = format!("roster-approval:{group}");
+    let target_key = call(&candidate, &json!({"op":"identity"}))["public_key"].clone();
+    let raw_open = |path: &std::path::Path| {
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.pragma_update(None, "key", "group-recovery-quarantine")
+            .unwrap();
+        db
+    };
+    if let Some(executable) = std::env::var_os("SECUREMESH_TEST_LEGACY_RECOVERY_CLI") {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+
+        let run_old = |mut request: Value| {
+            let mut old = Command::new(&executable)
+                .arg(&legacy_path)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            request["passphrase"] = json!("group-recovery-quarantine");
+            old.stdin
+                .take()
+                .unwrap()
+                .write_all(request.to_string().as_bytes())
+                .unwrap();
+            let result = old.wait_with_output().unwrap();
+            assert!(result.status.success());
+            serde_json::from_slice::<Value>(&result.stdout).unwrap()
+        };
+        assert_eq!(run_old(authorize(&recovery)), json!({"approved":true}));
+        let mut dispatch = queued.clone();
+        dispatch["op"] = json!("dispatch_current");
+        assert_eq!(run_old(dispatch)["current"], true);
+    } else {
+        // Start from the exact layout emitted by the old authorizer so this
+        // regression can also run without an external legacy build.
+        let raw = raw_open(&legacy_path);
+        let grant = json!({"epoch":recovery["epoch"],"approver":recovery["committer"],
+            "device":target,"key":target_key,"action":"remove","expires":1,
+            "recoveryId":recovery["id"],"recoverySeq":recovery["seq"],"recoveryCommit":recovery["commit"]});
+        raw.execute(
+            "INSERT INTO app_meta(key,value) VALUES(?,?)",
+            rusqlite::params![approval_slot, grant.to_string()],
+        )
+        .unwrap();
+    }
+    let unbound = dir.join("legacy-unbound");
+    fs::copy(&legacy_path, &unbound).unwrap();
+    raw_open(&unbound)
+        .execute(
+            "UPDATE app_meta SET value=json_set(value,'$.key',?) WHERE key=?",
+            rusqlite::params![B64.encode([0; 32]), approval_slot],
+        )
+        .unwrap();
+    drop(open("legacy-unbound"));
+    let unbound_quarantines: i64 = raw_open(&unbound)
+        .query_row(
+            "SELECT count(*) FROM app_meta WHERE key GLOB 'roster-quarantined:*'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(unbound_quarantines, 0);
+
+    let raw = raw_open(&legacy_path);
+    let count_quarantines = || {
+        raw.query_row(
+            "SELECT count(*) FROM app_meta WHERE key GLOB 'roster-quarantined:*'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(count_quarantines(), 0);
+    // Expiring the old grant must not forget the observed revocation.
+    raw.execute(
+        "UPDATE app_meta SET value=json_set(value,'$.expires',1) WHERE key=?",
+        [&approval_slot],
+    )
+    .unwrap();
+    let legacy = open("legacy-observer");
+    assert_eq!(count_quarantines(), 1);
+    let binding: String = raw
+        .query_row(
+            "SELECT value FROM app_meta WHERE key=?",
+            [format!("roster-quarantined:{group}:{target}")],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(binding, target_key.as_str().unwrap());
+    let policy = call(&legacy, &json!({"op":"dispatch_policy"}));
+    let legacy_token = policy["handle"].as_str().unwrap();
+    assert!(
+        with_standard_dispatch(legacy_token, &queued, || -> anyhow::Result<()> {
+            panic!("expired legacy quarantine reached enqueue")
+        })
+        .is_err()
+    );
+    let other_message = call(
+        &legacy,
+        &json!({"op":"queue","group":other,"id":Uuid::new_v4().to_string(),"text":"manual approval only"}),
+    );
+    with_standard_dispatch(legacy_token, &other_message, || Ok(())).unwrap();
+    call(&legacy, &history);
+    assert!(legacy.execute(packet(&recovery).to_string()).is_err());
+    call(&legacy, &authorize(&recovery));
+    assert_eq!(call(&legacy, &packet(&recovery))["event"]["epoch"], 3);
+    drop(legacy);
+    drop(open("legacy-observer"));
+    assert_eq!(count_quarantines(), 1);
+    drop(raw);
+
+    observer = open("observer");
+    let policy = call(&observer, &json!({"op":"dispatch_policy"}));
+    let token = policy["handle"].as_str().unwrap();
     call(&observer, &authorize(&recovery));
     assert_eq!(
         call(&observer, &json!({"op":"cursor","group":group}))["seq"],
