@@ -52,7 +52,9 @@ jobs:
       - name: Lock the packaged Linux profile from a private session bus
         if: runner.os == 'Linux'
         env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/cargo
+          # The CLI and packaged directory use separate Cargo roots. Their
+          # cdylib/rlib outputs share names but can carry different dependency features.
+          CARGO_TARGET_DIR: ${{ runner.temp }}/securemesh-cli-target
           SECUREMESH_CRYPTO_LIB: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
         run: |
           cargo build --locked --release --manifest-path src/crypto_core/Cargo.toml --bin securemesh-crypto
