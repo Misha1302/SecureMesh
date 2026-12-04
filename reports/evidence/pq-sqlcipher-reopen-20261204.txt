@@ -1,0 +1,29 @@
+4bbdc6731bb2caa0651a732d5e69ba05dc6dd7d5
+Linux x86_64
+rustc 1.94.1 (e408947bf 2026-03-25)
+12b8707ab6ce7c207e5e73a786b22f9f1caf92bb320bdb43c5ca806c24710cd7  src/crypto_core/Cargo.lock
+Each test uses two independent encrypted files, native open_store, and native RustCrypto + SQLite provider. Both files are closed, then reopened after a group update to epoch 2.
+Four intentional wrong-password opens produce SQLCipher page authentication errors. Correct opens restore signing keys, reject a previously seen ciphertext, decrypt an in-transit message and exchange fresh messages in both directions.
+cargo +1.94.1 test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --lib pq_store_lab
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running unittests src/lib.rs (.local/p0-core-target/debug/deps/securemesh_crypto-84599d1e4e081da8)
+
+running 2 tests
+2026-12-04 14:01:40.825: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 14:01:40.825: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 14:01:40.825: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-04 14:01:41.192: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 14:01:41.192: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 14:01:41.192: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-04 14:01:41.971: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 14:01:41.971: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 14:01:41.971: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test pq_store_lab::encrypted_reopen_restores_hybrid_ed25519_epoch_signers_and_replay_state ... ok
+2026-12-04 14:01:42.321: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 14:01:42.321: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 14:01:42.322: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test pq_store_lab::encrypted_reopen_restores_hybrid_mldsa44_epoch_signers_and_replay_state ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 4.13s
+
+exit 0
