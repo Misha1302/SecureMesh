@@ -20,7 +20,7 @@ class InventoryTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         files = [p for _, origin, working, _, _ in inventory.REGISTERS for p in (origin, working)]
-        files += ["AGENTS.md", inventory.SEC_DIR / "SEC_CRITERIA_RU.md", inventory.SEC_DIR / "RELEASE_MATRIX.json",
+        files += ["AGENTS.md", "PLAN.md", "docs/v3/PRODUCT_REQUIREMENTS_RU.md", inventory.SEC_DIR / "SEC_CRITERIA_RU.md", inventory.SEC_DIR / "RELEASE_MATRIX.json",
                   "tools/check_requirements.py", "tools/check_profile_release.py", "tools/check_completion.py"]
         for filename in files:
             dest = self.root / filename
@@ -87,6 +87,13 @@ class InventoryTest(unittest.TestCase):
         issues = inventory.audit(self.root)
         self.assertIn("V3-02: missing ID", issues)
         self.assertIn("V3-01: duplicate ID", issues)
+
+    def test_addendum_cannot_be_removed_from_both_registers(self):
+        for name in ("PLAN.md", "reports/V3_ACCEPTANCE_MATRIX.csv"):
+            path = self.root / name
+            path.write_text("".join(line for line in path.read_text().splitlines(True)
+                                    if not line.startswith(("| PQ-03 |", "PQ-03,"))))
+        self.assertIn("V3: owner addenda differ from recorded baseline", inventory.audit(self.root))
 
     def test_lowering_priority_and_rewriting_criteria_are_detected(self):
         for _, _, working, fields, _ in inventory.REGISTERS:

@@ -61,6 +61,19 @@ def compare_rows(source, working, fields):
     return errors
 
 
+# Later owner addenda live in their original Markdown tables. Keep the 44-row
+# baseline independent and append their exact scenarios to the same working register.
+def v3_addenda(root):
+    pq = re.findall(r"^\| (PQ-\d+) \| (P\d) \| ([^|]+?) \| [^|]+ \|$",
+                    (root / "PLAN.md").read_text(encoding="utf-8"), re.M)
+    net = re.findall(r"^\| (NET-T\d+) \| ([^|]+?) \| (P\d) / [^|]+ \|$",
+                     (root / "docs/v3/PRODUCT_REQUIREMENTS_RU.md").read_text(encoding="utf-8"), re.M)
+    rows = [(key, "PRODUCTION" if key == "PQ-07" else "FULL", priority, scenario, "Per owner scenario")
+            for key, priority, scenario in pq]
+    rows.extend((key, "FULL", priority, scenario, "Per owner scenario") for key, scenario, priority in net)
+    return rows
+
+
 def sec_lines(path):
     return [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("| SEC-")]
 
@@ -80,6 +93,12 @@ def audit(root, security_spec=None):
         encoded = json.dumps(sorted(original), ensure_ascii=False, separators=(",", ":")).encode()
         if hashlib.sha256(encoded).hexdigest() != digest:
             errors.append(f"{family}: owner criteria differ from recorded baseline")
+        if family == "V3":
+            addenda = v3_addenda(root)
+            digest = hashlib.sha256(json.dumps(sorted(addenda), ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+            if digest != "0d95e75f308a4f2ca3a8c55a4544c9e222bfc478fe11ee27484761ba4e8cd9bf":
+                errors.append("V3: owner addenda differ from recorded baseline")
+            original += addenda
         errors.extend(compare_rows(original, csv_rows(root / working, fields), fields))
 
     lines = sec_lines(root / SEC_DIR / "SEC_CRITERIA_RU.md")
@@ -139,7 +158,7 @@ def main():
     if problems:
         print("Requirements inventory incomplete:", *problems, sep="\n")
         return 1
-    print("Requirement definitions agree: AT 40, V2 20, V3 44, SEC 22. Product outcomes are checked separately.")
+    print("Requirement definitions agree: AT 40, V2 20, V3 44 + 15 addenda, SEC 22. Product outcomes are checked separately.")
     return 0
 
 
