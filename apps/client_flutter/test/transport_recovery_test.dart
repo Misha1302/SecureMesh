@@ -28,6 +28,68 @@ Map<String, dynamic> page() => {
 
 void main() {
   test(
+    'HTTPS fallback requires a durable receipt and checks any supplied IDs',
+    () async {
+      const id = '00000000-0000-4000-8000-000000000002';
+      final message = {
+        'group': group,
+        'id': id,
+        'epoch': 1,
+        'kind': 1,
+        'ciphertext': 'AQ==',
+      };
+      final legacy = <String, dynamic>{
+        'durable': true,
+        'serverSequence': 1,
+        'serverMessageId': group,
+        'alreadyCommitted': false,
+      };
+      var reply = legacy;
+      final transport = MeshTransport(
+        endpoint: Uri.https('localhost'),
+        device: group,
+        token: () => 'fixture',
+        http: _PendingUpgrade(),
+        upgradeTimeout: const Duration(milliseconds: 5),
+        https: (_, {data}) async => reply,
+      );
+      try {
+        expect(await transport.send(message), legacy);
+        reply = {
+          ...legacy,
+          'conversationId': group,
+          'clientMessageId': id,
+          'alreadyCommitted': true,
+        };
+        expect(await transport.send(message), reply);
+        for (final fields in [
+          {'conversationId': id, 'clientMessageId': id},
+          {'clientMessageId': group},
+          {'conversationId': group},
+          {'durable': false},
+          {'serverSequence': 0},
+          {'serverMessageId': 'bad'},
+          {'alreadyCommitted': null},
+        ]) {
+          reply = {...legacy, ...fields};
+          await expectLater(
+            transport.send(message),
+            throwsA(
+              isA<ApiFailure>().having(
+                (error) => error.code,
+                'code',
+                'INVALID_DURABLE_ACK',
+              ),
+            ),
+          );
+        }
+      } finally {
+        transport.close();
+      }
+    },
+  );
+
+  test(
     'concurrent callers share one upgrade deadline and serialize fallback',
     () async {
       final http = _PendingUpgrade();

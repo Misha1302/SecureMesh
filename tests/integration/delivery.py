@@ -266,6 +266,7 @@ def main():
         stream.close() # Simulate ACK lost before sender local save.
         retry=request('/v1/messages',envelope(first,group),token=at)
         assert retry['alreadyCommitted'] and retry['serverSequence']==1 and retry['durable']
+        assert retry['conversationId']==group and retry['clientMessageId']==first['id']
         bad=envelope(first,group); bad['ciphertext']=base64.b64encode(b'changed ciphertext').decode()
         request('/v1/messages',bad,token=at,expected=409)
         bad=envelope(first,group); bad['mlsEpoch']+=1

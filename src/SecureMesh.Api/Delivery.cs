@@ -7,7 +7,7 @@ namespace SecureMesh;
 
 public sealed record ConversationRequest(Guid Id, Guid[] DeviceIds, long InitialEpoch = 0);
 public sealed record SendRequest(Guid ConversationId, Guid ClientMessageId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext);
-public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, bool Durable = true);
+public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, Guid ConversationId, Guid ClientMessageId, bool Durable = true);
 public sealed record Message(Guid ConversationId, Guid ClientMessageId, Guid SenderDeviceId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext, long ServerSequence, Guid ServerMessageId, byte[] CiphertextSha256);
 public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence)
 {
@@ -62,7 +62,7 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
             {
                 if(!CryptographicOperations.FixedTimeEquals((byte[])r[2],digest) || r.GetInt64(3)!=input.MlsEpoch || r.GetInt32(4)!=input.EnvelopeKind)
                     throw new ApiError(409,"IDEMPOTENCY_CONFLICT");
-                existing=new Saved(r.GetGuid(0),r.GetInt64(1),true);
+                existing=new Saved(r.GetGuid(0),r.GetInt64(1),true,input.ConversationId,input.ClientMessageId);
             }
         }
         if(existing is not null) {await tx.CommitAsync(ct); return existing;}
@@ -78,7 +78,7 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
             await cmd.ExecuteNonQueryAsync(ct);
         // The returned durable status cannot be constructed before the actual commit succeeds.
         await tx.CommitAsync(ct);
-        return new Saved(id,seq,false);
+        return new Saved(id,seq,false,input.ConversationId,input.ClientMessageId);
     }
     public async Task<Page> Sync(Actor actor,Guid conversation,string? cursor,int limit,CancellationToken ct=default)
     {

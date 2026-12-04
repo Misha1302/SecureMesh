@@ -465,7 +465,28 @@ class MeshTransport {
         'ciphertext': message['ciphertext'],
       },
     );
-    return result as Map<String, dynamic>;
+    if (result is! Map<String, dynamic> ||
+        result['durable'] != true ||
+        result['serverSequence'] is! int ||
+        (result['serverSequence'] as int) <= 0 ||
+        result['alreadyCommitted'] is! bool ||
+        result['serverMessageId'] is! String) {
+      throw ApiFailure(502, 'INVALID_DURABLE_ACK');
+    }
+    try {
+      uuidBytes(result['serverMessageId'] as String);
+    } on FormatException {
+      throw ApiFailure(502, 'INVALID_DURABLE_ACK');
+    }
+    // Older HTTPS servers omit both correlation IDs. If either is supplied,
+    // require the exact pair, including on an idempotent retry.
+    if ((result.containsKey('conversationId') ||
+            result.containsKey('clientMessageId')) &&
+        (result['conversationId'] != message['group'] ||
+            result['clientMessageId'] != message['id'])) {
+      throw ApiFailure(502, 'INVALID_DURABLE_ACK');
+    }
+    return result;
   }
 
   Future<Map<String, dynamic>> sync(
