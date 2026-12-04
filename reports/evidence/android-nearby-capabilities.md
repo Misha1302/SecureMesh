@@ -60,3 +60,69 @@ python3 tests/android/nearby_probe.py emulator-5580 --background
 ```
 
 The foreground protocol reads a fresh 16-byte challenge and writes back the first 16 bytes of its SHA-256 digest. These public diagnostic values carry no chat data. NET-T01 still requires authenticated encrypted message delivery between physical devices, receipt handling and radio performance evidence.
+
+## Minimum-MTU diagnostic writes on two installed Android clients
+
+On 4 December 2026 two API 35 Google APIs x86_64 emulators used the debug
+APK built from `c97c02167a95107e9d253e80bb8d066a85665fdb`. Its SHA-256 was
+`4c5db9827a886c4413f6328c17214a3459015c858609be5e0106c185a033f3bb`.
+Flutter 3.50.0, Rust 1.100.0 and Android Emulator 37.1.11 were used.
+`flutter build apk --debug --target-platform android-x64 --no-pub` exited 0.
+The default Rust 1.93.1 install rejected locked dependencies on this host.
+Both guests had Bluetooth enabled, Wi-Fi disabled, mobile_data=0, and no
+active default IP network. ADB was the external test driver.
+
+A debug-signed instrumentation APK (SHA-256
+`ddc82c6faca3fa39b3e24cb9edb3e820ceb726257f6301a14ed0eca3b5dae5f2`)
+started each installed MainActivity. It invoked that Activity's existing
+foreground NearbyProbe following a synchronized local trigger. Both app
+callbacks returned `exchanged`, both instrumentations returned
+`INSTRUMENTATION_CODE: -1` (Android RESULT_OK). The virtual HCI captures
+show the same fresh challenge from the perspectives of the two guests.
+The response was exactly its SHA-512 digest, split across four writes with
+offsets 0, 19, 38 and 57. Each write had its own ATT Write Response.
+
+The raw PCAP excerpts retain original packet bytes and timestamps of the ATT
+challenge, response fragments and write acknowledgements. Discovery, device
+addresses and other traffic are omitted. Run from the repository root:
+
+```sh
+python3 tests/android/nearby_capture.py reports/evidence/nearby-gatt-frames/radio-a-att.pcap
+python3 tests/android/nearby_capture.py reports/evidence/nearby-gatt-frames/radio-b-att.pcap
+```
+
+Each command exited 0 and found one distinct complete challenge. SHA-256
+for radio-a is `d6ade6c4c2dc5a1858f8939d5222c479865665b5fb97839013b5fd70e3e20df7`,
+and for radio-b is `3c75b731b01f994c6ecfcd811b18d0f15707e255a05794df6e4a0f5f9dd8a49b`.
+Regression tests reject a changed digest, mixed attribute, missing fragment
+or missing acknowledgement. The idle capture before the trial returned exit 1.
+
+To repeat, boot two disposable API 35 emulators on the same virtual radio
+with `-netsim-args --pcap`. Install the debug APK on both. Use the existing
+permission trial or grant this test installation its three Nearby permissions.
+Disable Wi-Fi and mobile data on each. Build the instrument with
+`bash tests/android/nearby_radio/build.sh`, install its printed APK on both,
+and remove any old test-specific cache/nearby-radio-lab-ready and
+cache/nearby-radio-lab-go files with `adb shell run-as com.example.securemesh_client`.
+Run the following command on each guest in parallel (using ANDROID_SERIAL):
+
+```sh
+adb shell am instrument -w local.securemesh.radio.test/.Runner
+```
+
+Once both guests have created cache/nearby-radio-lab-ready, issue the
+following on both guests concurrently:
+
+```sh
+adb shell run-as com.example.securemesh_client touch cache/nearby-radio-lab-go
+```
+
+Check both instrumentation results and run the packet checks on both netsim
+Bluetooth captures. Remove the test instrument and stop both guests.
+
+The ordinary settings-screen test on this build could not complete its
+setup. Android SystemUI reported an ANR and the input dispatcher dropped
+taps on a window marked NOT_VISIBLE. This run covers the existing Activity
+and GATT adapter from its probe entry point. User navigation, physical
+radio operation, authentication, private-message delivery and receipts
+remain open for NET-T01.
