@@ -171,3 +171,9 @@ python3 tests/crypto/process_spike.py
 PASS: independent keys; Welcome; two-process Unicode message; add/remove/rekey; revoked member denied; replay rejected; pinned key substitution rejected; SQLCipher wrong key denied; durable immutable outbox; process abort rollback; restart decrypt.
 python3 tests/crypto/device_roster.py
 PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
+
+N−1 / N real binary compatibility, same Fedora host and pinned toolchain. Previous CLI built from git archive a37edb2356bfadab0582447b1c8b7fb6d72f0ffd. Candidate native source 6116e8fc9a8f38820a98b118fab88f824dfe8162.
+python3 tests/crypto/upgrade_store.py .local/crypto-a37edb2 .local/crypto-6116e8f -> 0
+36535282ef22dfc9742466feca4ce8db42c6cee9587af80cc169884e9a1f5cf6  .local/crypto-6116e8f
+6ccdf532bef842f874d6adabc5fb2b7cab48ff59d195c51c16df299b96a47be5  .local/crypto-a37edb2
+PASS: pre-upgrade identity, pins, encrypted history and immutable outbox preserved; queued message survives upgrade; both versions can initiate a mixed-version group and decrypt traffic.
