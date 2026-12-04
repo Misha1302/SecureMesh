@@ -88,6 +88,58 @@ def speaker_monitor(path):
             listen.wait(timeout=10)
 
 
+def configure_emulator_speaker(evidence):
+    # These are private null-sink fixtures. Never change a default host device.
+    def rows(kind):
+        return json.loads(run('pactl', '-f', 'json', 'list', kind))
+
+    def levels(device):
+        return {'mute': device['mute'],
+                'volume': [v['value'] for v in device['volume'].values()]}
+
+    def route():
+        sink, = (r for r in rows('sinks') if r['name'] == 'mesh_speaker'
+                 and r['driver'] == 'module-null-sink.c')
+        monitor, = (r for r in rows('sources') if r['name'] == 'mesh_speaker.monitor')
+        outputs = [r for r in rows('sink-inputs') if r['sink'] == sink['index']
+                   and r['properties'].get('application.process.binary') == 'qemu-system-x86_64']
+        if len(outputs) != 1:
+            raise RuntimeError(f'Expected one QEMU output on the test speaker, found {len(outputs)}')
+        stream, = outputs
+        return stream['index'], {'sink': levels(sink), 'monitor': levels(monitor),
+                                 'emulator': levels(stream)}
+
+    stream, before = route()
+    evidence['speakerHostBefore'] = before
+    for target, device in [('sink', 'mesh_speaker'), ('source', 'mesh_speaker.monitor'),
+                           ('sink-input', str(stream))]:
+        run('pactl', f'set-{target}-mute', device, '0')
+        run('pactl', f'set-{target}-volume', device, '100%')
+    current, after = route()
+    evidence['speakerHostAfter'] = after
+    if current != stream:
+        raise RuntimeError('Test speaker output switched during setup')
+
+    # Query the guest's advertised range rather than assuming a particular AVD.
+    def guest_volume():
+        reply = ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get')
+        result = re.search(r'volume is (\d+) in range \[0\.\.(\d+)\]', reply)
+        if result is None:
+            raise RuntimeError('Could not read the emulator media volume')
+        return tuple(map(int, result.groups()))
+
+    old, maximum = guest_volume()
+    evidence['speakerGuestBefore'] = old
+    if maximum <= 0:
+        raise RuntimeError('Emulator media volume is unavailable')
+    ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', str(maximum))
+    actual, _ = guest_volume()
+    evidence['speakerGuestAfter'] = actual
+    evidence['speakerGuestMaximum'] = maximum
+    # The independent reference and app tone decide the result, including when
+    # the emulator's mixer caps the requested index. Preserve actual values.
+
+
 def speaker_reference(root):
     # Exercise Android's system player and the same virtual output. A distinct
     # frequency played after the private sample cannot satisfy the private oracle.
@@ -314,7 +366,8 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     evidence['linuxDecode'] = 'PASS'
     save()
 
-    ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', '10')
+    configure_emulator_speaker(evidence)
+    save()
     ui.tap(ui.text_node('Play video', 'Смотреть видео'))
     play = exact('Play', 'Смотреть')
     # Monitor ONLY the Android speaker sink: input and output are isolated.

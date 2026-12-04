@@ -62,6 +62,21 @@ class VideoObservationTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 verify_playback(evidence)
 
+    def test_speaker_setup_rejects_emulator_output_on_another_sink(self):
+        def read_route(*args):
+            self.assertEqual(args[:4], ('pactl', '-f', 'json', 'list'))
+            return json.dumps({
+                'sinks': [{'index': 7, 'name': 'mesh_speaker', 'driver': 'module-null-sink.c'}],
+                'sources': [{'name': 'mesh_speaker.monitor'}],
+                'sink-inputs': [{'sink': 1, 'properties': {
+                    'application.process.binary': 'qemu-system-x86_64'}}],
+            }[args[-1]])
+
+        with patch.object(video, 'run', side_effect=read_route), patch.object(video.ui, 'adb') as adb:
+            with self.assertRaisesRegex(RuntimeError, 'Expected one QEMU output'):
+                video.configure_emulator_speaker({})
+            adb.assert_not_called()
+
     def test_speaker_requires_calibrated_repeated_private_tone(self):
         def pcm(values):
             raw = array.array('h', values)
