@@ -96,8 +96,8 @@ def audit(root, security_spec=None):
         if family == "V3":
             addenda = v3_addenda(root)
             digest = hashlib.sha256(json.dumps(sorted(addenda), ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
-            # dc006fc clarified transitive DTN in NET-T03 and NET-T07.
-            if digest != "3d3f58ff0f13c28c4e049cabbca2a74fc1e93d48480ec646b68d65777c0bb060":
+            # Owner addendum: first-contact DTN NET-T09–NET-T12; all earlier rows preserved.
+            if digest != "5fb6197311801b8c19f7bec632a0d806dafe7fa25098d82e816991069204e54f":
                 errors.append("V3: owner addenda differ from recorded baseline")
             original += addenda
         errors.extend(compare_rows(original, csv_rows(root / working, fields), fields))
@@ -159,7 +159,7 @@ def main():
     if problems:
         print("Requirements inventory incomplete:", *problems, sep="\n")
         return 1
-    print("Requirement definitions agree: AT 40, V2 20, V3 44 + 15 addenda, SEC 22. Product outcomes are checked separately.")
+    print("Requirement definitions agree: AT 40, V2 20, V3 44 + 19 addenda, SEC 22. Product outcomes are checked separately.")
     return 0
 
 

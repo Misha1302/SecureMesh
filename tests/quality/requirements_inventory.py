@@ -95,6 +95,13 @@ class InventoryTest(unittest.TestCase):
                                     if not line.startswith(("| PQ-03 |", "PQ-03,"))))
         self.assertIn("V3: owner addenda differ from recorded baseline", inventory.audit(self.root))
 
+    def test_first_contact_addendum_cannot_be_removed_from_both_registers(self):
+        for name in ("docs/v3/PRODUCT_REQUIREMENTS_RU.md", "reports/V3_ACCEPTANCE_MATRIX.csv"):
+            path = self.root / name
+            path.write_text("".join(line for line in path.read_text().splitlines(True)
+                                    if not line.startswith(("| NET-T12 |", '"NET-T12",'))))
+        self.assertIn("V3: owner addenda differ from recorded baseline", inventory.audit(self.root))
+
     def test_lowering_priority_and_rewriting_criteria_are_detected(self):
         for _, _, working, fields, _ in inventory.REGISTERS:
             path = self.root / working
