@@ -1,74 +1,206 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Reports hardware declared by Android. Transfer readiness requires a
-/// separate end-to-end check with a trusted peer.
-class NearbySupport extends StatelessWidget {
+class NearbySupport extends StatefulWidget {
   const NearbySupport({super.key, required this.russian});
 
   final bool russian;
+
+  @override
+  State<NearbySupport> createState() => _NearbySupportState();
+}
+
+class _NearbySupportState extends State<NearbySupport>
+    with WidgetsBindingObserver {
   static const _platform = MethodChannel('securemesh/nearby-support');
+  Map<String, bool>? _hardware;
+  bool _open = false, _checking = false;
+  int _generation = 0;
+  String? _result;
 
-  String _text(String ru, String en) => russian ? ru : en;
+  String _text(String ru, String en) => widget.russian ? ru : en;
 
-  Future<void> _show(BuildContext context) async {
-    Map<String, bool>? support;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> _show() async {
+    final generation = ++_generation;
+    setState(() {
+      _open = true;
+      _result = null;
+    });
+    Map<String, bool>? hardware;
     try {
-      support = await _platform.invokeMapMethod<String, bool>('hardware');
+      hardware = await _platform.invokeMapMethod<String, bool>('hardware');
     } on PlatformException {
-      support = null;
+      hardware = null;
     } on MissingPluginException {
-      support = null;
+      hardware = null;
     }
-    if (!context.mounted) return;
-    final features = {
-      'ble': 'Bluetooth LE',
-      'wifiDirect': 'Wi-Fi Direct',
-      'wifiAware': 'Wi-Fi Aware',
-    };
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(_text('Возможности телефона', 'Phone capabilities')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _text(
-                  'Android сообщает, какие способы связи поддерживает этот телефон. Отправка сообщений поблизости пока недоступна.',
-                  'Android reports which connections this phone supports. Nearby messaging is currently unavailable.',
-                ),
-              ),
-              for (final feature in features.entries)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(feature.value),
-                  subtitle: Text(switch (support?[feature.key]) {
-                    true => _text('Поддерживается', 'Supported'),
-                    false => _text('Не поддерживается', 'Unsupported'),
-                    null => _text('Не удалось определить', 'Unknown'),
-                  }),
-                ),
-            ],
+    if (mounted && generation == _generation) {
+      setState(() => _hardware = hardware);
+    }
+  }
+
+  Future<void> _start() async {
+    if (_checking || !_open || _hardware?['ble'] != true) return;
+    final generation = ++_generation;
+    setState(() {
+      _checking = true;
+      _result = null;
+    });
+    String? result;
+    try {
+      result = await _platform.invokeMethod<String>('startProbe');
+    } on PlatformException {
+      result = 'unavailable';
+    } on MissingPluginException {
+      result = 'unavailable';
+    }
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _checking = false;
+      _result = result ?? 'unavailable';
+    });
+  }
+
+  Future<void> _stopRadio(int generation) async {
+    try {
+      await _platform.invokeMethod<void>('stopProbe');
+    } on PlatformException {
+      if (mounted && _open && _generation == generation) {
+        setState(() => _result = 'unavailable');
+      }
+    } on MissingPluginException {
+      // The platform has no active probe.
+    }
+  }
+
+  void _stop({bool close = false}) {
+    ++_generation;
+    if (_checking) unawaited(_stopRadio(_generation));
+    setState(() {
+      _checking = false;
+      _result = 'interrupted';
+      if (close) {
+        _hardware = null;
+        _open = false;
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android briefly becomes inactive while asking for its Bluetooth permission.
+    if (_checking &&
+        (state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached)) {
+      _stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_checking) unawaited(_stopRadio(++_generation));
+    super.dispose();
+  }
+
+  String _outcome(String value) => switch (value) {
+    'found' => _text(
+      'Обнаружен совместимый сигнал Bluetooth. Отправитель не проверен.',
+      'Compatible Bluetooth signal detected. The sender is unverified.',
+    ),
+    'timeout' => _text(
+      'Совместимый сигнал не обнаружен.',
+      'No compatible signal detected.',
+    ),
+    'denied' => _text(
+      'Для проверки разрешите доступ к устройствам поблизости.',
+      'Allow Nearby devices to run the check.',
+    ),
+    'bluetoothOff' => _text(
+      'Включите Bluetooth и попробуйте ещё раз.',
+      'Turn on Bluetooth and try again.',
+    ),
+    'unsupported' => _text(
+      'Этот телефон не поддерживает проверку Bluetooth.',
+      'This phone cannot run the Bluetooth check.',
+    ),
+    'interrupted' => _text('Проверка остановлена.', 'Check stopped.'),
+    'busy' => _text(
+      'Bluetooth занят. Повторите проверку чуть позже.',
+      'Bluetooth is busy. Try again shortly.',
+    ),
+    _ => _text(
+      'Не удалось проверить Bluetooth. Попробуйте ещё раз.',
+      'Bluetooth check unavailable. Try again.',
+    ),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_open) {
+      return ListTile(
+        leading: const Icon(Icons.devices),
+        title: Text(_text('Связь поблизости', 'Nearby connections')),
+        subtitle: Text(_text('Возможности телефона', 'Phone capabilities')),
+        onTap: _show,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _text('Возможности телефона', 'Phone capabilities'),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-        ),
-        actions: [
+          for (final feature in const {
+            'ble': 'Bluetooth LE',
+            'wifiDirect': 'Wi-Fi Direct',
+            'wifiAware': 'Wi-Fi Aware',
+          }.entries)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(feature.value),
+              subtitle: Text(switch (_hardware?[feature.key]) {
+                true => _text('Поддерживается', 'Supported'),
+                false => _text('Не поддерживается', 'Unsupported'),
+                null => _text('Не удалось определить', 'Unknown'),
+              }),
+            ),
+          if (_hardware?['ble'] == true) ...[
+            Text(
+              _text(
+                'Запустите проверку на обоих телефонах. До 10 секунд телефон ищет и передаёт общий сигнал SecureMesh, видимый устройствам рядом. Имя, аккаунт и сообщения в сигнал не входят.',
+                'Start the check on both phones. For up to 10 seconds, this phone looks for and broadcasts a shared SecureMesh signal visible to nearby devices. The signal contains no name, account or messages.',
+              ),
+            ),
+            if (_result case final result?)
+              Semantics(liveRegion: true, child: Text(_outcome(result))),
+            TextButton(
+              onPressed: _checking ? () => _stop() : _start,
+              child: Text(
+                _checking
+                    ? _text('Остановить проверку', 'Stop check')
+                    : _text('Проверить Bluetooth', 'Start Bluetooth check'),
+              ),
+            ),
+          ],
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => _stop(close: true),
             child: Text(_text('Закрыть', 'Close')),
           ),
         ],
       ),
     );
   }
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.devices),
-    title: Text(_text('Связь поблизости', 'Nearby connections')),
-    subtitle: Text(_text('Возможности телефона', 'Phone capabilities')),
-    onTap: () => _show(context),
-  );
 }
