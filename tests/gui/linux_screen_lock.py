@@ -3,6 +3,7 @@
 import csv
 import io
 import os
+import signal as signals
 from pathlib import Path
 import subprocess
 import sys
@@ -109,6 +110,16 @@ def exercise(client, folder):
         assert not any('meshfixture' in item['text'].lower() for item in screenshot(window))
         open_settings()
         print('PASS Linux ScreenSaver owner activation locked the open profile; manual reopen restored its identity.')
+        if os.environ.get('SECUREMESH_TEST_DUMP_POLICY') == '1':
+            # Inspect only procfs ownership. The fixture never reads process memory.
+            assert os.geteuid() != 0 and Path('/proc/self/status').stat().st_uid == os.geteuid(), 'unprivileged control required'
+            assert Path(f'/proc/{app.pid}/status').stat().st_uid == 0, 'unlocked client is dumpable'
+            app.send_signal(signals.SIGABRT)
+            result = os.waitid(os.P_PID, app.pid, os.WEXITED | os.WNOWAIT)
+            assert result.si_code == os.CLD_KILLED and result.si_status == signals.SIGABRT, result
+            assert app.wait(timeout=5) == -signals.SIGABRT
+            print('PASS unlocked Linux release process terminated by SIGABRT without a kernel core dump.')
+
     finally:
         app.terminate()
         try:
