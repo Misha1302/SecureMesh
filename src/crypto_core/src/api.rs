@@ -85,6 +85,44 @@ pub fn with_directory_profile<T>(
     action(db)
 }
 
+/// Execute a checked local transport enqueue while holding the profile writer
+/// lock. The callback must return synchronously, without reentering the store
+/// or waiting for the transport.
+#[flutter_rust_bridge::frb(ignore)]
+pub(crate) fn with_profile_write<T>(
+    token: &str,
+    action: impl FnOnce(&rusqlite::Transaction<'_>) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    with_directory_profile(token, |db| {
+        let tx =
+            rusqlite::Transaction::new_unchecked(db, rusqlite::TransactionBehavior::Immediate)?;
+        let result = action(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    })
+}
+
+/// A borrowed argument to a synchronous native handoff.
+#[repr(C)]
+#[flutter_rust_bridge::frb(ignore)]
+pub struct HandoffBuffer {
+    pub data: *const u8,
+    pub len: usize,
+}
+
+impl HandoffBuffer {
+    /// The caller must keep exactly len initialized bytes alive for this call.
+    pub(crate) unsafe fn text(&self, max: usize) -> anyhow::Result<&str> {
+        anyhow::ensure!(
+            !self.data.is_null() && (1..=max).contains(&self.len),
+            "invalid handoff buffer"
+        );
+        Ok(std::str::from_utf8(std::slice::from_raw_parts(
+            self.data, self.len,
+        ))?)
+    }
+}
+
 impl NativeClient {
     pub fn open(path: String, passphrase: String) -> Result<NativeClient, String> {
         crate::open_store(&path, &zeroize::Zeroizing::new(passphrase))
@@ -139,15 +177,13 @@ impl NativeClient {
                 return Ok(result.to_string());
             }
             if req["op"] == "dispatch_policy" {
-                if !crate::directory_provisioned(db)? {
-                    return Ok(r#"{"required":false}"#.to_owned());
-                }
+                let required = crate::directory_provisioned(db)?;
                 DIRECTORY_CLIENTS
                     .lock()
                     .map_err(|_| anyhow::anyhow!("registry unavailable"))?
                     .insert(self.handle, Arc::downgrade(&self.db));
                 return Ok(
-                    serde_json::json!({"required":true,"handle":self.handle.to_string()})
+                    serde_json::json!({"required":required,"handle":self.handle.to_string()})
                         .to_string(),
                 );
             }

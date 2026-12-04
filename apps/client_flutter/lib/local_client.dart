@@ -7,7 +7,7 @@ import 'src/rust/frb_generated.dart';
 import 'tls_client.dart';
 import 'transport.dart';
 
-ExternalLibrary _nativeLibrary() {
+ExternalLibrary nativeCryptoLibrary() {
   if (Platform.isIOS) {
     return ExternalLibrary.process(iKnowHowToUseIt: true);
   }
@@ -32,7 +32,9 @@ ExternalLibrary _nativeLibrary() {
 
 Future<void>? _bridge;
 Future<void> initializeNativeBridge() async {
-  final pending = _bridge ??= RustLib.init(externalLibrary: _nativeLibrary());
+  final pending = _bridge ??= RustLib.init(
+    externalLibrary: nativeCryptoLibrary(),
+  );
   try {
     await pending;
   } catch (_) {
