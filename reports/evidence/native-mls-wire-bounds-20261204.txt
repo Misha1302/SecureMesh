@@ -1,0 +1,165 @@
+Native MLS publication bounds on Linux x86_64, Fedora 43, rustc 1.94.1.
+Source: 6116e8fc9a8f38820a98b118fab88f824dfe8162. Existing V1 API limits: KeyPackage 16,384 bytes; Welcome/Commit/application ciphertext 32,768 bytes.
+Red regression: a3db6f635adb0b248bcce3de92fcc8cc48cbec5b with the new roster::wire_tests test only.
+cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml --lib roster::wire_tests -> 101
+assertion failed: transcript(&invalid, &[0; 32]).is_err() for a 32,769-byte Welcome.
+Green command: CARGO_TARGET_DIR=.local/pq-isolated-target CARGO_BUILD_JOBS=2 cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml -> 0.
+A first full run using a shared Cargo artifact directory was invalidated: nearby_peer resolved the concurrently modified test from another worktree. The rerun forced compilation of this checkout’s local crate and test sources into a dedicated target.
+38 tests passed; the pre-existing AT-006 disposable operator snapshot requires its separate fixture. No technical release gates changed.
+The running binary now rejects oversized encoded fields before allocating the decoded body and enforces the raw cap again after decoding. Originators validate serialized MLS objects in the same SQLCipher transaction as the MLS state change. Older unpublishable reservations, if present, remain held pending reconciliation.
+Candidate test binaries SHA-256:
+18c231a37d4a5c36f50d8a230193feee615783696c9a846dab6437032e58426c  securemesh_crypto-a1ed80747fbad308
+a733e41cf380605ed7ac05f08996e0abf455faa2ba745faeb3462db5b536fa8e  securemesh_crypto-c285bfa746c74627
+c5376a10bc48bb68be01014e0981e47ebfbe2e37edf35dbf344497cbf35a7160  at006_privacy-a434fbf375d0744a
+1ca2d4c7678592a8098ad41c411e1d16fe7b97939647da824fbab3a2ddb7b447  call_signals-3bbd819f54e45db1
+674c8951e65592638679d5f758e55d19a5795611c52daf18b5ae9cba1617d4e6  conversation_drafts-86909e3abf6a45e9
+c5773176766cf07c9713b5fdcd7d96e84150aaf8d376da4d47ea810c2b203b03  directory_bootstrap-aa418404b7b01e14
+6b44a43a614c4a2fd550f3f60d0a5c155e285d7d3190a1bd6a9a59d8217d2622  dispatch_snapshot-ea11fbea26ec759e
+62074f6be7813c5fed9d51733a01336c13fa1a808aacb0350db1b08064e14b55  favorites-33127ef4e41ec18a
+638902a0210d63a5a672439099ef5a1af597b99cff27a1ea03e40a44ba68b90f  history_pages-e510105d617e5bc3
+4b9c75e555cb81ebece6832031ebfb963faa0cdcd5fba5da06b030010c59cf5f  history_search-72dc3d8e50112c1f
+9aef3ae2098ad3c7264608cda6bedcb296cbac95675d98a769d802ac77db0634  media_directory-b0dda97710fc9ba7
+37acd75e994f06837daf53d1ba56e2bb4d5effd4fe0ce6b7bf0948661a88a577  message_replies-fc21be0312573faf
+f9f1c43c34ee1b2e3341a36ba0703ec3a5ade54c11413c9586ccc0ca62459bf0  nearby_peer-ad87d0779100847f
+329ffbfcd1fe3fc649503a393e9caaaa9116956a709864299afd5a8809207f29  profile_archive-08bfee885b9876ff
+
+Full isolated Cargo output:
+   Compiling securemesh-crypto v0.1.0 (./src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 22s
+     Running unittests src/lib.rs (.local/pq-isolated-target/debug/deps/securemesh_crypto-a1ed80747fbad308)
+
+running 12 tests
+test nearby::tests::monotonic_deadline_and_epoch_bound_each_attempt ... ok
+test history_transfer::tests::import_rejects_an_authenticated_manifest_at_or_above_admission ... ok
+test onboarding::credential_tests::ambiguous_registration_preserves_fields_but_a_conclusive_rejection_allows_correction ... ok
+test suite_policy::tests::v1_objects_have_the_same_publish_and_receive_limits ... ok
+test history_transfer::tests::local_copy_excludes_attachments_replies_and_unknown_retention_semantics ... ok
+test roster::wire_tests::signs_only_control_lengths_the_relay_can_accept ... ok
+test conversation_media::tests::cursor_is_scoped_and_stable_and_metadata_is_redacted ... ok
+test delivery_receipts::tests::old_prefix_backfill_is_bounded_and_stops_at_missing_sequences ... ok
+test suite_policy::tests::signed_legacy_capabilities_cannot_enable_another_suite ... ok
+test suite_policy::tests::stored_group_must_meet_current_policy ... ok
+test profile_schema::tests::encrypted_profile_uses_fixed_sqlite_and_compatible_migrations ... ok
+test onboarding::credential_tests::argon2id_v2_matches_reference_with_exact_utf8_and_spacing ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.64s
+
+     Running unittests src/main.rs (.local/pq-isolated-target/debug/deps/securemesh_crypto-c285bfa746c74627)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/at006_privacy.rs (.local/pq-isolated-target/debug/deps/at006_privacy-a434fbf375d0744a)
+
+running 3 tests
+test inspect_disposable_operator_snapshot ... ignored, private_blobs.py supplies two real MLS clients and an isolated operator snapshot
+test detects_canaries_inside_larger_buffers ... ok
+test detects_base64_inside_escaped_json_log ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/call_signals.rs (.local/pq-isolated-target/debug/deps/call_signals-3bbd819f54e45db1)
+
+running 3 tests
+test two_pinned_devices_gate_and_exchange_typed_signals_without_chat_history ... ok
+test offer_received_after_relock_is_consumed_without_reviving_consent ... ok
+test expiry_unlock_and_membership_changes_remove_pending_control_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.99s
+
+     Running tests/conversation_drafts.rs (.local/pq-isolated-target/debug/deps/conversation_drafts-86909e3abf6a45e9)
+
+running 2 tests
+test drafts_survive_reopen_and_are_consumed_by_the_queue_transaction ... ok
+test replacing_session_tokens_preserves_queued_ciphertext_across_reopen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.44s
+
+     Running tests/directory_bootstrap.rs (.local/pq-isolated-target/debug/deps/directory_bootstrap-aa418404b7b01e14)
+
+running 1 test
+test directory_checks_package_and_persists_the_accepted_context ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.76s
+
+     Running tests/dispatch_snapshot.rs (.local/pq-isolated-target/debug/deps/dispatch_snapshot-ea11fbea26ec759e)
+
+running 7 tests
+test sender_ratchet_window_matches_outbox_dispatch_eligibility ... ok
+test pending_commit_and_saved_rows_never_reach_enqueue_callback ... ok
+test snapshot_is_current_and_handoff_callback_is_fail_closed_and_retryable ... ok
+test locked_handle_rejects_commands_and_dispatch_even_after_reopen ... ok
+test local_writers_serialize_only_for_the_bounded_enqueue_callback ... ok
+test call_control_ciphertext_is_not_eligible_for_private_message_handoff ... ok
+test membership_advance_cannot_be_hidden_by_rewriting_outer_epoch ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.70s
+
+     Running tests/favorites.rs (.local/pq-isolated-target/debug/deps/favorites-33127ef4e41ec18a)
+
+running 1 test
+test saved_messages_use_original_local_rows_and_atomic_idempotent_selection ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.43s
+
+     Running tests/history_pages.rs (.local/pq-isolated-target/debug/deps/history_pages-e510105d617e5bc3)
+
+running 1 test
+test pages_survive_new_inserts_and_reopen_and_cover_old_rows_once ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.65s
+
+     Running tests/history_search.rs (.local/pq-isolated-target/debug/deps/history_search-72dc3d8e50112c1f)
+
+running 1 test
+test encrypted_history_search_reaches_old_rows_and_scopes_unicode_and_literal_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.86s
+
+     Running tests/media_directory.rs (.local/pq-isolated-target/debug/deps/media_directory-b0dda97710fc9ba7)
+
+running 1 test
+test reopened_profiles_list_and_open_an_authenticated_attachment ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.80s
+
+     Running tests/message_replies.rs (.local/pq-isolated-target/debug/deps/message_replies-fc21be0312573faf)
+
+running 2 tests
+test opening_an_existing_two_column_draft_preserves_text ... ok
+test two_devices_exchange_reply_after_reopening_the_draft ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s
+
+     Running tests/nearby_peer.rs (.local/pq-isolated-target/debug/deps/nearby_peer-ad87d0779100847f)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.12s
+
+     Running tests/profile_archive.rs (.local/pq-isolated-target/debug/deps/profile_archive-08bfee885b9876ff)
+
+running 4 tests
+2026-12-04 18:58:59.339: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 18:58:59.339: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 18:58:59.339: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-04 18:59:00.314: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 18:59:00.314: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 18:59:00.314: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-04 18:59:01.436: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 18:59:01.436: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 18:59:01.436: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test closed_snapshot_projects_history_without_touching_identity_or_queue ... ok
+test interrupted_archive_copy_retries_without_changing_original_or_pending_message ... ok
+test separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost ... ok
+test archive_index_and_saved_page_cursor_require_a_supported_profile ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.15s
+
+   Doc-tests securemesh_crypto
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

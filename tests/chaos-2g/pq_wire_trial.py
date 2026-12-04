@@ -20,6 +20,36 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
+def observed_delivery(output, count, batch):
+    records = [
+        line.removeprefix("LINK_RESULT ")
+        for line in output.splitlines()
+        if line.startswith("LINK_RESULT ")
+    ]
+    if len(records) != 1:
+        raise ValueError("expected exactly one MLS delivery result")
+    record = json.loads(records[0])
+    sample = {key: record[key] for key in
+              ("received_a_ms", "received_b_ms", "mls_bytes", "frames_each_way", "max_batch")}
+    timings = []
+    for field in ("received_a_ms", "received_b_ms"):
+        direction = sample[field]
+        if (not isinstance(direction, list) or len(direction) != count
+                or any(type(v) is not int or v < 0 for v in direction)):
+            raise ValueError("invalid per-direction delivery samples")
+        timings.extend(direction)
+    frames = sample["frames_each_way"]
+    if (type(sample["max_batch"]) is not int or sample["max_batch"] != batch
+            or type(frames) is not int or not math.ceil(count / batch) <= frames <= count):
+        raise ValueError("invalid batch mode or frame count")
+    if type(sample["mls_bytes"]) is not int or sample["mls_bytes"] <= 0:
+        raise ValueError("missing MLS byte count")
+    timings.sort()
+    for percentile in (50, 95, 99):
+        sample[f"p{percentile}_ms"] = timings[math.ceil(percentile * len(timings) / 100) - 1]
+    return sample
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -108,44 +138,40 @@ def main():
             )
             started = time.monotonic()
             cpu_before = resource.getrusage(resource.RUSAGE_CHILDREN)
-            result = subprocess.run(
-                [
-                    binary,
-                    "--ignored",
-                    "--exact",
-                    "scheduled_hybrid_wire_delivery",
-                    "--nocapture",
-                ],
-                env=dict(
-                    os.environ,
-                    SM_PQ_SUITE=str(args.suite),
-                    SM_PQ_COUNT=str(args.count),
-                    SM_PQ_BATCH=str(args.batch),
-                    SM_PQ_BIND=gateway + ":5090",
-                    SM_PQ_CONNECT=address + ":15090",
-                    SM_PQ_INTERVAL_MS=str(interval),
-                ),
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=1600,
-            )
+            try:
+                result = subprocess.run(
+                    [
+                        binary,
+                        "--ignored",
+                        "--exact",
+                        "scheduled_hybrid_wire_delivery",
+                        "--nocapture",
+                    ],
+                    env=dict(
+                        os.environ,
+                        SM_PQ_SUITE=str(args.suite),
+                        SM_PQ_COUNT=str(args.count),
+                        SM_PQ_BATCH=str(args.batch),
+                        SM_PQ_BIND=gateway + ":5090",
+                        SM_PQ_CONNECT=address + ":15090",
+                        SM_PQ_INTERVAL_MS=str(interval),
+                    ),
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    timeout=1600,
+                )
+                test_exit = result.returncode
+                test_output = result.stdout
+            except subprocess.TimeoutExpired as timeout:
+                test_exit = None
+                test_output = (timeout.stdout or b"").decode(errors="replace")
             elapsed = time.monotonic() - started
             cpu_after = resource.getrusage(resource.RUSAGE_CHILDREN)
-            if result.returncode:
-                raise RuntimeError(result.stdout)
-            (sample,) = [
-                json.loads(s.removeprefix("LINK_RESULT "))
-                for s in result.stdout.splitlines()
-                if s.startswith("LINK_RESULT ")
-            ]
-            values = sorted(sample["received_a_ms"] + sample["received_b_ms"])
-            if len(values) != 2 * args.count or sample["max_batch"] != args.batch:
-                raise RuntimeError("MLS trial returned an unexpected sample size or batch mode")
             evidence = dict(
                 driver_commit=revision,
                 host=platform.system() + " " + platform.release() + " " + platform.machine(),
-                exit_code=result.returncode,
+                exit_code=test_exit,
                 trial_wall_seconds=round(elapsed, 3),
                 trial_user_seconds=round(cpu_after.ru_utime - cpu_before.ru_utime, 3),
                 trial_system_seconds=round(cpu_after.ru_stime - cpu_before.ru_stime, 3),
@@ -158,9 +184,6 @@ def main():
                 loss_pct=loss,
                 interval_ms=interval,
                 plaintext_bytes=128,
-                p50_ms=values[math.ceil(0.50 * len(values)) - 1],
-                p99_ms=values[math.ceil(0.99 * len(values)) - 1],
-                p95_ms=values[math.ceil(0.95 * len(values)) - 1],
                 binary_sha256=hashlib.file_digest(
                     binary.open("rb"), "sha256"
                 ).hexdigest(),
@@ -168,9 +191,20 @@ def main():
                     "exec", container, "tc", "-s", "qdisc", "show", "dev", "eth0"
                 ),
                 method="Scheduled pre-encrypted MLS frames through one full-duplex TCP proxy; elapsed through decryption",
-                **sample,
             )
-            args.output.write_text(json.dumps(evidence, indent=2) + "\n")
+            try:
+                if test_exit is None:
+                    raise ValueError("MLS test exceeded 1600-second deadline")
+                if test_exit != 0:
+                    raise ValueError(f"MLS test exited {test_exit}")
+                evidence.update(observed_delivery(test_output, args.count, args.batch))
+            except (KeyError, TypeError, ValueError) as error:
+                evidence.update(status="FAIL", reason=str(error), requested_batch=args.batch,
+                                test_output=test_output)
+            with args.output.open("x") as output:
+                output.write(json.dumps(evidence, indent=2) + "\n")
+            if evidence.get("status") == "FAIL":
+                raise RuntimeError(f"{evidence['reason']}; diagnostics in {args.output}")
             print(args.profile, args.seed, args.suite, evidence["p95_ms"], flush=True)
         finally:
             docker("rm", "-f", container)
