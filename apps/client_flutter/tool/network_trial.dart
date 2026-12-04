@@ -71,6 +71,7 @@ Future<void> runNetworkTrial(
   final sent = <String, Map<String, dynamic>>{}, received = <String, double>{};
   final expectedTexts = <String, String>{};
   final clock = Stopwatch();
+  final pages = <Map<String, Object>>[];
   double now() => clock.elapsedMicroseconds / 1000000;
   var stop = false;
   var retries = 0, httpsRequests = 0;
@@ -142,9 +143,23 @@ Future<void> runNetworkTrial(
       );
       transports.add(transport);
       final highestOrdinal = <String, int>{};
+      final side = pumps.length;
       pumps.add(
         NativeDelivery(
           transport: transport,
+          onSyncPage: fixture['trace_sync_pages'] == true
+              ? (more, rows, ready, inFlight, generation) {
+                  pages.add({
+                    'time': now(),
+                    'side': side,
+                    'has_more': more,
+                    'rows': rows,
+                    'ready_on_arrival': ready,
+                    'in_flight': inFlight,
+                    'generation': generation,
+                  });
+                }
+              : null,
           standardWrite: (attempt, write) {
             handoff.run(attempt, write);
             sent[attempt['id']]?.putIfAbsent('dispatch_current', now);
@@ -648,6 +663,7 @@ Future<void> runNetworkTrial(
           .map((t) => t.receivedApplicationBytes)
           .toList(),
       'records': records,
+      if (fixture['trace_sync_pages'] == true) 'sync_pages': pages,
       'platform':
           '${Platform.operatingSystem} native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher',
     };
@@ -655,7 +671,13 @@ Future<void> runNetworkTrial(
       '${const JsonEncoder.withIndent('  ').convert(result)}\n',
     );
     if (warm == null) {
-      stdout.writeln(jsonEncode({...result}..remove('records')));
+      stdout.writeln(
+        jsonEncode(
+          {...result}
+            ..remove('records')
+            ..remove('sync_pages'),
+        ),
+      );
     }
     if (outage != null &&
         percentile(recovery, .95) > (outage['p95_limit'] as int)) {

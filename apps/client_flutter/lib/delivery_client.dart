@@ -53,6 +53,7 @@ class NativeDelivery {
     this.recoverRevokedRoster = false,
     this.directoryWrite,
     this.standardWrite,
+    this.onSyncPage,
   });
   final void Function(String group)? onIncomingText;
   final void Function(String group)? onCallSignal;
@@ -63,6 +64,14 @@ class NativeDelivery {
   directoryWrite;
   final void Function(Map<String, dynamic> attempt, void Function() write)?
   standardWrite;
+  final void Function(
+    bool hasMore,
+    int rows,
+    bool ready,
+    int inFlight,
+    int generation,
+  )?
+  onSyncPage;
   final CryptoCommand crypto;
   final MeshTransport transport;
   final diagnostics = DeliveryDiagnostics();
@@ -461,6 +470,13 @@ class NativeDelivery {
           messages.any((m) => m['envelopeKind'] == 3)) {
         _syncedGeneration.remove(group);
       }
+      onSyncPage?.call(
+        page['hasMore'] == true,
+        messages.length,
+        _ready(group),
+        _sends.length,
+        receivedGeneration,
+      );
       for (var i = 0; i < messages.length; i++) {
         if (_closed) return;
         final message = messages[i] as Map;
