@@ -312,7 +312,9 @@ fn record(
 
 mod names;
 mod rosters;
-pub use rosters::{DeviceKeyPackageEvidence, VerifiedKeyPackage, VerifiedPackageSet};
+pub use rosters::{
+    DeviceKeyPackageEvidence, VerifiedKeyPackage, VerifiedPackageSet, WitnessedRosterUpdate,
+};
 mod freshness;
 #[cfg(test)]
 mod tests;

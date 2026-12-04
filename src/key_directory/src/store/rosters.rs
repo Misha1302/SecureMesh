@@ -14,6 +14,26 @@ use uuid::Uuid;
 const MAX_INTERMEDIATE: usize = 32;
 const MAX_KEYPACKAGE_BYTES: usize = 16 * 1024;
 
+/// Detached evidence for one roster at the immediate successor of a witnessed checkpoint.
+#[derive(Clone, Copy)]
+pub struct WitnessedRosterUpdate<'a> {
+    pub account: &'a str,
+    pub previous: Checkpoint,
+    pub checkpoint: Checkpoint,
+    pub consistency: &'a [u8],
+    pub votes: &'a [crate::witness::Vote],
+    pub intermediates: &'a [Vec<u8>],
+    pub proof: &'a [u8],
+}
+
+struct VerifiedRoster {
+    account: Uuid,
+    root: VerifyingKey,
+    saved: Option<Vec<u8>>,
+    signed: Vec<u8>,
+    roster: Roster,
+}
+
 /// Untrusted package and inclusion evidence supplied for one active roster device.
 #[derive(Clone)]
 pub struct DeviceKeyPackageEvidence {
@@ -233,16 +253,95 @@ impl Store {
         intermediates: &[Vec<u8>],
         proof: &[u8],
     ) -> Result<(Checkpoint, Roster)> {
+        let head = self.checkpoint()?;
+        let verified = Self::verify_roster_at(
+            &self.db,
+            &self.owner,
+            self.vrf_key,
+            head,
+            account,
+            intermediates,
+            proof,
+        )?;
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        Self::save_verified_roster(&tx, &self.owner, self.vrf_key, head, &verified, proof)?;
+        tx.commit()?;
+        Ok((head, verified.roster))
+    }
+
+    /// Atomically accept detached evidence using the pins of one unlocked
+    /// profile. An out-of-order successor must be retried after its predecessor.
+    /// The receipt does not change witness freshness, the MLS group, or its journal.
+    pub async fn receive_witnessed_roster(
+        token: &str,
+        update: WitnessedRosterUpdate<'_>,
+    ) -> Result<(Checkpoint, Roster)> {
+        let (owner, vrf, policy) = securemesh_crypto::api::with_directory_profile(token, |db| {
+            let (owner, vrf) = Self::enrolled_identity_on(db)?;
+            let current = Self::checkpoint_on(db, &owner, &vrf)?;
+            ensure!(
+                current == update.previous || current == update.checkpoint,
+                "directory evidence is out of order"
+            );
+            let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
+            Ok((owner, vrf, policy))
+        })?;
+        policy
+            .verify_advance(
+                update.previous,
+                update.checkpoint,
+                update.consistency,
+                update.votes,
+            )
+            .await?;
+        securemesh_crypto::api::with_directory_profile(token, |db| {
+            let verified = Self::verify_roster_at(
+                db,
+                &owner,
+                vrf,
+                update.checkpoint,
+                update.account,
+                update.intermediates,
+                update.proof,
+            )?;
+            let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+            super::check_policy(&tx, Some(policy.fingerprint()))?;
+            super::record(&tx, &owner, &vrf, update.previous, update.checkpoint)?;
+            Self::save_verified_roster(
+                &tx,
+                &owner,
+                vrf,
+                update.checkpoint,
+                &verified,
+                update.proof,
+            )?;
+            tx.commit()?;
+            Ok((update.checkpoint, verified.roster))
+        })
+    }
+
+    fn verify_roster_at(
+        db: &Connection,
+        owner: &str,
+        vrf: [u8; 32],
+        head: Checkpoint,
+        account: &str,
+        intermediates: &[Vec<u8>],
+        proof: &[u8],
+    ) -> Result<VerifiedRoster> {
         ensure!(
             intermediates.len() <= MAX_INTERMEDIATE
                 && intermediates.iter().all(|b| b.len() <= MAX_SIGNED_BYTES),
             "roster chain exceeds limits"
         );
         let account = canonical_id(account)?;
-        let (root, saved) = self.pinned_roster(account)?;
-        let (head, found) = self.lookup(label(account), proof)?;
-        let next = Roster::verify(&found.value.0, account, &root)?;
-        let replay = saved.as_deref() == Some(found.value.0.as_slice());
+        let (root, saved) = Self::pinned_roster_on(db, owner, &vrf, account)?;
+        let signed = crate::Client::from_pin(vrf, head)
+            .lookup(label(account), proof)?
+            .value
+            .0;
+        let roster = Roster::verify(&signed, account, &root)?;
+        let replay = saved.as_deref() == Some(signed.as_slice());
         let mut prior = if replay {
             None
         } else {
@@ -259,19 +358,35 @@ impl Store {
             prior = Some(entry);
         }
         if !replay || !intermediates.is_empty() {
-            next.follows(prior.as_ref())?;
+            roster.follows(prior.as_ref())?;
         }
-        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        Ok(VerifiedRoster {
+            account,
+            root,
+            saved,
+            signed,
+            roster,
+        })
+    }
+
+    fn save_verified_roster(
+        tx: &Transaction<'_>,
+        owner: &str,
+        vrf: [u8; 32],
+        head: Checkpoint,
+        verified: &VerifiedRoster,
+        proof: &[u8],
+    ) -> Result<()> {
         ensure!(
-            self.checkpoint()? == head,
+            Self::checkpoint_on(tx, owner, &vrf)? == head,
             "directory checkpoint advanced concurrently"
         );
-        let (current_root, current) = self.pinned_roster(account)?;
-        ensure!(current_root == root, "account root changed concurrently");
-        if current.as_deref() != Some(found.value.0.as_slice()) {
-            ensure!(current == saved, "roster advanced concurrently");
+        let (root, current) = Self::pinned_roster_on(tx, owner, &vrf, verified.account)?;
+        ensure!(root == verified.root, "account root changed concurrently");
+        if current.as_deref() != Some(verified.signed.as_slice()) {
+            ensure!(current == verified.saved, "roster advanced concurrently");
             let rows = tx.execute("UPDATE kt_account_roster SET signed_roster=? WHERE owner=? AND vrf=? AND account=? AND root=?",
-              params![found.value.0,self.owner,self.vrf_key,account.as_bytes(),root.to_bytes()])?;
+              params![verified.signed,owner,vrf,verified.account.as_bytes(),root.to_bytes()])?;
             ensure!(rows == 1, "missing account pin");
         }
         // A replay at a later checkpoint can keep the signed roster unchanged
@@ -289,16 +404,15 @@ impl Store {
                  epoch=excluded.epoch,root=excluded.root,proof=excluded.proof
              WHERE epoch<>excluded.epoch OR root<>excluded.root OR proof<>excluded.proof",
             params![
-                self.owner,
-                self.vrf_key,
-                account.to_string(),
+                owner,
+                vrf,
+                verified.account.to_string(),
                 i64::try_from(head.epoch)?,
                 head.root,
                 proof
             ],
         )?;
-        tx.commit()?;
-        Ok((head, next))
+        Ok(())
     }
 
     /// Return both detached proofs for the locally bound accounts in one SQL snapshot.

@@ -11,7 +11,7 @@ use securemesh_key_directory::{
     contact::DeviceAddress,
     encode_consistency, encode_lookup,
     roster::{Device, Roster},
-    store::{DeviceKeyPackageEvidence, Store, VerifiedPackageSet},
+    store::{DeviceKeyPackageEvidence, Store, VerifiedPackageSet, WitnessedRosterUpdate},
     Checkpoint,
 };
 use std::path::Path;
@@ -297,6 +297,15 @@ async fn exact_active_package_set_is_verified_at_one_pinned_checkpoint() -> Resu
 
 #[tokio::test]
 async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile() -> Result<()> {
+    queued_dm_trial(false).await
+}
+
+#[tokio::test]
+async fn detached_revocation_applies_before_protected_handoff_and_survives_reopen() -> Result<()> {
+    queued_dm_trial(true).await
+}
+
+async fn queued_dm_trial(revoke: bool) -> Result<()> {
     use serde_json::json;
     const PEER: &str = "00000000-0000-4000-8000-000000000099";
     const MSG: &str = "00000000-0000-4000-8000-000000000010";
@@ -650,22 +659,168 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     fresh(&policy, head, &p2)?;
 
     let third_key = SigningKey::from_bytes(&[43; 32]).verifying_key().to_bytes();
-    let expanded = Roster::new(
+    let updated = Roster::new(
         PEER,
         2,
         remote.digest(),
-        vec![
-            Device::new(D2, receiver.key, false)?,
-            Device::new(D3, third_key, false)?,
-        ],
+        if revoke {
+            vec![Device::new(D2, receiver.key, true)?]
+        } else {
+            vec![
+                Device::new(D2, receiver.key, false)?,
+                Device::new(D3, third_key, false)?,
+            ]
+        },
     )?;
     let next_head = writer
-        .publish([2; 16], head, vec![expanded.publication(&roots[1])?])
+        .publish([2; 16], head, vec![updated.publication(&roots[1])?])
         .await?;
     let consistency = writer.consistency(head.epoch, next_head.epoch).await?;
     let mut votes = Vec::new();
     for (w, key) in witnesses.iter_mut().zip(&keys) {
         votes.push(w.cosign(key, head, next_head, &consistency).await?);
+    }
+    let next = writer.dm_roster_proofs(next_head, ACCOUNT, PEER).await?;
+    let (local_next, peer_next) = (next.local, next.peer);
+    let update = WitnessedRosterUpdate {
+        account: PEER,
+        previous: head,
+        checkpoint: next_head,
+        consistency: &consistency,
+        votes: &votes,
+        intermediates: &[],
+        proof: &peer_next,
+    };
+    let next_observations = witnesses
+        .iter()
+        .zip(&keys)
+        .map(|(w, k)| w.observe_current(k))
+        .collect::<Result<Vec<_>>>()?;
+    if revoke {
+        let later = Roster::new(
+            PEER,
+            3,
+            updated.digest(),
+            vec![Device::new(D2, receiver.key, true)?],
+        )?;
+        let later_head = writer
+            .publish([3; 16], next_head, vec![later.publication(&roots[1])?])
+            .await?;
+        let later_proofs = writer.dm_roster_proofs(later_head, ACCOUNT, PEER).await?;
+        let later_consistency = writer
+            .consistency(next_head.epoch, later_head.epoch)
+            .await?;
+        let mut later_votes = Vec::new();
+        for (w, key) in witnesses.iter_mut().zip(&keys) {
+            later_votes.push(
+                w.cosign(key, next_head, later_head, &later_consistency)
+                    .await?,
+            );
+        }
+        let future = WitnessedRosterUpdate {
+            previous: next_head,
+            checkpoint: later_head,
+            consistency: &later_consistency,
+            votes: &later_votes,
+            proof: &later_proofs.peer,
+            ..update
+        };
+        assert!(Store::receive_witnessed_roster(handle, future)
+            .await
+            .is_err());
+        assert!(Store::receive_witnessed_roster(other_handle, update)
+            .await
+            .is_err());
+        for invalid in [
+            WitnessedRosterUpdate {
+                votes: &votes[..2],
+                ..update
+            },
+            WitnessedRosterUpdate {
+                proof: &local_next,
+                ..update
+            },
+            WitnessedRosterUpdate {
+                proof: &p2,
+                ..update
+            },
+        ] {
+            assert!(Store::receive_witnessed_roster(handle, invalid)
+                .await
+                .is_err());
+        }
+        assert_eq!(store.checkpoint()?, head);
+        Store::handoff_queued_dm(handle, &attempt, || Ok(()))?;
+        for _ in 0..2 {
+            let (observed, roster) = Store::receive_witnessed_roster(handle, update).await?;
+            assert_eq!(observed, next_head);
+            assert_eq!(roster.digest(), updated.digest());
+            assert!(!roster.contains_active_key(D2, &receiver.key)?);
+        }
+        assert!(store.current_checkpoint_freshness(&policy).is_err());
+        store.accept_roster(ACCOUNT, &[], &local_next)?;
+        store.accept_checkpoint_freshness(&policy, &next_observations)?;
+        assert!(
+            Store::handoff_queued_dm(handle, &attempt, || panic!("revoked device wrote"))
+                .unwrap_err()
+                .to_string()
+                .contains("peer has no active devices")
+        );
+
+        let reopened = NativeClient::open(path.to_string_lossy().into_owned(), PASSWORD.into())
+            .map_err(anyhow::Error::msg)?;
+        let policy_info: serde_json::Value = serde_json::from_str(
+            &reopened
+                .execute(json!({"op":"dispatch_policy"}).to_string())
+                .map_err(anyhow::Error::msg)?,
+        )?;
+        let reopened_handle = policy_info["handle"].as_str().unwrap();
+        assert_ne!(reopened_handle, handle);
+        assert!(
+            Store::handoff_queued_dm(reopened_handle, &attempt, || panic!(
+                "reopened profile wrote"
+            ))
+            .unwrap_err()
+            .to_string()
+            .contains("peer has no active devices")
+        );
+        let reopened_store = Store::open(&path, PASSWORD, D1, vrf)?;
+        assert_eq!(
+            reopened_store.saved_roster(PEER)?.unwrap().digest(),
+            updated.digest()
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&command(
+                json!({"op":"cursor","group":GROUP})
+            )?)?["seq"],
+            0
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&command(
+                json!({"op":"roster_state","group":GROUP})
+            )?)?["members"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&command(json!({"op":"outbox"}))?)?
+                ["messages"],
+            json!([attempt])
+        );
+
+        let (head, received) = Store::receive_witnessed_roster(reopened_handle, future).await?;
+        assert_eq!(head, later_head);
+        assert_eq!(received.digest(), later.digest());
+        assert!(Store::receive_witnessed_roster(reopened_handle, update)
+            .await
+            .is_err());
+        assert_eq!(
+            reopened_store.saved_roster(PEER)?.unwrap().digest(),
+            later.digest()
+        );
+        return Ok(());
     }
     store
         .advance_witnessed(head, next_head, &consistency, &policy, &votes)
@@ -678,8 +833,6 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
         "stale checkpoint was dispatched"
     ))
     .is_err());
-    let next = writer.dm_roster_proofs(next_head, ACCOUNT, PEER).await?;
-    let (local_next, peer_next) = (next.local, next.peer);
     assert!(check(
         GROUP,
         MSG,
