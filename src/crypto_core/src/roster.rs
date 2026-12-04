@@ -101,8 +101,27 @@ pub(super) fn validate_change(
         _ => bail!("unknown roster change"),
     }
     ensure!(&expected == after, "unexpected roster transition");
+    if grant["action"] == "remove" {
+        // Only the signed MLS commit, matching this device's own grant, creates
+        // a peer alert. Ratchet, membership, cursor and notice commit together.
+        db.execute("INSERT INTO pending_device_removals VALUES(?,?,1)
+            ON CONFLICT(group_id) DO UPDATE SET source_epoch=excluded.source_epoch,removals=removals+1
+            WHERE excluded.source_epoch>source_epoch",params![gid,i64::try_from(epoch)?])?;
+    }
     db.execute("DELETE FROM app_meta WHERE key=?", [slot])?;
     Ok(())
+}
+
+pub(super) fn pending_removal_notice(db: &Connection, gid: &str) -> Result<Option<Value>> {
+    Ok(db
+        .query_row(
+            "SELECT source_epoch,removals FROM pending_device_removals WHERE group_id=?",
+            [gid],
+            |r| {
+                Ok(json!({"group":gid,"sourceEpoch":r.get::<_,i64>(0)?,"count":r.get::<_,i64>(1)?}))
+            },
+        )
+        .optional()?)
 }
 
 pub(super) fn hold_authored(db: &Connection, gid: &str) -> Result<()> {

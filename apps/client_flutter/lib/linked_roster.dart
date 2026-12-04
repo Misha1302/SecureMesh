@@ -249,3 +249,39 @@ Future<bool> confirmRosterChange(
       ) ==
       true;
 }
+
+/// Queued in the peer's encrypted inbox only after its approved MLS removal commits.
+class PeerRevocationNotice extends StatelessWidget {
+  const PeerRevocationNotice({
+    super.key,
+    required this.count,
+    required this.tr,
+    required this.onSeen,
+  });
+
+  final int count;
+  final RosterTranslate tr;
+  final VoidCallback onSeen;
+
+  @override
+  Widget build(BuildContext context) => MaterialBanner(
+    leading: const Icon(Icons.devices_other),
+    content: Semantics(
+      liveRegion: true,
+      child: Text(
+        count == 1
+            ? tr(
+                'Одно устройство отключено от этого чата. Оно больше не может читать новые сообщения.',
+                'A device was removed from this chat. It can no longer read new messages.',
+              )
+            : tr(
+                'Отключено устройств: $count. Они больше не могут читать новые сообщения в этом чате.',
+                '$count devices were removed from this chat. They can no longer read new messages.',
+              ),
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: onSeen, child: Text(tr('Понятно', 'Got it'))),
+    ],
+  );
+}

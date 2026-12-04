@@ -327,6 +327,18 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             .collect::<Vec<_>>();
         return Ok(json!({"epoch":group.epoch().as_u64(),"members":members}));
     }
+    if op == "roster_notice_seen" {
+        let changed = db.execute(
+            "DELETE FROM pending_device_removals WHERE group_id=? AND source_epoch=?",
+            params![
+                s(req, "group")?,
+                req["sourceEpoch"]
+                    .as_i64()
+                    .context("missing notice version")?
+            ],
+        )?;
+        return Ok(json!({"acknowledged":changed==1}));
+    }
     if op == "roster_pending" {
         return roster::pending(db, s(req, "group")?);
     }
@@ -1131,7 +1143,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 || json!({"group":gid,"ownThrough":own_before,"incomingThrough":incoming_before}),
             );
             Ok(
-                json!({"messages":entries,"hasRestoredHistory":db.query_row("SELECT EXISTS(SELECT 1 FROM restored_history WHERE group_id=?)", [gid], |r|r.get::<_,bool>(0))?,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
+                json!({"messages":entries,"peerRevocation":roster::pending_removal_notice(db,gid)?,"hasRestoredHistory":db.query_row("SELECT EXISTS(SELECT 1 FROM restored_history WHERE group_id=?)", [gid], |r|r.get::<_,bool>(0))?,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
             )
         }
         _ => bail!("unknown operation"),
@@ -1192,6 +1204,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
       CREATE TABLE IF NOT EXISTS received(group_id TEXT,seq INTEGER,envelope TEXT NOT NULL,PRIMARY KEY(group_id,seq));
       CREATE TABLE IF NOT EXISTS local_cursors(group_id TEXT PRIMARY KEY,seq INTEGER NOT NULL,cursor TEXT NOT NULL);")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS roster_transitions(group_id TEXT NOT NULL,id TEXT NOT NULL,binding TEXT NOT NULL,transition TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
+      CREATE TABLE IF NOT EXISTS pending_device_removals(group_id TEXT PRIMARY KEY,source_epoch INTEGER NOT NULL,removals INTEGER NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS pending_roster_per_group ON roster_transitions(group_id) WHERE status='pending';")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS peer_receipts(group_id TEXT PRIMARY KEY,seq INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS authored(group_id TEXT,id TEXT,event TEXT NOT NULL,PRIMARY KEY(group_id,id));")?;

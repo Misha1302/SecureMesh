@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 
-def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None):
+def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None):
     a,b,c=devices
     at,bt,ct=tokens
     group=str(uuid.uuid4())
@@ -19,10 +19,10 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                          envelopeKind=wire['kind'],ciphertext=wire['ciphertext']),token or at)
     def sync(token):
         return request('/v1/sync?conversationId='+group,token=token)['messages']
-    def ingest(client,row):
+    def ingest(client,row,**options):
         return client.call('ingest',group=group,id=row['clientMessageId'],sender=row['senderDeviceId'],
                            seq=row['serverSequence'],epoch=row['mlsEpoch'],kind=row['envelopeKind'],
-                           ciphertext=row['ciphertext'],digest=row['ciphertextSha256'])
+                           ciphertext=row['ciphertext'],digest=row['ciphertextSha256'],**options)
     a.pin(b);b.pin(a);c.pin(a);c.pin(b)
     a.call('create',group=group)
     initial=a.call('add',group=group,keypackage=b.call('keypackage')['keypackage'])
@@ -137,8 +137,25 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
         ack=post(endpoint,t,at)
         a.call('roster_saved',group=group,id=t['id'],**ack)
     assert post(endpoint,t,at)['alreadySaved']
-    for client,token in ((a,at),(b,bt)):
-        ingest(client,sync(token)[-1])
+    # Approval and relay acknowledgement alone cannot announce a removal.
+    def notice():
+        return b.call('timeline',group=group)['peerRevocation']
+    assert notice() is None
+    remote=sync(bt)[-1]
+    ingest(b,remote,reject=True,crash_before_commit=True)
+    assert notice() is None
+    ingest(a,sync(at)[-1])
+    ingest(b,remote)
+    expected_notice={'group':group,'sourceEpoch':remove['epoch'],'count':1}
+    assert notice()==expected_notice
+    assert ingest(b,remote)['duplicate'] and notice()==expected_notice
+    assert not b.call('roster_notice_seen',group=group,sourceEpoch=remove['epoch']-1)['acknowledged']
+    assert notice()==expected_notice and a.call('timeline',group=group)['peerRevocation'] is None
+    if show_peer_notice:
+        show_peer_notice(group,bt)
+    else:
+        assert b.call('roster_notice_seen',group=group,sourceEpoch=remove['epoch'])['acknowledged']
+    assert notice() is None and ingest(b,remote)['duplicate'] and notice() is None
     held=next(m for m in a.call('timeline',group=group)['messages'] if m['id']==offline['id'])
     assert held['status']=='held' and held['text']=='saved during revocation'
     assert all(row['clientMessageId']!=offline['id'] for row in sync(bt))
@@ -153,7 +170,8 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 
 if __name__=='__main__':
     import delivery as d
-    d.BASE='https://127.0.0.1:35149' if '--flutter-roster' in sys.argv else 'https://127.0.0.1:5123'
+    d.BASE=('https://127.0.0.1:35150' if '--flutter-notice' in sys.argv else
+            'https://127.0.0.1:35149' if '--flutter-roster' in sys.argv else 'https://127.0.0.1:5123')
     with d.local_services.database() as db,d.Server(database=db),tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
         a,b=[d.account(Path(tmp)) for _ in range(2)]
         c=d.Device(Path(tmp))
@@ -169,8 +187,21 @@ if __name__=='__main__':
                             'integration/linked_roster_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',
                            env={**os.environ,'SECUREMESH_ROSTER_FIXTURE':json.dumps(fixture),
                                 'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so')},check=True)
+        def show_peer_notice(group, token):
+            device=b['device']
+            peer=a['device']
+            profile=d.request('/v1/users/me',token=token)
+            device.call('profile_put',profile=dict(**profile,username=b['username'],endpoint=d.BASE,accessToken=token,
+                group=group,trustConfirmed=True,peerDevice=peer.identity,peerKey=peer.public,peerName=a['username']))
+            subprocess.run([os.environ.get('SECUREMESH_TEST_FLUTTER','flutter'),'test','--no-pub',
+                            'integration/peer_revocation_notice_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',
+                           env={**os.environ,'SECUREMESH_PROFILE':str(device.path),'SECUREMESH_NOTICE_PASSWORD':device.password,
+                                'SECUREMESH_CERT_FILE':str(d.ROOT/'.local/tls.pem'),
+                                'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),
+                                'DBUS_SESSION_BUS_ADDRESS':'unix:path='+str(Path(tmp)/'no-session-bus')},check=True)
         def renew_sessions():
             return [d.login(owner['username'],owner['password'],device)['accessToken']
                     for owner,device in ((a,a['device']),(b,b['device']),(a,c))]
         run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
-            renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None)
+            renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None,
+            show_peer_notice=show_peer_notice if '--flutter-notice' in sys.argv else None)

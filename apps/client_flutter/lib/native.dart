@@ -253,7 +253,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   NativeDelivery? delivery;
   Map<String, dynamic>? profile;
   List<dynamic> messages = [];
-  Map<String, dynamic>? olderHistory, pinnedMessage;
+  Map<String, dynamic>? olderHistory, pinnedMessage, peerRevocation;
   String? restoredHistoryGroup;
   List<dynamic> devices = [];
   Timer? timer;
@@ -385,6 +385,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         messages = [];
+        peerRevocation = null;
         draftLoadFailed = false;
         sendError = null;
       });
@@ -956,6 +957,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final previous = messages.isEmpty ? null : messages.last["id"];
     final result = await crypto('timeline', {'group': group, 'limit': 64});
     if (mounted && epoch == generation && view == chatView) {
+      peerRevocation = result['peerRevocation'] as Map<String, dynamic>?;
       pinnedMessage = result['pinned'] as Map<String, dynamic>?;
       restoredHistoryGroup = result['hasRestoredHistory'] == true
           ? group as String
@@ -1634,7 +1636,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       showLocalUnlock = true;
       profile = null;
       messages = [];
-      olderHistory = pinnedMessage = null;
+      olderHistory = pinnedMessage = peerRevocation = null;
       restoredHistoryGroup = null;
       devices = [];
       composer.clear();
@@ -2924,6 +2926,44 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ),
             ],
           ),
+        ),
+      if (peerRevocation
+          case {
+            'group': final String group,
+            'sourceEpoch': final int version,
+            'count': final int count,
+          }
+          when profile?['group'] == group)
+        PeerRevocationNotice(
+          count: count,
+          tr: tr,
+          onSeen: () async {
+            final session = generation, view = chatView;
+            try {
+              await crypto('roster_notice_seen', {
+                'group': group,
+                'sourceEpoch': version,
+              });
+              if (mounted && generation == session && view == chatView) {
+                await reload();
+              }
+            } catch (_) {
+              if (context.mounted &&
+                  generation == session &&
+                  view == chatView) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      tr(
+                        'Не удалось сохранить подтверждение. Попробуйте ещё раз.',
+                        'Could not save your acknowledgement. Please try again.',
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
+          },
         ),
       if (profile!['trustConfirmed'] != true)
         MaterialBanner(

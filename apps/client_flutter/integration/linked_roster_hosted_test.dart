@@ -1,10 +1,8 @@
 // Driven by tests/integration/linked_device.py --flutter-roster.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
+import 'capture_screen.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,27 +54,8 @@ void main() {
         return result;
       }
 
-      if (Platform.environment.containsKey('SECUREMESH_ROSTER_CAPTURE_DIR')) {
-        await tester.runAsync(() async {
-          final fonts =
-              "${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts";
-          for (final family in ['Roboto', 'Ahem', 'MaterialIcons']) {
-            final loader = FontLoader(family);
-            for (final file
-                in family == 'MaterialIcons'
-                    ? ['MaterialIcons-Regular.otf']
-                    : [
-                        'Roboto-Regular.ttf',
-                        'Roboto-Medium.ttf',
-                        'Roboto-Bold.ttf',
-                      ]) {
-              final bytes = await File('$fonts/$file').readAsBytes();
-              loader.addFont(Future.value(ByteData.sublistView(bytes)));
-            }
-            await loader.load();
-          }
-        });
-      }
+      final output = Platform.environment['SECUREMESH_ROSTER_CAPTURE_DIR'];
+      await loadCaptureFonts(tester, output);
       final capture = GlobalKey();
       await tester.pumpWidget(
         RepaintBoundary(
@@ -148,23 +127,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      final output = Platform.environment['SECUREMESH_ROSTER_CAPTURE_DIR'];
-      if (output != null) {
-        final boundary =
-            capture.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        await tester.runAsync(() async {
-          final image = await boundary.toImage();
-          try {
-            final data = await image.toByteData(format: ui.ImageByteFormat.png);
-            await Directory(output).create(recursive: true);
-            await File('$output/${adding ? 'add' : 'remove'}.png')
-                .writeAsBytes(data!.buffer.asUint8List());
-          } finally {
-            image.dispose();
-          }
-        });
-      }
+      await captureScreen(tester, capture, output, adding ? 'add' : 'remove');
       final confirm = find.widgetWithText(FilledButton, 'Confirm');
       expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
       await tap(find.byType(CheckboxListTile));

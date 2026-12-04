@@ -61,6 +61,7 @@ else
 fi
 if [[ -x .local/flutter/bin/flutter ]]; then
   check linux-keyring-migration bash tests/integration/linux_keyring_migration.sh
+  check native-peer-revocation env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --flutter-notice
   check native-linked-history env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_history_transfer.py --flutter
   check native-account-recovery env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_account_recovery.py
   check pub-dependency-graph bash -c 'cd apps/client_flutter && PUB_CACHE="$PWD/../../.local/pub-cache" ../../.local/flutter/bin/dart pub deps --json > ../../reports/evidence/v2-pub-deps.json'
