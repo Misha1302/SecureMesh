@@ -35,6 +35,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check Windows Credential Manager recovery and concurrent enrollment
+        if: runner.os == 'Windows'
+        working-directory: apps/client_flutter/windows
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'profile-credential-test'
+          cmake -S test -B $build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --target profile_credential_smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$build/credential-tests/Release/profile_credential_smoke.exe"
+          exit $LASTEXITCODE
       - uses: dtolnay/rust-toolchain@1.94.1
       - uses: subosito/flutter-action@v2
         with:
@@ -65,15 +77,6 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/cargo
         run: tests/transport/directory_handoff.sh apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
-      - name: Save, read and forget independent Windows profile credentials
-        if: runner.os == 'Windows'
-        working-directory: apps/client_flutter
-        shell: pwsh
-        run: |
-          cmake --build build/windows/x64 --config Release --target profile_credential_smoke
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./build/windows/x64/credential-tests/Release/profile_credential_smoke.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise packaged library through the Dart FFI bridge
         working-directory: apps/client_flutter
         shell: pwsh
