@@ -10,6 +10,8 @@ class ReplayRelay implements MeshTransport {
   int tail = 0;
   final requests = <String>[];
   final receipts = <int>[];
+  final receiptProofs = <String?>[];
+  Completer<void>? firstReceipt;
   final envelopes = <int, Map<String, dynamic>>{};
   int sends = 0;
 
@@ -36,8 +38,11 @@ class ReplayRelay implements MeshTransport {
   }
 
   @override
-  Future<void> ack(String group, int sequence, {String? deviceProof}) async =>
-      receipts.add(sequence);
+  Future<void> ack(String group, int sequence, {String? deviceProof}) async {
+    receipts.add(sequence);
+    receiptProofs.add(deviceProof);
+    if (receipts.length == 1) await firstReceipt?.future;
+  }
 
   @override
   Future<Map<String, dynamic>> send(
@@ -60,6 +65,7 @@ class Inbox {
   String cursor;
   int seq;
   bool hasReceived, verified, queued = true;
+  bool issueReceipts = false;
   Future<Map<String, dynamic>> crypto(
     String op, [
     Map<String, dynamic> args = const {},
@@ -71,6 +77,8 @@ class Inbox {
           'seq': seq,
           'hasReceived': hasReceived,
           'cursorVerified': verified,
+          if (issueReceipts && (args['receiptAfter'] as int? ?? seq) < seq)
+            'deliveryReceipt': {'proof': 'proof-$seq'},
         };
       case 'outbox':
         return {
@@ -103,6 +111,38 @@ class Inbox {
 }
 
 void main() {
+  test(
+    'slow receipts coalesce and still send the latest durable proof',
+    () async {
+      final firstReceipt = Completer<void>();
+      final relay = ReplayRelay()
+        ..tail = 1
+        ..firstReceipt = firstReceipt;
+      final inbox = Inbox('', 0, hasReceived: false)
+        ..queued = false
+        ..issueReceipts = true;
+      final delivery = NativeDelivery(crypto: inbox.crypto, transport: relay);
+      addTearDown(delivery.close);
+
+      await delivery.tick('g');
+      expect(relay.receipts, [1]);
+      await Future<void>.delayed(const Duration(milliseconds: 2600));
+      firstReceipt.complete();
+      await Future<void>.delayed(Duration.zero);
+
+      relay.tail = 2;
+      await delivery.tick('g');
+      expect(inbox.seq, 2);
+      expect(relay.receipts, [1]);
+
+      await Future<void>.delayed(const Duration(seconds: 6));
+      relay.tail = 3;
+      await delivery.tick('g');
+      expect(relay.receipts, [1, 3]);
+      expect(relay.receiptProofs, ['proof-1', 'proof-3']);
+    },
+  );
+
   test('an exact envelope settled before the write is never sent again', () async {
     final relay = ReplayRelay();
     final inbox = Inbox('', 0, hasReceived: false);
