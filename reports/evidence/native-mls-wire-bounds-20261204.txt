@@ -163,3 +163,11 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+On the same native source, cargo +1.94.1 build --locked --offline --manifest-path src/crypto_core/Cargo.toml --bin securemesh-crypto -> 0.
+Binary SHA-256 36535282ef22dfc9742466feca4ce8db42c6cee9587af80cc169884e9a1f5cf6
+make crypto -> 0
+python3 tests/crypto/process_spike.py
+PASS: independent keys; Welcome; two-process Unicode message; add/remove/rekey; revoked member denied; replay rejected; pinned key substitution rejected; SQLCipher wrong key denied; durable immutable outbox; process abort rollback; restart decrypt.
+python3 tests/crypto/device_roster.py
+PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
