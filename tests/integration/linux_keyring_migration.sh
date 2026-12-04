@@ -9,7 +9,7 @@ export XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" XDG_RUNTI
 mkdir -m 700 "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR"
 unset GNOME_KEYRING_CONTROL
 export SECUREMESH_ISOLATED_KEYRING=1 SECUREMESH_CRYPTO_LIB="$PWD/src/crypto_core/target/debug/libsecuremesh_crypto.so"
-dart="$PWD/.local/flutter/bin/cache/dart-sdk/bin/dart"
+flutter_bin="$PWD/.local/flutter/bin"
 cd apps/client_flutter
 dbus-run-session -- bash -eu -o pipefail -c '
   head -c 32 /dev/urandom | base64 | gnome-keyring-daemon --foreground --unlock --components=secrets --control-directory="$XDG_RUNTIME_DIR/keyring" >/dev/null &
@@ -20,4 +20,8 @@ dbus-run-session -- bash -eu -o pipefail -c '
     sleep 0.1
   done
   "$1" tool/linux_keyring_smoke.dart
-' _ "$dart"
+  export SECUREMESH_PROFILE_DIRECTORY="$XDG_DATA_HOME/profiles"
+  mkdir -m 700 "$SECUREMESH_PROFILE_DIRECTORY"
+  export SECUREMESH_PROFILE="$SECUREMESH_PROFILE_DIRECTORY/legacy.db"
+  BOT=true FLUTTER_SUPPRESS_ANALYTICS=true "$2" test --no-pub --reporter expanded integration/linux_keyring_unlock_hosted_test.dart
+' _ "$flutter_bin/cache/dart-sdk/bin/dart" "$flutter_bin/flutter"
