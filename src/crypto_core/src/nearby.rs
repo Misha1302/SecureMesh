@@ -2,23 +2,41 @@
 //! MLS group. A relay can forward a live exchange. Success implies neither
 //! physical proximity, current server authorization, nor delivery.
 use super::*;
-use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand};
+use openmls::group::{ExportedSecret, GroupExport};
+use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand, types::AeadType};
 use std::time::{Duration, Instant};
 
 pub(super) const DOMAIN: &[u8] = b"SecureMesh/nearby-peer/v1\0";
 const LIFETIME: Duration = Duration::from_secs(60);
+const WIRE_VERSION: u8 = 1;
+const WIRE_BUCKETS: [usize; 4] = [512, 1024, 2048, 4096];
+const WIRE_LIMIT: usize = WIRE_BUCKETS[WIRE_BUCKETS.len() - 1];
+const WIRE_NONCE: usize = 12;
+const WIRE_TAG: usize = 16;
+const WIRE_HEADER: usize = 1 + WIRE_NONCE;
+const WIRE_LENGTH: usize = 2;
+const WIRE_AAD: &[u8] = b"SecureMesh/nearby-wire/v1\0";
 type Nonce = [u8; 32];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Transfer {
+    Diagnostic,
+    Text,
+    Wire,
+}
 
 enum Pending {
     Listening(Nonce),
     Receiving {
         hello: Nonce,
         nonce: Nonce,
+        transfer: Transfer,
     },
     Waiting {
         hello: Nonce,
         nonce: Nonce,
         envelope: Option<Value>,
+        transfer: Transfer,
     },
 }
 
@@ -63,7 +81,7 @@ impl Binding<'_, '_> {
         &self,
         initiator: bool,
         response: bool,
-        text_transfer: bool,
+        transfer: Transfer,
         hello: &Nonce,
         nonce: &Nonce,
     ) -> Result<Vec<u8>> {
@@ -72,10 +90,10 @@ impl Binding<'_, '_> {
         // OpenMLS scopes exported secrets to the group and current epoch.
         let secret = self.group.export_secret(
             self.provider.crypto(),
-            if text_transfer {
-                "SecureMesh nearby text v1"
-            } else {
-                "SecureMesh nearby peer v1"
+            match transfer {
+                Transfer::Diagnostic => "SecureMesh nearby peer v1",
+                Transfer::Text => "SecureMesh nearby text v1",
+                Transfer::Wire => "SecureMesh nearby sealed text v1",
             },
             &context,
             32,
@@ -105,6 +123,69 @@ impl Binding<'_, '_> {
             32,
         )?;
         Ok([DOMAIN, secret.as_slice()].concat())
+    }
+
+    fn wire_key(
+        &self,
+        initiator: bool,
+        hello: &Nonce,
+        nonce: &Nonce,
+    ) -> Result<ExportedSecret<GroupExport>> {
+        Ok(self.group.export_secret(
+            self.provider.crypto(),
+            "SecureMesh nearby wire key v1",
+            &self.peer_context(initiator, hello, nonce),
+            32,
+        )?)
+    }
+
+    fn seal_wire(&self, hello: &Nonce, nonce: &Nonce, payload: &Value) -> Result<String> {
+        let body = serde_json::to_vec(payload)?;
+        let packet_size = WIRE_BUCKETS
+            .into_iter()
+            .find(|&size| body.len() <= size - WIRE_HEADER - WIRE_TAG - WIRE_LENGTH)
+            .context("nearby payload too large")?;
+        let mut padded = u16::try_from(body.len())?.to_be_bytes().to_vec();
+        padded.extend(body);
+        padded.resize(packet_size - WIRE_HEADER - WIRE_TAG, 0);
+        let iv = self.provider.rand().random_array::<WIRE_NONCE>()?;
+        let sealed = self.provider.crypto().aead_encrypt(
+            AeadType::Aes256Gcm,
+            self.wire_key(true, hello, nonce)?.as_slice(),
+            &padded,
+            &iv,
+            WIRE_AAD,
+        )?;
+        Ok(B64.encode([&[WIRE_VERSION], iv.as_slice(), sealed.as_slice()].concat()))
+    }
+
+    fn open_wire(&self, hello: &Nonce, nonce: &Nonce, req: &Value) -> Result<Value> {
+        let encoded = s(req, "wire")?;
+        ensure!(
+            encoded.len() <= WIRE_LIMIT.div_ceil(3) * 4,
+            "nearby frame too large"
+        );
+        let wire = B64.decode(encoded)?;
+        ensure!(
+            WIRE_BUCKETS.contains(&wire.len()) && wire[0] == WIRE_VERSION,
+            "invalid nearby wire frame"
+        );
+        let plaintext = self.provider.crypto().aead_decrypt(
+            AeadType::Aes256Gcm,
+            self.wire_key(false, hello, nonce)?.as_slice(),
+            &wire[WIRE_HEADER..],
+            &wire[1..WIRE_HEADER],
+            WIRE_AAD,
+        )?;
+        let body_size = usize::from(u16::from_be_bytes(plaintext[..WIRE_LENGTH].try_into()?));
+        let body = plaintext
+            .get(WIRE_LENGTH..WIRE_LENGTH + body_size)
+            .context("invalid nearby payload length")?;
+        ensure!(
+            plaintext[WIRE_LENGTH + body_size..].iter().all(|&b| b == 0),
+            "invalid nearby padding"
+        );
+        Ok(serde_json::from_slice(body)?)
     }
 
     fn sign(&self, payload: &[u8]) -> Result<Vec<u8>> {
@@ -283,15 +364,19 @@ impl Session {
         if matches!(
             s(req, "op")?,
             "nearby_request_text"
+                | "nearby_request_wire"
                 | "nearby_verify_text"
+                | "nearby_verify_wire"
                 | "nearby_respond_text"
+                | "nearby_respond_wire"
                 | "nearby_receive_text"
+                | "nearby_receive_wire"
         ) {
             if self
                 .0
                 .as_ref()
                 .is_some_and(|attempt| attempt.policy_revision != policy_revision)
-                && req["op"] != "nearby_request_text"
+                && !matches!(s(req, "op")?, "nearby_request_text" | "nearby_request_wire")
             {
                 self.cancel();
                 bail!("conversation policy changed");
@@ -325,91 +410,116 @@ impl Session {
                 self.0 = attempt(Pending::Listening(hello));
                 Ok(json!({"hello":B64.encode(hello)}))
             }
-            "nearby_request" | "nearby_request_text" => {
-                let envelope = if req["op"] == "nearby_request_text" {
+            "nearby_request" | "nearby_request_text" | "nearby_request_wire" => {
+                let transfer = match s(req, "op")? {
+                    "nearby_request_wire" => Transfer::Wire,
+                    "nearby_request_text" => Transfer::Text,
+                    _ => Transfer::Diagnostic,
+                };
+                let envelope = if transfer != Transfer::Diagnostic {
                     Some(queued_text(db, gid, s(req, "id")?)?)
                 } else {
                     None
                 };
                 let hello = frame(req, "hello")?;
                 let nonce = provider.rand().random_array()?;
-                let signature = binding.sign(&binding.transcript(
-                    true,
-                    false,
-                    envelope.is_some(),
-                    &hello,
-                    &nonce,
-                )?)?;
+                let signature =
+                    binding.sign(&binding.transcript(true, false, transfer, &hello, &nonce)?)?;
                 self.0 = attempt(Pending::Waiting {
                     hello,
                     nonce,
                     envelope,
+                    transfer,
                 });
                 Ok(json!({"request":B64.encode([nonce.as_slice(), &signature].concat())}))
             }
-            "nearby_respond" | "nearby_respond_text" => {
-                let text_transfer = req["op"] == "nearby_respond_text";
+            "nearby_respond" | "nearby_respond_text" | "nearby_respond_wire" => {
+                let transfer = match s(req, "op")? {
+                    "nearby_respond_wire" => Transfer::Wire,
+                    "nearby_respond_text" => Transfer::Text,
+                    _ => Transfer::Diagnostic,
+                };
                 let Pending::Listening(hello) = self.pending(gid, epoch)? else {
                     bail!("unexpected role")
                 };
                 let request = frame::<96>(req, "request")?;
                 let nonce = request[..32].try_into()?;
                 binding.verify(
-                    &binding.transcript(false, false, text_transfer, hello, &nonce)?,
+                    &binding.transcript(false, false, transfer, hello, &nonce)?,
                     &request[32..],
                 )?;
-                let signature = binding.sign(&binding.transcript(
-                    false,
-                    true,
-                    text_transfer,
-                    hello,
-                    &nonce,
-                )?)?;
-                if text_transfer {
+                let signature =
+                    binding.sign(&binding.transcript(false, true, transfer, hello, &nonce)?)?;
+                if transfer != Transfer::Diagnostic {
                     self.0 = attempt(Pending::Receiving {
                         hello: *hello,
                         nonce,
+                        transfer,
                     });
                 } else {
                     self.cancel();
                 }
                 Ok(json!({"response":B64.encode(signature)}))
             }
-            "nearby_receive_text" => {
-                let Pending::Receiving { hello, nonce } = self.pending(gid, epoch)? else {
+            "nearby_receive_text" | "nearby_receive_wire" => {
+                let Pending::Receiving {
+                    hello,
+                    nonce,
+                    transfer,
+                } = self.pending(gid, epoch)?
+                else {
                     bail!("unexpected role");
                 };
-                let envelope = &req["envelope"];
+                let wire = req["op"] == "nearby_receive_wire";
+                ensure!(
+                    (*transfer == Transfer::Wire) == wire,
+                    "wrong nearby transfer mode"
+                );
+                let opened;
+                let payload = if wire {
+                    opened = binding.open_wire(hello, nonce, req)?;
+                    &opened
+                } else {
+                    req
+                };
+                let envelope = &payload["envelope"];
                 binding.verify(
                     &binding.text_transcript(false, hello, nonce, envelope)?,
-                    &frame::<64>(req, "proof")?,
+                    &frame::<64>(payload, "proof")?,
                 )?;
                 let result =
                     direct_ingress::receive(db, &provider, gid, &peer_id, epoch, envelope)?;
                 self.cancel();
                 Ok(result)
             }
-            "nearby_verify" | "nearby_verify_text" => {
+            "nearby_verify" | "nearby_verify_text" | "nearby_verify_wire" => {
                 let Pending::Waiting {
                     hello,
                     nonce,
                     envelope,
+                    transfer,
                 } = self.pending(gid, epoch)?
                 else {
                     bail!("unexpected role")
                 };
                 binding.verify(
-                    &binding.transcript(true, true, envelope.is_some(), hello, nonce)?,
+                    &binding.transcript(true, true, *transfer, hello, nonce)?,
                     &frame::<64>(req, "response")?,
                 )?;
-                let result = match (s(req, "op")?, envelope) {
-                    ("nearby_verify", None) => json!({"verified":true}),
-                    ("nearby_verify_text", Some(selected)) => {
+                let result = match (s(req, "op")?, transfer, envelope) {
+                    ("nearby_verify", Transfer::Diagnostic, None) => json!({"verified":true}),
+                    ("nearby_verify_text", Transfer::Text, Some(selected))
+                    | ("nearby_verify_wire", Transfer::Wire, Some(selected)) => {
                         let current = queued_text(db, gid, s(selected, "id")?)?;
                         ensure!(&current == selected, "queued envelope changed");
                         let proof = binding
                             .sign(&binding.text_transcript(true, hello, nonce, &current)?)?;
-                        json!({"envelope":current,"proof":B64.encode(proof)})
+                        let payload = json!({"envelope":current,"proof":B64.encode(proof)});
+                        if req["op"] == "nearby_verify_wire" {
+                            json!({"wire":binding.seal_wire(hello, nonce, &payload)?})
+                        } else {
+                            payload
+                        }
                     }
                     _ => bail!("unexpected nearby operation"),
                 };

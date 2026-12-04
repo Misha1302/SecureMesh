@@ -352,6 +352,92 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     assert_eq!(ingest(&bob, other, 5)["event"]["duplicate"], true);
     ingest(&alice, other, 5);
 
+    let wire_id = Uuid::new_v4().to_string();
+    let wire_text = "Private text sent through the opaque adapter";
+    let wire_envelope = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":wire_id,"text":wire_text}),
+    );
+    let wire_exchange = |id: &str| {
+        let hello = cmd(&bob, hello_cmd.clone());
+        let challenge = cmd(
+            &alice,
+            json!({"op":"nearby_request_wire","group":"first","id":id,"hello":hello["hello"]}),
+        );
+        rejected(
+            &bob,
+            &json!({"op":"nearby_respond_text","group":"first","request":challenge["request"]}),
+        );
+        let response = cmd(
+            &bob,
+            json!({"op":"nearby_respond_wire","group":"first","request":challenge["request"]}),
+        );
+        rejected(
+            &alice,
+            &json!({"op":"nearby_verify_text","group":"first","response":response["response"]}),
+        );
+        json!({"op":"nearby_verify_wire","group":"first","response":response["response"]})
+    };
+    let wire_receive =
+        |wire: &Value| json!({"op":"nearby_receive_wire","group":"first","wire":wire["wire"]});
+    let finish = wire_exchange(&wire_id);
+    let sealed = cmd(&alice, finish.clone());
+    rejected(&alice, &finish);
+    assert_eq!(sealed.as_object().unwrap().len(), 1);
+    let raw = STANDARD.decode(sealed["wire"].as_str().unwrap()).unwrap();
+    assert_eq!(raw[0], 1);
+    assert!([512, 1024, 2048, 4096].contains(&raw.len()));
+    for metadata in [
+        wire_id.as_str(),
+        wire_text,
+        "first",
+        wire_envelope["ciphertext"].as_str().unwrap(),
+    ] {
+        assert!(!raw
+            .windows(metadata.len())
+            .any(|window| window == metadata.as_bytes()));
+    }
+    let mut corrupted = raw.clone();
+    *corrupted.last_mut().unwrap() ^= 1;
+    rejected(
+        &bob,
+        &wire_receive(&json!({"wire":STANDARD.encode(corrupted)})),
+    );
+    rejected(
+        &bob,
+        &wire_receive(&json!({"wire":STANDARD.encode(vec![0;4097])})),
+    );
+    rejected(
+        &bob,
+        &json!({"op":"nearby_receive_text","group":"first","envelope":wire_envelope,"proof":handoff["proof"]}),
+    );
+    let fresh = cmd(&alice, wire_exchange(&wire_id));
+    assert_ne!(sealed, fresh);
+    rejected(&bob, &wire_receive(&sealed));
+    assert_eq!(cmd(&bob, wire_receive(&fresh)), json!({"received":true}));
+    rejected(&bob, &wire_receive(&fresh));
+    assert_eq!(
+        cmd(&bob, json!({"op":"history","group":"first"}))["events"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["text"],
+        wire_text
+    );
+    ingest(&alice, &wire_envelope, 6);
+    assert_eq!(ingest(&bob, &wire_envelope, 6)["event"]["duplicate"], true);
+    let large_id = Uuid::new_v4().to_string();
+    let large = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":large_id,"text":"🙂".repeat(3000)}),
+    );
+    rejected(&alice, &wire_exchange(&large_id));
+    assert_eq!(
+        cmd(&alice, json!({"op":"outbox"}))["messages"],
+        json!([large])
+    );
+    ingest(&alice, &large, 7);
+
     let pending = request("first", &cmd(&bob, hello_cmd.clone()));
     cmd(&bob, json!({"op":"lock"}));
     rejected(&bob, &respond(&pending));

@@ -9,10 +9,11 @@ class NearbyFrameTests(unittest.TestCase):
     def test_bounded_ordered_frames(self):
         tests = Path(__file__).resolve().parent
         root = tests.parents[1]
-        source = (root / "apps/client_flutter/android/app/src/main/java"
-                  / "com/example/securemesh_client/NearbyFrames.java")
+        sources = (root / "apps/client_flutter/android/app/src/main/java"
+                   / "com/example/securemesh_client")
         with tempfile.TemporaryDirectory() as classes:
-            subprocess.run(["javac", "-d", classes, source, tests / "NearbyFramesTest.java"],
-                           check=True)
-            subprocess.run(["java", "-cp", classes, "com.example.securemesh_client.NearbyFramesTest"],
-                           check=True)
+            for name in ("NearbyFrames", "NearbySealedFrames"):
+                subprocess.run(["javac", "-d", classes, sources / f"{name}.java",
+                                tests / f"{name}Test.java"], check=True)
+                subprocess.run(["java", "-cp", classes, f"com.example.securemesh_client.{name}Test"],
+                               check=True)
