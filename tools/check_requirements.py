@@ -128,24 +128,24 @@ def audit(root, security_spec=None):
     return errors
 
 
-def has_evidence(root, reference):
+def evidence_path(root, reference):
     # The AT register uses both repository-relative and reports-relative paths.
     relative = Path((reference or "").strip())
     if relative.is_absolute() or ".." in relative.parts:
-        return False
+        return None
     for base in (root, root / "reports"):
         artifact = (base / relative).resolve()
         if (artifact.is_relative_to(root) and ".git" not in artifact.relative_to(root).parts
                 and artifact.is_file() and artifact.stat().st_size > 0):
-            return True
-    return False
+            return artifact
+    return None
 
 
 def missing_at_evidence(root):
     with (root / "reports/ACCEPTANCE_MATRIX.csv").open(newline="", encoding="utf-8") as file:
         return [f"{row['id']}:INSUFFICIENT_EVIDENCE" for row in csv.DictReader(file)
                 if row["priority"] in ("P0", "P1") and row["status"] == "PASS"
-                and not has_evidence(root, row["evidence"])]
+                and not evidence_path(root, row["evidence"])]
 
 
 def main():

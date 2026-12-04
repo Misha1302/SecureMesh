@@ -36,6 +36,10 @@ jobs:
           "$RUNNER_TEMP/archive-trace/bin/python" tests/quality/archive_trace.py
           python3 tests/quality/profile_signatures.py
           python3 tests/quality/requirements_inventory.py
+      - name: Check P0 coverage against current owner sources and working receipts
+        run: |
+          python3 tools/p0_inventory.py
+          python3 tests/quality/p0_inventory.py
       - uses: actions/upload-artifact@v4
         with:
           name: archive-recovery-receipt
