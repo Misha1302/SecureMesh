@@ -166,6 +166,8 @@ pub(super) fn run(mut a: Endpoint<'_>, mut b: Endpoint<'_>) -> Result<serde_json
         socket.set_write_timeout(Some(Duration::from_secs(180)))?;
         socket.set_read_timeout(Some(Duration::from_secs(180)))?;
     }
+    let suite_a = a.0.ciphersuite() as u16;
+    let suite_b = b.0.ciphersuite() as u16;
     let frames_a = prepare(&mut a, 1, count, step, batch)?;
     let frames_b = prepare(&mut b, 2, count, step, batch)?;
     let bytes: usize = frames_a
@@ -188,6 +190,8 @@ pub(super) fn run(mut a: Endpoint<'_>, mut b: Endpoint<'_>) -> Result<serde_json
     Ok(json!({
         "received_a_ms": samples_a,
         "received_b_ms": samples_b,
+        "group_suite_a": suite_a,
+        "group_suite_b": suite_b,
         "mls_bytes": bytes,
         "frames_each_way": frames_a.len(),
         "max_batch": if batch { MAX_RECORDS } else { 1 },

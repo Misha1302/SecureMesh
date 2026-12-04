@@ -20,7 +20,7 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def observed_delivery(output, count, batch):
+def observed_delivery(output, count, batch, suite):
     records = [
         line.removeprefix("LINK_RESULT ")
         for line in output.splitlines()
@@ -30,7 +30,11 @@ def observed_delivery(output, count, batch):
         raise ValueError("expected exactly one MLS delivery result")
     record = json.loads(records[0])
     sample = {key: record[key] for key in
-              ("received_a_ms", "received_b_ms", "mls_bytes", "frames_each_way", "max_batch")}
+              ("received_a_ms", "received_b_ms", "mls_bytes", "frames_each_way", "max_batch",
+               "group_suite_a", "group_suite_b")}
+    for field in ("group_suite_a", "group_suite_b"):
+        if type(sample[field]) is not int or sample[field] != suite:
+            raise ValueError(f"{field} differs from requested MLS suite {suite}")
     timings = []
     for field in ("received_a_ms", "received_b_ms"):
         direction = sample[field]
@@ -197,7 +201,7 @@ def main():
                     raise ValueError("MLS test exceeded 1600-second deadline")
                 if test_exit != 0:
                     raise ValueError(f"MLS test exited {test_exit}")
-                evidence.update(observed_delivery(test_output, args.count, args.batch))
+                evidence.update(observed_delivery(test_output, args.count, args.batch, args.suite))
             except (KeyError, TypeError, ValueError) as error:
                 evidence.update(status="FAIL", reason=str(error), requested_batch=args.batch,
                                 test_output=test_output)
