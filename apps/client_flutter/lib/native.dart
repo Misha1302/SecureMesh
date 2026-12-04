@@ -1377,6 +1377,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (context == null ||
         !callsForeground ||
         t['group'] != group ||
+        (t['action'] != 'add' && t['action'] != 'remove') ||
         declinedRoster.contains(t['id'])) {
       throw CryptoFailure();
     }
@@ -1404,12 +1405,20 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         !context.mounted) {
       throw CryptoFailure();
     }
-    final description =
-        "${t['action']} ${t['device']}\n$key\n${t['committer']}";
+    final entry = (profile?['verifiedChats'] as Map?)?[group] as Map?;
+    final label = profile?['group'] == group
+        ? profile!['peerName']
+        : entry?['name'];
     if (!await confirmRosterChange(
           context,
           group: group,
-          description: description,
+          adding: t['action'] == 'add',
+          chatName: label is String
+              ? label
+              : tr('Приватный чат', 'Private chat'),
+          deviceName: tr('Устройство участника', 'Participant’s device'),
+          description:
+              "${t['device']}\n${deviceFingerprint(key) ?? key}\n${t['committer']}",
           tr: tr,
         ) ||
         epoch != generation) {

@@ -383,7 +383,11 @@ public static class Identity
                 SELECT d.id,d.public_key,d.revoked,d.trusted,d.created_at,d.last_login_at,d.client_os,d.device_name,
                     NOT d.revoked AND EXISTS(SELECT 1 FROM sessions s WHERE s.device_id=d.id
                       AND NOT s.used AND NOT s.revoked AND s.refresh_expires_at>now()
-                      AND session_idle_active(s.last_interactive_at,s.idle_timeout_days))
+                      AND session_idle_active(s.last_interactive_at,s.idle_timeout_days)),
+                    (SELECT e.id FROM device_enrollments e WHERE e.device_id=d.id AND e.user_id=$1
+                      AND d.trusted AND NOT d.revoked AND e.approver_id=$2 AND e.activated_at IS NOT NULL
+                      AND e.activation_signature IS NOT NULL AND e.expires_at>statement_timestamp()
+                      ORDER BY e.activated_at DESC,e.id LIMIT 1)
                 FROM devices d WHERE d.user_id=$1 ORDER BY (d.id=$2) DESC,d.created_at,d.id
                 """,a.UserId,a.DeviceId);
             await using var r=await cmd.ExecuteReaderAsync(); var devices=new List<object>();
@@ -393,7 +397,7 @@ public static class Identity
                 isCurrent=r.GetGuid(0)==a.DeviceId,createdAt=r.GetDateTime(4),
                 lastLoginAt=r.IsDBNull(5)?(DateTime?)null:r.GetDateTime(5),
                 clientOs=r.IsDBNull(6)?null:r.GetString(6),name=r.IsDBNull(7)?null:r.GetString(7),
-                hasRefreshableSession=r.GetBoolean(8)
+                hasRefreshableSession=r.GetBoolean(8),rosterEnrollmentId=r.IsDBNull(9)?(Guid?)null:r.GetGuid(9)
             });
             return Results.Ok(devices);
         });

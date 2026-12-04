@@ -1,10 +1,14 @@
 """Three independent MLS stores using the real HTTPS roster, sync, and revocation routes."""
+import json
+import os
+import subprocess
+import sys
 import tempfile
 import uuid
 from pathlib import Path
 
 
-def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None):
+def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None):
     a,b,c=devices
     at,bt,ct=tokens
     group=str(uuid.uuid4())
@@ -42,15 +46,19 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
     rid=str(uuid.uuid4())
     route=f'/v1/conversations/{group}/roster-packages/{c.identity}/{rid}'
     post(route,{},bt,403)
-    package=post(route,{},at)
     add=dict(group=group,device=c.identity,epoch=1,action='add')
-    a.call('roster_approve',**add,approver=a.identity,confirmed=True,**proof)
-    t=a.call('roster_stage',**add,id=rid,**package)
     endpoint='/v1/roster/transitions'
-    post(endpoint,t|dict(seq=9),at,403)
-    acknowledgment=post(endpoint,t,at)
+    if change_in_ui:
+        change_in_ui(group,True,at)
+        t=request(f'/v1/conversations/{group}/roster/2',token=at)['transition']
+    else:
+        package=post(route,{},at)
+        a.call('roster_approve',**add,approver=a.identity,confirmed=True,**proof)
+        t=a.call('roster_stage',**add,id=rid,**package)
+        post(endpoint,t|dict(seq=9),at,403)
+        acknowledgment=post(endpoint,t,at)
+        a.call('roster_saved',group=group,id=rid,**acknowledgment)
     assert post(endpoint,t,at)['alreadySaved']
-    a.call('roster_saved',group=group,id=rid,**acknowledgment)
     ingest(a,sync(at)[-1])
     change=request(f'/v1/conversations/{group}/roster/2',token=bt)
     b.call('roster_approve',**add,approver=a.identity,confirmed=True,**change['certificate'])
@@ -119,11 +127,16 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
         row=sync(token)[-1]
         assert row['clientMessageId']==ambiguous['id']
         ingest(client,row)
-    a.call('roster_approve',**remove,approver=a.identity,confirmed=True)
-    t=a.call('roster_stage',**remove,id=str(uuid.uuid4()))
-    ack=post(endpoint,t,at)
+    if change_in_ui:
+        change_in_ui(group,False,at)
+        seq=sync(at)[-1]['serverSequence']
+        t=request(f'/v1/conversations/{group}/roster/{seq}',token=at)['transition']
+    else:
+        a.call('roster_approve',**remove,approver=a.identity,confirmed=True)
+        t=a.call('roster_stage',**remove,id=str(uuid.uuid4()))
+        ack=post(endpoint,t,at)
+        a.call('roster_saved',group=group,id=t['id'],**ack)
     assert post(endpoint,t,at)['alreadySaved']
-    a.call('roster_saved',group=group,id=t['id'],**ack)
     for client,token in ((a,at),(b,bt)):
         ingest(client,sync(token)[-1])
     held=next(m for m in a.call('timeline',group=group)['messages'] if m['id']==offline['id'])
@@ -140,13 +153,24 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 
 if __name__=='__main__':
     import delivery as d
-    d.BASE='https://127.0.0.1:5123'
+    d.BASE='https://127.0.0.1:35149' if '--flutter-roster' in sys.argv else 'https://127.0.0.1:5123'
     with d.local_services.database() as db,d.Server(database=db),tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
         a,b=[d.account(Path(tmp)) for _ in range(2)]
         c=d.Device(Path(tmp))
         ct=d.login(a['username'],a['password'],c)['accessToken']
+        def change_in_ui(group, adding, token):
+            device=a['device']
+            if adding:
+                d.request('/v1/devices/me/name',{'name':'Fixture phone'},method='PUT',token=ct,expected=204)
+            profile=d.request('/v1/users/me',token=token)
+            fixture=dict(path=str(device.path),password=device.password,token=token,group=group,profile=profile,
+                         endpoint=d.BASE,ca=str(d.ROOT/'.local/tls.pem'),adding=adding)
+            subprocess.run([os.environ.get('SECUREMESH_TEST_FLUTTER','flutter'),'test','--no-pub',
+                            'integration/linked_roster_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',
+                           env={**os.environ,'SECUREMESH_ROSTER_FIXTURE':json.dumps(fixture),
+                                'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so')},check=True)
         def renew_sessions():
             return [d.login(owner['username'],owner['password'],device)['accessToken']
                     for owner,device in ((a,a['device']),(b,b['device']),(a,c))]
         run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
-            renew_sessions=renew_sessions)
+            renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None)

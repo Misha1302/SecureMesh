@@ -74,10 +74,17 @@ def main():
         assert certificate['approved'] and certificate['grantSignature']==grant
         assert d.request('/v1/users/me',token=token)['trustState']=='DEVICE_PENDING_TRUST'
         d.request('/v1/devices',token=token,expected=403)
+        def roster_hint(session, device):
+            return next(row['rosterEnrollmentId'] for row in d.request('/v1/devices',token=session) if row['id']==device.identity)
+        assert roster_hint(at,candidate) is None
         d.request(f'/v1/devices/enrollment/{rid}/activate',dict(signature=proof),token=token,expected=403)
         d.request(f'/v1/devices/enrollment/{rid}/activate',dict(signature=accepted['activation_signature']),token=token,expected=204)
         d.request(f'/v1/devices/enrollment/{rid}/activate',dict(signature=accepted['activation_signature']),token=token,expected=204)
         assert d.request('/v1/users/me',token=token)['trustState']=='DEVICE_TRUSTED'
+        assert roster_hint(at,candidate)==rid
+        assert roster_hint(token,candidate) is None and roster_hint(token,da) is None
+        assert all(row['rosterEnrollmentId'] != rid for row in d.request('/v1/devices',token=bt))
+
 
         # Device trust does not retroactively add a leaf or reveal old MLS history.
         da.pin(db);db.pin(da);group=str(uuid.uuid4());da.call('create',group=group)

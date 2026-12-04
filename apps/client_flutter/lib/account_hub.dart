@@ -524,10 +524,11 @@ class _AccountHubState extends State<AccountHub> {
                   'Достигнут суточный лимит запросов этому пользователю.',
                   'Daily request limit for this contact reached.',
                 )
-              : tr(
-                  'Действие не завершено. Проверьте сеть и ключи, затем повторите.',
-                  'The action did not complete. Check the connection and device keys, then retry.',
-                ),
+              : rosterFailureText(failure, tr) ??
+                    tr(
+                      'Действие не завершено. Проверьте сеть и ключи, затем повторите.',
+                      'The action did not complete. Check the connection and device keys, then retry.',
+                    ),
         );
       }
     } finally {
@@ -967,61 +968,40 @@ class _AccountHubState extends State<AccountHub> {
     }
     final devices = await widget.api('/v1/devices') as List;
     if (!mounted) return;
-    final input = TextEditingController();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          adding
-              ? tr('Добавить устройство в чат', 'Add device to conversation')
-              : tr(
-                  'Удалить устройство из чата',
-                  'Remove device from conversation',
-                ),
-        ),
-        content: TextField(
-          controller: input,
-          decoration: InputDecoration(
-            labelText: adding
-                ? tr(
-                    'Номер подтверждённой заявки',
-                    'Approved enrollment identifier',
-                  )
-                : tr('ID отозванного устройства', 'Revoked device ID'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Отмена', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, input.text.trim()),
-            child: Text(tr('Далее', 'Next')),
-          ),
-        ],
-      ),
-    );
-    input.dispose();
-    if (value == null || !mounted) return;
-    uuidBytes(value);
     final me = account['deviceId'] as String;
+    final selected = await chooseRosterDevice(
+      context,
+      devices: devices,
+      members: members.map((m) => m['device'] as String).toSet(),
+      own: me,
+      adding: adding,
+      tr: tr,
+    );
+    if (selected == null || !mounted) return;
+    final device = selected.device;
+    final target = device['id'] as String;
+    uuidBytes(target);
     final epoch = state['epoch'];
     final actionName = adding ? 'add' : 'remove';
     Map<String, dynamic> cert = {};
-    String target = value;
     String? key;
     if (adding) {
-      final grant = await widget.api('/v1/devices/enrollment/$value') as Map;
+      final enrollment = selected.enrollment!;
+      uuidBytes(enrollment);
+      final grant =
+          await widget.api('/v1/devices/enrollment/$enrollment') as Map;
       final parts = utf8
           .decode(base64Decode(grant['payload'] as String))
           .split('\n');
       if (parts.length != 8 ||
+          parts[1] != account['userId'] ||
+          parts[2] != target ||
+          parts[4] != enrollment ||
+          grant['id'] != enrollment ||
           grant['approverId'] != me ||
           grant['activationSignature'] is! String) {
         throw StateError('ACTIVATED_ENROLLMENT_REQUIRED');
       }
-      target = parts[2];
       key = parts[3];
       cert = {
         'account': account['userId'],
@@ -1030,10 +1010,6 @@ class _AccountHubState extends State<AccountHub> {
         'grant_signature': grant['grantSignature'],
         'activation_signature': grant['activationSignature'],
       };
-    }
-    final device = devices.where((item) => item['id'] == target).firstOrNull;
-    if (device == null || device['revoked'] == adding || target == me) {
-      throw StateError('DEVICE_NOT_ELIGIBLE');
     }
     if (!adding) {
       key =
@@ -1047,7 +1023,10 @@ class _AccountHubState extends State<AccountHub> {
         !await confirmRosterChange(
           context,
           group: group,
-          description: '$actionName $target\n$key',
+          adding: adding,
+          chatName: contactName(chat),
+          deviceName: rosterDeviceLabel(device, tr),
+          description: '$target\n${deviceFingerprint(key) ?? key}',
           tr: tr,
         )) {
       return;
@@ -1137,7 +1116,11 @@ class _AccountHubState extends State<AccountHub> {
         !await confirmRosterChange(
           context,
           group: group,
-          description: '${expected.join('\n')}\n$peer: $key',
+          adding: true,
+          chatName: contactName(chat),
+          deviceName: tr('Это устройство', 'This device'),
+          description:
+              '${expected.join('\n')}\n$peer: ${deviceFingerprint(key) ?? key}',
           tr: tr,
         )) {
       return;
