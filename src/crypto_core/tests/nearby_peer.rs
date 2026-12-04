@@ -1,0 +1,143 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
+use securemesh_crypto::api::NativeClient;
+use serde_json::{json, Value};
+use std::fs;
+use uuid::Uuid;
+
+fn cmd(client: &NativeClient, request: Value) -> Value {
+    serde_json::from_str(&client.execute(request.to_string()).unwrap()).unwrap()
+}
+
+fn rejected(client: &NativeClient, request: &Value) {
+    assert!(client.execute(request.to_string()).is_err());
+}
+
+#[test]
+fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "nearby-disposable-passphrase".into(),
+        )
+        .unwrap()
+    };
+    let alice = open("alice");
+    let bob = open("bob");
+    let a = cmd(&alice, json!({"op":"init","identity":"alice"}));
+    let b = cmd(&bob, json!({"op":"init","identity":"bob"}));
+    for (client, remote) in [(&alice, &b), (&bob, &a)] {
+        cmd(
+            client,
+            json!({"op":"pin","identity":remote["identity"],"public_key":remote["public_key"],"confirmed":true}),
+        );
+    }
+    for gid in ["first", "second"] {
+        cmd(&alice, json!({"op":"create","group":gid}));
+        rejected(&alice, &json!({"op":"nearby_hello","group":gid}));
+        let kp = cmd(&bob, json!({"op":"keypackage"}));
+        let welcome = cmd(
+            &alice,
+            json!({"op":"add","group":gid,"keypackage":kp["keypackage"]}),
+        );
+        cmd(
+            &bob,
+            json!({"op":"join","group":gid,"welcome":welcome["welcome"]}),
+        );
+    }
+
+    for (client, local, remote) in [(&alice, &a, &b), (&bob, &b, &a)] {
+        let hello = json!({"op":"nearby_hello","group":"first"});
+        rejected(client, &hello);
+        let contact = json!({"device":remote["identity"],"key":remote["public_key"]});
+        let mut profile = json!({"deviceId":local["identity"],"verifiedChats":{"first":contact,"second":contact}});
+        profile["verifiedChats"]["first"]["key"] = local["public_key"].clone();
+        cmd(client, json!({"op":"profile_put","profile":profile}));
+        rejected(client, &hello);
+        profile["verifiedChats"]["first"] = contact;
+        cmd(client, json!({"op":"profile_put","profile":profile}));
+    }
+    let hello_cmd = json!({"op":"nearby_hello","group":"first"});
+    let request = |group, hello: &Value| {
+        cmd(
+            &alice,
+            json!({"op":"nearby_request","group":group,"hello":hello["hello"]}),
+        )
+    };
+    let respond = |request: &Value| json!({"op":"nearby_respond","group":"first","request":request["request"]});
+    let verify = |response: &Value| json!({"op":"nearby_verify","group":"first","response":response["response"]});
+    let hello = cmd(&bob, hello_cmd.clone());
+    let wrong = request("second", &hello);
+    rejected(&bob, &respond(&wrong));
+
+    let old = request("first", &hello);
+    let next = cmd(&bob, hello_cmd.clone());
+    assert_ne!(hello, next);
+    rejected(&bob, &respond(&old));
+    let valid = request("first", &next);
+    let mut corrupted = STANDARD.decode(valid["request"].as_str().unwrap()).unwrap();
+    assert_eq!(corrupted.len(), 96);
+    corrupted[0] ^= 1;
+    rejected(
+        &bob,
+        &respond(&json!({"request":STANDARD.encode(corrupted)})),
+    );
+    rejected(&bob, &respond(&json!({"request":"AA=="})));
+    rejected(&alice, &respond(&valid));
+    let response = cmd(&bob, respond(&valid));
+    rejected(&bob, &respond(&valid));
+    let mut signature = STANDARD
+        .decode(response["response"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(signature.len(), 64);
+    signature[0] ^= 1;
+    rejected(
+        &alice,
+        &verify(&json!({"response":STANDARD.encode(signature)})),
+    );
+    assert_eq!(cmd(&alice, verify(&response)), json!({"verified":true}));
+    rejected(&alice, &verify(&response));
+
+    let pending = request("first", &cmd(&bob, hello_cmd.clone()));
+    cmd(&bob, json!({"op":"lock"}));
+    rejected(&bob, &respond(&pending));
+    drop(bob);
+    let bob = open("bob");
+    rejected(&bob, &respond(&pending));
+    let pending = request("first", &cmd(&bob, hello_cmd.clone()));
+    cmd(&bob, json!({"op":"nearby_cancel"}));
+    rejected(&bob, &respond(&pending));
+    let pending = request("first", &cmd(&bob, hello_cmd));
+    let answer = cmd(&bob, respond(&pending));
+    cmd(
+        &alice,
+        json!({"op":"remove","group":"first","identity":"bob"}),
+    );
+    rejected(&alice, &verify(&answer));
+    rejected(
+        &alice,
+        &json!({"op":"sign","payload":STANDARD.encode(b"SecureMesh/nearby-peer/v1\0opaque")}),
+    );
+    let hello = cmd(&bob, json!({"op":"nearby_hello","group":"second"}));
+    let proof = request("second", &hello);
+    let response = cmd(
+        &bob,
+        json!({"op":"nearby_respond","group":"second","request":proof["request"]}),
+    );
+    let finish = json!({"op":"nearby_verify","group":"second","response":response["response"]});
+    let id = Uuid::new_v4().to_string();
+    let update = cmd(&alice, json!({"op":"stage_rekey","group":"second","id":id}));
+    rejected(&alice, &finish);
+    let merged = cmd(
+        &alice,
+        json!({"op":"commit_saved","group":"second","id":id,"seq":1}),
+    );
+    assert!(merged["epoch"].as_u64().unwrap() > update["epoch"].as_u64().unwrap());
+    rejected(&alice, &finish);
+    for client in [&alice, &bob] {
+        assert_eq!(cmd(client, json!({"op":"outbox"}))["messages"], json!([]));
+    }
+    drop((alice, bob));
+    fs::remove_dir_all(dir).unwrap();
+}

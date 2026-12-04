@@ -12,6 +12,7 @@ mod favorites;
 mod history_page;
 mod history_search;
 mod history_transfer;
+mod nearby;
 mod onboarding;
 #[cfg(all(test, feature = "pq-interop-lab"))]
 mod pq_store_lab;
@@ -377,7 +378,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "sign" => {
             let payload = bytes(req, "payload")?;
             ensure!(
-                !delivery_receipts::reserved(&payload),
+                !delivery_receipts::reserved(&payload) && !payload.starts_with(nearby::DOMAIN),
                 "reserved signature context"
             );
             Ok(

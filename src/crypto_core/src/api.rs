@@ -15,6 +15,7 @@ pub fn command(path: String, request: String) -> Result<String, String> {
 pub struct NativeClient {
     db: Arc<Profile>,
     handle: uuid::Uuid,
+    nearby: Mutex<crate::nearby::Session>,
 }
 
 /// Live local MLS membership bound to exactly one encrypted queued envelope.
@@ -90,6 +91,7 @@ impl NativeClient {
             .map(|db| NativeClient {
                 db: Arc::new(Mutex::new(Some(db))),
                 handle: uuid::Uuid::new_v4(),
+                nearby: Mutex::default(),
             })
             .map_err(|_| "STORE_UNLOCK_FAILED".to_owned())
     }
@@ -103,11 +105,32 @@ impl NativeClient {
                 .map_err(|_| anyhow::anyhow!("store unavailable"))?;
             if req.get("op").and_then(serde_json::Value::as_str) == Some("lock") {
                 guard.take();
+                self.nearby
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("session unavailable"))?
+                    .cancel();
                 return Ok("{}".to_owned());
             }
             let db = guard
                 .as_ref()
                 .ok_or_else(|| anyhow::anyhow!("store locked"))?;
+            if req["op"]
+                .as_str()
+                .is_some_and(|op| op.starts_with("nearby_"))
+            {
+                let mut session = self
+                    .nearby
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("session unavailable"))?;
+                if req["op"] == "nearby_cancel" {
+                    session.cancel();
+                    return Ok("{}".into());
+                }
+                let tx = db.unchecked_transaction()?;
+                let result = session.exchange(&tx, &req)?;
+                tx.commit()?;
+                return Ok(result.to_string());
+            }
             if req["op"] == "dispatch_policy" {
                 if !crate::directory_provisioned(db)? {
                     return Ok(r#"{"required":false}"#.to_owned());

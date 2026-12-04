@@ -1,0 +1,215 @@
+//! Unlock-scoped proof of peer key possession for a locally selected two-device
+//! MLS group. A relay can forward a live exchange. Success implies neither
+//! physical proximity, current server authorization, nor delivery.
+use super::*;
+use openmls_traits::{crypto::OpenMlsCrypto, random::OpenMlsRand};
+use std::time::{Duration, Instant};
+
+pub(super) const DOMAIN: &[u8] = b"SecureMesh/nearby-peer/v1\0";
+const LIFETIME: Duration = Duration::from_secs(60);
+type Nonce = [u8; 32];
+
+enum Pending {
+    Listening(Nonce),
+    Waiting { hello: Nonce, nonce: Nonce },
+}
+
+struct Attempt {
+    started: Instant,
+    group: String,
+    epoch: u64,
+    pending: Pending,
+}
+
+#[derive(Default)]
+pub(super) struct Session(Option<Attempt>);
+
+fn frame<const N: usize>(req: &Value, field: &str) -> Result<[u8; N]> {
+    ensure!(s(req, field)?.len() == N.div_ceil(3) * 4, "bad frame");
+    bytes(req, field)?
+        .try_into()
+        .map_err(|_| anyhow!("bad frame"))
+}
+
+struct Binding<'a, 'b> {
+    provider: &'a Provider<'b>,
+    group: MlsGroup,
+    local: SignatureKeyPair,
+    peer: Vec<u8>,
+}
+
+impl Binding<'_, '_> {
+    fn transcript(
+        &self,
+        initiator: bool,
+        response: bool,
+        hello: &Nonce,
+        nonce: &Nonce,
+    ) -> Result<Vec<u8>> {
+        let local = self.local.public();
+        let peer = self.peer.as_slice();
+        let (first, second) = if initiator {
+            (local, peer)
+        } else {
+            (peer, local)
+        };
+        let context = [&[u8::from(response)][..], first, second, hello, nonce].concat();
+        // OpenMLS scopes exported secrets to the group and current epoch.
+        let secret = self.group.export_secret(
+            self.provider.crypto(),
+            "SecureMesh nearby peer v1",
+            &context,
+            32,
+        )?;
+        Ok([DOMAIN, secret.as_slice()].concat())
+    }
+
+    fn sign(&self, payload: &[u8]) -> Result<Vec<u8>> {
+        self.local
+            .sign(payload)
+            .map_err(|_| anyhow!("nearby proof failed"))
+    }
+
+    fn verify(&self, payload: &[u8], signature: &[u8]) -> Result<()> {
+        self.provider.crypto().verify_signature(
+            SignatureScheme::ED25519,
+            payload,
+            &self.peer,
+            signature,
+        )?;
+        Ok(())
+    }
+}
+
+impl Session {
+    pub(super) fn cancel(&mut self) {
+        self.0 = None;
+    }
+
+    fn pending(&self, group: &str, epoch: u64) -> Result<&Pending> {
+        let attempt = self.0.as_ref().context("no nearby exchange")?;
+        ensure!(
+            attempt.started.elapsed() < LIFETIME
+                && attempt.group == group
+                && attempt.epoch == epoch,
+            "stale nearby exchange"
+        );
+        Ok(&attempt.pending)
+    }
+
+    pub(super) fn exchange(&mut self, db: &Connection, req: &Value) -> Result<Value> {
+        let provider = Provider {
+            crypto: RustCrypto::default(),
+            storage: SqliteStorageProvider::new(db),
+        };
+        let gid = s(req, "group")?;
+        let group = load_group(&provider, gid)?;
+        ensure!(
+            group.is_active()
+                && group.pending_commit().is_none()
+                && group.pending_proposals().next().is_none()
+                && !roster::reserved(db, gid)?
+                && roster::pending_removal_notice(db, gid)?.is_none(),
+            "membership changing"
+        );
+        check_group(db, &group)?;
+        let mut members = roster::members(&group)?;
+        ensure!(members.len() == 2, "two devices required");
+        let identity = meta(db, "identity")?;
+        let own = members.remove(&identity).context("local identity absent")?;
+        let (peer_id, peer) = members.into_iter().next().context("peer absent")?;
+        // A two-leaf group alone need not represent the user's verified DM.
+        let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+        let chat = &profile["verifiedChats"][gid];
+        ensure!(
+            profile["deviceId"].as_str() == Some(identity.as_str())
+                && chat["device"].as_str() == Some(peer_id.as_str())
+                && bytes(chat, "key")? == peer,
+            "verified conversation required"
+        );
+        ensure!(
+            own.len() == 32
+                && peer.len() == 32
+                && own != peer
+                && own == B64.decode(meta(db, "public")?)?,
+            "ambiguous membership"
+        );
+        let local = SignatureKeyPair::read(provider.storage(), &own, SignatureScheme::ED25519)
+            .context("missing local signer")?;
+        let epoch = group.epoch().as_u64();
+        let binding = Binding {
+            provider: &provider,
+            group,
+            local,
+            peer,
+        };
+        let attempt = |pending| {
+            Some(Attempt {
+                started: Instant::now(),
+                group: gid.to_owned(),
+                epoch,
+                pending,
+            })
+        };
+        match s(req, "op")? {
+            "nearby_hello" => {
+                let hello = provider.rand().random_array()?;
+                self.0 = attempt(Pending::Listening(hello));
+                Ok(json!({"hello":B64.encode(hello)}))
+            }
+            "nearby_request" => {
+                let hello = frame(req, "hello")?;
+                let nonce = provider.rand().random_array()?;
+                let signature = binding.sign(&binding.transcript(true, false, &hello, &nonce)?)?;
+                self.0 = attempt(Pending::Waiting { hello, nonce });
+                Ok(json!({"request":B64.encode([nonce.as_slice(), &signature].concat())}))
+            }
+            "nearby_respond" => {
+                let Pending::Listening(hello) = self.pending(gid, epoch)? else {
+                    bail!("unexpected role")
+                };
+                let request = frame::<96>(req, "request")?;
+                let nonce = request[..32].try_into()?;
+                binding.verify(
+                    &binding.transcript(false, false, hello, &nonce)?,
+                    &request[32..],
+                )?;
+                let signature = binding.sign(&binding.transcript(false, true, hello, &nonce)?)?;
+                self.cancel();
+                Ok(json!({"response":B64.encode(signature)}))
+            }
+            "nearby_verify" => {
+                let Pending::Waiting { hello, nonce } = self.pending(gid, epoch)? else {
+                    bail!("unexpected role")
+                };
+                binding.verify(
+                    &binding.transcript(true, true, hello, nonce)?,
+                    &frame::<64>(req, "response")?,
+                )?;
+                self.cancel();
+                Ok(json!({"verified":true}))
+            }
+            _ => bail!("unknown nearby operation"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monotonic_deadline_and_epoch_bound_each_attempt() {
+        let mut attempt = Session(Some(Attempt {
+            started: Instant::now(),
+            group: "local".into(),
+            epoch: 2,
+            pending: Pending::Listening([0; 32]),
+        }));
+        assert!(attempt.pending("local", 2).is_ok());
+        assert!(attempt.pending("local", 3).is_err());
+        assert!(attempt.pending("another", 2).is_err());
+        attempt.0.as_mut().unwrap().started -= LIFETIME;
+        assert!(attempt.pending("local", 2).is_err());
+    }
+}
