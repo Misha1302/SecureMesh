@@ -18,6 +18,10 @@ Evaluate the upstream hybrid provider in an isolated two-client trial. Compare e
 
 RFC 9420 specifies MLS. FIPS 203 and FIPS 204 specify primitives. Consult the IETF draft and suite registry for wire-level interoperability before adopting a profile. [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html) · [IETF MLS PQ suites](https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites/) · [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) · [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204)
 
+### Wire identifiers checked on 4 December 2026
+
+The pinned `openmls_traits 0.7.0-rc.1` assigns 0x004e and 0x0052 to the two hybrid suites measured here. Revision 08 of the IETF proposal, dated 18 November 2026, requests 0x0011 for the AES-256-GCM/Ed25519 variant and 0x0020 for the ChaCha20-Poly1305/ML-DSA-44 variant with ML-KEM-768/X25519. The IANA MLS registry consulted for this review lists neither measured identifier. The lab peers used the same pinned provider. Leave both suites disabled for product negotiation. Requalify the upstream wire format, HPKE identifiers, signatures, test vectors and an independent implementation before any migration. Rewriting just the two suite bytes would invalidate signed protocol inputs. [Draft revision 08, IANA considerations](https://www.ietf.org/archive/id/draft-ietf-mls-pq-ciphersuites-08.txt) · [IANA MLS cipher suites](https://www.iana.org/assignments/mls/mls.xhtml#mls-cipher-suites)
+
 ## Trial outcome on 4 December
 
 Keep the deployed suite policy classical. The test binary at `5a97730` decrypted all 400 scheduled application frames in each of 18 runs. At one 128-byte text per second in each direction the GPRS wire trial exceeded the 15-second target for suite 82 on every seed. Its frame alone occupies 2650 bytes. Suite 78 used 294 bytes and met the wire-level target on all three seeds. Product-stack latency, mobile resource use, migration and interoperability remain open. [Raw traces and trial limits](../../reports/evidence/pq-link-20261204/README.md)
