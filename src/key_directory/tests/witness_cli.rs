@@ -198,6 +198,20 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         "obs1",
         "obs2",
     ];
+    let bundle = |pin, last| {
+        cli(
+            at,
+            &["bundle-observations", "cfg", pin, "obs0", "obs1", last],
+            &[],
+        )
+    };
+    let encoded = bundle("next", "obs2")?;
+    assert!(encoded.status.success());
+    assert_eq!(encoded.stdout.len(), 340);
+    assert_eq!(encoded.stdout[0], 3);
+    for failure in [bundle("old", "obs2")?, bundle("next", "obs1")?] {
+        assert!(!failure.status.success() && failure.stdout.is_empty());
+    }
     let receipt = cli(at, &accept, pw.as_bytes())?;
     assert!(receipt.status.success());
     let checked = cli(at, &check, pw.as_bytes())?;

@@ -34,6 +34,7 @@ class MeshTransport {
     required this.http,
     required this.https,
     this.guardedHttps,
+    this.refreshDirectory,
     Duration? timeout,
     Duration? upgradeTimeout,
     this.probeDelay = const Duration(seconds: 30),
@@ -49,6 +50,7 @@ class MeshTransport {
   final String device;
   final String Function() token;
   final HttpClient http;
+  final Future<bool> Function(HttpClient, Uri)? refreshDirectory;
   final HttpsRequest https;
   final Future<dynamic> Function(
     String route,
@@ -428,7 +430,7 @@ class MeshTransport {
     Future<void> Function()? beforeWrite,
     WriteGuard? guard,
   }) async {
-    final result = await _perform(
+    Future<dynamic> attempt() => _perform(
       wire.Frame(
         kind: wire.FrameKind.SEND_ENCRYPTED,
         encrypted: wire.EncryptedEnvelope(
@@ -465,6 +467,20 @@ class MeshTransport {
         'ciphertext': message['ciphertext'],
       },
     );
+    dynamic result;
+    try {
+      result = await attempt();
+    } on StateError catch (error) {
+      final refresh = refreshDirectory;
+      if (error.message != 'DIRECTORY_HANDOFF_REQUIRED' ||
+          guard == null ||
+          refresh == null ||
+          !await refresh(http, endpoint) ||
+          _closed) {
+        rethrow;
+      }
+      result = await attempt();
+    }
     if (result is! Map<String, dynamic> ||
         result['durable'] != true ||
         result['serverSequence'] is! int ||

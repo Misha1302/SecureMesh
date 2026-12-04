@@ -602,6 +602,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         },
       );
       transport = MeshTransport(
+        refreshDirectory: directoryHandoff?.refreshAfterDenial,
         endpoint: Uri.parse(profile!['endpoint'] as String),
         device: profile!['deviceId'] as String,
         token: () => profile!['accessToken'] as String,

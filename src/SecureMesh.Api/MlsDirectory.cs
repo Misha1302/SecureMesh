@@ -15,6 +15,30 @@ public static class MlsDirectory
     public static void MapMlsDirectory(this WebApplication app)
     {
         app.MapContactBlocks();
+        // This public bundle contains only signatures produced by independent
+        // witnesses. Clients authenticate the quorum against their local pins.
+        app.MapGet("/v1/directory/witness-observations", async (IConfiguration config, CancellationToken ct) =>
+        {
+            var path = config["DirectoryWitnessBundle"];
+            if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path))
+                throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+            try
+            {
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                var length = input.Length;
+                if (length is not (340 or 453))
+                    throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+                var bytes = new byte[(int)length];
+                await input.ReadExactlyAsync(bytes, ct);
+                if (bytes[0] != (length - 1) / 113 || input.ReadByte() != -1)
+                    throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+                return Results.Ok(new { observations = Convert.ToBase64String(bytes) });
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+            }
+        });
         app.MapPost("/v1/chat-requests",async(ChatRequestInput input,HttpContext ctx,NpgsqlDataSource db)=>
         {
             var actor=await Sql.Authenticate(ctx,db);

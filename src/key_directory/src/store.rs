@@ -177,6 +177,15 @@ impl Store {
         Self::read_enrolled_policy(&self.db, &self.owner, self.vrf_key)
     }
 
+    fn enrolled_identity_on(db: &Connection) -> Result<(String, [u8; 32])> {
+        Ok(db.query_row(
+            "SELECT c.owner,c.vrf FROM kt_checkpoint c JOIN app_meta a ON a.key='identity'
+             AND a.value=c.owner WHERE c.slot=1 AND c.schema_version=2",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    }
+
     fn read_enrolled_policy(db: &Connection, owner: &str, vrf: [u8; 32]) -> Result<Policy> {
         let (directory, keys, pin) = db
             .query_row(

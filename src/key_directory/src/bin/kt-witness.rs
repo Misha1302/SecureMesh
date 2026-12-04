@@ -8,7 +8,7 @@ use securemesh_key_directory::{
 use std::{
     env,
     fs::File,
-    io::{self, IsTerminal, Read},
+    io::{self, IsTerminal, Read, Write},
     path::Path,
 };
 use zeroize::Zeroizing;
@@ -173,6 +173,9 @@ async fn main() -> Result<()> {
                 hex::encode(observation.signature())
             );
         }
+        [op, cfg, head, files @ ..] if op == "bundle-observations" => {
+            io::stdout().lock().write_all(&config(cfg)?.0.bundle_current(checkpoint(head)?, &observations(files)?)?)?;
+        }
         [op, cfg, profile, owner, files @ ..] if op == "accept-freshness" => {
             let (policy, vrf) = config(cfg)?;
             let evidence = observations(files)?;
@@ -184,7 +187,7 @@ async fn main() -> Result<()> {
             let store = open_store(profile, owner, vrf)?;
             print_receipt(store.current_checkpoint_freshness(&policy)?);
         }
-        _ => bail!("usage: kt-witness provision CONFIG LEDGER SLOT PIN | vote CONFIG LEDGER SLOT PREVIOUS NEXT PROOF | enroll CONFIG PROFILE OWNER PIN | advance CONFIG PROFILE OWNER PREVIOUS NEXT PROOF VOTE1 VOTE2 VOTE3 [VOTE4] | observe CONFIG LEDGER SLOT | accept-freshness CONFIG PROFILE OWNER OBS1 OBS2 OBS3 [OBS4] | check-freshness CONFIG PROFILE OWNER"),
+        _ => bail!("usage: kt-witness provision CONFIG LEDGER SLOT PIN | vote CONFIG LEDGER SLOT PREVIOUS NEXT PROOF | enroll CONFIG PROFILE OWNER PIN | advance CONFIG PROFILE OWNER PREVIOUS NEXT PROOF VOTE1 VOTE2 VOTE3 [VOTE4] | observe CONFIG LEDGER SLOT | bundle-observations CONFIG PIN OBS1 OBS2 OBS3 [OBS4] | accept-freshness CONFIG PROFILE OWNER OBS1 OBS2 OBS3 [OBS4] | check-freshness CONFIG PROFILE OWNER"),
     }
     Ok(())
 }

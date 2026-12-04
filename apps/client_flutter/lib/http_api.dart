@@ -13,6 +13,7 @@ Future<dynamic> meshHttp(
   String? method,
   String? token,
   String? notFoundCode,
+  int maxResponseBytes = 262144,
   Future<void> Function()? beforeWrite,
   WriteGuard? guard,
 }) async {
@@ -47,7 +48,7 @@ Future<dynamic> meshHttp(
     }
     final bytes = <int>[];
     await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-      if (bytes.length + chunk.length > 262144) {
+      if (bytes.length + chunk.length > maxResponseBytes) {
         throw ApiFailure(502, 'RESPONSE_TOO_LARGE');
       }
       bytes.addAll(chunk);

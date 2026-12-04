@@ -76,26 +76,44 @@ impl Store {
         observations: &[Observation],
         now: Option<u64>,
     ) -> Result<FreshnessReceipt> {
-        ensure!(policy.matches_vrf(&self.vrf_key), "directory VRF mismatch");
-        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        Self::accept_freshness_on(
+            &self.db,
+            &self.owner,
+            &self.vrf_key,
+            policy,
+            observations,
+            now,
+        )
+    }
+
+    fn accept_freshness_on(
+        db: &Connection,
+        owner: &str,
+        vrf: &[u8; 32],
+        policy: &Policy,
+        observations: &[Observation],
+        now: Option<u64>,
+    ) -> Result<FreshnessReceipt> {
+        ensure!(policy.matches_vrf(vrf), "directory VRF mismatch");
+        let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
         let now = match now {
             Some(now) => now,
             None => unix_time_seconds()?,
         };
-        let (clock_ok, effective_now) =
-            Self::persist_clock_floor(&tx, &self.owner, &self.vrf_key, now)?;
+        let (clock_ok, effective_now) = Self::persist_clock_floor(&tx, owner, vrf, now)?;
         if !clock_ok {
             tx.commit()?;
             anyhow::bail!("local clock moved backward");
         }
-        let checkpoint =
-            match check_policy(&tx, Some(policy.fingerprint())).and_then(|_| self.checkpoint()) {
-                Ok(checkpoint) => checkpoint,
-                Err(error) => {
-                    tx.commit()?;
-                    return Err(error);
-                }
-            };
+        let checkpoint = match check_policy(&tx, Some(policy.fingerprint()))
+            .and_then(|_| Self::checkpoint_on(&tx, owner, vrf))
+        {
+            Ok(checkpoint) => checkpoint,
+            Err(error) => {
+                tx.commit()?;
+                return Err(error);
+            }
+        };
         // Check future skew against actual wall time, then age against the durable
         // high-water so a small tolerated rollback cannot revive old evidence.
         let receipt = match policy
@@ -131,7 +149,7 @@ impl Store {
             .query_row(
                 "SELECT epoch,root,policy,observed_at,valid_until,local_time
                  FROM kt_checkpoint_freshness WHERE owner=? AND vrf=?",
-                params![self.owner, self.vrf_key],
+                params![owner, vrf],
                 |row| {
                     Ok((
                         row.get(0)?,
@@ -196,8 +214,8 @@ impl Store {
              root=excluded.root,observed_at=excluded.observed_at,valid_until=excluded.valid_until,
              local_time=excluded.local_time,observations=excluded.observations",
             params![
-                self.owner,
-                self.vrf_key,
+                owner,
+                vrf,
                 policy.fingerprint(),
                 i64::try_from(checkpoint.epoch)?,
                 checkpoint.root,
@@ -209,6 +227,26 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(receipt)
+    }
+
+    /// Reuse the unlocked profile and its enrolled policy for a same-head refresh.
+    /// No server-provided pin, policy or clock participates in this decision.
+    pub(crate) fn attached_freshness(token: &str, wire: Option<&[u8]>) -> Result<bool> {
+        securemesh_crypto::api::with_directory_profile(token, |db| {
+            let (owner, vrf) = Self::enrolled_identity_on(db)?;
+            let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
+            if let Some(raw) = wire {
+                let observations = Observation::decode_set(raw)?;
+                Self::accept_freshness_on(db, &owner, &vrf, &policy, &observations, None)?;
+            } else {
+                let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+                let result =
+                    Self::current_freshness_on(&tx, &owner, &vrf, &policy, unix_time_seconds()?);
+                tx.commit()?;
+                return Ok(result.is_ok());
+            }
+            Ok(true)
+        })
     }
 
     /// Recheck the stored signed observations against the current pin and local clock.

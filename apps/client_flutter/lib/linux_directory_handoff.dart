@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import 'http_api.dart';
+
 final class _Buffer extends Struct {
   external Pointer<Uint8> data;
   @UintPtr()
@@ -17,6 +19,7 @@ typedef _Run = Int32 Function(
   _Buffer,
   Pointer<NativeFunction<_Write>>,
 );
+typedef _Freshness = Int32 Function(_Buffer, _Buffer);
 typedef _Attached = Int32 Function(_Buffer);
 typedef _Dispatch = int Function(
   _Buffer,
@@ -27,16 +30,18 @@ typedef _Dispatch = int Function(
 /// A capability to one unlocked native connection. Holds no independent copy
 /// of the SQLCipher key and never opens a database by path.
 final class LinuxDirectoryHandoff {
-  LinuxDirectoryHandoff._(this._token, this._run);
+  LinuxDirectoryHandoff._(this._token, this._run, this._freshness);
 
   final Uint8List _token;
   final _Dispatch _run;
+  final int Function(_Buffer, _Buffer) _freshness;
+  Future<bool>? _refreshing;
   bool _writing = false, _closing = false;
 
   static _Buffer _bytes(Arena arena, Uint8List bytes) {
     final buffer = arena<_Buffer>().ref;
     buffer.length = bytes.length;
-    buffer.data = arena<Uint8>(bytes.length);
+    buffer.data = arena<Uint8>(bytes.isEmpty ? 1 : bytes.length);
     buffer.data.asTypedList(bytes.length).setAll(0, bytes);
     return buffer;
   }
@@ -56,14 +61,50 @@ final class LinuxDirectoryHandoff {
       final attached = library.lookupFunction<_Attached, int Function(_Buffer)>(
         'securemesh_kt_attached_v1',
       );
+      final freshness = library
+          .lookupFunction<_Freshness, int Function(_Buffer, _Buffer)>(
+            'securemesh_kt_freshness_v1',
+          );
       final bytes = utf8.encode(token);
       return using(
         (arena) => attached(_bytes(arena, bytes)) == 1
-            ? LinuxDirectoryHandoff._(bytes, run)
+            ? LinuxDirectoryHandoff._(bytes, run, freshness)
             : null,
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Called only after a concrete handoff was denied. Preserve the denial for
+  /// all other policy failures. The new attempt runs the complete guard again.
+  Future<bool> refreshAfterDenial(HttpClient http, Uri endpoint) {
+    return _refreshing ??= _refresh(
+      http,
+      endpoint,
+    ).whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool> _refresh(HttpClient http, Uri endpoint) async {
+    int check(Uint8List bundle) => _closing
+        ? -1
+        : using(
+            (arena) => _freshness(_bytes(arena, _token), _bytes(arena, bundle)),
+          );
+    // A locked or unavailable profile has no reason to contact the server.
+    if (check(Uint8List(0)) != 0) return false;
+    try {
+      final result = await meshHttp(
+        http,
+        endpoint,
+        '/v1/directory/witness-observations',
+        maxResponseBytes: 1024,
+      );
+      if (result is! Map || result['observations'] is! String) return false;
+      final bundle = base64Decode(result['observations'] as String);
+      return bundle.isNotEmpty && bundle.length <= 453 && check(bundle) == 1;
+    } catch (_) {
+      return false;
     }
   }
 

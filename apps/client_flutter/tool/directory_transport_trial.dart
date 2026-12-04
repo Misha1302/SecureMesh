@@ -54,8 +54,26 @@ Future<void> main(List<String> args) async {
 
   final socketWrites = <String>[], httpWrites = <String>[];
   final clients = <WebSocket>[];
+  final fresh = File('${fixtureDir.path}/fresh.bundle').readAsBytesSync();
+  final stale = File('${fixtureDir.path}/stale.bundle').readAsBytesSync();
+  final damaged = fresh.toList();
+  damaged[damaged.length - 1] ^= 1;
+  int refreshes = 0;
   server.listen((request) async {
-    if (WebSocketTransformer.isUpgradeRequest(request)) {
+    if (request.uri.path == '/v1/directory/witness-observations') {
+      if (request.headers.value(HttpHeaders.authorizationHeader) != null) {
+        throw StateError('Public witness endpoint received credentials');
+      }
+      final bundle = switch (++refreshes) {
+        1 => damaged,
+        2 => stale,
+        _ => fresh,
+      };
+      request.response.write(
+        jsonEncode({'observations': base64Encode(bundle)}),
+      );
+      await request.response.close();
+    } else if (WebSocketTransformer.isUpgradeRequest(request)) {
       final socket = await WebSocketTransformer.upgrade(request);
       clients.add(socket);
       await for (final data in socket) {
@@ -86,6 +104,7 @@ Future<void> main(List<String> args) async {
     }
   });
   final transport = MeshTransport(
+    refreshDirectory: handle.refreshAfterDenial,
     endpoint: endpoint,
     device: fixture['owner'] as String,
     http: http,
@@ -113,13 +132,16 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    await expectDenied((write) => verify(wrong, write));
+    await expectDenied((write) => verify(attempt, write));
+    await expectDenied((write) => verify(attempt, write));
     if (socketWrites.isNotEmpty) throw StateError('Rejected WSS body escaped');
     var handoffs = 0;
-    await expectDenied(
-      (write) => verify(++handoffs == 1 ? attempt : wrong, write),
-    );
-    if (handoffs != 2 ||
+    await expectDenied((write) {
+      handoffs++;
+      verify(verificationMicros.isEmpty ? attempt : wrong, write);
+    });
+    if (refreshes != 3 ||
+        handoffs != 3 ||
         socketWrites.single != attempt['ciphertext'] ||
         httpWrites.isNotEmpty) {
       throw StateError('Fallback reused WSS authorization');
@@ -140,10 +162,15 @@ Future<void> main(List<String> args) async {
     }
     await native.execute(request: '{"op":"lock"}');
     await expectDenied((write) => verify(attempt, write));
-    if (httpWrites.length != 1) {
+    if (httpWrites.length != 1 || refreshes != 3) {
       throw StateError('Locked store authorized a retry');
     }
-    stdout.writeln('Accepted handoff checks (microseconds): $verificationMicros');
+    stdout.writeln(
+      'PASS: rejected damaged and expired witness bundles, automatically refreshed pinned quorum before write',
+    );
+    stdout.writeln(
+      'Accepted handoff checks (microseconds): $verificationMicros',
+    );
     stdout.writeln(
       'PASS: rejected WSS, verified WSS write, lost ACK, rejected HTTPS retry, verified HTTPS write',
     );

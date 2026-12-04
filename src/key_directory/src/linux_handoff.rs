@@ -25,6 +25,25 @@ impl Buffer {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn securemesh_kt_freshness_v1(token: Buffer, bundle: Buffer) -> i32 {
+    catch_unwind(|| -> Result<bool> {
+        let wire = if bundle.len == 0 {
+            None
+        } else {
+            ensure!(
+                !bundle.data.is_null() && bundle.len <= 453,
+                "invalid witness bundle"
+            );
+            Some(std::slice::from_raw_parts(bundle.data, bundle.len))
+        };
+        Store::attached_freshness(token.text(36)?, wire)
+    })
+    .ok()
+    .and_then(Result::ok)
+    .map_or(-1, i32::from)
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn securemesh_kt_attached_v1(token: Buffer) -> i32 {
     catch_unwind(|| -> Result<()> {
         securemesh_crypto::api::with_directory_profile(token.text(36)?, |_| Ok(()))

@@ -546,6 +546,39 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
             rusqlite::params![dir.join("profile.db").to_str().unwrap(), PASSWORD],
         )?;
         copy.query_row("SELECT sqlcipher_export('trial')", [], |_| Ok(()))?;
+        // A previously valid, properly signed quorum has aged out while the
+        // ciphertext was queued. Only the exported test profile is aged.
+        use ed25519_dalek::Signer;
+        use securemesh_key_directory::witness::{Observation, MAX_CHECKPOINT_AGE_SECS};
+        let observed_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs()
+            - MAX_CHECKPOINT_AGE_SECS
+            - 20;
+        let old_statement = policy.observation_statement(head, observed_at);
+        let old: Vec<_> = (0..3u8)
+            .map(|slot| {
+                Observation::from_signature(
+                    slot,
+                    head,
+                    observed_at,
+                    keys[usize::from(slot)].sign(&old_statement).to_bytes(),
+                )
+            })
+            .collect();
+        let stale_bundle = Observation::encode_set(&old)?;
+        let fresh_bundle = Observation::encode_set(&observations)?;
+        copy.execute(
+            "UPDATE trial.kt_checkpoint_freshness SET observations=?,
+            observed_at=?,valid_until=?",
+            rusqlite::params![
+                stale_bundle,
+                i64::try_from(observed_at)?,
+                i64::try_from(observed_at + MAX_CHECKPOINT_AGE_SECS)?
+            ],
+        )?;
+        fs::write(dir.join("stale.bundle"), stale_bundle)?;
+        fs::write(dir.join("fresh.bundle"), fresh_bundle)?;
         copy.execute_batch("DETACH DATABASE trial")?;
         fs::write(
             dir.join("fixture.json"),

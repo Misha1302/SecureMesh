@@ -76,7 +76,7 @@ impl Observation {
         ))
     }
 
-    pub(crate) fn encode_set(observations: &[Self]) -> Result<Vec<u8>> {
+    pub fn encode_set(observations: &[Self]) -> Result<Vec<u8>> {
         ensure!(
             (3..=4).contains(&observations.len()),
             "invalid observation count"
@@ -227,6 +227,16 @@ impl Policy {
         bytes.extend_from_slice(&checkpoint.root);
         bytes.extend_from_slice(&observed_at.to_be_bytes());
         bytes
+    }
+
+    /// Prepare a bounded bundle for publication from independently signed public files.
+    pub fn bundle_current(
+        &self,
+        head: Checkpoint,
+        observations: &[Observation],
+    ) -> Result<Vec<u8>> {
+        self.verify_freshness_at(head, unix_time_seconds()?, observations)?;
+        Observation::encode_set(observations)
     }
 
     pub(crate) fn verify_freshness_at(

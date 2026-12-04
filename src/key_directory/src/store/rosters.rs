@@ -376,12 +376,7 @@ impl Store {
     ) -> Result<()> {
         let group = attempt["group"].as_str().context("missing conversation")?;
         let message = attempt["id"].as_str().context("missing message")?;
-        let (owner, vrf): (String, [u8; 32]) = db.query_row(
-            "SELECT c.owner,c.vrf FROM kt_checkpoint c JOIN app_meta a ON a.key='identity'
-             AND a.value=c.owner WHERE c.slot=1 AND c.schema_version=2",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let (owner, vrf) = Self::enrolled_identity_on(db)?;
         let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
         let proofs = Self::bound_proofs_on(db, &owner, vrf, group)?;
         let client = crate::Client::from_pin(vrf, proofs.checkpoint);
