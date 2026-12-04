@@ -7,3 +7,5 @@ The harness executed two SIGKILLs: after opening the legacy vault but before sto
 Flutter ClientApp host test: incorrect vault password refused enrollment; opt-in via the profile unlock screen, lock and restart, keyring reopen of the original account in Settings, removal and manual reopen succeeded.
 
 The test covers process failure on either side of the Secret Service commit. Mobile hardware invalidation, Windows secure storage, and a real desktop logout/login remain platform qualifications.
+
+At 0fc1958 a second process held the profile directory lock. Concurrent enrollment and removal were refused, the stored device binding survived, and killing the competing process released the lock. The Linux smoke and hosted unlock test both passed.
