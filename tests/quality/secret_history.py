@@ -9,10 +9,10 @@ import subprocess
 import tempfile
 
 VERSION = "8.30.1"
-REVIEWED_THROUGH = "bd04a37894733afd513e1ead6b9977582cdf429a"
-# Reviewed through bd04a37. Scope and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
-REVIEWED_COUNT = 372
-REVIEWED_FINGERPRINTS_SHA256 = "5ffe21849abb6ce8bd8411895adb78d89d2c17d7b59a0c3e14a8899f49f1ebb2"
+MERGE_NORMALIZATION_BASE = "bd04a37894733afd513e1ead6b9977582cdf429a"
+# Fingerprints reviewed through 9193c7a. Scope and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
+REVIEWED_COUNT = 373
+REVIEWED_FINGERPRINTS_SHA256 = "3a5714990fae199f251c8bdbc437470793401fed394dc28b1c49a7500f170b20"
 
 
 def git(repo, *args):
@@ -159,7 +159,7 @@ def main():
         findings = scan(program, repo, config, ignore, private / "candidate.json")
         historical = historical_findings(repo, findings, *args.pr_merge_parents) if args.pr_merge_parents else findings
         head = git(repo, "rev-parse", "HEAD")
-        merges = unchanged_tree_merges(repo, REVIEWED_THROUGH, head if args.pr_merge_parents else None)
+        merges = unchanged_tree_merges(repo, MERGE_NORMALIZATION_BASE, head if args.pr_merge_parents else None)
         reviewed = without_merge_copies(repo, historical, merges)
         fingerprints = sorted(row["Fingerprint"] for row in reviewed)
         digest = sha256("\n".join(fingerprints).encode()).hexdigest()
