@@ -1,3 +1,4 @@
+import { accountUsername } from "./account.js";
 import { normalizeSelectedPhoto, outgoingPhotoLimit, photoHeader } from "./private-image.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -324,9 +325,8 @@ export function createMessenger(ctx) {
   }
 
   async function invite(input) {
-    const handle = input.replace(/^ +| +$/g, "").replace(/^@/, "");
-    requireValue(handle.length >= 3 && handle.length <= 32 && !/[^A-Za-z0-9_]/.test(handle), "username", "Use 3–32 lowercase letters, numbers or underscores");
-    const username = handle.toLowerCase();
+    const username = accountUsername(input, true);
+    requireValue(username, "username", "Use 3–32 Latin letters, numbers or underscores");
     let row;
     await ctx.update((draft) => {
       const data = transport(draft);
