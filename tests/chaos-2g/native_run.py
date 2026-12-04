@@ -19,6 +19,8 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from trial_network import bind_trial_api
+
 ROOT=Path(__file__).resolve().parents[2]
 
 COMPOSE=['docker','compose','-f','docker-compose.yml','-f','compose.chaos.yml']
@@ -259,7 +261,8 @@ def main():
     suite_lock = (ROOT / '.local/netem-suite.lock').open('w')
     try:fcntl.flock(suite_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:raise RuntimeError('SECUREMESH_NETEM_SUITE_ALREADY_RUNNING') from None
-    d.BASE='https://127.0.0.1:5090';os.environ['SECUREMESH_TEST_URLS']='https://127.0.0.1:5090;https://10.239.238.1:5090'
+    d.BASE='https://127.0.0.1:5090'
+    bind_trial_api(docker)
     try:
         docker('up','-d','netem-a','netem-b')
         for seed in map(int,args.seeds.split(',')):

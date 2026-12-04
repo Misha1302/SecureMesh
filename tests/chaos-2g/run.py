@@ -22,6 +22,8 @@ from delivery import Device,Server,account,request,wire,TLS,_VarintBytes,_Decode
 from process_spike import PersistentDevice
 from websockets.asyncio.client import connect
 
+from trial_network import bind_trial_api
+
 COMPOSE=['docker','compose','-f','docker-compose.yml','-f','compose.chaos.yml']
 def docker(*args): return subprocess.run(COMPOSE+list(args),cwd=ROOT,text=True,capture_output=True,check=True).stdout
 
@@ -152,7 +154,7 @@ def main():
     except BlockingIOError:raise RuntimeError('SECUREMESH_NETEM_SUITE_ALREADY_RUNNING') from None
     parser=argparse.ArgumentParser(); parser.add_argument('--profile',choices=['gprs','severe'],required=True); parser.add_argument('--seeds',default='7,19,41'); parser.add_argument('--count',type=int,default=200)
     args=parser.parse_args()
-    os.environ['SECUREMESH_TEST_URLS']='https://127.0.0.1:5090;https://10.239.238.1:5090'
+    bind_trial_api(docker)
     output=ROOT/'reports/evidence'
     try:
         docker('up','-d','netem-a','netem-b')
