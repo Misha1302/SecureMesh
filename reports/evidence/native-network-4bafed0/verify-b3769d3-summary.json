@@ -1,0 +1,395 @@
+{
+  "source_commit": "b3769d3a57e0a6281173fe1f7edf8a0fb08a7db9",
+  "command": "make verify",
+  "started_utc": "2026-12-04T17:08:29.320411+00:00",
+  "finished_utc": "2026-12-04T17:38:04.935708+00:00",
+  "exit": 2,
+  "log": ".local/verify-b3769d3.log",
+  "log_sha256": "b739580a4fe4c7385761c7dfa909665b86e0836a961ae5cc13632a3ee694ab2f",
+  "groups": [
+    {
+      "group": "bundle",
+      "exit": 0,
+      "receipt": "reports/evidence/bundle.txt",
+      "sha256": "3b7567e9310bfa89438de56be45aef506bd0240a8d86d66a26317d78547d2973"
+    },
+    {
+      "group": "requirements-inventory",
+      "exit": 0,
+      "receipt": "reports/evidence/requirements-inventory.txt",
+      "sha256": "0d04b545e2a37ef92c9fd1c732ca61ca9ae394c16f4fe40807b8f80c2ffdbe0f"
+    },
+    {
+      "group": "p0-inventory",
+      "exit": 0,
+      "receipt": "reports/evidence/p0-inventory.txt",
+      "sha256": "500fa7ec3beffbeff816201f423369524c83185b22d8f0b51a8a48fd30515a8f"
+    },
+    {
+      "group": "p0-inventory-tests",
+      "exit": 0,
+      "receipt": "reports/evidence/p0-inventory-tests.txt",
+      "sha256": "bf93466b34bfb0d6160e653dc4cc663dc6eff0ecc7f79d7869d3226a747b80ee"
+    },
+    {
+      "group": "nuget-audit",
+      "exit": 0,
+      "receipt": "reports/evidence/nuget-audit.txt",
+      "sha256": "2bdc51fac257473407d37676f1c06308926345f55839c8a0a7d8a66382de5382"
+    },
+    {
+      "group": "build",
+      "exit": 0,
+      "receipt": "reports/evidence/build.txt",
+      "sha256": "ca37201f6325460f403baac7d8601a67f18ba63168608cb7f811d0c4a6aca79f"
+    },
+    {
+      "group": "crypto-build",
+      "exit": 0,
+      "receipt": "reports/evidence/crypto-build.txt",
+      "sha256": "f4618703f0199f93fe9c75681b82b60949c30c1324bac55746ee537832c57a2f"
+    },
+    {
+      "group": "native-crypto-tests",
+      "exit": 0,
+      "receipt": "reports/evidence/native-crypto-tests.txt",
+      "sha256": "6b690a8b29c12a8a10bfb9926a098fa0a48ed3d7da0863f670f144ade06a8359"
+    },
+    {
+      "group": "key-directory-proofs",
+      "exit": 0,
+      "receipt": "reports/evidence/key-directory-proofs.txt",
+      "sha256": "cd164d6f0d8320af601914c6a7f5e09042b984ed3baa401c7ff8a35207206550"
+    },
+    {
+      "group": "reordered-delivery",
+      "exit": 0,
+      "receipt": "reports/evidence/reordered-delivery.txt",
+      "sha256": "fbaef871aca0a86a454041ce30fa675f83b59f9d3032c1965b29c88ddbfeb4d0"
+    },
+    {
+      "group": "profile-wal-recovery",
+      "exit": 0,
+      "receipt": "reports/evidence/profile-wal-recovery.txt",
+      "sha256": "6012e1fca65eb2a709e8119205115cc7191d1fe4bedbd0eccb8c161c26ad2cd3"
+    },
+    {
+      "group": "profile-release-gate",
+      "exit": 0,
+      "receipt": "reports/evidence/profile-release-gate.txt",
+      "sha256": "ba892d4f5db0aaeee134e3179e88b3492f965ea51540d92a92a31643379bd4ba"
+    },
+    {
+      "group": "crypto",
+      "exit": 0,
+      "receipt": "reports/evidence/crypto.txt",
+      "sha256": "69a6c3c390555ae8a4915343e79cf98589cd8a19ec91e0166a54d459ec541466"
+    },
+    {
+      "group": "device-roster",
+      "exit": 0,
+      "receipt": "reports/evidence/device-roster.txt",
+      "sha256": "ed5fb3a5298d71795886c8a0b225d474b09be6bff63ec0a4b0eef1bc4edef676"
+    },
+    {
+      "group": "smoke",
+      "exit": 0,
+      "receipt": "reports/evidence/smoke.txt",
+      "sha256": "ac43f315437f396dcc7607ef4f02be9bf3a89033fe39240e7a525172e0692fcf"
+    },
+    {
+      "group": "delivery",
+      "exit": 0,
+      "receipt": "reports/evidence/delivery.txt",
+      "sha256": "143e32e4153e46eb4a212159f541618388eacaa914c7c604209916b833027dfa"
+    },
+    {
+      "group": "envelope-budget",
+      "exit": 0,
+      "receipt": "reports/evidence/envelope-budget.txt",
+      "sha256": "583de7f38d612a582bfd8b0a5cc63fe735da3b6a12de8083af2ec9c193ed1263"
+    },
+    {
+      "group": "credential-versions",
+      "exit": 0,
+      "receipt": "reports/evidence/credential-versions.txt",
+      "sha256": "61b07614bdea029bad2451283a65236390bca28d7ebb0f884474edcec49d4b8c"
+    },
+    {
+      "group": "account-usernames",
+      "exit": 0,
+      "receipt": "reports/evidence/account-usernames.txt",
+      "sha256": "19b437c207ffd1e70caf5156fda95bf597924c20119f3990f9e15d4c0e2b5b25"
+    },
+    {
+      "group": "session-inactivity",
+      "exit": 0,
+      "receipt": "reports/evidence/session-inactivity.txt",
+      "sha256": "67470e82a77aeda5f2322e4e9d520a0a8713821aba72c1fdd51bf687ce650a00"
+    },
+    {
+      "group": "epochs",
+      "exit": 0,
+      "receipt": "reports/evidence/epochs.txt",
+      "sha256": "c8497e4101ae0b33f63b7e6bebd304d713a7ebf550eb72e278c61caf760e0d58"
+    },
+    {
+      "group": "device-enrollment",
+      "exit": 0,
+      "receipt": "reports/evidence/device-enrollment.txt",
+      "sha256": "30907de6bd6720cabb422349b9ac920df209184cc8aebc11cec1129cd670fa3d"
+    },
+    {
+      "group": "linked-device",
+      "exit": 0,
+      "receipt": "reports/evidence/linked-device.txt",
+      "sha256": "d9da9d82551c9272db89ca6c42a74e27c7004f7f3c580a691fcc23a601e6ead3"
+    },
+    {
+      "group": "enrollment-quota",
+      "exit": 0,
+      "receipt": "reports/evidence/enrollment-quota.txt",
+      "sha256": "2000533be12d55122184711ec2a317f0fe6597748268f51b2db66f3f1e04c9a4"
+    },
+    {
+      "group": "migrations",
+      "exit": 0,
+      "receipt": "reports/evidence/migrations.txt",
+      "sha256": "62952c69f4a3639976dce32ed7ae4fa73bc6bf7df4d0fda8d5d2cf774f96ea75"
+    },
+    {
+      "group": "account-removal",
+      "exit": 0,
+      "receipt": "reports/evidence/account-removal.txt",
+      "sha256": "447ee91641a0d060fe28991756d279b35fcc710c554c3da9d923cbc199777e86"
+    },
+    {
+      "group": "conversation-message-blocks",
+      "exit": 0,
+      "receipt": "reports/evidence/conversation-message-blocks.txt",
+      "sha256": "e18a621b7130b6f30174487190bec61ebf76386f071b0692c5375943bff99eae"
+    },
+    {
+      "group": "private-blobs",
+      "exit": 0,
+      "receipt": "reports/evidence/private-blobs.txt",
+      "sha256": "05cf5e73e2f15b6bdb2cc525ad2a7ecc146044edd9cec686e242dc048818d96b"
+    },
+    {
+      "group": "verification-email-queue",
+      "exit": 0,
+      "receipt": "reports/evidence/verification-email-queue.txt",
+      "sha256": "5b98cfc3dddcb2556c897d843c1fccc9dac60554983cf4803883767d76f2803d"
+    },
+    {
+      "group": "account-recovery",
+      "exit": 0,
+      "receipt": "reports/evidence/account-recovery.txt",
+      "sha256": "82b5c5f641dee33d0e2698d3e6a7a07c083644401d265e2ab5e7949eb5716381"
+    },
+    {
+      "group": "session-delivery-order",
+      "exit": 0,
+      "receipt": "reports/evidence/session-delivery-order.txt",
+      "sha256": "9f66ee94f77b4def534a79347f6b384183a45da56c322d9d883b70345370fb05"
+    },
+    {
+      "group": "security-email",
+      "exit": 0,
+      "receipt": "reports/evidence/security-email.txt",
+      "sha256": "5e96f65cdbd49236249edb86bd865fd6a7357103bbfe8dee3f184d3c44a6aae4"
+    },
+    {
+      "group": "profile-text",
+      "exit": 0,
+      "receipt": "reports/evidence/profile-text.txt",
+      "sha256": "7608a1962e10ca4dabb30786f57b6a74369c91ed1c5986bea10c0d18b3e11ea7"
+    },
+    {
+      "group": "contact-blocks",
+      "exit": 0,
+      "receipt": "reports/evidence/contact-blocks.txt",
+      "sha256": "ca36982984993ea012f1901ee57dec89c576f3c527efb394d20e81fd0d5abd88"
+    },
+    {
+      "group": "mls-directory",
+      "exit": 0,
+      "receipt": "reports/evidence/mls-directory.txt",
+      "sha256": "8ac0a7d330a906d15a5feba29094a08d4a317139190cd7685420ff4db0854c06"
+    },
+    {
+      "group": "public-channels",
+      "exit": 0,
+      "receipt": "reports/evidence/public-channels.txt",
+      "sha256": "8bc9c53848c57516cf090bec8a0425c74c661fca94df1e75b4d69a86acfd07ff"
+    },
+    {
+      "group": "channel-comments",
+      "exit": 0,
+      "receipt": "reports/evidence/channel-comments.txt",
+      "sha256": "fe4d58c50cc5a93052314b8b39c14772f3dd86e8b11de8fd1146b1ecf13d4467"
+    },
+    {
+      "group": "restore-v2",
+      "exit": 0,
+      "receipt": "reports/evidence/restore-v2.txt",
+      "sha256": "df55e04f6407b065cf6eff4a81c354504268bcbf5c17527fec3aa8103eb0b718"
+    },
+    {
+      "group": "replacement-host-restore",
+      "exit": 0,
+      "receipt": "reports/evidence/replacement-host-restore.txt",
+      "sha256": "3cd7af459585d35d8cdc8f18d8e09d4160fdb6a2c1f9a0c930b94faf00e028d9"
+    },
+    {
+      "group": "secrets",
+      "exit": 0,
+      "receipt": "reports/evidence/secrets.txt",
+      "sha256": "57b5bd7f0a971ce78360e5d99f67ddfe55c5c20775710d82b78d74d439a663cd"
+    },
+    {
+      "group": "pub-osv",
+      "exit": 0,
+      "receipt": "reports/evidence/pub-osv.txt",
+      "sha256": "a02db96a3665e243ab50795252af11fa1fd1b0dba25aa72bd51fcd87b40b2c0d"
+    },
+    {
+      "group": "rust-format",
+      "exit": 0,
+      "receipt": "reports/evidence/rust-format.txt",
+      "sha256": "79ea32e2f2688520fbed51e3c77b615e799b8af46bfea39eeb65a8c07fe3cb7e"
+    },
+    {
+      "group": "rustsec-current",
+      "exit": 0,
+      "receipt": "reports/evidence/rustsec-current.txt",
+      "sha256": "554f010e172c9594f8b783177419d85de064b8e3e45aeffab01b37953a3efb74"
+    },
+    {
+      "group": "rustsec-browser",
+      "exit": 0,
+      "receipt": "reports/evidence/rustsec-browser.txt",
+      "sha256": "1797e438fc5f4aa399adf2febbd52416d6bb072a8ce26f3b185b04a846e2e8f3"
+    },
+    {
+      "group": "rustsec-directory",
+      "exit": 0,
+      "receipt": "reports/evidence/rustsec-directory.txt",
+      "sha256": "3b88a43b2f8c75600b3e5508647620304223fdb3b7b224aeb675864694570bd1"
+    },
+    {
+      "group": "linux-keyring-migration",
+      "exit": 0,
+      "receipt": "reports/evidence/linux-keyring-migration.txt",
+      "sha256": "0825f17124ed62132ccef064c9e49af6c976bbdae26b2db65e151b56fbfaef99"
+    },
+    {
+      "group": "native-peer-revocation",
+      "exit": 0,
+      "receipt": "reports/evidence/native-peer-revocation.txt",
+      "sha256": "a3aa5fc648603c5fb369dc0816c5e0f62c78c759d041da9c5c378de8aef782a6"
+    },
+    {
+      "group": "native-linked-history",
+      "exit": 0,
+      "receipt": "reports/evidence/native-linked-history.txt",
+      "sha256": "3b8bcabe73e00893f766e1d0bb3b60a43876cbe960d4a9b992308e27e720c14a"
+    },
+    {
+      "group": "native-account-recovery",
+      "exit": 0,
+      "receipt": "reports/evidence/native-account-recovery.txt",
+      "sha256": "4564ae4a79423abf532ad5b0ff2983646dd6fbb8cdcee5de2812c3d4d07a8f69"
+    },
+    {
+      "group": "pub-dependency-graph",
+      "exit": 0,
+      "receipt": "reports/evidence/pub-dependency-graph.txt",
+      "sha256": "fb9a4f98998f1315e1a5805b9b69fae45c44f663f00e307da1a8cdc3d0ba0b2f"
+    },
+    {
+      "group": "pub-license-inventory",
+      "exit": 0,
+      "receipt": "reports/evidence/pub-license-inventory.txt",
+      "sha256": "37e3d7e0b01a77c5d95c736cc9cca382a514cf0b55bc24df00efdc33d2ffa186"
+    },
+    {
+      "group": "flutter-check",
+      "exit": 0,
+      "receipt": "reports/evidence/flutter-check.txt",
+      "sha256": "c27a6e561754245c19feb70e121a6a54982716d19533db3fff5d24ae43ef58da"
+    },
+    {
+      "group": "flutter-layout",
+      "exit": 0,
+      "receipt": "reports/evidence/flutter-layout.txt",
+      "sha256": "3a9863dfbd5214d86f4b1367dedb5c38d8176bb08bcd0cfcb3d07009a48bb3a5"
+    },
+    {
+      "group": "native-vault-lock",
+      "exit": 0,
+      "receipt": "reports/evidence/native-vault-lock.txt",
+      "sha256": "6a0e30d5695f1c42fdf4baca1d6088bdfef7a8486d4815d0490e2ef58c06a546"
+    },
+    {
+      "group": "tls-timeout",
+      "exit": 0,
+      "receipt": "reports/evidence/tls-timeout.txt",
+      "sha256": "0cbdf46248b7428805837f431ee237df2f5aec1518ba3ea49f5e1c286edcf7b2"
+    },
+    {
+      "group": "native-transport",
+      "exit": 0,
+      "receipt": "reports/evidence/native-transport.txt",
+      "sha256": "0a7c1351d8fa0f2d65abd90142f6860fc24681182bb74ce6b5de49cd148df7de"
+    },
+    {
+      "group": "native-session",
+      "exit": 0,
+      "receipt": "reports/evidence/native-session.txt",
+      "sha256": "663b96a4759989243e7ceede2860161b4998929f14143544d32893abbdbac154"
+    },
+    {
+      "group": "onboarding-recovery",
+      "exit": 0,
+      "receipt": "reports/evidence/onboarding-recovery.txt",
+      "sha256": "de7a227668b3a013f1f3b304c5c06eb2e5ce2124a88dc4fff03092e2f467e050"
+    },
+    {
+      "group": "network-report",
+      "exit": 0,
+      "receipt": "reports/evidence/network-report.txt",
+      "sha256": "0d2ad28928dde96d675d961cb0c3226cfff4ce03a6768a44272408cfb4d724a0"
+    },
+    {
+      "group": "native-network-report",
+      "exit": 1,
+      "receipt": "reports/evidence/native-network-report.txt",
+      "sha256": "c94681dd919d23b429ef06c2e018f6d8320d76c597d77f10f397e393fd2a3ba6"
+    },
+    {
+      "group": "acceptance-gate",
+      "exit": 1,
+      "receipt": "reports/evidence/acceptance-gate.txt",
+      "sha256": "f5cac61f6a2f66056c886cb2d0807c28d20f3f048f089f22983bf68ddba0465b"
+    },
+    {
+      "group": "v2-acceptance-gate",
+      "exit": 1,
+      "receipt": "reports/evidence/v2-acceptance-gate.txt",
+      "sha256": "3f302d980f4e2a788738a644bff30390691cb82d54ad81736e5f2d8f7be0a7a8"
+    },
+    {
+      "group": "v3-stage-controls",
+      "exit": 0,
+      "receipt": "reports/evidence/v3-stage-controls.txt",
+      "sha256": "fe0cff69da30a832f4d2e96dde517b05063f8307d1088c685188d8c2c1f3d7ac"
+    },
+    {
+      "group": "v3-acceptance-gate",
+      "exit": 1,
+      "receipt": "reports/evidence/v3-acceptance-gate.txt",
+      "sha256": "545d12edb16e7bf89caa4e105f2b4f5235a958646818fd071df4a9b9124034f5"
+    }
+  ]
+}

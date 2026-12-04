@@ -1,0 +1,3 @@
+0b06748ee94ea1bcd74b599c9416787f4d8d126e358dd11dba3c388621b5e693  src/crypto_core/target/debug/libsecuremesh_crypto.so
+47b5a8b92b68fdae65f907d68605263443085904e2d8677771df17e77414ee34  src/crypto_core/target/debug/securemesh-crypto
+69bc3fcb5bf716c3e5dd90e6f8d2a1e17dc06ce4db9382ad8a571f01d00fcbbe  src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
