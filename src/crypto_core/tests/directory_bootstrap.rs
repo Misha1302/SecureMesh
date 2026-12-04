@@ -129,6 +129,13 @@ fn directory_checks_package_and_persists_the_accepted_context() {
     assert_eq!(call(&sender, &cached)["request"], prepared);
     assert_eq!(call(&sender, &retry), prepared);
     assert_eq!(call(&sender, &inspect(&prepared))["current"], true);
+    assert_eq!(call(&sender, &inspect(&older))["current"], true);
+    call(
+        &sender,
+        &json!({"op":"stage_rekey","group":older["id"],"id":Uuid::new_v4().to_string()}),
+    );
+    assert!(sender.execute(inspect(&older).to_string()).is_err());
+    assert_eq!(call(&sender, &inspect(&prepared))["current"], true);
     let mut altered = prepared.clone();
     altered["welcome"] = older["welcome"].clone();
     assert!(sender.execute(inspect(&altered).to_string()).is_err());

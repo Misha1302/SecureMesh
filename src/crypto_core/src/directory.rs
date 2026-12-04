@@ -63,6 +63,9 @@ fn check_initial_group(
     ensure!(
         group.is_active()
             && group.epoch().as_u64() == 1
+            && group.pending_commit().is_none()
+            && group.pending_proposals().next().is_none()
+            && !roster::reserved(db, std::str::from_utf8(group.group_id().as_slice())?)?
             && members.len() == 2
             && members.contains_key(sender)
             && members.contains_key(recipient),
