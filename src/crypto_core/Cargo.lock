@@ -2318,6 +2318,7 @@ dependencies = [
  "argon2",
  "base64",
  "flutter_rust_bridge",
+ "hpke-rs",
  "openmls",
  "openmls_basic_credential",
  "openmls_rust_crypto",

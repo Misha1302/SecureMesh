@@ -197,3 +197,62 @@ fn scheduled_hybrid_wire_delivery() -> Result<()> {
     measure_exchange(suite, true)?;
     Ok(())
 }
+
+#[test]
+fn pq_hpke_opens_between_rustcrypto_and_libcrux_in_both_roles() {
+    use hpke_rs::{
+        hpke_types::{AeadAlgorithm, KdfAlgorithm, KemAlgorithm},
+        libcrux::HpkeLibcrux,
+        rustcrypto::HpkeRustCrypto,
+        Hpke, Mode,
+    };
+
+    let info = b"provider interoperability fixture";
+    let aad = b"test context";
+    let plaintext = b"synthetic text";
+    for (kem, aead) in [
+        (KemAlgorithm::XWingDraft06, AeadAlgorithm::Aes256Gcm),
+        (KemAlgorithm::XWingDraft06, AeadAlgorithm::ChaCha20Poly1305),
+        (KemAlgorithm::MlKem1024, AeadAlgorithm::Aes256Gcm),
+    ] {
+        let kdf = KdfAlgorithm::HkdfSha384;
+        let mut rust = Hpke::<HpkeRustCrypto>::new(Mode::Base, kem, kdf, aead);
+        let mut crux = Hpke::<HpkeLibcrux>::new(Mode::Base, kem, kdf, aead);
+        let (crux_secret, crux_public) = crux.generate_key_pair().unwrap().into_keys();
+        let (rust_secret, rust_public) = rust.generate_key_pair().unwrap().into_keys();
+
+        let (enc, ct) = rust
+            .seal(&crux_public, info, aad, plaintext, None, None, None)
+            .unwrap();
+        assert!(crux
+            .open(
+                &enc,
+                &crux_secret,
+                info,
+                b"wrong context",
+                &ct,
+                None,
+                None,
+                None
+            )
+            .is_err());
+        assert_eq!(
+            crux.open(&enc, &crux_secret, info, aad, &ct, None, None, None)
+                .unwrap(),
+            plaintext
+        );
+        let (enc, ct) = crux
+            .seal(&rust_public, info, aad, plaintext, None, None, None)
+            .unwrap();
+        assert!(rust
+            .open(&enc, &crux_secret, info, aad, &ct, None, None, None)
+            .is_err());
+        assert_eq!(
+            rust.open(&enc, &rust_secret, info, aad, &ct, None, None, None)
+                .unwrap(),
+            plaintext
+        );
+        println!("HPKE KEM=0x{:04x} KDF=0x{:04x} AEAD=0x{:04x} encapsulation bytes={} ciphertext bytes={} both directions",
+            kem as u16, kdf as u16, aead as u16, enc.len(), ct.len());
+    }
+}
