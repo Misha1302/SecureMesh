@@ -513,3 +513,83 @@ fn durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart() {
     drop(candidate);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn multiple_revoked_leaves_allow_only_removal_and_hold_private_writes() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "multiple-observed-revocations".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("owner");
+    let actor = call(
+        &owner,
+        &json!({"op":"init","identity":Uuid::new_v4().to_string()}),
+    )["identity"]
+        .clone();
+    call(
+        &owner,
+        &json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    let group = Uuid::new_v4().to_string();
+    call(&owner, &json!({"op":"create","group":group}));
+    let mut peers = Vec::new();
+    for name in ["first", "second", "remaining"] {
+        let peer = open(name);
+        let id = call(
+            &peer,
+            &json!({"op":"init","identity":Uuid::new_v4().to_string()}),
+        );
+        call(
+            &owner,
+            &json!({"op":"pin","identity":id["identity"],"public_key":id["public_key"],"confirmed":true}),
+        );
+        call(
+            &owner,
+            &json!({"op":"add","group":group,"keypackage":call(&peer,&json!({"op":"keypackage"}))["keypackage"]}),
+        );
+        peers.push(id["identity"].clone());
+    }
+    call(
+        &owner,
+        &json!({"op":"remember_device_revocations","actor":actor,"devices":peers[..2]}),
+    );
+    for (index, target) in peers[..2].iter().enumerate() {
+        let epoch = 3 + index;
+        let mut attempt = call(
+            &owner,
+            &json!({"op":"queue","group":group,"text":"queued during removal","id":Uuid::new_v4().to_string()}),
+        );
+        attempt["op"] = json!("dispatch_current");
+        assert!(owner.execute(attempt.to_string()).is_err());
+        let mut remove = json!({"op":"roster_approve","group":group,"id":Uuid::new_v4().to_string(),"epoch":epoch,"approver":actor,
+                              "device":target,"action":"remove","confirmed":true});
+        call(&owner, &remove);
+        remove["op"] = json!("roster_stage");
+        let commit = call(&owner, &remove);
+        assert_eq!(commit["welcome"], "");
+        call(
+            &owner,
+            &json!({"op":"roster_saved","group":group,"id":commit["id"],"digest":commit["digest"],"seq":commit["seq"],"durable":true}),
+        );
+        call(
+            &owner,
+            &json!({"op":"ingest","id":commit["id"],"group":group,"sender":actor,"seq":commit["seq"],"kind":3,"epoch":epoch,"ciphertext":commit["commit"]}),
+        );
+    }
+    let mut allowed = call(
+        &owner,
+        &json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"after removal"}),
+    );
+    allowed["op"] = json!("dispatch_current");
+    assert_eq!(call(&owner, &allowed)["current"], true);
+    let roster = call(&owner, &json!({"op":"roster_state","group":group}));
+    assert_eq!(roster["epoch"], 5);
+    assert_eq!(roster["members"].as_array().unwrap().len(), 2);
+    drop(owner);
+    fs::remove_dir_all(dir).unwrap();
+}

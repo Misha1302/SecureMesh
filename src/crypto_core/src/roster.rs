@@ -51,6 +51,13 @@ pub(super) fn check_change_members(
         if removed == Some(device.as_str()) {
             // The removed leaf receives no Welcome. Verify its stored device/key pair.
             ensure!(recorded_key(db, &device)? == key, "removal key changed");
+        } else if removed.is_some() {
+            // Other revoked leaves may still need removal. Preserve their unique
+            // key bindings while creating this control commit.
+            ensure!(
+                pinned_key(db, &device)?.as_ref() == Some(&key),
+                "member key changed"
+            );
         } else {
             ensure!(
                 pin_status(db, &device, &key)? == "matches",
@@ -106,6 +113,10 @@ pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
         .get(approver)
         .context("approver is not a group member")?;
     ensure!(target != approver, "self change");
+    ensure!(
+        pin_status(db, approver, approver_key)? == "matches",
+        "approver unavailable"
+    );
     check_change_members(db, &g, (action == "remove").then_some(target))?;
     let (key, expires) = match action {
         "add" => {
@@ -147,6 +158,11 @@ pub(super) fn validate_change(
             && grant["epoch"].as_u64() == Some(epoch)
             && s(&grant, "approver")? == committer,
         "wrong roster approval epoch or committer"
+    );
+    let committer_key = before.get(committer).context("unknown committer")?;
+    ensure!(
+        pin_status(db, committer, committer_key)? == "matches",
+        "committer unavailable"
     );
     let target = s(&grant, "device")?;
     let key = bytes(&grant, "key")?;
