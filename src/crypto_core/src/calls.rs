@@ -371,7 +371,7 @@ pub(super) fn execute(
         json!({"id":id,"group":gid,"sender":identity,"text":fallback,"type":TYPE,"control":wire});
     let mut group = group;
     let msg = group.create_message(p, signer, &serde_json::to_vec(&payload)?)?;
-    let envelope = json!({"id":id,"group":gid,"epoch":group.epoch().as_u64(),"kind":1,"ciphertext":B64.encode(msg.tls_serialize_detached()?)});
+    let envelope = json!({"id":id,"group":gid,"epoch":group.epoch().as_u64(),"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?});
     db.execute(
         "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
         params![gid, id, envelope.to_string()],

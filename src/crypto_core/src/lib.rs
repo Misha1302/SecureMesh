@@ -417,7 +417,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .leaf_node_capabilities(suite_policy::capabilities())
                 .key_package_lifetime(Lifetime::new(7 * 24 * 3600))
                 .build(SUITE, p, &signer, credential(&identity, &signer))?;
-            Ok(json!({"keypackage":B64.encode(kp.key_package().tls_serialize_detached()?)}))
+            Ok(
+                json!({"keypackage":suite_policy::KEY_PACKAGE.encode(&kp.key_package().tls_serialize_detached()?)?}),
+            )
         }
         "create" => {
             let gid = s(req, "group")?;
@@ -442,7 +444,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         }
         "add" => {
             let mut g = load_group(p, s(req, "group")?)?;
-            let kp = suite_policy::keypackage(&bytes(req, "keypackage")?, p.crypto())?;
+            let kp = suite_policy::keypackage(&suite_policy::KEY_PACKAGE.decode(req)?, p.crypto())?;
             check_member(
                 db,
                 kp.leaf_node().credential(),
@@ -453,12 +455,12 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             calls::reset(db, s(req, "group")?)?;
             check_group(db, &g)?;
             Ok(
-                json!({"commit":B64.encode(commit.tls_serialize_detached()?),"welcome":B64.encode(welcome.tls_serialize_detached()?),"epoch":g.epoch().as_u64()}),
+                json!({"commit":suite_policy::COMMIT.encode(&commit.tls_serialize_detached()?)?,"welcome":suite_policy::WELCOME.encode(&welcome.tls_serialize_detached()?)?,"epoch":g.epoch().as_u64()}),
             )
         }
         "join" => {
             let gid = s(req, "group")?;
-            let raw = bytes(req, "welcome")?;
+            let raw = suite_policy::WELCOME.decode(req)?;
             let digest = B64.encode(Sha256::digest(&raw));
             if let Some(group) = MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))?
             {
@@ -512,7 +514,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             g.merge_pending_commit(p)?;
             calls::reset(db, s(req, "group")?)?;
             Ok(
-                json!({"commit":B64.encode(commit.tls_serialize_detached()?),"epoch":g.epoch().as_u64()}),
+                json!({"commit":suite_policy::COMMIT.encode(&commit.tls_serialize_detached()?)?,"epoch":g.epoch().as_u64()}),
             )
         }
         "stage_rekey" => {
@@ -537,7 +539,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             check_group(db, &group)?;
             let epoch = group.epoch().as_u64();
             let update = group.self_update(p, &signer, LeafNodeParameters::default())?;
-            let envelope = json!({"group":gid,"id":id,"epoch":epoch,"kind":3,"ciphertext":B64.encode(update.commit().tls_serialize_detached()?)});
+            let envelope = json!({"group":gid,"id":id,"epoch":epoch,"kind":3,"ciphertext":suite_policy::CIPHERTEXT.encode(&update.commit().tls_serialize_detached()?)?});
             db.execute(
                 "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
                 params![gid, id, serde_json::to_string(&envelope)?],
@@ -666,7 +668,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             }
             let epoch = g.epoch().as_u64();
             let msg = g.create_message(p, &signer, &serde_json::to_vec(&payload)?)?;
-            let result = json!({"id":id,"group":gid,"epoch":epoch,"kind":1,"ciphertext":B64.encode(msg.tls_serialize_detached()?)});
+            let result = json!({"id":id,"group":gid,"epoch":epoch,"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?});
             db.execute(
                 "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
                 params![gid, id, serde_json::to_string(&result)?],
@@ -693,7 +695,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "process" => {
             let gid = s(req, "group")?;
             let mut g = load_group(p, gid)?;
-            let raw = bytes(req, "ciphertext")?;
+            let raw = suite_policy::CIPHERTEXT.decode(req)?;
             let msg = MlsMessageIn::tls_deserialize_exact(&raw)?.try_into_protocol_message()?;
             if let Some(epoch) = req["epoch"].as_u64() {
                 ensure!(msg.epoch().as_u64() == epoch, "MLS envelope epoch mismatch");
@@ -774,7 +776,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 )
                 .optional()?;
             let last = last.unwrap_or(0);
-            let raw = bytes(req, "ciphertext")?;
+            let raw = suite_policy::CIPHERTEXT.decode(req)?;
             let digest = if raw.is_empty() {
                 bytes(req, "digest")?
             } else {

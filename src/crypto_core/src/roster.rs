@@ -164,7 +164,7 @@ pub(super) fn stage(
         );
     }
     let kp = match action {
-        "add" => bytes(req, "keypackage")?,
+        "add" => suite_policy::KEY_PACKAGE.decode(req)?,
         "remove" => Vec::new(),
         _ => bail!("unknown roster action"),
     };
@@ -256,7 +256,7 @@ pub(super) fn stage(
     )?;
     let floor = last.checked_add(1).context("sequence exhausted")?;
     let mut result = json!({"group":gid,"id":id,"device":target,"committer":identity,"action":action,"epoch":epoch,
-        "seq":floor,"commit":B64.encode(commit),"welcome":B64.encode(welcome)});
+        "seq":floor,"commit":suite_policy::COMMIT.encode(&commit)?,"welcome":suite_policy::WELCOME.encode(&welcome)?});
     let transcript = transcript(&result, &key)?;
     let signature = signer
         .sign(transcript.as_bytes())
@@ -383,11 +383,17 @@ fn transcript(transition: &Value, key: &[u8]) -> Result<String> {
     let epoch = transition["epoch"].as_u64().context("missing epoch")?;
     let floor = transition["seq"].as_i64().context("missing sequence")?;
     ensure!(floor > 0, "invalid sequence");
+    let commit = suite_policy::COMMIT.decode(transition)?;
+    let welcome = suite_policy::WELCOME.decode(transition)?;
+    ensure!(
+        !commit.is_empty() && (action == "remove") == welcome.is_empty(),
+        "invalid roster control data"
+    );
     Ok(format!(
         "SecureMesh/roster-transition/v2\n{coordinates}\n{action}\n{epoch}\n{floor}\n{}\n{}\n{}",
         digest(key),
-        digest(&bytes(transition, "commit")?),
-        digest(&bytes(transition, "welcome")?)
+        digest(&commit),
+        digest(&welcome)
     ))
 }
 
@@ -463,4 +469,30 @@ pub(super) fn join(
     )?;
     set_meta(db, &marker, &hash)?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    #[test]
+    fn signs_only_control_lengths_the_relay_can_accept() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let limit = vec![0; 32768];
+        let mut transition = json!({"group":id,"id":id,"committer":id,"device":id,
+            "action":"add","epoch":0,"seq":1,"commit":B64.encode(&limit),"welcome":B64.encode(&limit)});
+        assert!(transcript(&transition, &[0; 32]).is_ok());
+        let oversized = B64.encode(vec![0; 32769]);
+        for field in ["welcome", "commit"] {
+            let mut invalid = transition.clone();
+            invalid[field] = json!(oversized);
+            assert!(transcript(&invalid, &[0; 32]).is_err());
+        }
+        transition["action"] = json!("remove");
+        assert!(transcript(&transition, &[0; 32]).is_err());
+        transition["welcome"] = json!("");
+        assert!(transcript(&transition, &[0; 32]).is_ok());
+        transition["commit"] = json!("");
+        assert!(transcript(&transition, &[0; 32]).is_err());
+    }
 }
