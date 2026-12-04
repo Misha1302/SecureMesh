@@ -605,17 +605,44 @@ class _AccountHubState extends State<AccountHub> {
     final pending = Map<String, dynamic>.from(
       account['outgoingRequest'] as Map? ?? {},
     );
-    final id = pending['username'] == name
-        ? pending['id'] as String
-        : newUuid();
+    final retry = pending['username'] == name;
+    if (retry && pending['recipientAccountId'] == null) {
+      await save({...account}..remove('outgoingRequest'));
+      if (mounted) {
+        setState(
+          () => actionError = tr(
+            'Старый запрос не привязан к аккаунту. Проверьте имя и отправьте новый запрос.',
+            'The old request has no account binding. Check the username and send a new request.',
+          ),
+        );
+      }
+      return;
+    }
+    final id = retry ? pending['id'] as String : newUuid();
+    final recipient = retry
+        ? pending['recipientAccountId'] as String
+        : (await widget.api(
+                '/v1/chat-requests/resolve',
+                data: {'username': name},
+              ) as Map)['recipientAccountId']
+              as String;
+    if (!mounted) return;
     await save({
       ...account,
-      'outgoingRequest': {'username': name, 'id': id},
+      'outgoingRequest': {
+        'username': name,
+        'id': id,
+        'recipientAccountId': recipient,
+      },
     });
-    await widget.api('/v1/chat-requests', data: {'id': id, 'username': name});
+    await widget.api(
+      '/v1/chat-requests',
+      data: {'id': id, 'recipientAccountId': recipient},
+    );
     await save({...account}..remove('outgoingRequest'));
+    if (!mounted) return;
     username.clear();
-    if (mounted && composing) {
+    if (composing) {
       inboxPage?.remove();
       if (widget.contactsOnly) {
         ScaffoldMessenger.of(context).showSnackBar(

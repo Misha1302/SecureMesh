@@ -4,7 +4,8 @@ using Npgsql;
 
 namespace SecureMesh;
 
-public sealed record ChatRequestInput(Guid Id,string Username);
+public sealed record ChatRequestInput(Guid Id, string? Username = null, Guid? RecipientAccountId = null);
+public sealed record ChatRecipientInput(string Username);
 public sealed record KeyPackageInput(byte[] Payload, Guid? InvitationId = null);
 public sealed record LeaseInput(Guid InvitationId,Guid RequestId);
 public sealed record EstablishInput(Guid Id,Guid InvitationId,Guid LeaseId,byte[] Welcome,byte[] Signature);
@@ -38,15 +39,34 @@ public static class MlsDirectory
                 throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
             }
         });
+        app.MapPost("/v1/chat-requests/resolve", async (ChatRecipientInput input, HttpContext ctx, NpgsqlDataSource db) =>
+        {
+            var actor = await Sql.Authenticate(ctx, db);
+            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_CHAT_REQUEST");
+            await using var c = await db.OpenConnectionAsync(ctx.RequestAborted);
+            await using var cmd = Sql.Cmd(c, """
+                SELECT u.id FROM users u WHERE u.username=$1 AND u.verified
+                AND NOT EXISTS (SELECT 1 FROM contact_blocks WHERE owner_id=u.id AND blocked_id=$2)
+                """, username, actor.UserId);
+            if (await cmd.ExecuteScalarAsync(ctx.RequestAborted) is not Guid recipient)
+                throw new ApiError(404, "USER_NOT_FOUND");
+            if (recipient == actor.UserId) throw new ApiError(400, "SELF_REQUEST_NOT_SUPPORTED");
+            return Results.Ok(new { recipientAccountId = recipient });
+        });
         app.MapPost("/v1/chat-requests",async(ChatRequestInput input,HttpContext ctx,NpgsqlDataSource db)=>
         {
             var actor=await Sql.Authenticate(ctx,db);
-            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_CHAT_REQUEST");
-            if(input.Id==Guid.Empty) throw new ApiError(400,"INVALID_CHAT_REQUEST");
+            if (input.Id == Guid.Empty || input.RecipientAccountId == Guid.Empty ||
+                (input.Username is null) == (input.RecipientAccountId is null))
+                throw new ApiError(400, "INVALID_CHAT_REQUEST");
             await using var c=await db.OpenConnectionAsync();await using var tx=await c.BeginTransactionAsync();
-            Guid recipient;
-            await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE username=$1 AND verified",username))
-                recipient=await cmd.ExecuteScalarAsync() is Guid id?id:throw new ApiError(404,"USER_NOT_FOUND");
+            var recipient = input.RecipientAccountId ?? Guid.Empty;
+            if (input.Username is { } handle)
+            {
+                var username = Usernames.CanonicalizeV1(handle, 400, "INVALID_CHAT_REQUEST");
+                await using var lookup = Sql.Cmd(c, "SELECT id FROM users WHERE username=$1 AND verified", username);
+                recipient = await lookup.ExecuteScalarAsync() is Guid id ? id : throw new ApiError(404, "USER_NOT_FOUND");
+            }
             if(recipient==actor.UserId) throw new ApiError(400,"SELF_REQUEST_NOT_SUPPORTED");
             // Existing pair quota/block locks must stay in canonical order; validate the session after acquiring them.
             await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE id=ANY($1) ORDER BY id FOR UPDATE",new Guid[]{actor.UserId,recipient}))
@@ -54,6 +74,9 @@ public static class MlsDirectory
             await Sql.LockTrustedDeliverySession(c,actor,ctx.RequestAborted);
             await using(var old=Sql.Cmd(c,"SELECT 1 FROM chat_requests WHERE id=$1 AND sender_device=$2 AND recipient_user=$3",input.Id,actor.DeviceId,recipient))
                 if(await old.ExecuteScalarAsync() is not null) return Results.Ok(new{id=input.Id});
+            await using (var verified = Sql.Cmd(c, "SELECT 1 FROM users WHERE id=$1 AND verified", recipient))
+                if (await verified.ExecuteScalarAsync(ctx.RequestAborted) is null)
+                    throw new ApiError(404, "USER_NOT_FOUND");
             await using (var blocked = Sql.Cmd(c, "SELECT 1 FROM contact_blocks WHERE owner_id=$1 AND blocked_id=$2", recipient, actor.UserId))
                 if (await blocked.ExecuteScalarAsync(ctx.RequestAborted) is not null)
                     throw new ApiError(404, "USER_NOT_FOUND");

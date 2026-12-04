@@ -16,6 +16,7 @@ const groups = new Map();
 const receipts = new Map();
 const packages = new Map();
 const clients = new Map();
+const handles = new Map();
 let loseAck = false;
 let wrongSender = false;
 let replaceKey = false;
@@ -32,9 +33,15 @@ function client(username) {
   let unsupportedProcess;
   async function api(path, data) {
     const { pathname, searchParams } = new URL(path, "https://api.example");
+    if (path === "/v1/chat-requests/resolve") {
+      return { recipientAccountId: clients.get(handles.get(data.username)).accountId };
+    }
     if (path === "/v1/chat-requests") {
       if (data) {
-        invitations.set(data.id, { sender: username, recipient: data.username });
+        const recipient = [...clients].find(([, peer]) => peer.accountId === data.recipientAccountId)?.[0];
+        assert(recipient);
+        assert(!("username" in data));
+        invitations.set(data.id, { sender: username, recipient });
         return { id: data.id };
       }
       return [...invitations].filter(([, invite]) => [invite.sender, invite.recipient].includes(username))
@@ -169,11 +176,12 @@ function client(username) {
     },
   };
   const record = {
-    own: initialized.result, ctx,
+    accountId: randomUUID(), own: initialized.result, ctx,
     failOn(id) { failProcess = id; },
     unsupportedOn(id) { unsupportedProcess = id; },
   };
   clients.set(username, record);
+  handles.set(username, username);
   return record;
 }
 
@@ -185,6 +193,42 @@ for (const name of ["Kate", "bоbby", "bo\u202ebby", "bo\u200bbby", "bobby\n"]
   await assert.rejects(a.invite(name), { code: "username" });
 }
 assert.equal(invitations.size, 0);
+const original = client("original");
+client("replacement");
+const queued = client("queued_sender");
+const submit = queued.ctx.api;
+let attempts = 0;
+const sent = [];
+queued.ctx.api = async (path, data) => {
+  if (path === "/v1/chat-requests/resolve") attempts++;
+  if (path === "/v1/chat-requests" && data) {
+    sent.push(data);
+    if (sent.length === 1) throw Error("offline before submitting");
+  }
+  return submit(path, data);
+};
+await assert.rejects(createMessenger(queued.ctx).invite("original"), /offline/);
+handles.set("original", "replacement");
+await createMessenger(queued.ctx).tick();
+assert.equal(attempts, 1);
+assert.deepEqual(sent[1], sent[0]);
+assert.equal(sent[1].recipientAccountId, original.accountId);
+assert.equal(invitations.get(sent[1].id).recipient, "original");
+invitations.delete(sent[1].id);
+
+const legacyId = randomUUID();
+await queued.ctx.update((draft) => {
+  draft.messenger.invites[legacyId] = { id: legacyId, username: "original" };
+});
+const reopenedQueue = createMessenger(queued.ctx);
+await reopenedQueue.tick();
+assert.equal(sent.length, 2);
+await assert.rejects(reopenedQueue.invite("original"), /has no account binding/);
+assert.equal(sent.length, 2);
+const freshId = await reopenedQueue.invite("original");
+assert.equal(invitations.get(freshId).recipient, "replacement");
+invitations.delete(freshId);
+
 await a.invite(" @Bobby ");
 const incoming = (await b.refresh()).requests[0];
 await assert.rejects(b.accept(incoming, "mismatched code"), { code: "verification" });

@@ -590,11 +590,14 @@ void main() {
   });
 
   testWidgets(
-    'new chat submits a normalized username through the existing request protocol',
+    'new chat resolves a normalized username once and retries the same account',
     (tester) async {
       final writes = <Map<String, dynamic>>[];
+      final lookups = <Map<String, dynamic>>[];
       final patches = <Map<String, dynamic>>[];
       final removals = <Set<String>>[];
+      final savedProfile = <String, dynamic>{'trustState': 'DEVICE_TRUSTED'};
+      var owner = '1209225d-58ec-451f-8db5-31a5ff911127';
       final me = Completer<Map>();
       Future<void> build(String active) async {
         await tester.pumpWidget(
@@ -602,12 +605,17 @@ void main() {
             home: Scaffold(
               body: AccountHub(
                 russian: false,
-                profile: {'trustState': 'DEVICE_TRUSTED', 'group': active},
+                profile: {...savedProfile, 'group': active},
                 crypto: (_, [args = const {}]) async => {},
                 api: (route, {data}) async {
                   if (route == '/v1/users/me') return me.future;
+                  if (route == '/v1/chat-requests/resolve' && data != null) {
+                    lookups.add(data);
+                    return {'recipientAccountId': owner};
+                  }
                   if (route == '/v1/chat-requests' && data != null) {
                     writes.add(data);
+                    if (writes.length == 1) throw StateError('offline');
                   }
                   return [];
                 },
@@ -615,6 +623,8 @@ void main() {
                 saveChanges: (change, removed) async {
                   patches.add(change);
                   removals.add(removed);
+                  savedProfile.addAll(change);
+                  savedProfile.removeWhere((key, _) => removed.contains(key));
                 },
                 openChat: (_, _, _, _) async {},
               ),
@@ -636,8 +646,31 @@ void main() {
       );
       await tester.tap(find.text('Send chat request'));
       await tester.pumpAndSettle();
-      expect(writes.single['username'], 'alice');
-      expect(writes.single['id'], isA<String>());
+      final originalOwner = owner;
+      owner = 'b228eda3-b694-4d07-a70c-eceb000a7c12';
+      expect(savedProfile['outgoingRequest'], {
+        ...writes.single,
+        'username': 'alice',
+      });
+      await tester.pumpWidget(const SizedBox());
+      await build('new-chat');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('New chat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Contact username'),
+        '@ALICE',
+      );
+      await tester.tap(find.text('Send chat request'));
+      await tester.pumpAndSettle();
+      expect(lookups, [
+        {'username': 'alice'},
+      ]);
+      expect(writes.first, {
+        'id': isA<String>(),
+        'recipientAccountId': originalOwner,
+      });
+      expect(writes.last, writes.first);
       expect(patches.any((patch) => patch.containsKey('group')), isFalse);
       expect(removals.last, {'outgoingRequest'});
       expect(find.widgetWithText(TextField, 'Contact username'), findsNothing);

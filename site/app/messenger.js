@@ -319,7 +319,9 @@ export function createMessenger(ctx) {
   }
 
   async function postInvitation(row) {
-    const response = await ctx.api("/v1/chat-requests", row);
+    const response = await ctx.api("/v1/chat-requests", {
+      id: uuid(row.id), recipientAccountId: uuid(row.recipientAccountId),
+    });
     requireValue(response?.id === row.id, "format", "Invalid invitation response");
     await ctx.update((draft) => { delete transport(draft).invites[row.id]; });
   }
@@ -327,13 +329,21 @@ export function createMessenger(ctx) {
   async function invite(input) {
     const username = accountUsername(input, true);
     requireValue(username, "username", "Use 3–32 Latin letters, numbers or underscores");
-    let row;
-    await ctx.update((draft) => {
-      const data = transport(draft);
-      row = Object.values(data.invites).find((saved) => saved.username === username) ??
-        { id: crypto.randomUUID(), username };
-      data.invites[row.id] = row;
-    });
+    const existing = (data) => Object.values(data.invites ?? {}).find((saved) => saved.username === username);
+    let row = existing(state());
+    if (row && !row.recipientAccountId) {
+      await ctx.update((draft) => { delete transport(draft).invites[row.id]; });
+      requireValue(false, "invitation", "The old request has no account binding. Check the username and send a new request.");
+    }
+    if (!row) {
+      const target = await ctx.api("/v1/chat-requests/resolve", { username });
+      const recipientAccountId = uuid(target?.recipientAccountId);
+      await ctx.update((draft) => {
+        const data = transport(draft);
+        row = existing(data) ?? { id: crypto.randomUUID(), username, recipientAccountId };
+        data.invites[row.id] = row;
+      });
+    }
     await postInvitation(row);
     return row.id;
   }
@@ -801,7 +811,8 @@ export function createMessenger(ctx) {
       }
     }
     const pendingActions = new Map([
-      ...Object.entries(state().invites ?? {}).map(([id, row]) => [id, () => postInvitation(row)]),
+      ...Object.entries(state().invites ?? {}).filter(([, row]) => row.recipientAccountId)
+        .map(([id, row]) => [id, () => postInvitation(row)]),
       ...Object.entries(state().accepted ?? {}).filter(([, row]) => !row.posted)
         .map(([id, row]) => [id, () => postAccept(id, row)]),
       ...Object.entries(state().proposals ?? {}).filter(([, row]) => row.prepared && !row.posted)

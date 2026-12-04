@@ -83,7 +83,7 @@ def exercise(origin, api_port, pin):
         expect(bio).to_have_text("")
 
         peer.locator("#invite [name=peer]").fill(owner_name)
-        with peer.expect_response(lambda response: response.url.endswith("/v1/chat-requests") and
+        with peer.expect_response(lambda response: response.url.endswith("/v1/chat-requests/resolve") and
                                   response.request.method == "POST") as blocked_invite:
             peer.locator("#invite button").click()
         assert blocked_invite.value.status == 404
