@@ -124,7 +124,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Use lowercase a–z, digits and underscores.'),
+        find.text('Use Latin letters, digits and underscores.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -143,6 +143,14 @@ void main() {
           ),
         ),
       );
+      final username = find.widgetWithText(TextFormField, 'Unique @username');
+      for (final (entered, valid) in [('AliCe_12', true), ('Kate_12', false)]) {
+        await tester.enterText(username, entered);
+        expect(
+          tester.state<FormFieldState<String>>(username).validate(),
+          valid,
+        );
+      }
       final name = find.widgetWithText(TextFormField, 'Name on profile');
       for (final value in ['Я', '李', '👩‍🔬']) {
         await tester.enterText(name, value);

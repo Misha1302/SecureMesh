@@ -205,11 +205,11 @@ def verification_token(email, subject="SecureMesh verification"):
     raise RuntimeError("Mailpit did not receive the disposable verification email")
 
 
-def register(page, base, username, *, check_invalid_code=False):
+def register(page, base, username, *, check_invalid_code=False, entered_username=None):
     password = secrets.token_urlsafe(25)
     email = f"{username}@securemesh.test"
     page.goto(base + "/app/profile.html")
-    create_profile(page, username, password)
+    create_profile(page, entered_username or username, password)
     page.locator("#register [name=email]").fill(email)
     page.locator("#register button").click()
     code_input = page.locator("#verify [name=code]")

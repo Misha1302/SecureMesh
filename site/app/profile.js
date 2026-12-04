@@ -10,7 +10,7 @@ import {
   exportBackup,
   maxBackupLength,
 } from "./vault.js";
-import { createAccount, apiOrigin, deviceFingerprint, passkeyCapabilities } from "./account.js";
+import { accountUsername, createAccount, apiOrigin, deviceFingerprint, passkeyCapabilities } from "./account.js";
 import { createMessenger } from "./messenger.js";
 import { privatePhotoControl } from "./private-image.js";
 import { findHistory, historyPage, matchesHistory, searchText, timelinePageSize } from "./history-search.js";
@@ -43,6 +43,7 @@ const codes = {
   INVALID_TOKEN: "Не удалось подтвердить код.",
   INVALID_RECOVERY: "Код восстановления недействителен, истёк или уже использован.",
   INVALID_EMAIL: "Укажите адрес почты для восстановления.",
+  INVALID_USERNAME: "Введите от 3 до 32 латинских букв, цифр или знаков подчёркивания.",
   INVALID_DISPLAY_NAME: "Проверьте имя профиля.",
   INVALID_CREDENTIALS: "Проверьте пароль и подтверждение почты.",
   REAUTHENTICATION_REQUIRED: "Подтвердите вход заново. Затем повторите действие с ключом.",
@@ -515,14 +516,12 @@ function lock() {
   layout();
 }
 let linkedPeer;
-const profileName = /^[a-z0-9_]{3,32}$/;
 
 function takeProfileFragment() {
   const fragment = location.hash;
   if (!fragment.startsWith("#/@")) return;
   history.replaceState(history.state, "", location.pathname + location.search);
-  const name = fragment.slice(3);
-  linkedPeer = profileName.test(name) ? name : undefined;
+  linkedPeer = accountUsername(fragment.slice(3)) ?? undefined;
 }
 
 function clearSharedLink() {
@@ -560,7 +559,7 @@ window.addEventListener("hashchange", () => {
 byId("share-profile-link").onclick = async () => {
   const current = opened;
   const name = current?.handle.state.username;
-  if (!current || byId("profile-text").hidden || !profileName.test(name ?? "")) return;
+  if (!current || byId("profile-text").hidden || !name || accountUsername(name) !== name) return;
   const link = new URL("./profile.html", location.href);
   link.hash = "/@" + name;
   const field = byId("own-profile-link");
@@ -1343,7 +1342,8 @@ bind(byId("entry"), async () => {
     if (before !== generation) throw failure("locked");
     if (hasLocal) handle = await unlockVault(password);
     else {
-      const username = form.elements.username.value.trim();
+      const username = accountUsername(form.elements.username.value);
+      if (!username) throw failure("INVALID_USERNAME");
       const displayName = form.elements.name.value.trim();
       const segments = new Intl.Segmenter(undefined, {
         granularity: "grapheme",

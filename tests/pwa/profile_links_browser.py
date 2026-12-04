@@ -16,7 +16,7 @@ def exercise(origin, port, pin):
         owner.add_init_script("""Object.defineProperty(navigator, 'clipboard', {value: undefined});""")
         suffix = uuid.uuid4().hex[:8]
         owner_name, viewer_name = 'owner_' + suffix, 'viewer_' + suffix
-        live.register(owner, origin, owner_name)
+        live.register(owner, origin, owner_name, entered_username=owner_name.upper())
         _, password = live.register(viewer, origin, viewer_name)
         panel = owner.locator("#profile-text")
         panel.locator("summary").click()
@@ -31,7 +31,7 @@ def exercise(origin, port, pin):
                   r.url.endswith("/v1/chat-requests") else None)
 
         viewer.goto("about:blank")
-        viewer.goto(link)
+        viewer.goto(link.replace(owner_name, owner_name.upper()))
         expect(viewer.locator("#entry")).to_be_visible()
         assert viewer.evaluate("location.hash") == ""
         viewer.locator("#password").fill(password)
