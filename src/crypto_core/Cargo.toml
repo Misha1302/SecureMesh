@@ -8,6 +8,17 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# Exercises upstream draft suites in the interoperability test only.
+[features]
+pq-interop-lab = [
+    "openmls_rust_crypto/draft-ietf-mls-pq-ciphersuites",
+    "openmls_basic_credential/draft-ietf-mls-pq-ciphersuites",
+]
+
+[[test]]
+name = "pq_interop_lab"
+required-features = ["pq-interop-lab"]
+
 [dependencies]
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 anyhow = "1.0"
