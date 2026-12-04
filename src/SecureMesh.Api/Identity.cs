@@ -430,10 +430,20 @@ public static class Identity
             if(existingDeviceOnly) throw new ApiError(403, "REAUTHENTICATION_MISMATCH");
             await using var retired=Sql.Cmd(c,"SELECT 1 FROM device_identifiers WHERE id=$1",input.DeviceId);
             if(await retired.ExecuteScalarAsync() is not null) throw new ApiError(403,"DEVICE_KEY_CHANGED");
-            await using var count=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1",user);
-            var first = allowFirstTrust && (long)(await count.ExecuteScalarAsync())! == 0;
-            await using var quota=Sql.Cmd(c,"SELECT count(*) FROM devices WHERE user_id=$1 AND NOT revoked",user);
-            if((long)(await quota.ExecuteScalarAsync())! >= 20) throw new ApiError(429,"DEVICE_LIMIT");
+            // The account row lock serializes new device registrations, including passkey sign-in.
+            // A revoked device keeps its signing key bound to its original ID.
+            await using var devices = Sql.Cmd(c, """
+                SELECT count(*), count(*) FILTER (WHERE NOT revoked), count(*) FILTER (WHERE public_key=$2)
+                FROM devices WHERE user_id=$1
+                """, user, publicKey);
+            bool first;
+            await using (var counts = await devices.ExecuteReaderAsync())
+            {
+                await counts.ReadAsync();
+                if (counts.GetInt64(2) != 0) throw new ApiError(403, "DEVICE_KEY_CHANGED");
+                if (counts.GetInt64(1) >= 20) throw new ApiError(429, "DEVICE_LIMIT");
+                first = allowFirstTrust && counts.GetInt64(0) == 0;
+            }
             await using var insert=Sql.Cmd(c,"INSERT INTO devices(id,user_id,public_key,trusted) VALUES($1,$2,$3,$4)",input.DeviceId,user,publicKey,first);
             await insert.ExecuteNonQueryAsync();
         }

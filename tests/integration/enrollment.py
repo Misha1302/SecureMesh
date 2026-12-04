@@ -25,12 +25,23 @@ def start(owner, candidate):
     return session,request,account,proof
 
 
+def check_retired_key(owner, root):
+    device = d.Device(root)
+    retired = uuid.uuid4()
+    user = uuid.UUID(d.request('/v1/users/me', token=owner['session']['accessToken'])['userId'])
+    key_hex = base64.b64decode(device.public, validate=True).hex()
+    sql(f"INSERT INTO devices(id,user_id,public_key,revoked) VALUES('{retired}','{user}',decode('{key_hex}','hex'),true)")
+    assert d.login(owner['username'], owner['password'], device, expected=403) == {'code': 'DEVICE_KEY_CHANGED'}
+    assert sql(f"SELECT count(*) FROM devices WHERE user_id='{user}' AND public_key=decode('{key_hex}','hex')").strip() == '1'
+
+
 def main():
     d.BASE='https://127.0.0.1:5093'
     with d.Server(),tempfile.TemporaryDirectory(prefix='securemesh-enrollment-',dir=d.ROOT/'.local') as tmp:
         root=Path(tmp)
         a,b=[d.account(root) for _ in range(2)]
         da,db=a['device'],b['device'];at,bt=a['session']['accessToken'],b['session']['accessToken']
+        check_retired_key(a, root)
         candidate=d.Device(root)
         session,request,account,proof=start(a,candidate)
         token=session['accessToken'];rid=request['id'];payload=request['payload']
@@ -120,7 +131,7 @@ def main():
         d.request('/v1/sync?conversationId='+group,token=at,expected=401)
         # The remaining trusted candidate cannot replay another approver's signature.
         d.request(f"/v1/devices/enrollment/{fr['id']}/approve",dict(signature=fg),token=token,expected=403)
-        print('PASS: pending login isolation; independent device keys; owner/key-bound two-device signatures; pinned approver and explicit confirmation; durable immutable approval retry; activation proof only after local grant verification; invalid activation/proof/substitution/account/replay/expiry/IDOR/self-approval/race/revoked-approver denied; no automatic MLS/history access. Camera QR and MLS multi-device enrollment/rekey still unimplemented.')
+        print('PASS: pending login isolation; retired signing key rejected for a new device ID; independent device keys; owner/key-bound two-device signatures; pinned approver and explicit confirmation; durable immutable approval retry; activation proof only after local grant verification; invalid activation/proof/substitution/account/replay/expiry/IDOR/self-approval/race/revoked-approver denied; no automatic MLS/history access. This test covers the enrollment API and device proofs.')
 
 
 if __name__=='__main__':main()
