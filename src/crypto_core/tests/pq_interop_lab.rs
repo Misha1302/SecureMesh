@@ -105,6 +105,63 @@ fn measure_exchange(suite: Ciphersuite, run_link: bool) -> Result<serde_json::Va
         let result = link_trial::run((&mut a_group, &alice, &a_key), (&mut b_group, &bob, &b_key))?;
         println!("LINK_RESULT {result}");
     }
+    if !run_link {
+        let charlie = OpenMlsRustCrypto::default();
+        let (c_key, c_cred) = identity("00000000-0000-4000-8000-000000000004", suite)?;
+        let c_bundle = KeyPackage::builder().build(suite, &charlie, &c_key, c_cred)?;
+        let (addition, welcome, _) =
+            a_group.add_members(&alice, &a_key, std::slice::from_ref(c_bundle.key_package()))?;
+        let apply =
+            |group: &mut MlsGroup, provider: &OpenMlsRustCrypto, wire: &[u8]| -> Result<()> {
+                let processed = group.process_message(provider, protocol(wire)?)?;
+                let ProcessedMessageContent::StagedCommitMessage(commit) = processed.into_content()
+                else {
+                    bail!("expected a membership commit");
+                };
+                group.merge_staged_commit(provider, *commit)?;
+                Ok(())
+            };
+        apply(&mut b_group, &bob, &addition.tls_serialize_detached()?)?;
+        a_group.merge_pending_commit(&alice)?;
+        let MlsMessageBodyIn::Welcome(welcome) =
+            MlsMessageIn::tls_deserialize_exact(welcome.tls_serialize_detached()?)?.extract()
+        else {
+            bail!("expected third member Welcome");
+        };
+        let mut c_group = StagedWelcome::new_from_welcome(
+            &charlie,
+            &MlsGroupJoinConfig::default(),
+            welcome,
+            None,
+        )?
+        .into_group(&charlie)?;
+        let (removal, _, _) =
+            a_group.remove_members(&alice, &a_key, &[c_group.own_leaf_index()])?;
+        let remove_wire = removal.tls_serialize_detached()?;
+        apply(&mut b_group, &bob, &remove_wire)?;
+        a_group.merge_pending_commit(&alice)?;
+        let after = a_group
+            .create_message(&alice, &a_key, b"after device removal")?
+            .tls_serialize_detached()?;
+        // A removed device may keep its old state and skip the Remove entirely.
+        assert!(c_group
+            .process_message(&charlie, protocol(&after)?)
+            .is_err());
+        apply(&mut c_group, &charlie, &remove_wire)?;
+        assert!(!c_group.is_active());
+        assert!(c_group
+            .process_message(&charlie, protocol(&after)?)
+            .is_err());
+        let mut damaged = after.clone();
+        *damaged.last_mut().expect("nonempty encrypted message") ^= 1;
+        assert!(b_group.process_message(&bob, protocol(&damaged)?).is_err());
+        let processed = b_group.process_message(&bob, protocol(&after)?)?;
+        let ProcessedMessageContent::ApplicationMessage(payload) = processed.into_content() else {
+            bail!("expected surviving group to receive the new text");
+        };
+        assert_eq!(payload.into_bytes(), b"after device removal");
+        assert_eq!(b_group.epoch(), a_group.epoch());
+    }
     Ok(json!({
         "reference_bytes": reference_bytes,
         "device_public_key_bytes": b_key.public().len(),
