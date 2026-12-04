@@ -128,9 +128,13 @@ pub(super) fn execute(
     }
     if s(req, "op")? == "directory_consent_package" {
         let invitation = s(req, "invitation")?;
-        let saved: Option<String> = db.query_row(
-            "SELECT keypackage FROM directory_consents WHERE invitation=? AND recipient=? AND joined_group IS NULL",
-            params![invitation,identity], |r|r.get(0))?;
+        let (saved, sender, key): (Option<String>, String, Vec<u8>) = db.query_row(
+            "SELECT keypackage,sender,sender_key FROM directory_consents WHERE invitation=? AND recipient=? AND joined_group IS NULL",
+            params![invitation,identity], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        ensure!(
+            pin_status(db, &sender, &key)? == "matches",
+            "KEY_CHANGED_REJECTED"
+        );
         if let Some(package) = saved {
             // A parallel or repeated recovery can only replace the package it observed.
             if req["replace"] != package {
@@ -153,7 +157,12 @@ pub(super) fn execute(
             .optional()?;
         return Ok(match saved {
             Some(saved) => {
-                json!({"prepared":true,"request":serde_json::from_str::<Value>(&saved)?})
+                let request: Value = serde_json::from_str(&saved)?;
+                ensure!(
+                    pinned_key(db, s(&request["binding"], "recipient")?)?.is_some(),
+                    "recipient key unavailable"
+                );
+                json!({"prepared":true,"request":request})
             }
             None => json!({"prepared":false}),
         });
@@ -173,6 +182,10 @@ pub(super) fn execute(
                     && old["binding"]["reference"] == req["reference"]
                     && old["binding"]["recipient"] == req["recipient"],
                 "bootstrap input changed"
+            );
+            ensure!(
+                pinned_key(db, s(req, "recipient")?)?.is_some(),
+                "recipient key unavailable"
             );
             return Ok(old);
         }
@@ -219,11 +232,7 @@ pub(super) fn execute(
         "directory_join" => {
             ensure!(s(req, "recipient")? == identity, "recipient mismatch");
             let sender = s(req, "sender")?;
-            let key: Vec<u8> = db.query_row(
-                "SELECT public_key FROM pins WHERE identity=?",
-                [sender],
-                |r| r.get(0),
-            )?;
+            let key = pinned_key(db, sender)?.context("sender key unavailable")?;
             p.crypto().verify_signature(
                 SignatureScheme::ED25519,
                 &data,

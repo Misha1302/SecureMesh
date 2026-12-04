@@ -125,3 +125,61 @@ fn directory_checks_package_and_persists_the_accepted_context() {
     drop((sender, recipient));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn one_device_key_cannot_pin_two_device_ids_including_legacy_records() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("profile.db");
+    let pass = "fixture-native-pin-ownership";
+    let open = || NativeClient::open(path.to_str().unwrap().into(), pass.into()).unwrap();
+    let client = open();
+    let owner = call(&client, &json!({"op":"init","identity":"fixture-owner"}));
+    let key = owner["public_key"].as_str().unwrap();
+    let status = |client: &NativeClient, id: &str| {
+        call(
+            client,
+            &json!({"op":"peer_key_status","identity":id,"public_key":key}),
+        )["status"]
+            .clone()
+    };
+    assert_eq!(status(&client, "fixture-owner"), "matches");
+    assert_eq!(status(&client, "fixture-other"), "changed");
+    assert!(client
+        .execute(
+            json!({"op":"pin","identity":"fixture-other","public_key":key,"confirmed":true})
+                .to_string()
+        )
+        .is_err());
+    call(&client, &json!({"op":"create","group":"existing"}));
+    let queued = call(
+        &client,
+        &json!({"op":"queue","id":Uuid::new_v4().to_string(),"group":"existing","text":"old pending message"}),
+    );
+    drop(client);
+
+    // Prior releases could persist the same public key under two names.
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.pragma_update(None, "key", pass).unwrap();
+    old.execute("INSERT INTO pins SELECT 'fixture-other',public_key FROM pins WHERE identity='fixture-owner'",[]).unwrap();
+    drop(old);
+    let reopened = open();
+    assert_eq!(status(&reopened, "fixture-owner"), "changed");
+    assert_eq!(status(&reopened, "fixture-other"), "changed");
+    assert!(reopened.execute(json!({"op":"queue","id":Uuid::new_v4().to_string(),"group":"existing","text":"fixture"}).to_string()).is_err());
+    assert_eq!(
+        call(&reopened, &json!({"op":"outbox"}))["messages"],
+        json!([queued])
+    );
+    assert!(reopened
+        .execute(json!({"op":"keypackage"}).to_string())
+        .is_err());
+    assert!(reopened
+        .execute(json!({"op":"sign","payload":"dGVzdA=="}).to_string())
+        .is_err());
+    let mut attempt = queued;
+    attempt["op"] = json!("dispatch_current");
+    assert!(reopened.execute(attempt.to_string()).is_err());
+    drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}
