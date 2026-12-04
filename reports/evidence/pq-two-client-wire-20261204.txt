@@ -1,0 +1,19 @@
+5d9400f7dd046a0a10918e613fef689bf45c962b
+Linux x86_64
+rustc 1.94.1 (e408947bf 2026-03-25)
+12b8707ab6ce7c207e5e73a786b22f9f1caf92bb320bdb43c5ca806c24710cd7  src/crypto_core/Cargo.lock
+Two independent in-memory OpenMLS RustCrypto providers. UUID identities, a two-member ratchet tree, and ciphertext wire policy. MLS bytes before transport encoding. One run per suite.
+Suites: 1 = X25519/AES128-GCM/SHA256/Ed25519; 78 = ML-KEM-768+X25519/AES256-GCM/SHA384/Ed25519; 82 = ML-KEM-768+X25519/ChaCha20-Poly1305/SHA384/ML-DSA-44.
+cargo +1.94.1 test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --test pq_interop_lab -- --nocapture
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s
+     Running tests/pq_interop_lab.rs (.local/p0-core-target/debug/deps/pq_interop_lab-93f57126de98a6aa)
+
+running 1 test
+MLS wire bytes {"add_commit":759,"keypackage":304,"suite_id":1,"update_commit":535,"welcome":863}
+MLS wire bytes {"add_commit":5532,"keypackage":2674,"suite_id":78,"update_commit":4043,"welcome":5619}
+MLS wire bytes {"add_commit":17520,"keypackage":8667,"suite_id":82,"update_commit":10036,"welcome":15249}
+test classical_and_draft_hybrid_bootstrap_delivery_and_epoch_update ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.66s
+
+exit 0
