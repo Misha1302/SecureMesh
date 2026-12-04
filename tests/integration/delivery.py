@@ -308,8 +308,10 @@ def main():
         request('/v1/acks',ack,token=at,expected=400)
         for _ in range(2):
             request('/v1/acks',ack,token=bt,expected=204)
-            relayed=request('/v1/sync?conversationId='+group,token=at)['deviceProof']
+            relayed=request('/v1/sync?knownDeviceSequence=0&conversationId='+group,token=at)['deviceProof']
             assert da.call('device_receipt_verify',group=group,deviceProof=relayed)['accepted']
+        assert 'deviceProof' not in request('/v1/sync?knownDeviceSequence=2&conversationId='+group,token=at)
+        assert 'deviceProof' not in request('/v1/sync?conversationId='+group,token=at)
         assert next(m for m in da.call('timeline',group=group)['messages'] if m['id']==first['id'])['status']=='device_confirmed'
         assert da.call('cursor',group=group)['seq']==db.call('cursor',group=group)['seq']==2
         assert len(da.call('history',group=group)['events'])==len(db.call('history',group=group)['events'])==1

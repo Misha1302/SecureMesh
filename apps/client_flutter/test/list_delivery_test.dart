@@ -15,6 +15,7 @@ class _Relay implements MeshTransport {
     String group,
     String cursor, {
     int limit = 6,
+    int? knownDeviceSequence,
   }) async {
     pulled.add(group);
     return {'messages': [], 'nextCursor': cursor};

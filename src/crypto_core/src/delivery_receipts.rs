@@ -144,44 +144,44 @@ pub(super) fn accept(
     gid: &str,
     identity: &str,
     encoded: &str,
-) -> Result<bool> {
+) -> Result<Option<i64>> {
     if encoded.len() != PROOF_BYTES.div_ceil(3) * 4 {
-        return Ok(false);
+        return Ok(None);
     }
     let Ok(proof) = B64.decode(encoded) else {
-        return Ok(false);
+        return Ok(None);
     };
     if proof.len() != PROOF_BYTES || proof[0] != 1 {
-        return Ok(false);
+        return Ok(None);
     }
     let signer = uuid::Uuid::from_slice(&proof[1..17])?.to_string();
     let seq = i64::from_be_bytes(proof[17..25].try_into()?);
     if seq <= 0 || signer == identity {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(hash) = hash_at(db, gid, seq)? else {
-        return Ok(false);
+        return Ok(None);
     };
     let group = load_group(p, gid)?;
     let members = roster::members(&group)?;
     if !group.is_active() || members.len() != 2 || !members.contains_key(identity) {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(key) = members.get(&signer) else {
-        return Ok(false);
+        return Ok(None);
     };
     if pinned_key(db, &signer)?.as_deref() != Some(key.as_slice()) {
-        return Ok(false);
+        return Ok(None);
     }
     let payload = transcript(p, &group, uuid::Uuid::parse_str(gid)?, &proof[..25], &hash)?;
     if p.crypto()
         .verify_signature(SignatureScheme::ED25519, &payload, key, &proof[25..])
         .is_err()
     {
-        return Ok(false);
+        return Ok(None);
     }
     db.execute("INSERT INTO device_confirmations VALUES(?,?) ON CONFLICT(group_id) DO UPDATE SET seq=max(seq,excluded.seq)",params![gid,seq])?;
-    Ok(true)
+    Ok(Some(seq))
 }
 
 pub(super) fn reserved(payload: &[u8]) -> bool {

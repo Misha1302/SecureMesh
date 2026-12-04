@@ -28,8 +28,14 @@ class ObservedTransport extends MeshTransport {
     String group,
     String cursor, {
     int limit = 6,
+    int? knownDeviceSequence,
   }) async {
-    final page = await super.sync(group, cursor, limit: limit);
+    final page = await super.sync(
+      group,
+      cursor,
+      limit: limit,
+      knownDeviceSequence: knownDeviceSequence,
+    );
     final size = (page['messages'] as List).length;
     if (size > 0) {
       pages++;

@@ -67,7 +67,7 @@ public static class StreamTransport
                                     break;
                                 case FrameKind.SyncRequest when request.SyncRequest is not null:
                                     var q=request.SyncRequest;
-                                    var page=await delivery.Sync(actor,Id(q.ConversationId),q.OpaqueCursor.ToStringUtf8(),q.Limit==0?100:checked((int)q.Limit),timeout.Token);
+                                    var page=await delivery.Sync(actor,Id(q.ConversationId),q.OpaqueCursor.ToStringUtf8(),q.Limit==0?100:checked((int)q.Limit),q.HasKnownDeviceSequence?checked((long)q.KnownDeviceSequence):null,timeout.Token);
                                     response.Kind=FrameKind.SyncResponse;
                                     response.SyncResponse=new SyncResponse {ConversationId=q.ConversationId,NextCursor=ByteString.CopyFromUtf8(page.NextCursor),HasMore=page.HasMore,PeerProcessedSequence=(ulong)page.PeerProcessedSequence};
                                     if(page.DeviceProof is not null) response.SyncResponse.DeviceProof=ByteString.CopyFrom(page.DeviceProof);
@@ -76,7 +76,7 @@ public static class StreamTransport
                                 case FrameKind.ProcessedAck when request.ProcessedAck is not null:
                                     var a=request.ProcessedAck;
                                     await delivery.Ack(actor,new ProcessedAckRequest(Id(a.ConversationId),checked((long)a.HighestContiguousPersistedSequence),a.DeviceProof.IsEmpty?null:a.DeviceProof.ToByteArray()));
-                                    response.Kind=FrameKind.ProcessedAck; response.ProcessedAck=a;
+                                    response.Kind=FrameKind.ProcessedAck; response.ProcessedAck=new ProcessedAck {ConversationId=a.ConversationId,HighestContiguousPersistedSequence=a.HighestContiguousPersistedSequence};
                                     break;
                                 case FrameKind.Ping: response.Kind=FrameKind.Pong; break;
                                 default: throw new ApiError(400,"UNSUPPORTED_FRAME");

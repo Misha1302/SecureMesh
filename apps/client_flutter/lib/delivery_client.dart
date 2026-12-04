@@ -61,7 +61,7 @@ class NativeDelivery {
   Future<void>? _receipt;
   final Map<String, int> _peerProcessed = {};
   final Map<String, int> _acknowledged = {};
-  final Map<String, String> _verifiedProof = {};
+  final Map<String, int> _verifiedThrough = {};
   final Map<String, int> _signedThrough = {};
   final Map<String, Future<void>> _sends = {};
   Future<void>? _pull;
@@ -308,7 +308,11 @@ class NativeDelivery {
       final receivedGeneration = transport.recoveryGeneration;
       try {
         final elapsed = Stopwatch()..start();
-        page = await transport.sync(group, cursor);
+        page = await transport.sync(
+          group,
+          cursor,
+          knownDeviceSequence: _verifiedThrough[group] ?? 0,
+        );
         _connected = true;
         _weak = elapsed.elapsedMilliseconds > 2500;
       } on ApiFailure catch (failure) {
@@ -413,14 +417,15 @@ class NativeDelivery {
         _peerProcessed[group] = processed;
       }
       final proof = page['deviceProof'];
-      if (proof is String &&
-          proof.length == 120 &&
-          proof != _verifiedProof[group]) {
+      if (proof is String && proof.length == 120) {
         final result = await crypto('device_receipt_verify', {
           'group': group,
           'deviceProof': proof,
         });
-        if (result['accepted'] == true) _verifiedProof[group] = proof;
+        if (result['seq'] case final int seq
+            when seq > (_verifiedThrough[group] ?? 0)) {
+          _verifiedThrough[group] = seq;
+        }
       }
       _received += messages.length;
       if (page['hasMore'] != true) {

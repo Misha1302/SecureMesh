@@ -14,6 +14,7 @@ class _RejectingRelay implements MeshTransport {
     String group,
     String cursor, {
     int limit = 6,
+    int? knownDeviceSequence,
   }) async => throw ApiFailure(503, marker);
 
   @override

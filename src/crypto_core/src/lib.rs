@@ -897,9 +897,16 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             }
             Ok(result)
         }
-        "device_receipt_verify" => Ok(
-            json!({"accepted":delivery_receipts::accept(db,p,s(req,"group")?,&identity,s(req,"deviceProof")?)?}),
-        ),
+        "device_receipt_verify" => {
+            let seq = delivery_receipts::accept(
+                db,
+                p,
+                s(req, "group")?,
+                &identity,
+                s(req, "deviceProof")?,
+            )?;
+            Ok(json!({"accepted":seq.is_some(),"seq":seq}))
+        }
         "dispatch_current" => {
             // The ordinary transport currently supplies no signed directory
             // evidence. Recheck even if this envelope was selected before

@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
@@ -9,7 +11,7 @@ public sealed record ConversationRequest(Guid Id, Guid[] DeviceIds, long Initial
 public sealed record SendRequest(Guid ConversationId, Guid ClientMessageId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext);
 public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, Guid ConversationId, Guid ClientMessageId, bool Durable = true);
 public sealed record Message(Guid ConversationId, Guid ClientMessageId, Guid SenderDeviceId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext, long ServerSequence, Guid ServerMessageId, byte[] CiphertextSha256);
-public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence, byte[]? DeviceProof)
+public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence, [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] byte[]? DeviceProof)
 {
     public bool PeerProcessedFromStart => true;
 }
@@ -80,7 +82,7 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         await tx.CommitAsync(ct);
         return new Saved(id,seq,false,input.ConversationId,input.ClientMessageId);
     }
-    public async Task<Page> Sync(Actor actor,Guid conversation,string? cursor,int limit,CancellationToken ct=default)
+    public async Task<Page> Sync(Actor actor,Guid conversation,string? cursor,int limit,long? knownDeviceSequence,CancellationToken ct=default)
     {
         if(limit is <1 or >100) throw new ApiError(400,"INVALID_LIMIT");
         long after=0;
@@ -116,16 +118,18 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         // messages after its join sequence and cannot acknowledge the full prefix.
         await using var receipt = Sql.Cmd(c, """
             SELECT COALESCE(max(cur.seq), 0),
-                (array_agg(cur.device_proof ORDER BY cur.seq DESC) FILTER (WHERE cur.device_proof IS NOT NULL))[1]
+                (array_agg(cur.device_proof ORDER BY cur.seq DESC) FILTER (WHERE $3 AND cur.device_proof IS NOT NULL))[1]
             FROM cursors cur
             JOIN conversation_devices m ON m.conversation_id=cur.conversation_id AND m.device_id=cur.device_id
             JOIN devices d ON d.id=m.device_id
             WHERE cur.conversation_id=$1 AND m.join_seq=0 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
-            """, conversation, actor.UserId);
+            """, conversation, actor.UserId, knownDeviceSequence.HasValue);
         await using var proofRow = await receipt.ExecuteReaderAsync(ct);
         await proofRow.ReadAsync(ct);
         var peerProcessed = proofRow.GetInt64(0);
         var deviceProof = proofRow.IsDBNull(1) ? null : (byte[])proofRow[1];
+        if(deviceProof is not null && BinaryPrimitives.ReadInt64BigEndian(deviceProof.AsSpan(17,8))<=knownDeviceSequence)
+            deviceProof=null;
         await proofRow.CloseAsync();
         await tx.CommitAsync(ct);
         return new Page(conversation,messages,next,more,peerProcessed,deviceProof);
@@ -140,7 +144,7 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         var proof = input.DeviceProof;
         if (proof is not null && (proof.Length != 89 || proof[0] != 1 ||
             new Guid(proof.AsSpan(1, 16), bigEndian: true) != actor.DeviceId ||
-            System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(proof.AsSpan(17, 8)) != input.Sequence))
+            BinaryPrimitives.ReadInt64BigEndian(proof.AsSpan(17, 8)) != input.Sequence))
             throw new ApiError(400,"INVALID_DEVICE_RECEIPT");
         await using(var cmd=Sql.Cmd(c,"""
             INSERT INTO cursors(conversation_id,device_id,seq,device_proof) VALUES($1,$2,$3,$4::bytea)
@@ -169,8 +173,8 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         });
         app.MapPost("/v1/messages",async(SendRequest input,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
             Results.Ok(await delivery.Send(await Sql.Authenticate(ctx,db),input,ctx.RequestAborted)));
-        app.MapGet("/v1/sync",async(Guid conversationId,string? cursor,int? limit,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
-            Results.Ok(await delivery.Sync(await Sql.Authenticate(ctx,db),conversationId,cursor,limit??100,ctx.RequestAborted)));
+        app.MapGet("/v1/sync",async(Guid conversationId,string? cursor,int? limit,long? knownDeviceSequence,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
+            Results.Ok(await delivery.Sync(await Sql.Authenticate(ctx,db),conversationId,cursor,limit??100,knownDeviceSequence,ctx.RequestAborted)));
         app.MapPost("/v1/acks",async(ProcessedAckRequest input,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
         {await delivery.Ack(await Sql.Authenticate(ctx,db),input,ctx.RequestAborted);return Results.NoContent();});
     }

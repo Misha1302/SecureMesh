@@ -716,11 +716,14 @@ class SyncRequest extends $pb.GeneratedMessage {
     $core.List<$core.int>? conversationId,
     $core.List<$core.int>? opaqueCursor,
     $core.int? limit,
+    $fixnum.Int64? knownDeviceSequence,
   }) {
     final result = SyncRequest._();
     if (conversationId != null) result.conversationId = conversationId;
     if (opaqueCursor != null) result.opaqueCursor = opaqueCursor;
     if (limit != null) result.limit = limit;
+    if (knownDeviceSequence != null)
+      result.knownDeviceSequence = knownDeviceSequence;
     return result;
   }
 
@@ -743,6 +746,9 @@ class SyncRequest extends $pb.GeneratedMessage {
     ..a<$core.List<$core.int>>(
         2, _omitFieldNames ? '' : 'opaqueCursor', $pb.PbFieldType.OY)
     ..aI(3, _omitFieldNames ? '' : 'limit', fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        4, _omitFieldNames ? '' : 'knownDeviceSequence', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -793,6 +799,15 @@ class SyncRequest extends $pb.GeneratedMessage {
   $core.bool hasLimit() => $_has(2);
   @$pb.TagNumber(3)
   void clearLimit() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get knownDeviceSequence => $_getI64(3);
+  @$pb.TagNumber(4)
+  set knownDeviceSequence($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasKnownDeviceSequence() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearKnownDeviceSequence() => $_clearField(4);
 }
 
 class SyncResponse extends $pb.GeneratedMessage {

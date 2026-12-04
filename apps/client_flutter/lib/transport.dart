@@ -509,12 +509,15 @@ class MeshTransport {
     String group,
     String cursor, {
     int limit = 6,
+    int? knownDeviceSequence,
   }) async {
     final query = Uri(
       queryParameters: {
         'conversationId': group,
         'cursor': cursor,
         'limit': '$limit',
+        if (knownDeviceSequence != null)
+          'knownDeviceSequence': '$knownDeviceSequence',
       },
     ).query;
     final result = await _perform(
@@ -524,6 +527,9 @@ class MeshTransport {
           conversationId: uuidBytes(group),
           opaqueCursor: utf8.encode(cursor),
           limit: limit,
+          knownDeviceSequence: knownDeviceSequence == null
+              ? null
+              : Int64(knownDeviceSequence),
         ),
       ),
       (response) {

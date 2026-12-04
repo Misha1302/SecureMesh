@@ -82,6 +82,7 @@ message SyncRequest {
   bytes conversation_id = 1;
   bytes opaque_cursor = 2;
   uint32 limit = 3;
+  optional uint64 known_device_sequence = 4; // Opt in; last locally verified peer proof.
 }
 
 message SyncResponse {

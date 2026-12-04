@@ -328,6 +328,18 @@ const SyncRequest$json = {
     {'1': 'conversation_id', '3': 1, '4': 1, '5': 12, '10': 'conversationId'},
     {'1': 'opaque_cursor', '3': 2, '4': 1, '5': 12, '10': 'opaqueCursor'},
     {'1': 'limit', '3': 3, '4': 1, '5': 13, '10': 'limit'},
+    {
+      '1': 'known_device_sequence',
+      '3': 4,
+      '4': 1,
+      '5': 4,
+      '9': 0,
+      '10': 'knownDeviceSequence',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_known_device_sequence'},
   ],
 };
 
@@ -335,7 +347,8 @@ const SyncRequest$json = {
 final $typed_data.Uint8List syncRequestDescriptor = $convert.base64Decode(
     'CgtTeW5jUmVxdWVzdBInCg9jb252ZXJzYXRpb25faWQYASABKAxSDmNvbnZlcnNhdGlvbklkEi'
     'MKDW9wYXF1ZV9jdXJzb3IYAiABKAxSDG9wYXF1ZUN1cnNvchIUCgVsaW1pdBgDIAEoDVIFbGlt'
-    'aXQ=');
+    'aXQSNwoVa25vd25fZGV2aWNlX3NlcXVlbmNlGAQgASgESABSE2tub3duRGV2aWNlU2VxdWVuY2'
+    'WIAQFCGAoWX2tub3duX2RldmljZV9zZXF1ZW5jZQ==');
 
 @$core.Deprecated('Use syncResponseDescriptor instead')
 const SyncResponse$json = {
