@@ -47,6 +47,24 @@ fn remember_quarantine(db: &Connection, group: &str, device: &str, key: &[u8]) -
     Ok(())
 }
 
+fn current_link_authorized(
+    db: &Connection,
+    group: &str,
+    device: &str,
+    approver: &str,
+    sequence: i64,
+) -> Result<bool> {
+    let link: Option<(String, i64)> = db
+        .query_row(
+            "SELECT approver,floor FROM receipt_links WHERE group_id=? AND device=?
+         ORDER BY floor DESC LIMIT 1",
+            params![group, device],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(link.is_some_and(|(linked_by, floor)| linked_by == approver && floor < sequence))
+}
+
 /// Older clients kept verified recovery evidence in the ordinary approval
 /// slot. Preserve its group-scoped quarantine before any profile commands.
 pub(super) fn migrate_legacy_quarantines(db: &Connection) -> Result<()> {
@@ -59,11 +77,13 @@ pub(super) fn migrate_legacy_quarantines(db: &Connection) -> Result<()> {
     for (slot, raw) in approvals {
         let grant: Value = serde_json::from_str(&raw)?;
         // Manual Remove grants never carried the verified recovery envelope.
+        let Some(sequence) = grant["recoverySeq"].as_i64().filter(|seq| *seq > 0) else {
+            continue;
+        };
         if grant["action"] != "remove"
             || grant["recoveryId"]
                 .as_str()
                 .is_none_or(|id| uuid::Uuid::parse_str(id).is_err())
-            || !grant["recoverySeq"].as_u64().is_some_and(|seq| seq > 0)
             || !grant["recoveryCommit"]
                 .as_str()
                 .is_some_and(|commit| !commit.is_empty())
@@ -78,14 +98,11 @@ pub(super) fn migrate_legacy_quarantines(db: &Connection) -> Result<()> {
         let key = bytes(&grant, "key")?;
         // A previous grant can outlive its short application window. That
         // does not erase the verified observation or extend the old approval.
-        let bound: bool = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM receipt_links l
-             JOIN pins p ON p.identity=l.device AND p.public_key=?4
-             WHERE l.group_id=?1 AND l.device=?2 AND l.approver=?3)",
-            params![group, target, approver, key],
-            |row| row.get(0),
-        )?;
-        if bound && target != approver && target != meta(db, "identity")? {
+        if target != approver
+            && target != meta(db, "identity")?
+            && pinned_key(db, target)?.as_deref() == Some(key.as_slice())
+            && current_link_authorized(db, group, target, approver, sequence)?
+        {
             remember_quarantine(db, group, target, &key)?;
         }
     }
@@ -780,10 +797,7 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     let epoch = t["epoch"].as_u64().context("missing recovery epoch")?;
     let seq = t["seq"].as_i64().context("missing recovery sequence")?;
     ensure!(
-        t["recovery"] == true
-            && t["action"] == "remove"
-            && target != approver
-            && group.is_active(),
+        t["recovery"] == true && t["action"] == "remove" && target != approver && group.is_active(),
         "invalid recovery scope"
     );
     let cursor: i64 = db.query_row(
@@ -794,18 +808,10 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     let members = members(&group)?;
     let key = members.get(target).context("recovery target missing")?;
     let signer_key = members.get(approver).context("recovery approver missing")?;
-    let link: Option<(String, i64)> = db
-        .query_row(
-            "SELECT approver,floor FROM receipt_links WHERE group_id=? AND device=?
-             ORDER BY floor DESC LIMIT 1",
-            params![gid, target],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
     // The signed position must follow the current leaf's admission. A Remove
     // from a previous admission cannot quarantine a later re-enrollment.
     ensure!(
-        link.is_some_and(|(linked_by, floor)| linked_by == approver && floor < seq),
+        current_link_authorized(db, gid, target, approver, seq)?,
         "recovery requires the current approved linked leaf"
     );
     check_change_members(db, &group, Some(target))?;

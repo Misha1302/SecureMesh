@@ -1043,6 +1043,20 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
         .unwrap();
     assert_eq!(unbound_quarantines, 0);
 
+    let readmitted = dir.join("legacy-readmitted");
+    fs::copy(&legacy_path, &readmitted).unwrap();
+    let raw = raw_open(&readmitted);
+    raw.execute(
+        "UPDATE receipt_links SET floor=? WHERE group_id=? AND device=?",
+        rusqlite::params![recovery["seq"].as_i64().unwrap(), group, target],
+    )
+    .unwrap();
+    drop(raw);
+    let readmitted_client = open("legacy-readmitted");
+    let policy = call(&readmitted_client, &json!({"op":"dispatch_policy"}));
+    with_standard_dispatch(policy["handle"].as_str().unwrap(), &queued, || Ok(())).unwrap();
+    drop(readmitted_client);
+
     let raw = raw_open(&legacy_path);
     let count_quarantines = || {
         raw.query_row(
