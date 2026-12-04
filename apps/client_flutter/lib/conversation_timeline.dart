@@ -392,7 +392,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final colors = Theme.of(ctx).colorScheme;
     final selectedHere = selected.contains(key);
     final (statusIcon, statusLabel) = _deliveryStatus(m['status'], tr);
-    final held = own && m['status'] == 'held';
+    final held = own && (m['status'] == 'held' || m['status'] == 'local_pending');
     final canReply = !held && widget.onReply != null;
     final text = copyable(m);
     final platform = Theme.of(ctx).platform;
@@ -1277,6 +1277,13 @@ class _EmojiRepliesState extends State<_EmojiReplies> {
       'queued' => (
         Icons.schedule,
         tr('В очереди на устройстве', 'Queued on this device'),
+      ),
+      'local_pending' => (
+        Icons.pause_circle_outline,
+        tr(
+          'В очереди на устройстве. Ожидание безопасного обновления чата',
+          'Queued on this device. Waiting for a secure chat update',
+        ),
       ),
       'held' => (
         Icons.pause_circle_outline,

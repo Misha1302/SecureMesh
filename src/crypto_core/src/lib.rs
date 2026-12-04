@@ -16,6 +16,7 @@ mod favorites;
 mod history_page;
 mod history_search;
 mod history_transfer;
+mod local_pending;
 mod nearby;
 mod onboarding;
 #[cfg(all(test, feature = "pq-interop-lab"))]
@@ -297,7 +298,7 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
     let sender = s(&req["replyTo"], "sender")?;
     uuid::Uuid::parse_str(id)?;
     let found: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=?1 AND a.id=?2 AND o.status<>'held' AND json_extract(a.event,'$.sender')=?3
+        "SELECT EXISTS(SELECT 1 FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=?1 AND a.id=?2 AND o.status NOT IN ('held','local_pending') AND json_extract(a.event,'$.sender')=?3
          UNION ALL SELECT 1 FROM incoming WHERE group_id=?1 AND id=?2 AND json_extract(event,'$.sender')=?3)",
         params![group, id, sender], |r| r.get(0),
     )?;
@@ -848,13 +849,14 @@ fn execute_with_journal(
                 ensure!(!call_id, "id belongs to a control signal");
                 return Ok(serde_json::from_str(&old)?);
             }
-            ensure!(!roster::reserved(db, gid)?, "roster transition pending");
             let mut g = load_group(p, gid)?;
-            ensure!(
-                !roster::group_quarantined(db, &g)?,
-                "group member quarantined"
-            );
-            check_group(db, &g)?;
+            let quarantined = local_pending::blocked(db, &g)?;
+            let park = quarantined && attachment.is_none();
+            if !park {
+                ensure!(!roster::reserved(db, gid)?, "roster transition pending");
+                ensure!(!quarantined, "group member quarantined");
+                check_group(db, &g)?;
+            }
             let text = match &attachment {
                 Some(info) => match info["caption"].as_str() {
                     Some(caption) => format!("📎 {}\n{}", s(info, "name")?, caption),
@@ -871,13 +873,18 @@ fn execute_with_journal(
             if let Some(info) = &attachment {
                 payload["attachment"] = info.clone();
             }
-            let epoch = g.epoch().as_u64();
-            let msg = g.create_message(p, &signer, &serde_json::to_vec(&payload)?)?;
-            let result = json!({"id":id,"group":gid,"epoch":epoch,"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?});
-            db.execute(
-                "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
-                params![gid, id, serde_json::to_string(&result)?],
-            )?;
+            let result = if park {
+                local_pending::park(db, &g, &payload)?
+            } else {
+                let epoch = g.epoch().as_u64();
+                let msg = g.create_message(p, &signer, &serde_json::to_vec(&payload)?)?;
+                let result = json!({"id":id,"group":gid,"epoch":epoch,"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?});
+                db.execute(
+                    "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
+                    params![gid, id, serde_json::to_string(&result)?],
+                )?;
+                result
+            };
             if let Some(info) = &attachment {
                 attachments::hide_key(&mut payload, info);
                 db.execute(
@@ -1180,14 +1187,18 @@ fn execute_with_journal(
             Ok(json!({"pending": pending}))
         }
         "outbox" => {
-            let mut q = db.prepare(OUTBOX_DISPATCH_QUERY)?;
             let dispatch = req["dispatch"].as_bool().unwrap_or(false);
+            if dispatch && (req["protectedHandoff"] == true || !directory_provisioned(db)?) {
+                local_pending::prepare(db, p, &signer)?;
+            }
+            let mut q = db.prepare(OUTBOX_DISPATCH_QUERY)?;
             // Candidate selection does not authorize network output. The
             // protected transport verifies the locked snapshot at every write.
             if dispatch && req["protectedHandoff"] != true && directory_provisioned(db)? {
-                let held = q
+                let mut held = q
                     .query_map([], |row| row.get::<_, String>(1))?
                     .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;
+                held.extend(local_pending::groups(db)?);
                 return Ok(json!({"messages":[],"heldGroups":held,"preparing":false}));
             }
             let mut first_pending = std::collections::HashMap::<String, i64>::new();
@@ -1207,12 +1218,13 @@ fn execute_with_journal(
                 values.push(serde_json::from_str::<Value>(&row.get::<_, String>(3)?)?);
             }
             if dispatch {
-                let (held, reordered) = queued_epoch::refresh(db, p, &signer, &mut values)?;
+                let (mut held, reordered) = queued_epoch::refresh(db, p, &signer, &mut values)?;
+                held.extend(local_pending::groups(db)?);
                 // Yield the write transaction between bounded MLS windows.
                 let preparing = reordered && values.is_empty();
                 return Ok(json!({"messages":values,"heldGroups":held,"preparing":preparing}));
             }
-            Ok(json!({"messages":values}))
+            Ok(json!({"messages":values,"localPendingCount":local_pending::count(db)?}))
         }
         "history" => {
             let mut q = db
@@ -1408,12 +1420,14 @@ fn execute_with_journal(
             let queued_count = if own_before == 0 {
                 entries
                     .iter()
-                    .filter(|event| event["status"] == "queued")
+                    .filter(|event| {
+                        event["status"] == "queued" || event["status"] == "local_pending"
+                    })
                     .count() as i64
             } else {
                 db.query_row(
                     "SELECT count(*) FROM outgoing o
-                     WHERE o.group_id=? AND o.status='queued' AND EXISTS (
+                     WHERE o.group_id=? AND o.status IN ('queued','local_pending') AND EXISTS (
                          SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id
                      ) AND NOT EXISTS (
                          SELECT 1 FROM direct_confirmations d WHERE d.group_id=o.group_id AND d.id=o.id
@@ -1532,6 +1546,9 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
       CREATE TABLE IF NOT EXISTS outgoing(group_id TEXT,id TEXT,envelope TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
       CREATE INDEX IF NOT EXISTS outbox_queued ON outgoing(status) WHERE status='queued';
       CREATE INDEX IF NOT EXISTS outbox_queued_group ON outgoing(group_id) WHERE status='queued';
+      CREATE TABLE IF NOT EXISTS local_pending_text(group_id TEXT NOT NULL,id TEXT NOT NULL,source_epoch INTEGER NOT NULL,audience TEXT NOT NULL,PRIMARY KEY(group_id,id));
+      CREATE INDEX IF NOT EXISTS local_pending_epoch ON local_pending_text(group_id,source_epoch);
+      CREATE INDEX IF NOT EXISTS outbox_local_pending ON outgoing(group_id) WHERE status='local_pending';
       CREATE TABLE IF NOT EXISTS direct_pending(group_id TEXT NOT NULL,id TEXT NOT NULL,envelope TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS incoming(group_id TEXT,id TEXT,event TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS received(group_id TEXT,seq INTEGER,envelope TEXT NOT NULL,PRIMARY KEY(group_id,seq));

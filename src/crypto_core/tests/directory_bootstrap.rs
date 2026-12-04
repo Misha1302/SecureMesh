@@ -1571,3 +1571,167 @@ fn competing_recovery_quarantine(observe_future: bool) {
     drop((owner, observer, candidate));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn text_composed_under_verified_revocation_is_local_until_canonical_remove() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "local-pending-text-test".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("owner");
+    let candidate = open("candidate");
+    let observer = open("observer");
+    let (actor, target, group, stage) =
+        add_fixture_with_observer(&owner, &candidate, Some(&observer));
+    let observer_id = call(&observer, &json!({"op":"identity"}))["identity"].clone();
+    for (client, id) in [(&owner, json!(actor)), (&observer, observer_id.clone())] {
+        call(
+            client,
+            &json!({"op":"profile_put","profile":{"deviceId":id,"trustState":"DEVICE_TRUSTED"}}),
+        );
+    }
+    let packet = |t: &Value| json!({"op":"ingest","group":group,"id":t["id"],"seq":t["seq"],"epoch":t["epoch"],"sender":t["committer"],"kind":3,"ciphertext":t["commit"],"rosterTransition":t});
+    let add = call(&owner, &stage);
+    call(&owner, &packet(&add));
+    call(&observer, &packet(&add));
+    let mut history = call(
+        &owner,
+        &json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"reply target"}),
+    );
+    history["op"] = json!("ingest");
+    history["sender"] = json!(actor);
+    history["seq"] = json!(2);
+    call(&owner, &history);
+    call(&observer, &history);
+
+    call(
+        &owner,
+        &json!({"op":"record_device_revocation_intent","actor":actor,"devices":[target]}),
+    );
+    call(
+        &owner,
+        &json!({"op":"remember_device_revocations","actor":actor,"devices":[target]}),
+    );
+    let owner_request = json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"owner composition before removal"});
+    let owner_parked = call(&owner, &owner_request);
+    assert_eq!(owner_parked["localPending"], true);
+    let recovery =
+        call(&owner, &json!({"op":"roster_stage_recovery","group":group}))["transition"].clone();
+    call(
+        &observer,
+        &json!({"op":"roster_authorize_recovery","transition":recovery}),
+    );
+    let text = "durable unsent private text while revoked";
+    let reply = json!({"sender":actor,"id":history["id"]});
+    let draft = json!({"op":"draft_put","group":group,"text":text,"replyTo":reply});
+    call(&observer, &draft);
+    let request = json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":text,"replyTo":reply,"submittedDraft":text});
+    let parked = call(&observer, &request);
+    assert_eq!(
+        parked,
+        json!({"group":group,"id":request["id"],"localPending":true})
+    );
+    assert_eq!(
+        call(&observer, &json!({"op":"draft_get","group":group}))["text"],
+        ""
+    );
+    call(
+        &observer,
+        &json!({"op":"draft_put","group":group,"text":"new draft"}),
+    );
+    assert_eq!(call(&observer, &request), parked);
+    assert_eq!(
+        call(&observer, &json!({"op":"draft_get","group":group}))["text"],
+        "new draft"
+    );
+    let outbox = || json!({"op":"outbox","dispatch":true,"protectedHandoff":true});
+    assert_eq!(call(&observer, &outbox())["messages"], json!([]));
+    assert_eq!(call(&observer, &outbox())["heldGroups"], json!([group]));
+    assert_eq!(
+        call(&observer, &json!({"op":"outbox"}))["localPendingCount"],
+        1
+    );
+    let mut invalid = parked.clone();
+    invalid["op"] = json!("dispatch_current");
+    assert!(observer.execute(invalid.to_string()).is_err());
+    drop(observer);
+    for name in ["observer", "observer-wal"] {
+        let path = dir.join(name);
+        if path.exists() {
+            assert!(!fs::read(path)
+                .unwrap()
+                .windows(text.len())
+                .any(|bytes| bytes == text.as_bytes()));
+        }
+    }
+    let observer = open("observer");
+    assert_eq!(call(&observer, &request), parked);
+    let timeline = call(&observer, &json!({"op":"timeline","group":group}));
+    assert_eq!(timeline["queuedCount"], 1);
+    let item = timeline["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == request["id"])
+        .unwrap();
+    assert_eq!(item["text"], text);
+    assert_eq!(item["replyTo"], reply);
+    assert_eq!(item["status"], "local_pending");
+    assert_eq!(call(&observer, &outbox())["messages"], json!([]));
+
+    // The committer's ACK is not the observer's canonical removal.
+    call(
+        &owner,
+        &json!({"op":"roster_saved","group":group,"id":recovery["id"],"digest":recovery["digest"],"seq":recovery["seq"],"durable":true}),
+    );
+    assert_eq!(call(&observer, &outbox())["messages"], json!([]));
+    assert_eq!(call(&owner, &outbox())["messages"], json!([]));
+    assert_eq!(call(&owner, &owner_request), owner_parked);
+    call(&owner, &packet(&recovery));
+    call(&observer, &packet(&recovery));
+    let messages = call(&observer, &outbox())["messages"].clone();
+    let envelope = messages
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == request["id"])
+        .expect("canonical Remove releases durable local text");
+    assert_eq!(envelope["epoch"], 3);
+    let mut incoming = envelope.clone();
+    incoming["op"] = json!("ingest");
+    incoming["sender"] = observer_id;
+    incoming["seq"] = json!(4);
+    let event = call(&owner, &incoming)["event"].clone();
+    assert_eq!(event["text"], text);
+    assert_eq!(event["replyTo"], reply);
+    call(&observer, &incoming);
+    assert_eq!(call(&observer, &outbox())["messages"], json!([]));
+    assert_eq!(
+        call(&observer, &json!({"op":"outbox"}))["localPendingCount"],
+        0
+    );
+    let owner_queue = call(&owner, &outbox());
+    let mut owner_incoming = owner_queue["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == owner_request["id"])
+        .expect("committer's journal echo releases local text")
+        .clone();
+    assert_eq!(owner_incoming["epoch"], 3);
+    owner_incoming["op"] = json!("ingest");
+    owner_incoming["sender"] = json!(actor);
+    owner_incoming["seq"] = json!(5);
+    assert_eq!(
+        call(&observer, &owner_incoming)["event"]["text"],
+        "owner composition before removal"
+    );
+    call(&owner, &owner_incoming);
+    drop((owner, observer, candidate));
+    fs::remove_dir_all(dir).unwrap();
+}
