@@ -4,7 +4,7 @@ Use one dedicated Ubuntu 24.04 x86-64 runner or a quiescent equivalent Linux hos
 
 Use the setup from the `binaries` and `netem` jobs in `.github/workflows/local.yml` with a full-history candidate checkout. Extract one `netem-runtime` artifact into the checkout. Use the same `dotnet`, Rust debug binaries, Dart SDK, Pub cache, TLS fixture and locally built netem proxy image throughout. The two named commits below differ in the Dart delivery pump. The baseline already contains the same timing probes as the candidate. A later combined candidate needs its own matched baseline with all other runtime changes present in both arms.
 
-Run the following Bash from the root of a disposable checkout. A GitHub Actions step can pass `RUNNER_TEMP` directly. `ARM_ORDER='candidate baseline'` repeats in reverse order and should write to a fresh directory.
+Run the following Bash from the root of a disposable checkout. A GitHub Actions step can pass `RUNNER_TEMP` directly. `ARM_ORDER='candidate baseline'` repeats in reverse order and writes to a fresh directory. Set `SEED=7` or `SEED=19` for additional pairs.
 
 ```bash
 set -euo pipefail
@@ -15,7 +15,9 @@ export DOTNET_PROCESSOR_COUNT=2
 results=$(mktemp -d "$RUNNER_TEMP/severe-pair.XXXXXX")
 baseline=26097cb3c67b9b5799d1985d8be0c9dc45bfe974
 candidate=a10e3e8b267c4f20c15db9c93402226740b3cdc4
-trial=reports/evidence/native-netem-severe-41-200.json
+seed=${SEED:-41}
+case "$seed" in 7|19|41) ;; *) exit 2 ;; esac
+trial="reports/evidence/native-netem-severe-$seed-200.json"
 
 compose=(docker compose -f docker-compose.yml -f compose.chaos.yml --profile mail)
 vmstat -w -t 10 > "$results/host-vmstat.txt" &
@@ -46,11 +48,13 @@ for arm in "${order[@]}"; do
   esac
   git switch --detach "$ref"
   printf '%s\n' "$ref" > "$results/$arm-revision"
+  "${compose[@]}" down --volumes
+  "${compose[@]}" up --wait -d db mailpit
   rm -f "$trial"
   date -u +%FT%TZ > "$results/$arm-start-utc"
   status=0
   .local/venv/bin/python tests/chaos-2g/native_run.py \
-    --profile severe --seeds 41 --count 200 > "$results/$arm.log" 2>&1 || status=$?
+    --profile severe --seeds "$seed" --count 200 > "$results/$arm.log" 2>&1 || status=$?
   date -u +%FT%TZ > "$results/$arm-end-utc"
   printf '%s\n' "$status" > "$results/$arm-exit"
   if [[ -f $trial ]]; then mv "$trial" "$results/$arm.json"; fi
