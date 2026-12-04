@@ -49,11 +49,13 @@ class NativeDelivery {
     this.onIncomingText,
     this.onCallSignal,
     this.onRosterChange,
+    this.recoverRevokedRoster = false,
     this.directoryWrite,
   });
   final void Function(String group)? onIncomingText;
   final void Function(String group)? onCallSignal;
   final Future<void> Function(String, Map)? onRosterChange;
+  final bool recoverRevokedRoster;
   final void Function(Map<String, dynamic> attempt, void Function() write)?
   directoryWrite;
   final CryptoCommand crypto;
@@ -293,32 +295,58 @@ class NativeDelivery {
             });
   }
 
+  Future<void> _dispatchRoster(String group, Map pending) async {
+    final Map ack;
+    try {
+      ack = await transport.https(
+        '/v1/roster/transitions',
+        data: Map<String, dynamic>.from(pending),
+      ) as Map;
+    } on ApiFailure catch (failure) {
+      if (_closed) return;
+      if (failure.status != 409 || failure.code != 'ROSTER_POSITION_CONFLICT') {
+        rethrow;
+      }
+      await crypto('roster_rejected', {
+        'group': group,
+        'id': pending['id'],
+        'digest': pending['digest'],
+        'epoch_conflict_confirmed': true,
+      });
+      return;
+    }
+    if (_closed) return;
+    await crypto('roster_saved', {
+      'group': group,
+      'id': pending['id'],
+      ...Map<String, dynamic>.from(ack),
+    });
+  }
+
   Future<void> _pullMessages(String group) async {
-    if (onRosterChange != null) {
+    (Object, StackTrace)? reconciliationIssue;
+    if (onRosterChange != null || recoverRevokedRoster) {
       final status = await crypto('roster_pending', {'group': group});
       if (_closed) return;
       final pending = status['transition'];
       if (status['reconciliation'] case final Map reservation) {
-        await reconcileRevokedRoster(
-          group: group,
-          reservation: reservation,
-          get: (path) => transport.https(path),
-          crypto: crypto,
-          active: () => !_closed,
-        );
-        if (_closed) return;
+        try {
+          await reconcileRevokedRoster(
+            group: group,
+            reservation: reservation,
+            get: (path) => transport.https(path),
+            crypto: crypto,
+            active: () => !_closed,
+          );
+        } catch (error, stack) {
+          // A contiguous, authenticated journal echo can settle the same Add.
+          // An unresolved reservation still gates dispatch in the native store.
+          reconciliationIssue = (error, stack);
+        }
       } else if (pending is Map) {
-        final ack = await transport.https(
-          '/v1/roster/transitions',
-          data: Map<String, dynamic>.from(pending),
-        ) as Map;
-        if (_closed) return;
-        await crypto('roster_saved', {
-          'group': group,
-          'id': pending['id'],
-          ...Map<String, dynamic>.from(ack),
-        });
+        await _dispatchRoster(group, pending);
       }
+      if (_closed) return;
     }
     final checkpoint = await crypto('cursor', {'group': group});
     var savedSequence = checkpoint['seq'] as int;
@@ -382,8 +410,9 @@ class NativeDelivery {
       for (var i = 0; i < messages.length; i++) {
         if (_closed) return;
         final message = messages[i] as Map;
-        if (onRosterChange != null &&
+        if ((onRosterChange != null || recoverRevokedRoster) &&
             message['envelopeKind'] == 3 &&
+            (message['serverSequence'] as int) > savedSequence &&
             message['senderDeviceId'] != transport.device) {
           Map? change;
           try {
@@ -403,7 +432,11 @@ class NativeDelivery {
                 t['commit'] != message['ciphertext']) {
               throw StateError('ROSTER_ENVELOPE_MISMATCH');
             }
-            await onRosterChange!(group, change);
+            if (recoverRevokedRoster && t['recovery'] == true) {
+              await crypto('roster_authorize_recovery', {'transition': t});
+            } else if (onRosterChange != null) {
+              await onRosterChange!(group, change);
+            }
           }
         }
         if (_closed) return;
@@ -458,6 +491,26 @@ class NativeDelivery {
       }
       _received += messages.length;
       if (page['hasMore'] != true) {
+        if (reconciliationIssue case (final error, final stack)) {
+          final status = await crypto('roster_pending', {'group': group});
+          if (_closed) return;
+          if (status['reconciliation'] != null) {
+            _syncedGeneration.remove(group);
+            _rememberError(DeliveryEvent.syncFailed, error, stack);
+            return;
+          }
+        }
+        if (recoverRevokedRoster) {
+          final recovery = await crypto('roster_stage_recovery', {
+            'group': group,
+          });
+          if (_closed) return;
+          if (recovery['transition'] case final Map pending) {
+            _syncedGeneration.remove(group);
+            await _dispatchRoster(group, pending);
+            return;
+          }
+        }
         _syncedGeneration[group] = receivedGeneration;
         break;
       }

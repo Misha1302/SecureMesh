@@ -1,12 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Npgsql;
 
 namespace SecureMesh;
 
 public sealed record RosterTransition(Guid Group, Guid Id, Guid Device, Guid Committer, string Action,
-    long Epoch, long Seq, byte[] Commit, byte[] Welcome, byte[] Signature, byte[] Digest);
+    long Epoch, long Seq, byte[] Commit, byte[] Welcome, byte[] Signature, byte[] Digest,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool Recovery = false);
 
 public static class Roster
 {
@@ -138,7 +140,7 @@ public static class Roster
         var a=await Sql.Authenticate(ctx,db);
         if(t.Committer!=a.DeviceId || t.Device==a.DeviceId || t.Device==Guid.Empty || t.Group==Guid.Empty ||
             t.Id==Guid.Empty || t.Epoch<1 || t.Epoch==long.MaxValue || t.Seq<1 || t.Seq==long.MaxValue ||
-            t.Action is not ("add" or "remove") || t.Commit is not { Length: >0 and <=32768 } ||
+            t.Action is not ("add" or "remove") || (t.Recovery && t.Action!="remove") || t.Commit is not { Length: >0 and <=32768 } ||
             t.Welcome is not { Length: <=32768 } || (t.Action=="add")!=(t.Welcome.Length>0) ||
             t.Signature is not {Length:64} || t.Digest is not {Length:32})
             throw new ApiError(400,"INVALID_ROSTER_CHANGE");
@@ -157,9 +159,9 @@ public static class Roster
         await Sql.DeliveryFloor(c,t.Group,a.DeviceId);
         // Only the original account device can register or remove its own additional leaf.
         byte[] candidateKey,signerKey;
-        bool eligible;
+        bool eligible,revoked;
         await using(var cmd=Sql.Cmd(c,"""
-            SELECT d.public_key,s.public_key,d.trusted AND NOT d.revoked
+            SELECT d.public_key,s.public_key,d.trusted AND NOT d.revoked,d.revoked
             FROM devices d JOIN devices s ON s.user_id=d.user_id JOIN members m ON m.device_id=s.id
             WHERE d.id=$1 AND s.id=$2 AND m.conversation_id=$3 AND s.trusted AND NOT s.revoked
             FOR SHARE OF s,d
@@ -167,10 +169,11 @@ public static class Roster
         await using(var r=await cmd.ExecuteReaderAsync())
         {
             if(!await r.ReadAsync()) throw new ApiError(403,"DEVICE_OWNER_REQUIRED");
-            candidateKey=(byte[])r[0];signerKey=(byte[])r[1];eligible=r.GetBoolean(2);
+            candidateKey=(byte[])r[0];signerKey=(byte[])r[1];eligible=r.GetBoolean(2);revoked=r.GetBoolean(3);
         }
+        var domain=t.Recovery?"SecureMesh/roster-recovery-remove/v1":"SecureMesh/roster-transition/v2";
         var transcript=Encoding.UTF8.GetBytes(FormattableString.Invariant(
-            $"SecureMesh/roster-transition/v2\n{t.Group:D}\n{t.Id:D}\n{a.DeviceId:D}\n{t.Device:D}\n{t.Action}\n{t.Epoch}\n{t.Seq}\n{Hash(candidateKey)}\n{Hash(t.Commit)}\n{Hash(t.Welcome)}"));
+            $"{domain}\n{t.Group:D}\n{t.Id:D}\n{a.DeviceId:D}\n{t.Device:D}\n{t.Action}\n{t.Epoch}\n{t.Seq}\n{Hash(candidateKey)}\n{Hash(t.Commit)}\n{Hash(t.Welcome)}"));
         if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(transcript),t.Digest) ||
             !DeviceTrust.Verify(signerKey,transcript,t.Signature)) throw new ApiError(403,"INVALID_ROSTER_SIGNATURE");
         await using(var cmd=Sql.Cmd(c,"SELECT digest FROM roster_changes WHERE conversation_id=$1 AND id=$2",t.Group,t.Id))
@@ -181,6 +184,7 @@ public static class Roster
                 await tx.CommitAsync();return Results.Ok(new{durable=true,seq=t.Seq,digest=t.Digest,alreadySaved=true});
             }
         }
+        if(t.Recovery && !revoked) throw new ApiError(403,"DEVICE_NOT_REVOKED");
         await ConversationMessageBlocks.RequireOpen(c,t.Group,ctx.RequestAborted);
         if(epoch!=t.Epoch || last!=t.Seq-1) throw new ApiError(409,"ROSTER_POSITION_CONFLICT");
         if(t.Action=="add")

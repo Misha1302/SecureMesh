@@ -406,6 +406,12 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     if op == "roster_stage" {
         return roster::stage(db, p, req, &identity, &signer);
     }
+    if op == "roster_stage_recovery" {
+        return roster::stage_recovery(db, p, req, &identity, &signer);
+    }
+    if op == "roster_authorize_recovery" {
+        return roster::authorize_recovery(db, p, req);
+    }
     if matches!(op, "roster_saved" | "roster_rejected") {
         return roster::resolve(db, p, req);
     }
@@ -450,7 +456,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 json!({"signature":B64.encode(signer.sign(&payload).map_err(|_|anyhow!("signature failed"))?)}),
             )
         }
-        "remember_device_revocations" => {
+        "remember_device_revocations" | "record_device_revocation_intent" => {
             let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
             ensure!(
                 profile["deviceId"] == identity
@@ -464,10 +470,19 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     uuid::Uuid::parse_str(id)?.to_string() == id && id != identity,
                     "invalid target"
                 );
-                db.execute(
-                    "INSERT OR IGNORE INTO app_meta(key,value) VALUES(?, '1')",
-                    [format!("revoked-device:{id}")],
-                )?;
+                let intent = format!("revoke-intent:{id}");
+                if op == "record_device_revocation_intent" {
+                    db.execute("INSERT OR IGNORE INTO app_meta VALUES(?,'1')", [&intent])?;
+                } else {
+                    db.execute(
+                        "INSERT INTO app_meta(key,value)
+                         SELECT ?1,CASE WHEN EXISTS(SELECT 1 FROM app_meta WHERE key=?2)
+                             THEN 'owner' ELSE '1' END
+                         ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                         WHERE excluded.value='owner'",
+                        params![format!("revoked-device:{id}"), intent],
+                    )?;
+                }
             }
             Ok(json!({}))
         }
@@ -829,7 +844,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                             let after = roster::members(&g)?;
                             unchanged_members = before == after;
                             admitted_device = roster::validate_change(
-                                db, gid, old_epoch, &sender_id, &before, &after,
+                                db, gid, old_epoch, &sender_id, &before, &after, req,
                             )?;
                         }
                     }

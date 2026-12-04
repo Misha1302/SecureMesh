@@ -648,6 +648,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         crypto: crypto,
         transport: transport!,
         onRosterChange: approveIncomingRoster,
+        recoverRevokedRoster: true,
         onCallSignal: (group) {
           unawaited(bindCall(group)?.poll());
         },
@@ -1107,6 +1108,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     // Preserve the queue after a failed write; this caller still receives the failure.
     profileWrites = write.catchError((_) {});
     return write;
+  }
+
+  Future<void> recordDeviceRevocationIntent(String device) async {
+    await crypto('record_device_revocation_intent', {
+      'actor': profile?['deviceId'],
+      'devices': [device],
+    });
   }
 
   Future<void> rememberDeviceRevocations(Iterable<String> devices) async {
@@ -3395,6 +3403,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ids,
         active: active,
         revoke: (id) async {
+          await recordDeviceRevocationIntent(id);
+          if (!active()) return;
           await owner.request(
             '/v1/devices/${Uri.encodeComponent(id)}',
             method: 'DELETE',
@@ -3417,6 +3427,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final epoch = generation;
     setState(() => revokingDevice = true);
     try {
+      await recordDeviceRevocationIntent(id);
+      if (!mounted || generation != epoch) return;
       await api('/v1/devices/${Uri.encodeComponent(id)}', method: 'DELETE');
       if (!mounted || generation != epoch) return;
       await rememberDeviceRevocations([id]);

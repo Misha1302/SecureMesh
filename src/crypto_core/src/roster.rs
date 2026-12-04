@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub(super) const RECOVERY_DOMAIN: &str = "SecureMesh/roster-recovery-remove/v1";
+
 fn now() -> Result<u64> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())
 }
@@ -146,6 +148,7 @@ pub(super) fn validate_change(
     committer: &str,
     before: &Members,
     after: &Members,
+    packet: &Value,
 ) -> Result<Option<String>> {
     if before == after {
         return Ok(None);
@@ -164,6 +167,14 @@ pub(super) fn validate_change(
         pin_status(db, committer, committer_key)? == "matches",
         "committer unavailable"
     );
+    if let Some(id) = grant.get("recoveryId") {
+        ensure!(
+            id == &packet["id"]
+                && grant["recoverySeq"] == packet["seq"]
+                && grant["recoveryCommit"] == packet["ciphertext"],
+            "recovery envelope mismatch"
+        );
+    }
     let target = s(&grant, "device")?;
     let key = bytes(&grant, "key")?;
     let mut expected = before.clone();
@@ -230,12 +241,138 @@ fn digest(value: &[u8]) -> String {
     B64.encode(Sha256::digest(value))
 }
 
+pub(super) fn stage_recovery(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    identity: &str,
+    signer: &SignatureKeyPair,
+) -> Result<Value> {
+    let gid = s(req, "group")?;
+    let target: Option<String> = db
+        .query_row(
+            "SELECT l.device FROM receipt_links l
+         JOIN received r ON r.group_id=l.group_id AND r.seq=l.floor
+         JOIN roster_transitions t ON t.group_id=l.group_id AND t.seq=l.floor AND t.status='saved'
+         WHERE l.group_id=?1 AND l.approver=?2
+           AND json_extract(t.transition,'$.action')='add'
+           AND json_extract(t.transition,'$.device')=l.device
+           AND json_extract(t.transition,'$.committer')=?2
+           AND json_extract(r.envelope,'$.id')=t.id
+           AND EXISTS(SELECT 1 FROM app_meta WHERE key='revoked-device:' || l.device AND value='owner')
+         ORDER BY l.floor,l.device LIMIT 1",
+            params![gid, identity],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(target) = target else {
+        return Ok(json!({"transition":null}));
+    };
+    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+    ensure!(
+        supports_local_profile(&profile)
+            && profile["deviceId"] == identity
+            && profile["trustState"] == "DEVICE_TRUSTED"
+            && profile
+                .get("requiresEnrollment")
+                .is_none_or(|value| value == false),
+        "trusted recovery owner required"
+    );
+    let group = load_group(p, gid)?;
+    let blocked: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outgoing o WHERE group_id=? AND status='queued'
+            AND NOT EXISTS(SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id))",
+        [gid],
+        |row| row.get(0),
+    )?;
+    if blocked
+        || reserved(db, gid)?
+        || !group.is_active()
+        || group.pending_commit().is_some()
+        || group.pending_proposals().next().is_some()
+    {
+        return Ok(json!({"transition":null}));
+    }
+    let members = members(&group)?;
+    let key = members
+        .get(&target)
+        .context("linked recovery leaf missing")?;
+    let epoch = group.epoch().as_u64();
+    let grant = json!({"epoch":epoch,"approver":identity,"device":target,"key":B64.encode(key),
+        "action":"remove","expires":now()? + 300});
+    let transition = stage_inner(
+        db,
+        p,
+        &json!({"group":gid,"id":uuid::Uuid::new_v4().to_string(),"epoch":epoch,
+                       "device":target,"action":"remove"}),
+        identity,
+        signer,
+        Some(grant),
+    )?;
+    Ok(json!({"transition":transition}))
+}
+
+pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
+    let t = &req["transition"];
+    let gid = s(t, "group")?;
+    let approver = s(t, "committer")?;
+    let target = s(t, "device")?;
+    let group = load_group(p, gid)?;
+    let epoch = group.epoch().as_u64();
+    let own = meta(db, "identity")?;
+    ensure!(
+        t["recovery"] == true
+            && t["action"] == "remove"
+            && own != target
+            && group.is_active()
+            && t["epoch"].as_u64() == Some(epoch),
+        "invalid recovery scope"
+    );
+    let members = members(&group)?;
+    let key = members.get(target).context("recovery target missing")?;
+    let signer_key = members.get(approver).context("recovery approver missing")?;
+    let known: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM receipt_links WHERE group_id=? AND device=? AND approver=?)",
+        params![gid, target, approver],
+        |row| row.get(0),
+    )?;
+    ensure!(known, "recovery requires a previously approved linked leaf");
+    check_change_members(db, &group, Some(target))?;
+    let payload = transcript(t, key)?;
+    ensure!(
+        s(t, "digest")? == digest(payload.as_bytes()),
+        "invalid recovery digest"
+    );
+    p.crypto().verify_signature(
+        SignatureScheme::ED25519,
+        payload.as_bytes(),
+        signer_key,
+        &bytes(t, "signature")?,
+    )?;
+    let grant = json!({"epoch":epoch,"approver":approver,"device":target,"key":B64.encode(key),
+        "action":"remove","expires":now()? + 300,"recoveryId":t["id"],"recoverySeq":t["seq"],
+        "recoveryCommit":t["commit"]});
+    set_meta(db, &format!("roster-approval:{gid}"), &grant.to_string())?;
+    Ok(json!({"approved":true}))
+}
+
 pub(super) fn stage(
     db: &Connection,
     p: &Provider,
     req: &Value,
     identity: &str,
     signer: &SignatureKeyPair,
+) -> Result<Value> {
+    stage_inner(db, p, req, identity, signer, None)
+}
+
+fn stage_inner(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    identity: &str,
+    signer: &SignatureKeyPair,
+    recovery_grant: Option<Value>,
 ) -> Result<Value> {
     let gid = s(req, "group")?;
     let id = s(req, "id")?;
@@ -296,7 +433,11 @@ pub(super) fn stage(
         "conversation has pending deliveries"
     );
     let slot = format!("roster-approval:{gid}");
-    let grant: Value = serde_json::from_str(&meta(db, &slot)?)?;
+    let recovery = recovery_grant.is_some();
+    let grant = match recovery_grant {
+        Some(grant) => grant,
+        None => serde_json::from_str(&meta(db, &slot)?)?,
+    };
     ensure!(
         grant["epoch"].as_u64() == Some(epoch)
             && s(&grant, "approver")? == identity
@@ -348,6 +489,9 @@ pub(super) fn stage(
     let floor = last.checked_add(1).context("sequence exhausted")?;
     let mut result = json!({"group":gid,"id":id,"device":target,"committer":identity,"action":action,"epoch":epoch,
         "seq":floor,"commit":suite_policy::COMMIT.encode(&commit)?,"welcome":suite_policy::WELCOME.encode(&welcome)?});
+    if recovery {
+        result["recovery"] = json!(true);
+    }
     let transcript = transcript(&result, &key)?;
     let signature = signer
         .sign(transcript.as_bytes())
@@ -544,8 +688,14 @@ fn transcript(transition: &Value, key: &[u8]) -> Result<String> {
         !commit.is_empty() && (action == "remove") == welcome.is_empty(),
         "invalid roster control data"
     );
+    let domain = if transition["recovery"] == true {
+        ensure!(action == "remove", "only Remove can be a recovery");
+        RECOVERY_DOMAIN
+    } else {
+        "SecureMesh/roster-transition/v2"
+    };
     Ok(format!(
-        "SecureMesh/roster-transition/v2\n{coordinates}\n{action}\n{epoch}\n{floor}\n{}\n{}\n{}",
+        "{domain}\n{coordinates}\n{action}\n{epoch}\n{floor}\n{}\n{}\n{}",
         digest(key),
         digest(&commit),
         digest(&welcome)
