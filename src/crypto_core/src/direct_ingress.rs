@@ -71,6 +71,12 @@ pub(super) fn reconcile(
     let Some(prior) = prior else {
         return Ok(false);
     };
+    let mls = load_group(provider, group)?;
+    ensure!(
+        mls.is_active() && envelope["epoch"].as_u64() == Some(mls.epoch().as_u64()),
+        "journal epoch mismatch"
+    );
+    check_group(db, &mls)?;
     match_envelope(
         db,
         provider,

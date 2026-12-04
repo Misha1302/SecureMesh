@@ -266,6 +266,11 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     );
     ingest(&alice, &update, 3);
     ingest(&bob, &update, 3);
+    let mut stale = original.clone();
+    stale["op"] = json!("ingest");
+    stale["sender"] = json!("alice");
+    stale["seq"] = json!(4);
+    rejected(&bob, &stale);
     let batch = cmd(&alice, json!({"op":"outbox","dispatch":true}));
     let refreshed = batch["messages"][0].clone();
     let other = &batch["messages"][1];
