@@ -140,6 +140,20 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         let hello = cmd(&bob, hello_cmd.clone());
         json!({"op":"nearby_request_text","group":"first","id":id,"hello":hello["hello"]})
     };
+    rejected(&alice, &prepare(&id)); // No confirmed server state in a legacy profile.
+    let observe = |client: &NativeClient, action: &str, paused: bool| {
+        let start = cmd(
+            client,
+            json!({"op":"chat_delivery_policy","group":"first","action":"begin"}),
+        );
+        cmd(
+            client,
+            json!({"op":"chat_delivery_policy","group":"first","action":action,"paused":paused,"ticket":start["ticket"]}),
+        )
+    };
+    for client in [&alice, &bob] {
+        observe(client, "observe", false);
+    }
     rejected(&alice, &prepare("absent"));
     let exchange = |id: &str| {
         let challenge = cmd(&alice, prepare(id));
@@ -150,6 +164,34 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         );
         json!({"op":"nearby_verify_text","group":"first","response":answer["response"]})
     };
+    let interrupted = exchange(&id);
+    let stale = cmd(
+        &alice,
+        json!({"op":"chat_delivery_policy","group":"first","action":"begin"}),
+    );
+    cmd(
+        &alice,
+        json!({"op":"chat_delivery_policy","action":"pause","group":"first"}),
+    );
+    rejected(
+        &alice,
+        &json!({"op":"chat_delivery_policy","group":"first","action":"resume","paused":false,"ticket":stale["ticket"]}),
+    );
+    observe(&alice, "observe", false);
+    rejected(&alice, &interrupted);
+    let reopened = open("alice");
+    assert_eq!(
+        cmd(
+            &reopened,
+            json!({"op":"chat_delivery_policy","action":"read","group":"first"})
+        )["localHold"],
+        true
+    );
+    drop(reopened);
+    observe(&alice, "resume", true);
+    rejected(&alice, &prepare(&id)); // Peer still pauses this chat.
+    observe(&alice, "observe", false);
+    rejected(&alice, &interrupted);
     let ordinary = request("first", &cmd(&bob, hello_cmd.clone()));
     let answer = cmd(&bob, respond(&ordinary));
     rejected(

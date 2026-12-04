@@ -23,6 +23,7 @@ struct Attempt {
     started: Instant,
     group: String,
     epoch: u64,
+    policy_revision: u64,
     pending: Pending,
 }
 
@@ -93,7 +94,6 @@ impl Binding<'_, '_> {
 
 // Use the existing dispatch policy on both sides of the radio handshake.
 fn queued_text(db: &Connection, group: &str, id: &str) -> Result<Value> {
-    ensure!(!directory_provisioned(db)?, "directory proof required");
     let snapshot = queued_dispatch_snapshot(db, group, id)?;
     let text: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM authored WHERE group_id=? AND id=?
@@ -103,6 +103,74 @@ fn queued_text(db: &Connection, group: &str, id: &str) -> Result<Value> {
     )?;
     ensure!(text, "queued text required");
     Ok(serde_json::from_str(&snapshot.envelope)?)
+}
+
+// Keep local intent even if the request to pause server delivery was interrupted.
+fn policy(db: &Connection, group: &str) -> Result<Value> {
+    let saved: Option<String> = db
+        .query_row(
+            "SELECT value FROM app_meta WHERE key=?",
+            [format!("chat-delivery-policy:{group}")],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match saved {
+        Some(raw) => Ok(serde_json::from_str(&raw)?),
+        None => Ok(json!({"localHold":false,"serverPaused":null})),
+    }
+}
+
+pub(super) fn delivery_policy(db: &Connection, req: &Value) -> Result<Value> {
+    let group = s(req, "group")?;
+    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+    ensure!(
+        profile["verifiedChats"]
+            .get(group)
+            .is_some_and(Value::is_object),
+        "unknown chat"
+    );
+    let mut state = policy(db, group)?;
+    let previous = state.clone();
+    match s(req, "action")? {
+        "read" => return Ok(state),
+        "begin" | "pause" => {
+            state["ticket"] = json!(uuid::Uuid::new_v4().to_string());
+            if req["action"] == "pause" {
+                state["localHold"] = json!(true);
+            }
+        }
+        "observe" | "resume" => {
+            ensure!(
+                s(req, "ticket")? == s(&state, "ticket")?,
+                "stale delivery setting"
+            );
+            state
+                .as_object_mut()
+                .context("invalid policy")?
+                .remove("ticket");
+            let paused = req["paused"].as_bool().context("missing server state")?;
+            state["serverPaused"] = json!(paused);
+            if req["action"] == "resume" {
+                state["localHold"] = json!(false);
+            }
+        }
+        _ => bail!("unknown policy action"),
+    }
+    if previous["localHold"] != state["localHold"]
+        || previous["serverPaused"] != state["serverPaused"]
+    {
+        state["revision"] = json!(previous["revision"]
+            .as_u64()
+            .unwrap_or(0)
+            .checked_add(1)
+            .context("policy revision exhausted")?);
+    }
+    set_meta(
+        db,
+        &format!("chat-delivery-policy:{group}"),
+        &state.to_string(),
+    )?;
+    Ok(state)
 }
 
 impl Session {
@@ -139,6 +207,32 @@ impl Session {
             storage: SqliteStorageProvider::new(db),
         };
         let gid = s(req, "group")?;
+        let state = policy(db, gid)?;
+        let policy_revision = state["revision"].as_u64().unwrap_or(0);
+        if matches!(
+            s(req, "op")?,
+            "nearby_request_text"
+                | "nearby_verify_text"
+                | "nearby_respond_text"
+                | "nearby_receive_text"
+        ) {
+            if self
+                .0
+                .as_ref()
+                .is_some_and(|attempt| attempt.policy_revision != policy_revision)
+                && req["op"] != "nearby_request_text"
+            {
+                self.cancel();
+                bail!("conversation policy changed");
+            }
+            if state["localHold"] != false
+                || state["serverPaused"] != false
+                || directory_provisioned(db)?
+            {
+                self.cancel();
+                bail!("direct text unavailable");
+            }
+        }
         let group = load_group(&provider, gid)?;
         ensure!(
             group.is_active()
@@ -180,6 +274,7 @@ impl Session {
                 started: Instant::now(),
                 group: gid.to_owned(),
                 epoch,
+                policy_revision,
                 pending,
             })
         };
@@ -241,7 +336,6 @@ impl Session {
                     matches!(self.pending(gid, epoch)?, Pending::Receiving),
                     "unexpected role"
                 );
-                ensure!(!directory_provisioned(db)?, "directory proof required");
                 let result =
                     direct_ingress::receive(db, &provider, gid, &peer_id, epoch, &req["envelope"])?;
                 self.cancel();
@@ -287,6 +381,7 @@ mod tests {
             started: Instant::now(),
             group: "local".into(),
             epoch: 2,
+            policy_revision: 0,
             pending: Pending::Listening([0; 32]),
         }));
         assert!(attempt.pending("local", 2).is_ok());

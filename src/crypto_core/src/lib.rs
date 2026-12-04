@@ -1073,6 +1073,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Ok(json!({"events":values}))
         }
+        "chat_delivery_policy" => nearby::delivery_policy(db, req),
         "profile_label" => {
             let label: Option<String> = db
                 .query_row(

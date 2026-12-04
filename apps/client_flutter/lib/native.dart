@@ -17,6 +17,7 @@ import 'security_email_tile.dart';
 import 'delivery_client.dart';
 import 'linux_directory_handoff.dart';
 import 'conversation_drafts.dart';
+import 'chat_delivery_policy.dart';
 import 'chat_background.dart';
 import 'conversation_composer.dart';
 import 'conversation_timeline.dart';
@@ -2792,6 +2793,45 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       ? () => captureVideo(context)
       : null;
 
+  Future<void> showChatDeliveryPolicy(
+    BuildContext context,
+    String group,
+  ) async {
+    final epoch = generation;
+    void ensureCurrent() {
+      if (!mounted ||
+          generation != epoch ||
+          profile?['group'] != group ||
+          profile?['trustConfirmed'] != true) {
+        throw StateError('CHAT_CLOSED');
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ChatDeliveryPolicy(
+        tr: tr,
+        local: (action, paused, ticket) {
+          ensureCurrent();
+          return crypto('chat_delivery_policy', {
+            'group': group,
+            'action': action,
+            if (paused != null) 'paused': paused,
+            if (ticket != null) 'ticket': ticket,
+          });
+        },
+        remote: (method) {
+          ensureCurrent();
+          return api(
+            '/v1/conversations/${Uri.encodeComponent(group)}/message-block',
+            method: method,
+          );
+        },
+      ),
+    );
+  }
+
   Widget chatBody(
     BuildContext context,
     String Function(String, String) replyPreview,
@@ -2866,6 +2906,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
           );
         },
+        onDelivery: profile?['trustConfirmed'] == true && session != null
+            ? () => showChatDeliveryPolicy(context, profile!['group'] as String)
+            : null,
         onTransfer:
             profile?['trustConfirmed'] == true && supportsLocalProfile(profile!)
             ? () => showLinkedHistory(context)
@@ -4155,7 +4198,16 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 }
 
-enum _ChatAction { audio, video, search, verify, saved, transfer, back }
+enum _ChatAction {
+  audio,
+  video,
+  search,
+  verify,
+  saved,
+  transfer,
+  delivery,
+  back,
+}
 
 class ConversationHeader extends StatelessWidget {
   const ConversationHeader({
@@ -4171,13 +4223,14 @@ class ConversationHeader extends StatelessWidget {
     required this.onVerify,
     this.onSaved,
     this.onTransfer,
+    this.onDelivery,
   });
 
   final String peerName;
   final Widget? avatar;
   final bool verified, canCall;
   final String Function(String, String) tr;
-  final VoidCallback? onBack, onSaved, onTransfer;
+  final VoidCallback? onBack, onSaved, onTransfer, onDelivery;
   final ValueChanged<bool> onCall;
   final VoidCallback onSearch, onVerify;
 
@@ -4215,6 +4268,11 @@ class ConversationHeader extends StatelessWidget {
                 value: _ChatAction.back,
                 child: Text(back),
               ),
+            if (onDelivery != null)
+              PopupMenuItem(
+                value: _ChatAction.delivery,
+                child: Text(tr('Доставка сообщений', 'Message delivery')),
+              ),
             if (onTransfer != null)
               PopupMenuItem(
                 value: _ChatAction.transfer,
@@ -4239,6 +4297,8 @@ class ConversationHeader extends StatelessWidget {
             switch (action) {
               case _ChatAction.back:
                 onBack?.call();
+              case _ChatAction.delivery:
+                onDelivery?.call();
               case _ChatAction.transfer:
                 onTransfer?.call();
               case _ChatAction.saved:
@@ -4429,6 +4489,12 @@ class ConversationHeader extends StatelessWidget {
                               ],
                               onSelected: onCall,
                             ),
+                            if (onDelivery != null)
+                              IconButton(
+                                tooltip: tr('Доставка сообщений', 'Message delivery'),
+                                icon: const Icon(Icons.pause_circle_outline),
+                                onPressed: onDelivery,
+                              ),
                             if (onTransfer != null)
                               IconButton(
                                 tooltip: tr(

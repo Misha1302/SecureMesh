@@ -27,6 +27,7 @@ void main() {
                   canCall: true,
                   tr: en,
                   onBack: () => actions.add('back'),
+                  onDelivery: () => actions.add('delivery'),
                   onCall: (_) => actions.add('call'),
                   onSearch: () => actions.add('search'),
                   onVerify: () => actions.add('verify'),
@@ -63,6 +64,10 @@ void main() {
       await tester.tap(find.byTooltip('Search conversation'));
       await tester.tap(find.byTooltip('Chat actions'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Message delivery'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Chat actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('All chats'));
       await tester.pumpAndSettle();
       final field = find.byType(TextField);
@@ -78,7 +83,7 @@ void main() {
       await tester.enterText(field, 'draft');
       await tester.pump();
       await tester.tap(find.byTooltip('Queue message'));
-      expect(actions, ['search', 'back', 'voice', 'send']);
+      expect(actions, ['search', 'delivery', 'back', 'voice', 'send']);
       await tester.tap(field);
       await tester.pump();
       final editing = tester.state<EditableTextState>(
