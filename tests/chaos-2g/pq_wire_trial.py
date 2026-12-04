@@ -43,6 +43,9 @@ def main():
     if args.output.exists():
         parser.error("output already exists")
     binary = args.binary.resolve(strict=True)
+    revision = subprocess.check_output(
+        ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True
+    ).strip()
     name = "securemesh-pq-" + uuid.uuid4().hex
     gateway = str(network.network_address + 1)
     rate, rtt, loss, interval = (
@@ -140,9 +143,7 @@ def main():
             if len(values) != 2 * args.count or sample["max_batch"] != args.batch:
                 raise RuntimeError("MLS trial returned an unexpected sample size or batch mode")
             evidence = dict(
-                driver_commit=subprocess.check_output(
-                    ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True
-                ).strip(),
+                driver_commit=revision,
                 host=platform.system() + " " + platform.release() + " " + platform.machine(),
                 exit_code=result.returncode,
                 trial_wall_seconds=round(elapsed, 3),
