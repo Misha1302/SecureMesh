@@ -51,11 +51,14 @@ def main():
         sql(f"""ALTER TABLE users DROP CONSTRAINT users_username_v1;
                 DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId"='{migration}';
                 UPDATE users SET username='LegacyName' WHERE id='{owner_id}'""")
+        legacy_server = d.Server(db)
         try:
-            with d.Server(db):
+            with legacy_server:
                 raise AssertionError('Migration silently accepted a noncanonical legacy owner')
         except RuntimeError as error:
             assert 'exited with code' in str(error), error
+            diagnostic = Path(legacy_server.log.name).read_text()
+            assert '23514' in diagnostic and 'users_username_v1' in diagnostic
         assert sql(f"SELECT username FROM users WHERE id='{owner_id}'") == 'LegacyName'
         assert sql(f"""SELECT count(*) FROM "__EFMigrationsHistory"
                        WHERE "MigrationId"='{migration}'""") == '0'
