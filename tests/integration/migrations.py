@@ -5,6 +5,7 @@ import tempfile
 import uuid
 from pathlib import Path
 import delivery as d
+from migration_ledger import MIGRATIONS
 
 
 def command(*args):
@@ -48,48 +49,7 @@ def main():
             assert final[0]['isCurrent'] and final[0]['hasRefreshableSession']
             assert final[1]['revoked'] and not final[1]['hasRefreshableSession']
             result=command('psql','-U','securemesh','-d',database,'-Atc','SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId"')
-            expected = [
-                '202611180001_Foundation',
-                '202611180002_DeviceChallenges',
-                '202611180003_DeviceTrust',
-                '202611180004_MlsDirectory',
-                '202611180005_EnrollmentActivation',
-                '202611190006_EnrollmentIssuanceQuota',
-                '202611270007_DisplayName',
-                '202611270008_ProfilePhotos',
-                '202611270009_PublicChannels',
-                '202611270010_PrivateBlobs',
-                '202611270011_ChannelInvitations',
-                '202611270012_ResumableBlobs',
-                '202611270013_DeviceRoster',
-                '202611270014_AccountRemoval',
-                '202611270015_ProfileText',
-                '202611270016_DeviceClientMetadata',
-                '202611270017_UnicodeDisplayName',
-                '202611270018_SessionInactivity',
-                '202611280101_VerificationEmailQueue',
-                '202611280102_EmailTokenOwner',
-                '202611280103_VerificationEmailBudget',
-                '202611280104_DirectoryPackageOffer',
-                '202611280105_ContactBlocks',
-                '202611280106_AccountRecovery',
-                '202611280107_SecurityEmail',
-                '202611280108_ChannelReactions',
-                '202611280109_ChannelPostEditedAt',
-                '202611280110_ChannelComments',
-                '202611280111_ProfileTextVisibility',
-                '202611280112_ChannelPin',
-                '202611280113_ChannelPinCleanup',
-                '202611280114_ConversationMessageBlocks',
-                '202611280115_ConversationMessageBlockBarrier',
-                '202612020001_DeviceBoundRefresh',
-                '202612020002_AccountPasskeys',
-                '202612020003_AccountNotices',
-                '202612020004_PasskeyBootstrap',
-                '202612040001_DeviceReceipt',
-                '202612040002_CanonicalUsername',
-            ]
-            assert result.strip().splitlines() == expected
+            assert result.strip().splitlines() == MIGRATIONS
             # A missing table in this disposable database must produce a bounded diagnostic.
             command('psql', '-U', 'securemesh', '-d', database, '-v', 'ON_ERROR_STOP=1',
                     '-c', 'ALTER TABLE contact_blocks RENAME TO fixture_unavailable_blocks')
@@ -103,7 +63,7 @@ def main():
             log = Path(server.log.name).read_text()
             assert 'Storage operation failed (PostgresException, SQLSTATE 42P01, transient False).' in log
             assert 'fixture_unavailable_blocks' not in log and legacy['accessToken'] not in log
-            print(f'PASS: {len(expected)} EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.')
+            print(f'PASS: {len(MIGRATIONS)} EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.')
     finally:
         command('dropdb','-U','securemesh',database)
 

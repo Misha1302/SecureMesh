@@ -10,6 +10,7 @@ import sys
 import time
 import uuid
 
+from migration_ledger import MIGRATIONS
 from readiness_recovery import POSTGRES
 
 
@@ -23,7 +24,8 @@ def main():
     tag = "cl-sm-fixture-" + secrets.token_hex(7)
     pw = secrets.token_urlsafe(24)
     with contextlib.ExitStack() as clean:
-        network = docker("network", "create", tag)
+        subnet = os.environ.get("SECUREMESH_SUBNET")
+        network = docker("network", "create", *(["--subnet", subnet] if subnet else []), tag)
         clean.callback(docker, "network", "rm", network)
         gateway = docker("network", "inspect", network, "--format", "{{(index .IPAM.Config 0).Gateway}}")
         volume = docker("volume", "create", tag)
@@ -73,19 +75,17 @@ chown -R 1654:1654 /fixture
             return docker("exec",pg,"psql","-XAt","-v","ON_ERROR_STOP=1","-U","postgres","-c",statement)
 
         ledger = 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY 1'
-        previous = sys.argv[2] if len(sys.argv) > 2 else None
+        previous = docker("image", "inspect", sys.argv[2], "--format", "{{.Id}}") if len(sys.argv) > 2 else None
         if previous:
             old = start(previous)
             before = sql(ledger).splitlines()
-            assert len(before) == 33
+            assert 33 <= len(before) <= len(MIGRATIONS) and before == MIGRATIONS[:len(before)]
             sql("INSERT INTO users(id,username,email,password_hash,display_name) VALUES (gen_random_uuid(),'upgrade_fixture','fixture@example.invalid','synthetic-disabled','Upgrade fixture')")
             docker("stop",old)
         api = start(image)
         if previous:
             after = sql(ledger).splitlines()
-            assert after == before + ["202612020001_DeviceBoundRefresh","202612020002_AccountPasskeys",
-                                     "202612020003_AccountNotices","202612020004_PasskeyBootstrap",
-                                     "202612040001_DeviceReceipt","202612040002_CanonicalUsername"]
+            assert after == MIGRATIONS
             assert sql("SELECT display_name FROM users WHERE username='upgrade_fixture'") == "Upgrade fixture"
         port = int(docker("port",api,"8080/tcp").rsplit(":",1)[1])
         def request(path, headers):
@@ -116,7 +116,7 @@ chown -R 1654:1654 /fixture
             start(previous)
             assert sql(ledger).splitlines() == after
             assert sql("SELECT display_name FROM users WHERE username='upgrade_fixture'") == "Upgrade fixture"
-            print("PASS previous binary ready on the upgraded schema; synthetic account and 38 migration IDs retained")
+            print(f"PASS upgrade {len(before)} to {len(after)} migrations and restart of previous binary; synthetic account retained")
         print(f"PASS {image}: read-only nonroot API, runtime-only database and mail secrets, migration, native MLS KeyPackage generated and validated, proxy/auth, healthcheck")
 
 
