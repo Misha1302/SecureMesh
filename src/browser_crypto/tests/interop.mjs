@@ -64,6 +64,29 @@ try {
   assert.deepEqual(browser({ op: "identity" }), alice);
   assert.equal(device(kdf).credential, derive_server_credential_v2(kdf.endpoint, kdf.username, kdf.password));
 
+  // Check signatures using a second implementation and the exact API transcript.
+  const key = await webcrypto.subtle.importKey("raw", Buffer.from(alice.public_key, "base64"),
+    "Ed25519", false, ["verify"]);
+  function sign(statement) {
+    return browser({ op: "sign", payload: Buffer.from(statement).toString("base64") });
+  }
+  const login = ["SecureMesh/device/v1", randomUUID(), alice.identity, "alice_23", "c".repeat(64)];
+  const loginField = (index, value) => login.map((field, i) => i === index ? value : field);
+  for (const statement of [login.join("\n"), ...["login", "enroll"].map(purpose =>
+    `securemesh/passkey/${purpose}/1/${Buffer.alloc(32, 7).toString("base64")}`)]) {
+    const { signature } = sign(statement);
+    assert.ok(await webcrypto.subtle.verify("Ed25519", key, Buffer.from(signature, "base64"),
+      Buffer.from(statement)));
+  }
+  for (const statement of ["unrecognized", "SecureMesh/device-delivery/v1\0", "SecureMesh/nearby-peer/v1\0",
+    loginField(1, "00000000-0000-0000-0000-000000000000").join("\n"),
+    loginField(2, bob.identity).join("\n"), loginField(3, "bad/name").join("\n"),
+    loginField(4, "short").join("\n"), login.concat("extra").join("\n"),
+    "securemesh/passkey/unsupported/1/YQ==", "securemesh/passkey/login/1/YQ==",
+    `securemesh/passkey/enroll/1/${Buffer.alloc(1025).toString("base64")}`]) {
+    assert.throws(() => sign(statement));
+  }
+
   const pin = { op: "pin", ...bob };
   assert.throws(() => browser(pin), /verification required/);
   browser({ ...pin, confirmed: true });
