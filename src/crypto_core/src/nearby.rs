@@ -26,7 +26,7 @@ struct Attempt {
     started: Instant,
     group: String,
     epoch: u64,
-    policy_revision: u64,
+    policy_revision: Option<u64>,
     pending: Pending,
 }
 
@@ -137,72 +137,83 @@ fn queued_text(db: &Connection, group: &str, id: &str) -> Result<Value> {
     Ok(serde_json::from_str(&snapshot.envelope)?)
 }
 
-// Keep local intent even if the request to pause server delivery was interrupted.
-fn policy(db: &Connection, group: &str) -> Result<Value> {
+#[derive(serde::Deserialize, serde::Serialize)]
+struct MessageBlock {
+    revision: u64,
+    blocked: bool,
+    peer_device: String,
+    peer_key: String,
+}
+
+fn message_block(db: &Connection, group: &str) -> Result<Option<MessageBlock>> {
     let saved: Option<String> = db
         .query_row(
             "SELECT value FROM app_meta WHERE key=?",
-            [format!("chat-delivery-policy:{group}")],
+            [format!("nearby-message-block:{group}")],
             |row| row.get(0),
         )
         .optional()?;
-    match saved {
-        Some(raw) => Ok(serde_json::from_str(&raw)?),
-        None => Ok(json!({"localHold":false,"serverPaused":null})),
-    }
+    Ok(saved.map(|raw| serde_json::from_str(&raw)).transpose()?)
 }
 
-pub(super) fn delivery_policy(db: &Connection, req: &Value) -> Result<Value> {
-    let group = s(req, "group")?;
+// Called only for a received authenticated conversation-list response. An old
+// server or malformed row supplies no replacement for the last known state.
+pub(super) fn observe_message_blocks(db: &Connection, req: &Value) -> Result<Value> {
     let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
-    ensure!(
-        profile["verifiedChats"]
-            .get(group)
-            .is_some_and(Value::is_object),
-        "unknown chat"
-    );
-    let mut state = policy(db, group)?;
-    let previous = state.clone();
-    match s(req, "action")? {
-        "read" => return Ok(state),
-        "begin" | "pause" => {
-            state["ticket"] = json!(uuid::Uuid::new_v4().to_string());
-            if req["action"] == "pause" {
-                state["localHold"] = json!(true);
+    let rows = req["conversations"]
+        .as_array()
+        .context("missing conversations")?;
+    ensure!(rows.len() <= 100, "too many conversations");
+    if profile["trustState"] != "DEVICE_TRUSTED" {
+        return Ok(json!({}));
+    }
+    for row in rows {
+        let (Some(group), Some(peer_device), Some(peer_key), Some(revision), Some(mut blocked)) = (
+            row["id"].as_str(),
+            row["peerDevice"].as_str(),
+            row["peerKey"].as_str(),
+            row["messageBlock"]["revision"]
+                .as_i64()
+                .and_then(|n| u64::try_from(n).ok()),
+            row["messageBlock"]["blocked"].as_bool(),
+        ) else {
+            continue;
+        };
+        let verified = &profile["verifiedChats"][group];
+        if row["mode"] != "E2EE_PRIVATE"
+            || verified["device"] != peer_device
+            || verified["key"] != peer_key
+        {
+            continue;
+        }
+        if let Some(previous) = message_block(db, group)? {
+            if revision < previous.revision {
+                continue;
+            }
+            if revision == previous.revision {
+                // Conflicting claims at one revision cannot clear a block.
+                blocked |= previous.blocked;
+                if blocked == previous.blocked
+                    && previous.peer_device == peer_device
+                    && previous.peer_key == peer_key
+                {
+                    continue;
+                }
             }
         }
-        "observe" | "resume" => {
-            ensure!(
-                s(req, "ticket")? == s(&state, "ticket")?,
-                "stale delivery setting"
-            );
-            state
-                .as_object_mut()
-                .context("invalid policy")?
-                .remove("ticket");
-            let paused = req["paused"].as_bool().context("missing server state")?;
-            state["serverPaused"] = json!(paused);
-            if req["action"] == "resume" {
-                state["localHold"] = json!(false);
-            }
-        }
-        _ => bail!("unknown policy action"),
+        let state = MessageBlock {
+            revision,
+            blocked,
+            peer_device: peer_device.to_owned(),
+            peer_key: peer_key.to_owned(),
+        };
+        set_meta(
+            db,
+            &format!("nearby-message-block:{group}"),
+            &serde_json::to_string(&state)?,
+        )?;
     }
-    if previous["localHold"] != state["localHold"]
-        || previous["serverPaused"] != state["serverPaused"]
-    {
-        state["revision"] = json!(previous["revision"]
-            .as_u64()
-            .unwrap_or(0)
-            .checked_add(1)
-            .context("policy revision exhausted")?);
-    }
-    set_meta(
-        db,
-        &format!("chat-delivery-policy:{group}"),
-        &state.to_string(),
-    )?;
-    Ok(state)
+    Ok(json!({}))
 }
 
 impl Session {
@@ -239,32 +250,6 @@ impl Session {
             storage: SqliteStorageProvider::new(db),
         };
         let gid = s(req, "group")?;
-        let state = policy(db, gid)?;
-        let policy_revision = state["revision"].as_u64().unwrap_or(0);
-        if matches!(
-            s(req, "op")?,
-            "nearby_request_text"
-                | "nearby_verify_text"
-                | "nearby_respond_text"
-                | "nearby_receive_text"
-        ) {
-            if self
-                .0
-                .as_ref()
-                .is_some_and(|attempt| attempt.policy_revision != policy_revision)
-                && req["op"] != "nearby_request_text"
-            {
-                self.cancel();
-                bail!("conversation policy changed");
-            }
-            if state["localHold"] != false
-                || state["serverPaused"] != false
-                || directory_provisioned(db)?
-            {
-                self.cancel();
-                bail!("direct text unavailable");
-            }
-        }
         let group = load_group(&provider, gid)?;
         ensure!(
             group.is_active()
@@ -292,6 +277,30 @@ impl Session {
                 && own == B64.decode(meta(db, "public")?)?,
             "ambiguous membership"
         );
+        let state = message_block(db, gid)?
+            .filter(|state| state.peer_device == peer_id && chat["key"] == state.peer_key);
+        let policy_revision = state.as_ref().map(|state| state.revision);
+        if matches!(
+            s(req, "op")?,
+            "nearby_request_text"
+                | "nearby_verify_text"
+                | "nearby_respond_text"
+                | "nearby_receive_text"
+        ) {
+            if self
+                .0
+                .as_ref()
+                .is_some_and(|attempt| attempt.policy_revision != policy_revision)
+                && req["op"] != "nearby_request_text"
+            {
+                self.cancel();
+                bail!("conversation policy changed");
+            }
+            if !state.is_some_and(|state| !state.blocked) || directory_provisioned(db)? {
+                self.cancel();
+                bail!("direct text unavailable");
+            }
+        }
         let local = SignatureKeyPair::read(provider.storage(), &own, SignatureScheme::ED25519)
             .context("missing local signer")?;
         let epoch = group.epoch().as_u64();
@@ -422,7 +431,7 @@ mod tests {
             started: Instant::now(),
             group: "local".into(),
             epoch: 2,
-            policy_revision: 0,
+            policy_revision: None,
             pending: Pending::Listening([0; 32]),
         }));
         assert!(attempt.pending("local", 2).is_ok());

@@ -19,7 +19,7 @@ from private_blobs import CHUNK, blob, database, postgres
 
 def run(pre_block):
     d.BASE = 'https://127.0.0.1:5297'
-    with database() as db, d.Server(db, legacy_bootstrap=False), tempfile.TemporaryDirectory() as scratch:
+    with database() as db, d.Server(db, legacy_bootstrap=False) as server, tempfile.TemporaryDirectory() as scratch:
         sender, receiver, outsider = (d.account(Path(scratch)) for _ in range(3))
         a, b = sender['device'], receiver['device']
         a.pin(b)
@@ -32,12 +32,19 @@ def run(pre_block):
         def queue(device, text):
             return device.call('queue', group=group, id=str(uuid.uuid4()), text=text)
 
+        def observed(revision, blocked):
+            for token in (at, bt):
+                row, = (row for row in d.request('/v1/conversations', token=token) if row['id'] == group)
+                assert row['messageBlock'] == {'revision': revision, 'blocked': blocked}
+            assert all(row['id'] != group for row in d.request('/v1/conversations', token=ot))
+
         first = queue(a, 'Already accepted before the block')
         pending = queue(a, 'Pending until the recipient resumes')
         reverse = queue(b, 'Reverse delivery is also paused')
         saved = d.request(messages, d.envelope(first, group), token=at)
         assert saved['durable'] and saved['serverSequence'] == 1
         assert d.request(route, token=bt) == {'blockedByYou': False, 'paused': False}
+        observed(0, False)
         missing = f'/v1/conversations/{uuid.uuid4()}/message-block'
         for method in ('GET', 'PUT', 'DELETE'):
             denied = d.request(route, token=ot, method=method, expected=404)
@@ -69,6 +76,8 @@ def run(pre_block):
             assert late.result(timeout=10) == {'code': 'CONVERSATION_MESSAGES_BLOCKED'}
         assert d.request(route, token=at) == {'blockedByYou': False, 'paused': True}
         assert d.request(route, token=bt, method='PUT')['blockedByYou']
+        server.restart()
+        observed(1, True)
         assert d.request(messages, d.envelope(first, group), token=at)['serverSequence'] == 1
         assert d.request(messages, d.envelope(reverse, group), token=bt, expected=409)['code'] == 'CONVERSATION_MESSAGES_BLOCKED'
         assert chunk(0, 200)['offset'] == CHUNK
@@ -121,6 +130,7 @@ def run(pre_block):
                      '--exit-on-error', stdin=dump)
             assert scalar(restored, f"SELECT count(*) FROM messages WHERE conversation_id='{group}'") == '1'
             assert scalar(restored, f"SELECT count(*) FROM conversation_message_blocks WHERE conversation_id='{group}'") == '1'
+            assert scalar(restored, f"SELECT message_block_revision FROM conversations WHERE id='{group}'") == '1'
             assert scalar(restored, "SELECT count(*) FROM pg_trigger WHERE tgname='conversation_message_delivery_open'") == '1'
         assert scalar(db, f"SELECT next_seq,epoch FROM conversations WHERE id='{group}'") == '1|1'
         d.sync(b, bt, group)
@@ -128,9 +138,12 @@ def run(pre_block):
         assert b.call('history', group=group)['events'][0]['text'] == 'Already accepted before the block'
 
         assert d.request(route, token=at, method='PUT') == {'blockedByYou': True, 'paused': True}
+        observed(1, True)
         assert d.request(route, token=bt, method='DELETE') == {'blockedByYou': False, 'paused': True}
+        observed(1, True)
         d.request(messages, d.envelope(pending, group), token=at, expected=409)
         assert d.request(route, token=at, method='DELETE') == {'blockedByYou': False, 'paused': False}
+        observed(2, False)
         assert chunk(CHUNK, 200)['complete']
         blob(single, bt, 'PUT', 201, payload)
         assert blob(upload, bt, 'GET', 200) == payload

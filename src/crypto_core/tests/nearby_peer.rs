@@ -141,19 +141,28 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         json!({"op":"nearby_request_text","group":"first","id":id,"hello":hello["hello"]})
     };
     rejected(&alice, &prepare(&id)); // No confirmed server state in a legacy profile.
-    let observe = |client: &NativeClient, action: &str, paused: bool| {
-        let start = cmd(
-            client,
-            json!({"op":"chat_delivery_policy","group":"first","action":"begin"}),
-        );
+    let row = |peer: &Value, message_block: Value| {
+        json!({"id":"first","mode":"E2EE_PRIVATE","peerDevice":peer["identity"],
+            "peerKey":peer["public_key"],"messageBlock":message_block})
+    };
+    let observe = |client: &NativeClient, row: Value| {
         cmd(
             client,
-            json!({"op":"chat_delivery_policy","group":"first","action":action,"paused":paused,"ticket":start["ticket"]}),
-        )
+            json!({"op":"observe_message_blocks","conversations":[row]}),
+        );
     };
-    for client in [&alice, &bob] {
-        observe(client, "observe", false);
-    }
+    let snapshot =
+        |peer: &Value, revision, blocked| row(peer, json!({"revision":revision,"blocked":blocked}));
+    let mut legacy_row = row(&b, Value::Null);
+    legacy_row.as_object_mut().unwrap().remove("messageBlock");
+    observe(&alice, legacy_row.clone());
+    observe(&alice, row(&b, json!({"revision":"0","blocked":false})));
+    let mut wrong_peer = b.clone();
+    wrong_peer["public_key"] = a["public_key"].clone();
+    observe(&alice, snapshot(&wrong_peer, 10, false));
+    rejected(&alice, &prepare(&id));
+    observe(&alice, snapshot(&b, 0, false));
+    observe(&bob, snapshot(&a, 0, false));
     rejected(&alice, &prepare("absent"));
     let exchange = |id: &str| {
         let challenge = cmd(&alice, prepare(id));
@@ -172,32 +181,18 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         json!({"op":"nearby_verify_text","group":"first","response":answer["response"]})
     };
     let interrupted = exchange(&id);
-    let stale = cmd(
-        &alice,
-        json!({"op":"chat_delivery_policy","group":"first","action":"begin"}),
-    );
-    cmd(
-        &alice,
-        json!({"op":"chat_delivery_policy","action":"pause","group":"first"}),
-    );
-    rejected(
-        &alice,
-        &json!({"op":"chat_delivery_policy","group":"first","action":"resume","paused":false,"ticket":stale["ticket"]}),
-    );
-    observe(&alice, "observe", false);
+    observe(&alice, snapshot(&b, 1, true));
+    observe(&alice, snapshot(&b, 0, false)); // An older concurrent response arrives last.
+    observe(&alice, legacy_row);
+    observe(&alice, row(&b, json!({"revision":2,"blocked":"false"})));
+    observe(&alice, snapshot(&b, 1, false)); // Conflicting claim cannot clear a block.
     rejected(&alice, &interrupted);
+    rejected(&alice, &prepare(&id));
     let reopened = open("alice");
-    assert_eq!(
-        cmd(
-            &reopened,
-            json!({"op":"chat_delivery_policy","action":"read","group":"first"})
-        )["localHold"],
-        true
-    );
+    rejected(&reopened, &prepare(&id));
     drop(reopened);
-    observe(&alice, "resume", true);
-    rejected(&alice, &prepare(&id)); // Peer still pauses this chat.
-    observe(&alice, "observe", false);
+    observe(&alice, snapshot(&b, 2, false));
+    observe(&bob, snapshot(&a, 2, false));
     rejected(&alice, &interrupted);
     let receive = |handoff: &Value| {
         json!({"op":"nearby_receive_text","group":"first",
@@ -210,6 +205,8 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         &json!({"op":"nearby_verify_text","group":"first","response":answer["response"]}),
     );
     let finish = exchange(&id);
+    observe(&alice, snapshot(&b, 2, false)); // Unchanged refresh preserves this attempt.
+    observe(&bob, snapshot(&a, 2, false));
     let handoff = cmd(&alice, finish.clone());
     assert_eq!(handoff["envelope"], queued);
     rejected(&alice, &finish);

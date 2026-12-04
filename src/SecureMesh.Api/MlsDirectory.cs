@@ -159,7 +159,9 @@ public static class MlsDirectory
             await using var tx=await c.BeginTransactionAsync(ctx.RequestAborted);
             await Sql.LockTrustedDeliverySession(c,actor,ctx.RequestAborted);
             await using var cmd=Sql.Cmd(c,"""
-                SELECT c.id,d.id,d.public_key,u.username,u.display_name,p.version FROM conversation_devices own JOIN conversations c ON c.id=own.conversation_id
+                SELECT c.id,d.id,d.public_key,u.username,u.display_name,p.version,c.message_block_revision,
+                  EXISTS (SELECT 1 FROM conversation_message_blocks WHERE conversation_id=c.id)
+                FROM conversation_devices own JOIN conversations c ON c.id=own.conversation_id
                 JOIN members peer ON peer.conversation_id=c.id
                 JOIN devices d ON d.id=peer.device_id JOIN users u ON u.id=d.user_id
                 LEFT JOIN profile_photos p ON p.user_id=u.id AND d.trusted AND NOT d.revoked
@@ -171,7 +173,18 @@ public static class MlsDirectory
                 """,actor.DeviceId,actor.UserId);
             var rows=new List<object>();
             await using (var r=await cmd.ExecuteReaderAsync(ctx.RequestAborted))
-                while(await r.ReadAsync(ctx.RequestAborted)) rows.Add(new{id=r.GetGuid(0),peerDevice=r.GetGuid(1),peerKey=Convert.ToBase64String((byte[])r[2]),peerName=r.GetString(3),peerDisplayName=r.IsDBNull(4)?null:r.GetString(4),peerPhotoVersion=r.IsDBNull(5)?(Guid?)null:r.GetGuid(5),mode="E2EE_PRIVATE"});
+                while (await r.ReadAsync(ctx.RequestAborted))
+                    rows.Add(new
+                    {
+                        id = r.GetGuid(0),
+                        peerDevice = r.GetGuid(1),
+                        peerKey = Convert.ToBase64String((byte[])r[2]),
+                        peerName = r.GetString(3),
+                        peerDisplayName = r.IsDBNull(4) ? null : r.GetString(4),
+                        peerPhotoVersion = r.IsDBNull(5) ? (Guid?)null : r.GetGuid(5),
+                        mode = "E2EE_PRIVATE",
+                        messageBlock = new { revision = r.GetInt64(6), blocked = r.GetBoolean(7) }
+                    });
             await tx.CommitAsync(ctx.RequestAborted);
             return Results.Ok(rows);
         });
