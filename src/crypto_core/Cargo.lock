@@ -2332,6 +2332,7 @@ dependencies = [
  "tls_codec",
  "unicode-segmentation",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

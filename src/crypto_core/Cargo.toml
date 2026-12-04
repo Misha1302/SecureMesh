@@ -39,6 +39,7 @@ sha2 = "0.10"
 tls_codec = "0.5"
 unicode-segmentation = "=1.13.3"
 uuid = { version = "1", features = ["v4"] }
+zeroize = "=1.9.2"
 flutter_rust_bridge = "=2.13.0"
 
 [lints.rust]

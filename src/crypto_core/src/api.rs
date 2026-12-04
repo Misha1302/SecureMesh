@@ -87,7 +87,7 @@ pub fn with_directory_profile<T>(
 
 impl NativeClient {
     pub fn open(path: String, passphrase: String) -> Result<NativeClient, String> {
-        crate::open_store(&path, &passphrase)
+        crate::open_store(&path, &zeroize::Zeroizing::new(passphrase))
             .map(|db| NativeClient {
                 db: Arc::new(Mutex::new(Some(db))),
                 handle: uuid::Uuid::new_v4(),
@@ -105,7 +105,7 @@ impl NativeClient {
 
     pub fn execute(&self, request: String) -> Result<String, String> {
         let action = || -> anyhow::Result<String> {
-            let req = crate::attachments::parse_command(&request)?;
+            let req = crate::attachments::parse_command(&zeroize::Zeroizing::new(request))?;
             let mut guard = self
                 .db
                 .lock()
