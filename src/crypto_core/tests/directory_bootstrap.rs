@@ -1694,6 +1694,13 @@ fn text_composed_under_verified_revocation_is_local_until_canonical_remove() {
     assert_eq!(call(&owner, &owner_request), owner_parked);
     call(&owner, &packet(&recovery));
     call(&observer, &packet(&recovery));
+    // Fork real closed SQLCipher stores to exercise an alternate journal
+    // branch where a new approved device arrives before local text is released.
+    drop((owner, observer));
+    fs::copy(dir.join("owner"), dir.join("expanded-owner")).unwrap();
+    fs::copy(dir.join("observer"), dir.join("expanded-observer")).unwrap();
+    let owner = open("owner");
+    let observer = open("observer");
     let messages = call(&observer, &outbox())["messages"].clone();
     let envelope = messages
         .as_array()
@@ -1733,5 +1740,59 @@ fn text_composed_under_verified_revocation_is_local_until_canonical_remove() {
     );
     call(&owner, &owner_incoming);
     drop((owner, observer, candidate));
+    let owner = open("expanded-owner");
+    let observer = open("expanded-observer");
+    let newcomer = open("newcomer");
+    let uid = || Uuid::new_v4().to_string();
+    let key = call(&newcomer, &json!({"op":"init","identity":uid()}));
+    let owner_identity = call(&owner, &json!({"op":"identity"}));
+    call(
+        &newcomer,
+        &json!({"op":"pin","identity":actor,"public_key":owner_identity["public_key"],"confirmed":true}),
+    );
+    let target = key["identity"].as_str().unwrap();
+    let signing_key = key["public_key"].as_str().unwrap();
+    let account = uid();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let payload = B64.encode(format!(
+        "SecureMesh/enrollment-request/v1\n{account}\n{target}\n{signing_key}\n{}\n{}\n{now}\n{}",
+        uid(),
+        "01".repeat(32),
+        now + 300
+    ));
+    let mut approval = json!({"op":"enrollment_proof","payload":payload,"account":account});
+    approval["candidate_signature"] = call(&newcomer, &approval)["signature"].clone();
+    approval["op"] = json!("enrollment_approve");
+    approval["confirmed"] = json!(true);
+    approval["grant_signature"] = call(&owner, &approval)["signature"].clone();
+    approval["op"] = json!("enrollment_accept");
+    approval["approver"] = json!(actor);
+    approval["activation_signature"] = call(&newcomer, &approval)["activation_signature"].clone();
+    approval["op"] = json!("roster_approve");
+    approval["group"] = json!(group);
+    approval["epoch"] = json!(3);
+    approval["device"] = json!(target);
+    approval["action"] = json!("add");
+    call(&owner, &approval);
+    call(&observer, &approval);
+    let add = call(
+        &owner,
+        &json!({"op":"roster_stage","group":group,"id":uid(),"epoch":3,"device":target,"action":"add","keypackage":call(&newcomer,&json!({"op":"keypackage"}))["keypackage"]}),
+    );
+    assert_eq!(add["seq"], 4);
+    call(&owner, &packet(&add));
+    call(&observer, &packet(&add));
+    for (client, pending) in [(&owner, owner_request), (&observer, request)] {
+        assert_eq!(call(client, &outbox())["messages"], json!([]));
+        assert_eq!(
+            call(client, &json!({"op":"outbox"}))["localPendingCount"],
+            1
+        );
+        assert_eq!(call(client, &pending)["localPending"], true);
+    }
+    drop((owner, observer, newcomer));
     fs::remove_dir_all(dir).unwrap();
 }
