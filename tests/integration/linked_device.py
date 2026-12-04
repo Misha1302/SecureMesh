@@ -4,15 +4,15 @@ import uuid
 from pathlib import Path
 
 
-def run(request, devices, tokens, on_joined=None, on_revoked=None):
+def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None):
     a,b,c=devices
     at,bt,ct=tokens
     group=str(uuid.uuid4())
     def post(route,data,token,expected=200):
         return request(route,data,token=token,expected=expected)
-    def send(wire, token=at):
+    def send(wire, token=None):
         return post('/v1/messages',dict(conversationId=group,clientMessageId=wire['id'],mlsEpoch=wire['epoch'],
-                         envelopeKind=wire['kind'],ciphertext=wire['ciphertext']),token)
+                         envelopeKind=wire['kind'],ciphertext=wire['ciphertext']),token or at)
     def sync(token):
         return request('/v1/sync?conversationId='+group,token=token)['messages']
     def ingest(client,row):
@@ -77,6 +77,30 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None):
     assert receipt['peerProcessedFromStart'] is True
     post('/v1/acks',dict(conversationId=group,sequence=1),at,204)
     assert request('/v1/sync?conversationId='+group,token=bt)['peerProcessedSequence']==1
+    if renew_sessions:
+        at,bt,ct=renew_sessions()
+    # Device.call reopens its SQLCipher store in a fresh process for every
+    # operation. All three group views must retain the exact distinct keys.
+    expected_members={device.identity:device.public for device in devices}
+    assert len(set(expected_members.values()))==3
+    for device in devices:
+        state=device.call('roster_state',group=group)
+        assert state['epoch']==2
+        assert {member['device']:member['key'] for member in state['members']}==expected_members
+    sessions=((a,at),(b,bt),(c,ct))
+    for sender,token,text in ((c,ct,'from the linked phone'),(b,bt,'reply to both devices')):
+        outgoing=sender.call('queue',group=group,id=str(uuid.uuid4()),text=text)
+        send(outgoing,token)
+        for receiver,session in sessions:
+            row=sync(session)[-1]
+            assert row['clientMessageId']==outgoing['id'] and row['senderDeviceId']==sender.identity
+            event=ingest(receiver,row)['event']
+            assert event['own'] if receiver is sender else event['text']==text
+            assert ingest(receiver,row)['duplicate']
+    # Simulate a successful write whose response and sync echo have not yet
+    # reached the sender when the account owner revokes the third device.
+    ambiguous=a.call('queue',group=group,id=str(uuid.uuid4()),text='accepted before removal')
+    send(ambiguous)
     request('/v1/devices/'+c.identity,token=at,method='DELETE',expected=204)
     request('/v1/sync?conversationId='+group,token=ct,expected=401)
     if on_revoked:
@@ -88,6 +112,15 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None):
     t=a.call('roster_stage',**remove,id=str(uuid.uuid4()))
     assert a.call('roster_pending',group=group)['transition']==t
     assert a.call('outbox',dispatch=True)['messages']==[]
+    conflict=post(endpoint,t,at,409)
+    assert conflict['code']=='ROSTER_POSITION_CONFLICT'
+    a.call('roster_rejected',group=group,id=t['id'],digest=t['digest'],epoch_conflict_confirmed=True)
+    for client,token in ((a,at),(b,bt)):
+        row=sync(token)[-1]
+        assert row['clientMessageId']==ambiguous['id']
+        ingest(client,row)
+    a.call('roster_approve',**remove,approver=a.identity,confirmed=True)
+    t=a.call('roster_stage',**remove,id=str(uuid.uuid4()))
     ack=post(endpoint,t,at)
     assert post(endpoint,t,at)['alreadySaved']
     a.call('roster_saved',group=group,id=t['id'],**ack)
@@ -108,8 +141,12 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None):
 if __name__=='__main__':
     import delivery as d
     d.BASE='https://127.0.0.1:5123'
-    with d.Server(),tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
+    with d.local_services.database() as db,d.Server(database=db),tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
         a,b=[d.account(Path(tmp)) for _ in range(2)]
         c=d.Device(Path(tmp))
         ct=d.login(a['username'],a['password'],c)['accessToken']
-        run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct])
+        def renew_sessions():
+            return [d.login(owner['username'],owner['password'],device)['accessToken']
+                    for owner,device in ((a,a['device']),(b,b['device']),(a,c))]
+        run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
+            renew_sessions=renew_sessions)

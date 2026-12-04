@@ -504,14 +504,20 @@ class _AccountHubState extends State<AccountHub> {
           () => actionError =
               failure is ApiFailure && failure.code == 'NO_FRESH_KEYPACKAGE'
               ? tr(
-                  'Получатель ещё не опубликовал ключевой пакет. Повторите чуть позже.',
-                  'Your contact has not published a fresh key package. Retry shortly.',
+                  'Устройство собеседника ещё не готово начать защищённый чат. Попросите собеседника открыть приложение и повторите попытку.',
+                  'Your contact’s device is still getting ready for this chat. Ask them to open the app, then try again.',
                 )
               : failure is ApiFailure &&
                     failure.code == 'KEYPACKAGE_LEASE_EXPIRED'
               ? tr(
                   'Время подключения истекло. Попросите собеседника отправить новый запрос.',
                   'The connection window expired. Ask your contact to send a new request.',
+                )
+              : failure is ApiFailure &&
+                    failure.code == 'ROSTER_POSITION_CONFLICT'
+              ? tr(
+                  'Пока вы подтверждали изменение, чат обновился. Откройте переписку и повторите изменение списка устройств.',
+                  'The chat changed during confirmation. Open the conversation, then try updating its devices again.',
                 )
               : failure is ApiFailure && failure.code == 'CONTACT_REQUEST_LIMIT'
               ? tr(
