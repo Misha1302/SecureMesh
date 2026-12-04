@@ -97,7 +97,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
             delayed=revoke_pending=='approved-delayed'
             absent_control=revoke_pending in ('controls-absent','rekey-absent')
             controls=revoke_pending=='controls-accepted' or absent_control
-            automatic=revoke_pending in ('automatic','contention','remove-lost-ack') or controls or delayed
+            automatic=revoke_pending in ('automatic','contention','remove-lost-ack','detached-notice') or controls or delayed
             if revoke_pending == 'committed' or automatic:
                 assert post(endpoint,t,at)['durable']  # Response intentionally never reaches local MLS.
             if automatic:
@@ -248,6 +248,27 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     isolated.call('process',group=group,ciphertext=historic['ciphertext'],reject=True)
                     isolated.call('remove',group=group,identity=c.identity,reject=True)
                     assert ingest(isolated,historic_row)['event']['text']=='committed before revocation'
+                if revoke_pending=='detached-notice':
+                    # Owner reconciles late Add and the subsequent peer rekey. At this
+                    # point the other peer has received no device-revocation notification.
+                    for row in sync(at)[1:]:
+                        ingest(a,row)
+                    notice=a.call('roster_stage_recovery',group=group)['transition']
+                    assert notice['recovery'] and not notice['welcome']
+                    before=b.call('cursor',group=group)['seq']
+                    assert not any(row['clientMessageId']==notice['id'] for row in sync(bt))
+                    pending_text=b.call('queue',group=group,id=str(uuid.uuid4()),text='saved before signed removal')
+                    assert b.call('dispatch_current',**pending_text)['current']
+                    b.call('roster_authorize_recovery',transition=notice|dict(signature=base64.b64encode(bytes(64)).decode()),reject=True)
+                    assert b.call('dispatch_current',**pending_text)['current']
+                    # Hand a detached copy to the receiving native core, independent
+                    # of the HTTP journal. Device.call reopens the vault on each step.
+                    assert b.call('roster_authorize_recovery',transition=notice)['approved']
+                    assert b.call('cursor',group=group)['seq']==before
+                    assert b.call('roster_state',group=group,forRemoval=True)['epoch']==notice['epoch']
+                    b.call('dispatch_current',**pending_text,reject=True)
+                    assert b.call('roster_authorize_recovery',transition=notice)['approved']
+                    assert any(m['id']==pending_text['id'] for m in b.call('timeline',group=group)['messages'])
                 if revoke_pending == 'contention':
                     assert lookup()['durable']
                     held=a.call('queue',group=group,id=str(uuid.uuid4()),text='held during recovery')
@@ -306,6 +327,11 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                             assert send_statuses['code']=='MLS_EPOCH_CONFLICT'
                     else:
                         assert sum(row['clientMessageId']==rekey['id'] for row in sync(at))==1
+                elif revoke_pending=='detached-notice':
+                    assert result['conflicts']==0 and set(result['recoveryPosts'])=={notice['id']},result
+                    assert sum(row['clientMessageId']==notice['id'] for row in sync(bt))==1
+                    messages=b.call('timeline',group=group)['messages']
+                    assert sum(m['id']==pending_text['id'] and m['text']=='saved before signed removal' for m in messages)==1
                 elif revoke_pending!='remove-lost-ack':
                     assert result['statusLookups']>0 and result['conflicts']==0 and len(set(result['recoveryPosts']))==1,result
                 for device in (a,b):
@@ -538,7 +564,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 if __name__=='__main__':
     import delivery as d
     from process_spike import NATIVE_DIR
-    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','rekey-absent','approved-delayed','remove-lost-ack')
+    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','rekey-absent','approved-delayed','remove-lost-ack','detached-notice')
     revoked_mode=next((mode for mode in modes if f'--reconcile-{mode}' in sys.argv),None)
     recovery_port=int(os.environ.get('SECUREMESH_TEST_ROSTER_PORT', '35219'))
     d.BASE=(f'https://127.0.0.1:{recovery_port}' if revoked_mode else
