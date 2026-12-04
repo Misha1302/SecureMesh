@@ -68,6 +68,11 @@ def main():
         d.sync(da,at,group,limit=1)
         pending=da.call('outbox',dispatch=True)['messages']
         assert [m['id'] for m in pending] == [queued['id'], file_id]
+        # The previous epoch's accepted ciphertext stays settled while a sibling is rewrapped.
+        assert da.call('dispatch_current', **lost) == {'current': False, 'alreadySaved': True}
+        assert da.call('dispatch_settled', attempt=lost) == {'alreadySaved': True}
+        assert da.call('dispatch_settled', attempt=queued) == {'alreadySaved': False}
+        da.call('dispatch_current', reject=True, **(lost | {'epoch': lost['epoch'] + 1}))
         replacement=pending[0]
         assert replacement['epoch']==4 and replacement['ciphertext']!=queued['ciphertext'], replacement['epoch']
         da.call('dispatch_current',reject=True,**queued)

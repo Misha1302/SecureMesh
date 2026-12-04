@@ -704,5 +704,28 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     )
     .is_err());
     assert!(check(GROUP, MSG, head, (ACCOUNT, &p1), (PEER, &p2)).is_err());
+    // A denied protected write can race an earlier ACK. A read-only check on
+    // this same unlocked profile recognizes only its complete saved envelope.
+    let settled = |wire: &serde_json::Value| -> Result<bool> {
+        let reply: serde_json::Value =
+            serde_json::from_str(&command(json!({"op":"dispatch_settled","attempt":wire}))?)?;
+        Ok(reply["alreadySaved"] == true)
+    };
+    assert!(!settled(&attempt)?);
+    command(json!({"op":"saved","group":GROUP,"id":MSG,"seq":1}))?;
+    assert!(settled(&attempt)?);
+    for (field, value) in [
+        ("ciphertext", json!("AA==")),
+        ("epoch", json!(99)),
+        ("kind", json!(3)),
+        ("group", json!(D3)),
+        ("id", json!(D3)),
+        ("unexpected", json!(true)),
+    ] {
+        let mut changed = attempt.clone();
+        changed[field] = value;
+        assert!(!settled(&changed)?);
+    }
+    assert!(Store::handoff_queued_dm(handle, &attempt, || panic!("saved envelope wrote")).is_err());
     Ok(())
 }

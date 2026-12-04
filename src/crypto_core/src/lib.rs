@@ -920,19 +920,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             Ok(json!({"accepted":seq.is_some(),"seq":seq}))
         }
         "dispatch_current" => {
-            // The ordinary transport currently supplies no signed directory
-            // evidence. Recheck even if this envelope was selected before
-            // provisioning or by a previous connection.
-            ensure!(!directory_provisioned(db)?, "directory proof required");
             let group_id = s(req, "group")?;
-            let group = load_group(p, group_id)?;
-            ensure!(
-                group.is_active()
-                    && !roster::reserved(db, group_id)?
-                    && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
-                "outdated send attempt"
-            );
-            check_group(db, &group)?;
             let (raw, status): (String, String) = db.query_row(
                 "SELECT envelope,status FROM outgoing WHERE group_id=? AND id=?",
                 params![group_id, s(req, "id")?],
@@ -951,7 +939,35 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 return Ok(json!({"current":false,"alreadySaved":true}));
             }
             ensure!(status == "queued", "outbox entry is not dispatchable");
+            // The ordinary transport currently supplies no signed directory
+            // evidence. Recheck even if this envelope was selected before
+            // provisioning or by a previous connection.
+            ensure!(!directory_provisioned(db)?, "directory proof required");
+            let group = load_group(p, group_id)?;
+            ensure!(
+                group.is_active()
+                    && !roster::reserved(db, group_id)?
+                    && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
+                "outdated send attempt"
+            );
+            check_group(db, &group)?;
             Ok(json!({"current":true}))
+        }
+        // A denied protected write may race a durable receipt. This read-only
+        // answer cannot authorize, settle, acknowledge or modify any message.
+        "dispatch_settled" => {
+            let attempt = &req["attempt"];
+            let raw: Option<String> = db
+                .query_row(
+                    "SELECT envelope FROM outgoing WHERE group_id=? AND id=? AND status='saved' AND seq>0",
+                    params![s(attempt, "group")?, s(attempt, "id")?],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let saved = raw
+                .map(|raw| serde_json::from_str::<Value>(&raw))
+                .transpose()?;
+            Ok(json!({"alreadySaved":saved.as_ref() == Some(attempt)}))
         }
         "outbox_pending" => {
             let pending: bool = db.query_row(
@@ -1273,6 +1289,7 @@ pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
         req["op"].as_str(),
         Some(
             "search_history"
+                | "dispatch_settled"
                 | "timeline"
                 | "history_transfer_list"
                 | "history_page"

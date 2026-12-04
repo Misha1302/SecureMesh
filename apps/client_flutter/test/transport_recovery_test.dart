@@ -90,6 +90,65 @@ void main() {
   );
 
   test(
+    'a settled protected attempt skips witness renewal and all writes',
+    () async {
+      final http = _PendingUpgrade();
+      var settled = true, checks = 0, refreshes = 0, writes = 0, allow = false;
+      final transport = MeshTransport(
+        endpoint: Uri.https('localhost'),
+        device: group,
+        token: () => 'fixture',
+        http: http,
+        upgradeTimeout: const Duration(milliseconds: 5),
+        https: (_, {data}) async => fail('unguarded fallback'),
+        guardedHttps: (_, data, before, guard) async {
+          await before();
+          guard!(() {
+            writes++;
+          });
+          return <String, dynamic>{
+            'durable': true,
+            'serverSequence': 1,
+            'serverMessageId': group,
+            'alreadyCommitted': false,
+          };
+        },
+        refreshDirectory: (_, _) async {
+          refreshes++;
+          return true;
+        },
+      );
+      addTearDown(transport.close);
+      Future<dynamic> send() => transport.send(
+        {
+          'group': group,
+          'id': group,
+          'epoch': 1,
+          'kind': 1,
+          'ciphertext': 'AQ==',
+        },
+        beforeWrite: () async {},
+        guard: (write) {
+          if (!allow) throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+          write();
+        },
+        isAlreadySaved: () async {
+          checks++;
+          return settled;
+        },
+      );
+      await expectLater(send(), throwsA(isA<EnvelopeAlreadySaved>()));
+      expect([checks, refreshes, writes], [1, 0, 0]);
+      settled = false;
+      await expectLater(send(), throwsStateError);
+      expect([checks, refreshes, writes], [3, 1, 0]);
+      allow = true;
+      expect((await send())['durable'], true);
+      expect([checks, refreshes, writes], [3, 1, 1]);
+    },
+  );
+
+  test(
     'concurrent callers share one upgrade deadline and serialize fallback',
     () async {
       final http = _PendingUpgrade();

@@ -26,6 +26,7 @@ class _Relay implements MeshTransport {
     Map<String, dynamic> message, {
     Future<void> Function()? beforeWrite,
     WriteGuard? guard,
+    Future<bool> Function()? isAlreadySaved,
   }) async {
     await beforeWrite!();
     void write() => sent.add(message['id'] as String);

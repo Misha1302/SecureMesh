@@ -15,6 +15,11 @@ class ApiFailure implements Exception {
   ApiFailure(this.status, [this.code = '']);
 }
 
+/// The exact local envelope was already durably accepted before this write.
+class EnvelopeAlreadySaved implements Exception {
+  const EnvelopeAlreadySaved();
+}
+
 /// Runs the concrete socket/body write synchronously inside its authorization check.
 typedef WriteGuard = void Function(void Function() write);
 
@@ -429,6 +434,7 @@ class MeshTransport {
     Map<String, dynamic> message, {
     Future<void> Function()? beforeWrite,
     WriteGuard? guard,
+    Future<bool> Function()? isAlreadySaved,
   }) async {
     Future<dynamic> attempt() => _perform(
       wire.Frame(
@@ -468,18 +474,30 @@ class MeshTransport {
       },
     );
     dynamic result;
-    try {
-      result = await attempt();
-    } on StateError catch (error) {
-      final refresh = refreshDirectory;
-      if (error.message != 'DIRECTORY_HANDOFF_REQUIRED' ||
-          guard == null ||
-          refresh == null ||
-          !await refresh(http, endpoint) ||
-          _closed) {
-        rethrow;
+    var refreshed = false;
+    while (true) {
+      try {
+        result = await attempt();
+        break;
+      } on StateError catch (error) {
+        if (error.message != 'DIRECTORY_HANDOFF_REQUIRED' ||
+            guard == null ||
+            _closed) {
+          rethrow;
+        }
+        if (isAlreadySaved != null && await isAlreadySaved()) {
+          throw const EnvelopeAlreadySaved();
+        }
+        final refresh = refreshDirectory;
+        if (refreshed ||
+            refresh == null ||
+            _closed ||
+            !await refresh(http, endpoint) ||
+            _closed) {
+          rethrow;
+        }
+        refreshed = true;
       }
-      result = await attempt();
     }
     if (result is! Map<String, dynamic> ||
         result['durable'] != true ||

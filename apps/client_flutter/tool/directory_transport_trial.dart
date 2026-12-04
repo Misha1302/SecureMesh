@@ -103,7 +103,7 @@ Future<void> main(List<String> args) async {
       }
     }
   });
-  final transport = MeshTransport(
+  MeshTransport openTransport() => MeshTransport(
     refreshDirectory: handle.refreshAfterDenial,
     endpoint: endpoint,
     device: fixture['owner'] as String,
@@ -121,6 +121,7 @@ Future<void> main(List<String> args) async {
     timeout: const Duration(seconds: 4),
     probeDelay: const Duration(minutes: 2),
   );
+  final transport = openTransport();
   Future<void> expectDenied(WriteGuard guard) async {
     try {
       await transport.send(attempt, beforeWrite: () async {}, guard: guard);
@@ -160,6 +161,58 @@ Future<void> main(List<String> args) async {
         socketWrites.length != 1) {
       throw StateError('Unexpected wire ciphertext');
     }
+    // Model a separate delivery worker committing an ACK between selection and
+    // handoff. The prior wire observer still never manufactured an ACK.
+    await native.execute(
+      request: jsonEncode({
+        'op': 'saved',
+        'group': attempt['group'],
+        'id': attempt['id'],
+        'seq': 1,
+      }),
+    );
+    Future<void> expectSettled(MeshTransport link) async {
+      try {
+        await link.send(
+          attempt,
+          beforeWrite: () async {},
+          guard: (write) => verify(attempt, write),
+          isAlreadySaved: () async {
+            final row = jsonDecode(
+              await native.execute(
+                request: jsonEncode({
+                  'op': 'dispatch_settled',
+                  'attempt': attempt,
+                }),
+              ),
+            );
+            return row['alreadySaved'] == true;
+          },
+        );
+      } on EnvelopeAlreadySaved {
+        return;
+      }
+      throw StateError('Expected an exact local no-write result');
+    }
+
+    await expectSettled(transport); // Still within the HTTPS fallback period.
+    final websocket = openTransport();
+    try {
+      await expectSettled(websocket);
+    } finally {
+      websocket.close();
+    }
+    if (socketWrites.length != 1 ||
+        httpWrites.length != 1 ||
+        refreshes != 3 ||
+        verificationMicros.length != 2) {
+      throw StateError(
+        'Settled envelope reached transport or refreshed witnesses',
+      );
+    }
+    stdout.writeln(
+      'PASS: protected WSS and HTTPS skipped the settled envelope before a write or witness request',
+    );
     await native.execute(request: '{"op":"lock"}');
     await expectDenied((write) => verify(attempt, write));
     if (httpWrites.length != 1 || refreshes != 3) {

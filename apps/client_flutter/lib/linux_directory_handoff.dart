@@ -114,10 +114,12 @@ final class LinuxDirectoryHandoff {
     if (_writing || _closing) {
       throw StateError('DIRECTORY_HANDOFF_REQUIRED');
     }
+    var writeEntered = false;
     Object? error;
     StackTrace? stack;
     final callback = NativeCallable<_Write>.isolateLocal(() {
       try {
+        writeEntered = true;
         write();
         return 1;
       } catch (e, trace) {
@@ -136,7 +138,15 @@ final class LinuxDirectoryHandoff {
         ),
       );
       if (error != null) Error.throwWithStackTrace(error!, stack!);
-      if (result != 1) throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+      if (result != 1) {
+        // Only a denial before the callback is eligible for reconciliation or
+        // witness renewal. An error after handing off bytes remains visible.
+        throw StateError(
+          writeEntered
+              ? 'DIRECTORY_HANDOFF_UNCERTAIN'
+              : 'DIRECTORY_HANDOFF_REQUIRED',
+        );
+      }
     } finally {
       callback.close();
       _writing = false;
