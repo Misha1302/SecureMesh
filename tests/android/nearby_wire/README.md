@@ -23,3 +23,19 @@ adb -s "$client_serial" shell am instrument -w -e role client \
 The instrument checks one 512-byte fixture across the connected Android GATT operations. The Rust test checks encryption, authentication, and ingress against two independent SQLCipher profiles. An ATT response confirms a transport write. Product activation requires connecting the authenticated Rust attempt to the radio ownership and write lifecycle, with admission at the actual Android handoff.
 
 On 4 December 2026 both API 35 x86_64 virtual guests returned `outcome=ok` and Android `RESULT_OK` (`INSTRUMENTATION_CODE: -1`). Both reported Bluetooth enabled and Wi-Fi and mobile data disabled. The central completed all 32 acknowledged writes and the peripheral recovered all 512 bytes exactly. The fixture exercised Android GATT independently from the Rust authentication test.
+
+## Joined MLS and GATT integration
+
+With both debug applications and the current instrument installed, run the bridge test using the two ADB serials.
+
+```sh
+SECUREMESH_TEST_ANDROID_AIR_CLIENT="$client_serial" \
+SECUREMESH_TEST_ANDROID_AIR_SERVER="$server_serial" \
+bash tests/android/nearby_wire/run_air.sh
+```
+
+The host runs two independent native SQLCipher profiles and uses ADB to connect each one to its own Android instrument. The handshake nonce, signed challenge, peer signature, and sealed packet cross the connected GATT link. The test validates the bytes at each guest, then has the receiving profile authenticate and decrypt the packet and record one timeline event. It also checks that a corrupted packet and a replay fail, and that the sender's pending queue and receiver's server cursor retain their previous state.
+
+On 4 December 2026 the joined test passed in 21.07 seconds. The API 35 x86_64 virtual guests exchanged all three handshake frames and one 1024-byte sealed packet. Both instruments returned Android `RESULT_OK`. Wi-Fi and mobile data were disabled on both guests. An initial run timed out during central setup after an Android process crash before GATT readiness. The successful run used the target application context directly in bridge mode.
+
+The test calls a dedicated instrumentation service. The production path needs a profile-bound connection owner and a synchronous handoff interface to recheck trust, block revision, and the exact queued envelope before submitting each fragment. The existing asynchronous Flutter platform channel leaves a gap between the Rust check and admission of a GATT write. Device receipts need their own protected return path. The sender retains its regular outbox for server journal reconciliation.
