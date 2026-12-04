@@ -778,12 +778,12 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     }
     let group = load_group(p, gid)?;
     let epoch = t["epoch"].as_u64().context("missing recovery epoch")?;
+    let seq = t["seq"].as_i64().context("missing recovery sequence")?;
     ensure!(
         t["recovery"] == true
             && t["action"] == "remove"
             && target != approver
-            && group.is_active()
-            && epoch >= group.epoch().as_u64(),
+            && group.is_active(),
         "invalid recovery scope"
     );
     let cursor: i64 = db.query_row(
@@ -791,21 +791,23 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         [gid],
         |row| row.get(0),
     )?;
-    ensure!(
-        t["seq"].as_i64().is_some_and(|seq| seq > cursor),
-        "recovery position already passed"
-    );
     let members = members(&group)?;
     let key = members.get(target).context("recovery target missing")?;
     let signer_key = members.get(approver).context("recovery approver missing")?;
-    // On the target's profile roster_join creates this same link only after
-    // verifying its enrollment grant and the approver's signed group Welcome.
-    let known: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM receipt_links WHERE group_id=? AND device=? AND approver=?)",
-        params![gid, target, approver],
-        |row| row.get(0),
-    )?;
-    ensure!(known, "recovery requires a previously approved linked leaf");
+    let link: Option<(String, i64)> = db
+        .query_row(
+            "SELECT approver,floor FROM receipt_links WHERE group_id=? AND device=?
+             ORDER BY floor DESC LIMIT 1",
+            params![gid, target],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    // The signed position must follow the current leaf's admission. A Remove
+    // from a previous admission cannot quarantine a later re-enrollment.
+    ensure!(
+        link.is_some_and(|(linked_by, floor)| linked_by == approver && floor < seq),
+        "recovery requires the current approved linked leaf"
+    );
     check_change_members(db, &group, Some(target))?;
     ensure!(
         pin_status(db, approver, signer_key)? == "matches" && !quarantined(db, gid, approver)?,
@@ -823,9 +825,9 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         &bytes(t, "signature")?,
     )?;
     remember_quarantine(db, gid, target, key)?;
-    // A verified future control withdraws local release authorization only.
-    // Reauthorize against the actual epoch's roster when journal sync catches up.
-    if epoch != group.epoch().as_u64() {
+    // An authenticated observation blocks release independently of position.
+    // Only the current epoch and a still-open position can hold an ingest grant.
+    if epoch != group.epoch().as_u64() || seq <= cursor {
         return Ok(json!({"approved":false,"quarantined":true}));
     }
     let grant = json!({"epoch":epoch,"approver":approver,"device":target,"key":B64.encode(key),

@@ -938,7 +938,6 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
     history["op"] = json!("ingest");
     history["seq"] = json!(2);
     history["sender"] = json!(actor);
-    call(&owner, &history);
     call(
         &owner,
         &json!({"op":"record_device_revocation_intent","actor":actor,"devices":[target]}),
@@ -946,6 +945,15 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
     call(
         &owner,
         &json!({"op":"remember_device_revocations","actor":actor,"devices":[target]}),
+    );
+    let missed =
+        call(&owner, &json!({"op":"roster_stage_recovery","group":group}))["transition"].clone();
+    assert_eq!(missed["seq"], 2);
+    call(&owner, &history);
+    call(
+        &owner,
+        &json!({"op":"roster_rejected","group":group,"id":missed["id"],
+        "digest":missed["digest"],"epoch_conflict_confirmed":true}),
     );
     let recovery =
         call(&owner, &json!({"op":"roster_stage_recovery","group":group}))["transition"].clone();
@@ -1148,6 +1156,12 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
         call(&observer, &history)["event"]["text"],
         "ordered history before removal"
     );
+    assert_eq!(
+        call(&observer, &authorize(&missed)),
+        json!({"approved":false,"quarantined":true})
+    );
+    assert!(observer.execute(packet(&missed).to_string()).is_err());
+    blocked(token);
     let observer_id = call(&observer, &json!({"op":"identity"}))["identity"].clone();
     let mut local = json!({"op":"roster_approve","group":group,"id":Uuid::new_v4().to_string(),
         "epoch":2,"approver":observer_id,"device":target,"action":"remove","confirmed":true});
@@ -1326,6 +1340,15 @@ fn linked_target_quarantines_its_own_sends_on_verified_detached_recovery() {
 
 #[test]
 fn detached_recovery_quarantine_survives_competing_commit_and_epoch_catchup() {
+    competing_recovery_quarantine(true);
+}
+
+#[test]
+fn past_epoch_recovery_quarantines_only_the_current_admission() {
+    competing_recovery_quarantine(false);
+}
+
+fn competing_recovery_quarantine(observe_future: bool) {
     use securemesh_crypto::api::with_standard_dispatch;
 
     let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
@@ -1370,9 +1393,9 @@ fn detached_recovery_quarantine_survives_competing_commit_and_epoch_catchup() {
     let policy = call(&observer, &json!({"op":"dispatch_policy"}));
     let token = policy["handle"].as_str().unwrap();
     with_standard_dispatch(token, &queued, || Ok(())).unwrap();
-    let blocked = || {
+    let blocked = |message: &Value| {
         assert!(
-            with_standard_dispatch(token, &queued, || -> anyhow::Result<()> {
+            with_standard_dispatch(token, message, || -> anyhow::Result<()> {
                 panic!("quarantined content reached enqueue")
             })
             .is_err()
@@ -1415,14 +1438,47 @@ fn detached_recovery_quarantine_survives_competing_commit_and_epoch_catchup() {
     let mut tampered = recovery.clone();
     tampered["seq"] = json!(4);
     assert!(observer.execute(authorize(&tampered).to_string()).is_err());
-    assert_eq!(
-        call(&observer, &authorize(&recovery)),
-        json!({"approved":false,"quarantined":true})
-    );
-    blocked();
-    assert!(observer.execute(packet(&recovery).to_string()).is_err());
+    if observe_future {
+        assert_eq!(
+            call(&observer, &authorize(&recovery)),
+            json!({"approved":false,"quarantined":true})
+        );
+        blocked(&queued);
+        assert!(observer.execute(packet(&recovery).to_string()).is_err());
+    }
     assert_eq!(call(&observer, &update)["seq"], 2);
-    blocked();
+    if !observe_future {
+        let fresh = call(
+            &observer,
+            &json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"current epoch"}),
+        );
+        with_standard_dispatch(token, &fresh, || Ok(())).unwrap();
+
+        // Simulate the receipt-link replacement that a later journaled Add
+        // performs. Keep the signer and target keys unchanged to isolate admission.
+        let db = rusqlite::Connection::open(dir.join("observer")).unwrap();
+        db.pragma_update(None, "key", "competing-recovery").unwrap();
+        let change_floor = |floor| {
+            assert_eq!(
+                db.execute(
+                    "UPDATE receipt_links SET floor=? WHERE group_id=? AND device=?",
+                    rusqlite::params![floor, group, target],
+                )
+                .unwrap(),
+                1
+            );
+        };
+        change_floor(2);
+        assert!(observer.execute(authorize(&loser).to_string()).is_err());
+        with_standard_dispatch(token, &fresh, || Ok(())).unwrap();
+        change_floor(1);
+        assert_eq!(
+            call(&observer, &authorize(&loser)),
+            json!({"approved":false,"quarantined":true})
+        );
+        blocked(&fresh);
+        assert!(observer.execute(packet(&loser).to_string()).is_err());
+    }
     assert!(observer.execute(packet(&recovery).to_string()).is_err());
     assert_eq!(call(&observer, &authorize(&recovery))["approved"], true);
     assert_eq!(call(&observer, &packet(&recovery))["event"]["epoch"], 4);
