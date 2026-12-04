@@ -22,7 +22,7 @@
   "evidence_sha256": {
     "docs/PLATFORM_RELEASE_RU.md": "sha256:eae30a9908afbce780e373214e16f1933fa28b7249954ba000c532c61eb2c207",
     "docs/quality/NETWORK_RESILIENCE_REPORT.md": "sha256:1bc6d0c1d2c153964ee1151d6b9f540d3a2464465eab6ce068118e0a3b28f308",
-    "docs/quality/OBSERVABILITY_AUDIT.md": "sha256:0741e7f3bf5d529ba4f331b10691e00ffcf2664a97b9572c65e651b02334286b",
+    "docs/quality/OBSERVABILITY_AUDIT.md": "sha256:7758f783b44da5e8a4c6abb780ed3535409600e03ae8dd64fcc74b270bb45ec4",
     "docs/quality/profiles/ACCEPTANCE_RECHECK_RU.md": "sha256:76f0115f4e5c0b7e08b68e21c5b3308b12afccfd3dccb01147ff838ba3c35da6",
     "docs/quality/profiles/AT006_OPERATOR_SURFACES_RU.md": "sha256:a78c50686c7bb9b624e8750121da937e91ec7e29cedf5233873b078ebd48ed1a",
     "docs/quality/profiles/AT023_SUPPLY_CHAIN_RU.md": "sha256:1b141f8982bdeac8c508e489e202fba15ad5a5a99e671e23c7b0a4d73ff12a7f",
