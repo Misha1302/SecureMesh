@@ -42,6 +42,7 @@ class AccountHub extends StatefulWidget {
     required this.openChat,
     this.channelApi,
     this.rosterRequest,
+    this.establishRequest,
     this.onDirectory,
     this.onUnreadChats,
     this.onShowContacts,
@@ -59,6 +60,7 @@ class AccountHub extends StatefulWidget {
   final PrivateAttachments Function(String group)? mediaAttachments;
   final HttpsRequest api;
   final RosterRequest? rosterRequest;
+  final Future<dynamic> Function(Map<String, dynamic>)? establishRequest;
   final Future<void> Function(Map<String, dynamic>) saveProfile;
   final Future<void> Function(
     Map<String, dynamic> changes,
@@ -693,9 +695,13 @@ class _AccountHubState extends State<AccountHub> {
   }
 
   Future<void> create(Map request) async {
+    final establish = widget.establishRequest;
+    if (establish == null) throw StateError('ESTABLISH_HANDOFF_REQUIRED');
+    final currentTrust = trustRevision;
     final peer = request['recipientDevice'] as String,
         key = request['recipientKey'] as String;
     if (!await compare(peer, key)) return;
+    if (!mounted || trustRevision != currentTrust) return;
     final leases = Map<String, dynamic>.from(
       account['pendingLeases'] as Map? ?? {},
     );
@@ -721,7 +727,9 @@ class _AccountHubState extends State<AccountHub> {
         'keypackage': package['keypackage'],
       });
     }
-    await widget.api('/v1/conversations/establish', data: prepared);
+    if (!mounted || trustRevision != currentTrust) return;
+    await establish(prepared);
+    if (!mounted || trustRevision != currentTrust) return;
     await widget.openChat(
       prepared['id'] as String,
       peer,

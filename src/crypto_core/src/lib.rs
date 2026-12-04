@@ -9,6 +9,8 @@ mod delivery_receipts;
 mod direct_ingress;
 mod direct_receipts;
 mod directory;
+mod directory_handoff;
+pub use directory_handoff::securemesh_establish_handoff_v1;
 mod enrollment;
 mod favorites;
 mod history_page;

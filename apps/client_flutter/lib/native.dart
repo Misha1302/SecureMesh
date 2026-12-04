@@ -335,6 +335,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   LinuxDirectoryHandoff? directoryHandoff;
   NativeWriteHandoff? rosterHandoff;
+  NativeWriteHandoff? establishHandoff;
 
   void releaseLocalStore() {
     unlockedLabel = '';
@@ -347,6 +348,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     directCall = null;
     attachments?.dispose();
     attachments = null;
+    establishHandoff?.close();
+    establishHandoff = null;
     voicePlaybackPositions = null;
     final current = store;
     final pending = drafts?.close();
@@ -537,12 +540,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (boundDevice != null && saved['deviceId'] != boundDevice) {
         throw CryptoFailure();
       }
-      Map<String, dynamic>? directoryPolicy;
-      if (Platform.isLinux) {
-        directoryPolicy = jsonDecode(
-          await opening.execute(request: jsonEncode({'op': 'dispatch_policy'})),
-        ) as Map<String, dynamic>;
-      }
+      final directoryPolicy = jsonDecode(
+        await opening.execute(request: jsonEncode({'op': 'dispatch_policy'})),
+      ) as Map<String, dynamic>;
       final labelStore = opening;
       var cleanupPending = false;
       try {
@@ -578,8 +578,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         opening = null;
         return;
       }
-      if (directoryPolicy?['handle'] case final String handle
-          when directoryPolicy?['required'] == true) {
+      if (directoryPolicy['handle'] case final String handle
+          when directoryPolicy['required'] == true) {
         directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
       }
       if (directoryPolicy?['handle'] case final String handle) {
@@ -594,6 +594,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       profile = saved;
       final unlocked = opening;
       store = unlocked;
+      if (directoryPolicy['handle'] case final String handle) {
+        establishHandoff = NativeWriteHandoff.tryOpen(
+          handle,
+          'securemesh_establish_handoff_v1',
+          failurePrefix: 'ESTABLISH_HANDOFF',
+        );
+      }
       vaultLifecycle.open();
       voicePlaybackPositions = VoicePlaybackPositions();
       opening = null;
@@ -1878,6 +1885,40 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<dynamic> Function(Map<String, dynamic>)? establishRequest() {
+    final owner = session;
+    final handoff = establishHandoff;
+    final epoch = generation;
+    if (owner == null || handoff == null) return null;
+    void checkOwner() {
+      if (!mounted ||
+          epoch != generation ||
+          !identical(session, owner) ||
+          !identical(establishHandoff, handoff)) {
+        throw StateError('ESTABLISH_HANDOFF_REQUIRED');
+      }
+    }
+
+    return (prepared) async {
+      checkOwner();
+      final body = Map<String, dynamic>.unmodifiable({
+        ...prepared,
+        if (prepared['binding'] case final Map binding)
+          'binding': Map<String, dynamic>.unmodifiable(binding),
+      });
+      final result = await api(
+        '/v1/conversations/establish',
+        data: body,
+        guard: (write) {
+          checkOwner();
+          handoff.run(body, write);
+        },
+      );
+      checkOwner();
+      return result;
+    };
+  }
+
   Widget directory({
     bool contactsOnly = false,
     bool desktopPane = false,
@@ -1891,6 +1932,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     api: (route, {data}) => api(route, data: data),
     channelApi: session!.request,
     rosterRequest: _bindRosterRequest(),
+    establishRequest: establishRequest(),
     onDirectory: updateDirectoryLabels,
     onShowContacts: () => selectTab(contactsTab),
     onUnreadChats: (count) {
