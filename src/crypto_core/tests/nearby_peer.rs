@@ -159,6 +159,41 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     let finish = exchange(&id);
     assert_eq!(cmd(&alice, finish.clone()), json!({"envelope":queued}));
     rejected(&alice, &finish);
+    let receive = json!({"op":"nearby_receive_text","group":"first","envelope":queued});
+    let mut mismatch = receive.clone();
+    mismatch["envelope"]["id"] = json!(Uuid::new_v4().to_string());
+    rejected(&bob, &mismatch);
+    assert_eq!(cmd(&bob, receive.clone()), json!({"received":true}));
+    rejected(&bob, &receive);
+    let cursor = json!({"op":"cursor","group":"first"});
+    assert_eq!(cmd(&bob, cursor.clone())["seq"], 0);
+    let replay = exchange(&id);
+    cmd(&alice, replay);
+    assert_eq!(cmd(&bob, receive.clone()), json!({"duplicate":true}));
+    let mut journal = queued.clone();
+    journal["op"] = json!("ingest");
+    journal["sender"] = json!("alice");
+    journal["seq"] = json!(1);
+    let mut conflict = journal.clone();
+    conflict["sender"] = json!("another");
+    rejected(&bob, &conflict);
+    assert_eq!(cmd(&bob, cursor.clone())["seq"], 0);
+    // A reopened SQLCipher handle can reconcile without the radio session or the consumed MLS key.
+    let reopened = open("bob");
+    assert_eq!(cmd(&reopened, journal.clone())["event"]["duplicate"], true);
+    drop(reopened);
+    assert_eq!(cmd(&bob, journal)["duplicate"], true);
+    assert_eq!(cmd(&bob, cursor)["seq"], 1);
+    let replay = exchange(&id);
+    cmd(&alice, replay);
+    assert_eq!(cmd(&bob, receive), json!({"duplicate":true}));
+    assert_eq!(
+        cmd(&bob, json!({"op":"history","group":"first"}))["events"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     let finish = exchange(&id);
     cmd(
         &alice,
@@ -166,6 +201,32 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     );
     rejected(&alice, &finish);
     rejected(&alice, &prepare(&id));
+
+    // The opposite arrival order also consumes MLS only once.
+    let second_id = Uuid::new_v4().to_string();
+    let second = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":second_id,"text":"second"}),
+    );
+    let proof = exchange(&second_id);
+    let envelope = cmd(&alice, proof)["envelope"].clone();
+    assert_eq!(envelope, second);
+    let mut server_first = second;
+    server_first["op"] = json!("ingest");
+    server_first["sender"] = json!("alice");
+    server_first["seq"] = json!(2);
+    assert_eq!(cmd(&bob, server_first)["event"]["text"], "second");
+    assert_eq!(
+        cmd(
+            &bob,
+            json!({"op":"nearby_receive_text","group":"first","envelope":envelope})
+        ),
+        json!({"duplicate":true})
+    );
+    cmd(
+        &alice,
+        json!({"op":"saved","group":"first","id":second_id,"seq":2}),
+    );
 
     let pending = request("first", &cmd(&bob, hello_cmd.clone()));
     cmd(&bob, json!({"op":"lock"}));

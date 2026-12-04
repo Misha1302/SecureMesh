@@ -6,6 +6,7 @@ mod calls;
 mod conversation_media;
 mod conversation_previews;
 mod delivery_receipts;
+mod direct_ingress;
 mod directory;
 mod enrollment;
 mod favorites;
@@ -887,6 +888,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 }
                 save_outgoing(db, p, gid, s(req, "id")?, seq, false)?;
                 json!({"own":true})
+            } else if direct_ingress::reconcile(db, gid, &envelope)? {
+                // Already decrypted locally. Only the server path advances its cursor.
+                json!({"duplicate":true,"id":s(req,"id")?})
             } else {
                 let group = load_group(p, gid)?;
                 ensure!(
@@ -1195,6 +1199,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             // The query limits to the newest authored rows. Keep creation order
             // among pending messages with no server sequence in the stable sort.
             entries.reverse();
+            let first_incoming = entries.len();
             let mut q=db.prepare("SELECT i.event,(SELECT min(r.seq) FROM received r WHERE r.group_id=i.group_id AND json_extract(r.envelope,'$.id')=i.id),i.rowid FROM incoming i WHERE i.group_id=? ORDER BY i.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
@@ -1215,7 +1220,17 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 event["own"] = json!(false);
                 entries.push(event);
             }
-            entries.sort_by_key(|event| event["seq"].as_i64().unwrap_or(i64::MAX));
+            entries[first_incoming..].reverse();
+            entries.sort_by_key(|event| {
+                (
+                    event["seq"].as_i64().unwrap_or(i64::MAX),
+                    if event["seq"].is_null() {
+                        event["localTimeMs"].as_i64().unwrap_or_default()
+                    } else {
+                        0
+                    },
+                )
+            });
             let last_incoming: Option<String> = db
                 .query_row(
                     "SELECT last_incoming FROM conversation_previews WHERE group_id=? AND unread>0",
@@ -1351,6 +1366,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
       CREATE TABLE IF NOT EXISTS outgoing(group_id TEXT,id TEXT,envelope TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
       CREATE INDEX IF NOT EXISTS outbox_queued ON outgoing(status) WHERE status='queued';
       CREATE INDEX IF NOT EXISTS outbox_queued_group ON outgoing(group_id) WHERE status='queued';
+      CREATE TABLE IF NOT EXISTS direct_pending(group_id TEXT NOT NULL,id TEXT NOT NULL,envelope TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS incoming(group_id TEXT,id TEXT,event TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS received(group_id TEXT,seq INTEGER,envelope TEXT NOT NULL,PRIMARY KEY(group_id,seq));
       CREATE TABLE IF NOT EXISTS local_cursors(group_id TEXT PRIMARY KEY,seq INTEGER NOT NULL,cursor TEXT NOT NULL);")?;

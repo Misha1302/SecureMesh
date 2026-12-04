@@ -126,3 +126,9 @@ taps on a window marked NOT_VISIBLE. This run covers the existing Activity
 and GATT adapter from its probe entry point. User navigation, physical
 radio operation, authentication, private-message delivery and receipts
 remain open for NET-T01.
+
+### Native direct text and journal reconciliation
+
+On Linux, two NativeClient instances opened separate SQLCipher stores, pinned their peers and joined real MLS groups. The sender selects one persisted text, checks it against the current dispatch window, and checks it again after verifying the peer response. The text exchange uses a separate MLS exporter label from the diagnostic exchange. A provisioned directory currently requires additional evidence and holds this path closed.
+
+The receiver checks the peer, group, epoch and decrypted logical ID. Receipt stores one timeline event and its authenticated envelope digest in a single transaction. Its server cursor remains at zero until regular sync. The test exercises direct-first and journal-first ordering, a mismatched ID, conflicting sender, repeated ciphertext, a reopened store, and a queue row settled during the handshake. Run `cargo test --manifest-path src/crypto_core/Cargo.toml --locked --test nearby_peer`. The existing Android probe still carries diagnostic frames. Physical devices were unavailable on 4 December. NET-T01 remains open.

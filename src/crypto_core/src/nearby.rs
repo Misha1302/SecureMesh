@@ -11,6 +11,7 @@ type Nonce = [u8; 32];
 
 enum Pending {
     Listening(Nonce),
+    Receiving,
     Waiting {
         hello: Nonce,
         nonce: Nonce,
@@ -228,8 +229,23 @@ impl Session {
                     hello,
                     &nonce,
                 )?)?;
-                self.cancel();
+                if text_transfer {
+                    self.0 = attempt(Pending::Receiving);
+                } else {
+                    self.cancel();
+                }
                 Ok(json!({"response":B64.encode(signature)}))
+            }
+            "nearby_receive_text" => {
+                ensure!(
+                    matches!(self.pending(gid, epoch)?, Pending::Receiving),
+                    "unexpected role"
+                );
+                ensure!(!directory_provisioned(db)?, "directory proof required");
+                let result =
+                    direct_ingress::receive(db, &provider, gid, &peer_id, epoch, &req["envelope"])?;
+                self.cancel();
+                Ok(result)
             }
             "nearby_verify" | "nearby_verify_text" => {
                 let Pending::Waiting {
