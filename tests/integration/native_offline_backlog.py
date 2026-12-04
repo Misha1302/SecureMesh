@@ -53,6 +53,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=d.ROOT/'reports/evidence/native-offline-backlog.json')
     args = parser.parse_args()
+    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=d.ROOT, text=True).strip()
     d.BASE = os.environ.get('SECUREMESH_TEST_URLS', 'https://127.0.0.1:5295')
     with database() as db, d.Server(db, legacy_bootstrap=False), tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -156,7 +157,7 @@ def main():
             server_ids=server_counts, recipient_ids=receiver_counts,
             recipient_cursor_sequence=COUNT, server_processed_receipt=int(receipt),
             repeated_immutable_sends=len(samples), duplicate_server_rows_after_resend=0,
-            source_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=d.ROOT, text=True).strip(),
+            source_head=revision,
             sha256={str(path): hashlib.file_digest((d.ROOT/path).open('rb'), 'sha256').hexdigest()
                     for path in (API, LIBRARY, BIN.relative_to(d.ROOT), DRIVER,
                                  Path(__file__).relative_to(d.ROOT),
