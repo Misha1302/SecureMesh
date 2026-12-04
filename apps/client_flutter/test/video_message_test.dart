@@ -304,6 +304,8 @@ void main() {
       expect(preview.disposed, 2);
       expect(find.text('Chat'), findsOneWidget);
 
+      // File cleanup can finish before the closing modal's transition.
+      await tester.pumpAndSettle();
       // Stopping produces a reviewable clip. Deleting it never submits bytes.
       sent = null;
       await tester.tap(find.text('Chat'));
@@ -338,8 +340,15 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(find.byType(VideoMessageDialog), findsNothing);
+      for (var n = 0; n < 100 && camera.output.parent.existsSync(); n++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
+      expect(camera.output.parent.existsSync(), isFalse);
       camera.startReply.complete();
-      for (var n = 0; n < 100 && camera.output.existsSync(); n++) {
+      for (var n = 0; n < 100 && camera.stops != 4; n++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)),
         );
