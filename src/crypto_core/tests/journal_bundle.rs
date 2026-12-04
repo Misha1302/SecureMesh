@@ -294,3 +294,52 @@ fn continuation_proof_is_group_bound_and_keeps_prior_cursor_on_rejection() {
         false
     );
 }
+
+#[test]
+fn genuine_remote_commit_receipt_is_outside_recovery_subset() {
+    let p = Pair::new();
+    let text = p.packet(&p.b, &p.bid, "before remote update", 1);
+    let mut commit = call(&p.b, json!({"op":"stage_rekey","group":p.group,"id":id()}));
+    commit["seq"] = json!(2);
+    commit["sender"] = p.bid.clone();
+    commit.as_object_mut().unwrap().remove("group");
+    p.ingest(&p.b, &text);
+    p.ingest(&p.b, &commit);
+    let proof = p.proof();
+    assert!(proof.is_string());
+    let before = call(&p.a, json!({"op":"roster_state","group":p.group}));
+    reject(&p.a, &p.bundle(vec![text, commit], proof));
+    p.empty();
+    assert_eq!(
+        call(&p.a, json!({"op":"roster_state","group":p.group})),
+        before
+    );
+}
+
+#[test]
+fn genuine_attachment_receipt_does_not_expand_text_recovery_scope() {
+    let p = Pair::new();
+    let text = p.packet(&p.b, &p.bid, "before attachment", 1);
+    let aid = id();
+    call(
+        &p.b,
+        json!({"op":"attachment_prepare","group":p.group,"id":aid,"name":"memo.txt","media":"file","data":"QUJD","caption":"test attachment"}),
+    );
+    let mut file = call(
+        &p.b,
+        json!({"op":"attachment_queue","group":p.group,"id":aid}),
+    );
+    file["seq"] = json!(2);
+    file["sender"] = p.bid.clone();
+    file.as_object_mut().unwrap().remove("group");
+    p.ingest(&p.b, &text);
+    p.ingest(&p.b, &file);
+    let proof = p.proof();
+    assert!(proof.is_string());
+    reject(&p.a, &p.bundle(vec![text, file], proof));
+    p.empty();
+    reject(
+        &p.a,
+        &json!({"op":"attachment_download_prefix","group":p.group,"id":aid}),
+    );
+}

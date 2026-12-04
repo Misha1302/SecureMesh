@@ -122,7 +122,9 @@ pub(super) fn import(db: &Connection, p: &Provider, req: &Value) -> Result<Value
                     AND json_type(event,'$.attachment') IS NULL
                     UNION ALL SELECT 1 FROM authored WHERE group_id=?1 AND id=?2
                     AND json_extract(event,'$.sender')=?3 AND json_type(event,'$.text')='text'
-                    AND json_type(event,'$.attachment') IS NULL)",
+                    AND json_type(event,'$.attachment') IS NULL)
+                    AND NOT EXISTS(SELECT 1 FROM private_files WHERE group_id=?1 AND id=?2)
+                    AND NOT EXISTS(SELECT 1 FROM call_signal_ids WHERE g=?1 AND id=?2)",
                 params![gid, s(e, "id")?, s(e, "sender")?],
                 |row| row.get(0),
             )?;
