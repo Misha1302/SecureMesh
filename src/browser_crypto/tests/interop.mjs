@@ -30,6 +30,19 @@ function browser(request) {
   return response.result;
 }
 
+// Models profiles persisted by a previous version. Never overwrite the clean snapshot.
+function withLegacyPins(pins, inspect) {
+  const clean = snapshot;
+  const legacy = JSON.parse(clean);
+  for (const [id, key] of pins) legacy.pins[id] = [...Buffer.from(key, "base64")];
+  snapshot = JSON.stringify(legacy);
+  try {
+    inspect();
+  } finally {
+    snapshot = clean;
+  }
+}
+
 function client(args, request) {
   const result = spawnSync(native, args, { input: JSON.stringify(request), encoding: "utf8" });
   if (result.error) throw result.error;
@@ -55,6 +68,19 @@ try {
   assert.throws(() => browser(pin), /verification required/);
   browser({ ...pin, confirmed: true });
   assert.throws(() => browser({ ...pin, public_key: alice.public_key, confirmed: true }), /KEY_CHANGED_REJECTED/);
+  assert.deepEqual(browser({ ...pin, confirmed: true }), { verified: true });
+  for (const owner of [alice, bob]) {
+    const alias = { identity: randomUUID(), public_key: owner.public_key };
+    assert.deepEqual(browser({ op: "peer_key_status", ...alias }), { status: "changed" });
+    assert.throws(() => browser({ op: "pin", ...alias, confirmed: true }), /KEY_CHANGED_REJECTED/);
+    withLegacyPins([[alias.identity, alias.public_key]], () => {
+      assert.deepEqual(browser({ op: "identity" }), alice);
+      // This operation is also the outbox's last check before network dispatch.
+      assert.deepEqual(browser({ op: "peer_key_status", ...bob }), { status: "changed" });
+      assert.throws(() => browser({ ...pin, confirmed: true }), /KEY_CHANGED_REJECTED/);
+      if (owner === alice) assert.throws(() => browser({ op: "keypackage" }));
+    });
+  }
   device({ op: "pin", ...alice, confirmed: true });
 
   for (const senderIsBrowser of [true, false]) {
@@ -92,6 +118,19 @@ try {
     }
     assert.equal(accept(join).epoch, 1);
     assert.equal(accept(join).already_joined, true);
+    withLegacyPins([[randomUUID(), bob.public_key]], () => {
+      if (senderIsBrowser) {
+        assert.throws(() => prepare(request));
+        assert.throws(() => browser({ op: "directory_pending", invitation }));
+      } else {
+        assert.throws(() => accept(join));
+      }
+      assert.throws(() => browser({ op: "queue", group: invite.id, id: randomUUID(), text: "ambiguous" }));
+    });
+    const unrelated = Buffer.alloc(32, 0x37).toString("base64");
+    withLegacyPins([[randomUUID(), unrelated], [randomUUID(), unrelated]], () => {
+      assert.deepEqual(browser({ op: "peer_key_status", ...bob }), { status: "matches" });
+    });
 
     for (const outboundIsBrowser of [true, false]) {
       const queue = outboundIsBrowser ? browser : device;
@@ -104,6 +143,9 @@ try {
       assert.equal(envelope.epoch, 1);
       assert(!Buffer.from(envelope.ciphertext, "base64").includes(body.text));
       if (!outboundIsBrowser) {
+        withLegacyPins([[randomUUID(), author.public_key]], () => {
+          assert.throws(() => deliver(receive, author.identity, envelope));
+        });
         assert.throws(() => deliver(receive, author.identity, envelope, { id: randomUUID() }), /message binding mismatch/);
         assert.throws(() => deliver(receive, peer.identity, envelope), /sender mismatch|cannot decrypt/i);
         assert.throws(() => deliver(receive, author.identity, envelope, { epoch: 2 }), /epoch mismatch/);
@@ -120,6 +162,16 @@ try {
       for (const [key, value] of Object.entries(body)) assert.equal(received[key], value);
       assert.throws(() => deliver(receive, author.identity, envelope));
     }
+
+    const file = Buffer.from("stored before the trust conflict").toString("base64");
+    const attachment = browser({ op: "queue", group: invite.id, id: randomUUID(),
+      text: "local file", file, blobId: randomUUID(), name: "local.txt" });
+    deliver(device, alice.identity, attachment);
+    withLegacyPins([[randomUUID(), alice.public_key]], () => {
+      const opened = browser({ op: "attachment_open", group: invite.id, id: attachment.id,
+        attachment: attachment.file.descriptor, ciphertext: attachment.file.sealed });
+      assert.equal(opened.data, file);
+    });
 
     const rekey = device({ op: "stage_rekey", group: invite.id, id: randomUUID() });
     device({ op: "commit_saved", group: invite.id, id: rekey.id, seq: 3 });
