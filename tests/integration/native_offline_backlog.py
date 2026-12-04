@@ -139,7 +139,8 @@ def main():
         assert [event['id'] for event in events] == [row[0] for row in persisted]
         assert all(event['text'] == texts_by_id[event['id']] for event in events)
         assert a.call('outbox_pending')['pending'] is False
-        assert a.call('timeline', group=group, limit=64)['queuedCount'] == 0
+        after_replay = a.call('timeline', group=group, limit=64)['queuedCount']
+        assert after_replay == 0
         assert b.call('cursor', group=group)['seq'] == COUNT
         receipt = query(db, f"SELECT seq FROM cursors WHERE device_id='{uuid.UUID(b.identity)}' "
                             f"AND conversation_id='{uuid.UUID(group)}'")
@@ -150,6 +151,8 @@ def main():
             link='loopback TLS with no imposed rate, delay or loss', server_rows_before_replay=0,
             offline_queue_seconds=queue_seconds, producer_exit_code=producer.process.returncode,
             replay_exit_code=replay.returncode, sender_outbox_pending=False,
+            sender_visible_page=len(page['messages']), sender_queued_after_restart=page['queuedCount'],
+            sender_queued_after_replay=after_replay,
             server_ids=server_counts, recipient_ids=receiver_counts,
             recipient_cursor_sequence=COUNT, server_processed_receipt=int(receipt),
             repeated_immutable_sends=len(samples), duplicate_server_rows_after_resend=0,
