@@ -51,3 +51,23 @@ devices and recovery when the peer never approved the old Add remain open.
 The trial covered a committed competing rekey. An unresolved local control
 write still defers Remove pending settlement. Multiple linked leaves and
 native GPRS acceptance were outside this run.
+
+Integrated verification on 38c3ea6, 4 December 2026:
+The first rerun stopped at record_device_revocation_intent. A separate CLI
+probe confirmed the executable in the shared build directory lacked that
+operation. Rebuilt, verified the operation, copied CLI and FFI library to
+a dedicated runtime directory and repeated all four scenarios on port 35225
+with an isolated PostgreSQL/Mailpit project. All four commands exited 0:
+  tests/integration/linked_device.py --reconcile-automatic
+  tests/integration/linked_device.py --reconcile-contention
+  tests/integration/linked_device.py --reconcile-committed
+  tests/integration/linked_device.py --reconcile-unsaved
+SHA-256 of this run's binaries:
+  CLI 9fc1f50629379780c5f654d58e597fe0d3d12f3e28204cce1858fe4b421c627c
+  FFI e885f40d83bcd1ab7c351ee8b21e0ba3dedcf23868a16dc9f411132717192aff
+
+5a534d0 also exercises all six orders of terminal uncommitted verdict,
+revocation observation and restart. All 30 bounded schedules passed with
+genuine local MLS and SQLCipher. Recovery never reuses a rejected reservation.
+On integrated 1c9cd24 all 31 targeted Rust and 17 targeted Flutter tests
+passed. Virtual BLE text transport was tested separately from roster recovery.
