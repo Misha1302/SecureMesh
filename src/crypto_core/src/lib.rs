@@ -17,6 +17,7 @@ mod queued_epoch;
 mod roster;
 mod server_credential;
 mod session;
+mod suite_policy;
 
 mod profile_schema {
     // OpenMLS 0.10 adds two migrations for the experimental virtual-clients
@@ -77,7 +78,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+use suite_policy::SUITE;
 const OUTBOX_DISPATCH_QUERY: &str = "SELECT o.rowid,o.group_id,o.id,o.envelope,c.id IS NOT NULL
     FROM outgoing o LEFT JOIN call_signal_ids c
       ON c.g=o.group_id AND c.id=o.id AND c.outbound=1
@@ -166,7 +167,10 @@ fn credential(id: &str, signer: &SignatureKeyPair) -> CredentialWithKey {
     }
 }
 fn load_group(p: &Provider, id: &str) -> Result<MlsGroup> {
-    MlsGroup::load(p.storage(), &GroupId::from_slice(id.as_bytes()))?.context("missing group")
+    let group = MlsGroup::load(p.storage(), &GroupId::from_slice(id.as_bytes()))?
+        .context("missing group")?;
+    suite_policy::check(group.ciphersuite())?;
+    Ok(group)
 }
 fn pinned_key(db: &Connection, identity: &str) -> Result<Option<Vec<u8>>> {
     Ok(db
@@ -386,6 +390,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         }
         "keypackage" => {
             let kp = KeyPackage::builder()
+                .leaf_node_capabilities(suite_policy::capabilities())
                 .key_package_lifetime(Lifetime::new(7 * 24 * 3600))
                 .build(SUITE, p, &signer, credential(&identity, &signer))?;
             Ok(json!({"keypackage":B64.encode(kp.key_package().tls_serialize_detached()?)}))
@@ -398,6 +403,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             );
             let config = MlsGroupCreateConfig::builder()
                 .ciphersuite(SUITE)
+                .capabilities(suite_policy::capabilities())
                 .use_ratchet_tree_extension(true)
                 .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
                 .build();
@@ -412,8 +418,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         }
         "add" => {
             let mut g = load_group(p, s(req, "group")?)?;
-            let kp = KeyPackageIn::tls_deserialize_exact(&bytes(req, "keypackage")?)?
-                .validate(p.crypto(), ProtocolVersion::Mls10)?;
+            let kp = suite_policy::keypackage(&bytes(req, "keypackage")?, p.crypto())?;
             check_member(
                 db,
                 kp.leaf_node().credential(),
@@ -429,19 +434,18 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         }
         "join" => {
             let gid = s(req, "group")?;
-            let digest = B64.encode(Sha256::digest(bytes(req, "welcome")?));
-            if MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))?.is_some() {
+            let raw = bytes(req, "welcome")?;
+            let digest = B64.encode(Sha256::digest(&raw));
+            if let Some(group) = MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))?
+            {
+                suite_policy::check(group.ciphersuite())?;
                 ensure!(
                     meta(db, &format!("welcome:{gid}"))? == digest,
                     "group already exists"
                 );
                 return Ok(json!({"already_joined":true}));
             }
-            let msg = MlsMessageIn::tls_deserialize_exact(&bytes(req, "welcome")?)?;
-            let welcome = match msg.extract() {
-                MlsMessageBodyIn::Welcome(w) => w,
-                _ => bail!("not welcome"),
-            };
+            let welcome = suite_policy::welcome(&raw)?;
             let config = MlsGroupJoinConfig::builder()
                 .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
                 .build();

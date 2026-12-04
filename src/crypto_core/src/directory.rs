@@ -6,9 +6,7 @@ pub(crate) fn validate(req: &Value) -> Result<Value> {
     let raw = bytes(req, "keypackage")?;
     ensure!(raw.len() <= 16384, "keypackage too large");
     let crypto = RustCrypto::default();
-    let kp =
-        KeyPackageIn::tls_deserialize_exact(&raw)?.validate(&crypto, ProtocolVersion::Mls10)?;
-    ensure!(kp.ciphersuite() == SUITE, "unsupported suite");
+    let kp = suite_policy::keypackage(&raw, &crypto)?;
     let identity = BasicCredential::try_from(kp.leaf_node().credential().clone())?;
     ensure!(
         identity.identity() == s(req, "identity")?.as_bytes(),
@@ -38,10 +36,7 @@ fn transcript(req: &Value, welcome: &[u8]) -> Result<Vec<u8>> {
         s(req, "sender")? != s(req, "recipient")?,
         "distinct devices required"
     );
-    let message = MlsMessageIn::tls_deserialize_exact(welcome)?;
-    let MlsMessageBodyIn::Welcome(parsed) = message.extract() else {
-        bail!("not welcome");
-    };
+    let parsed = suite_policy::welcome(welcome)?;
     let [secret] = parsed.secrets() else {
         bail!("expected one Welcome recipient");
     };
@@ -185,8 +180,7 @@ pub(super) fn execute(
             );
             return Ok(old);
         }
-        let kp = KeyPackageIn::tls_deserialize_exact(&bytes(req, "keypackage")?)?
-            .validate(p.crypto(), ProtocolVersion::Mls10)?;
+        let kp = suite_policy::keypackage(&bytes(req, "keypackage")?, p.crypto())?;
         ensure!(
             kp.hash_ref(p.crypto())?.as_slice() == bytes(req, "reference")?,
             "package reference mismatch"

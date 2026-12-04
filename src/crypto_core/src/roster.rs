@@ -189,8 +189,7 @@ pub(super) fn stage(
     check_group(db, &group)?;
     let key = bytes(&grant, "key")?;
     let (commit, welcome) = if action == "add" {
-        let package = KeyPackageIn::tls_deserialize_exact(&kp)?
-            .validate(p.crypto(), ProtocolVersion::Mls10)?;
+        let package = suite_policy::keypackage(&kp, p.crypto())?;
         let leaf = package.leaf_node();
         ensure!(
             BasicCredential::try_from(leaf.credential().clone())?.identity() == target.as_bytes()
@@ -405,7 +404,8 @@ pub(super) fn join(
         "invalid expected devices"
     );
     let marker = format!("roster-welcome:{gid}");
-    if MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))?.is_some() {
+    if let Some(group) = MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))? {
+        suite_policy::check(group.ciphersuite())?;
         ensure!(meta(db, &marker)? == hash, "group already exists");
         return Ok(json!({"already_joined":true}));
     }

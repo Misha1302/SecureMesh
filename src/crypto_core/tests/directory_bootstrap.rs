@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use securemesh_crypto::{api::NativeClient, validate_keypackage};
 use serde_json::{json, Value};
 use std::fs;
@@ -81,6 +82,15 @@ fn directory_checks_package_and_persists_the_accepted_context() {
     assert_ne!(new_package, package);
     assert_eq!(call(&recipient, &replacement), new_package);
     assert_eq!(call(&recipient, &publish), new_package);
+    // A rejected MLS envelope must leave the one-time KeyPackage usable.
+    let wire = B64.decode(prepared["welcome"].as_str().unwrap()).unwrap();
+    assert_eq!(&wire[..6], &[0, 1, 0, 3, 0, 1]); // MLS 1.0, Welcome, suite 1
+    for (offset, value) in [(0, 2u16), (4, 3u16)] {
+        let mut changed = wire.clone();
+        changed[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+        let request = json!({"op":"join","group":prepared["id"],"welcome":B64.encode(changed)});
+        assert!(recipient.execute(request.to_string()).is_err());
+    }
     assert_eq!(call(&recipient, &join)["epoch"], 1);
     drop(recipient);
     let recipient = open("recipient");

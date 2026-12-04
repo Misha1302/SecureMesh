@@ -56,8 +56,23 @@ def run(before, after):
         assert timeline[previous['id']] == 'delivered'
         assert timeline[pending['id']] == 'queued'
 
+        # Bootstrap across the version boundary in both roles. Opening an
+        # existing group alone does not exercise signed leaf capabilities.
+        for creator, joiner in [(before, after), (after, before)]:
+            mixed = str(uuid.uuid4())
+            spike.BIN = joiner
+            package = receiver.call('keypackage')['keypackage']
+            spike.BIN = creator
+            sender.call('create', group=mixed)
+            welcome = sender.call('add', group=mixed, keypackage=package)['welcome']
+            spike.BIN = joiner
+            receiver.call('join', group=mixed, welcome=welcome)
+            message = receiver.call('queue', group=mixed, id=str(uuid.uuid4()), text='mixed bootstrap')
+            spike.BIN = creator
+            assert sender.call('process', group=mixed, ciphertext=message['ciphertext'])['text'] == 'mixed bootstrap'
+
     print('PASS: pre-upgrade identity, pins, encrypted history and immutable outbox preserved; '
-          'queued message survives upgrade; original binary can reopen the store and read new MLS traffic.')
+          'queued message survives upgrade; both versions can initiate a mixed-version group and decrypt traffic.')
 
 
 if __name__ == '__main__':
