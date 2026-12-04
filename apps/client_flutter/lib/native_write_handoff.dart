@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'local_client.dart';
+import 'transport.dart';
 
 final class _Buffer extends Struct {
   external Pointer<Uint8> data;
@@ -64,16 +65,12 @@ final class NativeWriteHandoff {
     if (_closed || _writing) throw StateError('${_failurePrefix}_REQUIRED');
     final wire = utf8.encode(jsonEncode(attempt));
     var entered = false;
-    Object? error;
-    StackTrace? stack;
     final callback = NativeCallable<_Write>.isolateLocal(() {
       try {
         entered = true;
         write();
         return 1;
-      } catch (e, trace) {
-        error = e;
-        stack = trace;
+      } catch (_) {
         return 0;
       }
     }, exceptionalReturn: 0);
@@ -86,13 +83,9 @@ final class NativeWriteHandoff {
           callback.nativeFunction,
         ),
       );
-      if (error != null) Error.throwWithStackTrace(error!, stack!);
-      if (result != 1) {
-        throw StateError(
-          entered
-              ? '${_failurePrefix}_UNCERTAIN'
-              : '${_failurePrefix}_REQUIRED',
-        );
+      if (result != 1 || !entered) {
+        if (entered) throw const TransportHandoffUncertain();
+        throw StateError('${_failurePrefix}_REQUIRED');
       }
     } finally {
       callback.close();

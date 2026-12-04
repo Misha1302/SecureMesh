@@ -32,6 +32,7 @@ Future<dynamic> meshHttp(
   if (token != null) {
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
   }
+  Future<HttpClientResponse>? requestDone;
   try {
     if (beforeWrite != null) await beforeWrite();
     if (guard != null) {
@@ -39,13 +40,20 @@ Future<dynamic> meshHttp(
       final body = utf8.encode(jsonEncode(data));
       request.contentLength = body.length;
       request.bufferOutput = false;
-      // Hand off a complete fixed-length body to the ready request. Closing
-      // the request and waiting for the response happen outside the guard.
-      guard(() => request.add(body));
-    } else if (data != null) {
-      request.write(jsonEncode(data));
+      guard(() {
+        try {
+          request.add(body);
+          requestDone = request.close();
+        } catch (_) {
+          throw const TransportHandoffUncertain();
+        }
+      });
+      if (requestDone == null) throw StateError('MISSING_GUARDED_ENQUEUE');
+    } else {
+      if (data != null) request.write(jsonEncode(data));
+      requestDone = request.close();
     }
-    final response = await request.close().timeout(const Duration(seconds: 20));
+    final response = await requestDone!.timeout(const Duration(seconds: 20));
     if (response.statusCode == 404 && notFoundCode != null) {
       await response.listen(null).cancel();
       throw ApiFailure(404, notFoundCode);
@@ -69,6 +77,7 @@ Future<dynamic> meshHttp(
     }
     return body;
   } catch (_) {
+    requestDone?.ignore();
     request.abort();
     rethrow;
   }

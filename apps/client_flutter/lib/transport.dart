@@ -20,6 +20,11 @@ class EnvelopeAlreadySaved implements Exception {
   const EnvelopeAlreadySaved();
 }
 
+/// A guarded enqueue was entered, so transport fallback must not replay it.
+class TransportHandoffUncertain implements Exception {
+  const TransportHandoffUncertain();
+}
+
 /// Runs the concrete socket/body write synchronously inside its authorization check.
 typedef WriteGuard = void Function(void Function() write);
 
@@ -191,6 +196,7 @@ class MeshTransport {
         _socket!.add(packet);
         sentApplicationBytes += packet.length;
       } catch (_) {
+        if (guard != null) throw const TransportHandoffUncertain();
         _disconnect();
       }
     }
@@ -203,6 +209,7 @@ class MeshTransport {
       }
     } catch (error, stack) {
       if (!pending.isCompleted) pending.completeError(error, stack);
+      if (error is TransportHandoffUncertain) _disconnect();
     }
     wire.Frame response;
     try {

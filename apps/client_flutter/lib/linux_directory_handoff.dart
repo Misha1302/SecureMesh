@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'http_api.dart';
+import 'transport.dart';
 
 final class _Buffer extends Struct {
   external Pointer<Uint8> data;
@@ -115,16 +116,12 @@ final class LinuxDirectoryHandoff {
       throw StateError('DIRECTORY_HANDOFF_REQUIRED');
     }
     var writeEntered = false;
-    Object? error;
-    StackTrace? stack;
     final callback = NativeCallable<_Write>.isolateLocal(() {
       try {
         writeEntered = true;
         write();
         return 1;
-      } catch (e, trace) {
-        error = e;
-        stack = trace;
+      } catch (_) {
         return 0;
       }
     }, exceptionalReturn: 0);
@@ -137,15 +134,11 @@ final class LinuxDirectoryHandoff {
           callback.nativeFunction,
         ),
       );
-      if (error != null) Error.throwWithStackTrace(error!, stack!);
-      if (result != 1) {
+      if (result != 1 || !writeEntered) {
         // Only a denial before the callback is eligible for reconciliation or
         // witness renewal. An error after handing off bytes remains visible.
-        throw StateError(
-          writeEntered
-              ? 'DIRECTORY_HANDOFF_UNCERTAIN'
-              : 'DIRECTORY_HANDOFF_REQUIRED',
-        );
+        if (writeEntered) throw const TransportHandoffUncertain();
+        throw StateError('DIRECTORY_HANDOFF_REQUIRED');
       }
     } finally {
       callback.close();
