@@ -1772,7 +1772,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     bool desktopPane = false,
   }) => AccountHub(
     desktopPane: desktopPane,
-    key: ValueKey(contactsOnly),
+    key: ValueKey((contactsOnly, profile?['deviceId'])),
     contactsOnly: contactsOnly,
     russian: ru,
     profile: profile!,

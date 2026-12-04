@@ -230,12 +230,17 @@ class _AccountHubState extends State<AccountHub> {
 
   Iterable<MapEntry<dynamic, dynamic>> get offlineChats {
     final saved = account['verifiedChats'] as Map?;
-    if (saved == null || (!directoryLoaded && refreshError == null)) {
+    if (!trusted || saved == null) {
       return const [];
     }
     final live = chats.map((c) => c['id']).toSet();
     return saved.entries.where(
-      (e) => e.key is String && e.value is Map && !live.contains(e.key),
+      (e) =>
+          e.key is String &&
+          e.value is Map &&
+          e.value['device'] is String &&
+          e.value['key'] is String &&
+          !live.contains(e.key),
     );
   }
 
@@ -253,47 +258,8 @@ class _AccountHubState extends State<AccountHub> {
     );
   }
 
-  Future<void> readLocalHistory(String group, String name) async {
-    final timeline = await widget.crypto('timeline', {'group': group});
-    if (!mounted) return;
-    final rows = (timeline['messages'] as List)
-        .where((row) => row['text'] is String)
-        .toList();
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(name),
-        content: SizedBox(
-          width: 400,
-          child: rows.isEmpty
-              ? Text(
-                  tr(
-                    'На этом устройстве нет сообщений.',
-                    'No messages on this device.',
-                  ),
-                )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: rows.length,
-                  itemBuilder: (_, i) => ListTile(
-                    title: SelectableText(rows[i]['text'] as String),
-                    subtitle: Text(
-                      rows[i]['own'] == true ? tr('Вы', 'You') : name,
-                    ),
-                  ),
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Закрыть', 'Close')),
-          ),
-        ],
-      ),
-    );
-  }
-
   final Set<String> locallyBlockedAvatars = {};
+  int trustRevision = 0;
   bool directoryLoaded = false;
   bool working = false, fetching = false, trusted = false;
   bool get blocked => working || fetching;
@@ -331,6 +297,20 @@ class _AccountHubState extends State<AccountHub> {
     for (final key in oldWidget.profile.keys) {
       if (!widget.profile.containsKey(key)) account.remove(key);
     }
+    final trustChanged = const [
+      'trustState',
+      'requiresEnrollment',
+      'enrollmentVerified',
+    ].any((key) => oldWidget.profile[key] != widget.profile[key]);
+    if (trustChanged &&
+        (account['trustState'] != 'DEVICE_TRUSTED' ||
+            (account['requiresEnrollment'] == true &&
+                account['enrollmentVerified'] != true))) {
+      trustRevision++;
+      trusted = false;
+      previews = {};
+      certificate = null;
+    }
   }
 
   @override
@@ -348,6 +328,7 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> save(Map<String, dynamic> value) async {
     if (!mounted) return;
+    final revision = trustRevision;
     final changes = <String, dynamic>{
       for (final entry in value.entries)
         if (!account.containsKey(entry.key) ||
@@ -366,6 +347,7 @@ class _AccountHubState extends State<AccountHub> {
           ..removeWhere((key, _) => removed.contains(key)),
       );
     }
+    if (!mounted || revision != trustRevision) return;
     account = {...account, ...changes}
       ..removeWhere((key, _) => removed.contains(key));
   }
@@ -402,9 +384,11 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> refresh() async {
     if (fetching || working || !mounted) return;
+    final revision = trustRevision;
     setState(() => fetching = true);
     try {
       final me = await widget.api('/v1/users/me') as Map;
+      if (!mounted || trustRevision != revision) return;
       final canUse =
           me['trustState'] == 'DEVICE_TRUSTED' &&
           (account['requiresEnrollment'] != true ||
@@ -426,6 +410,7 @@ class _AccountHubState extends State<AccountHub> {
         'userId': me['userId'],
         'trustState': me['trustState'],
       });
+      if (!mounted || trustRevision != revision) return;
       if (canUse) {
         final incoming = await widget.api('/v1/chat-requests') as List;
         final pending = await widget.api('/v1/crypto/welcomes') as List;
@@ -434,7 +419,7 @@ class _AccountHubState extends State<AccountHub> {
         final summaries = widget.contactsOnly
             ? <String, ChatPreview>{}
             : await localPreviews(existing);
-        if (mounted) {
+        if (mounted && trustRevision == revision) {
           if (selectedChats.isNotEmpty) {
             final live = existing.whereType<Map>().map((c) => c['id']).toSet();
             selectedChats.retainAll(live);
@@ -1357,23 +1342,12 @@ class _AccountHubState extends State<AccountHub> {
               },
             ),
           for (final item in localOnly)
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(
-                item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
-              ),
-              subtitle: Text(
-                tr(
-                  'Локальная история · только чтение',
-                  'Local history · read only',
-                ),
-              ),
-              onTap: () => action(
-                () => readLocalHistory(
-                  item.key as String,
+            _LocalHistoryTile(
+              key: ValueKey(item.key),
+              name:
                   item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
-                ),
-              ),
+              tr: tr,
+              load: () => widget.crypto('timeline', {'group': item.key}),
             ),
         ],
       ],
@@ -2843,4 +2817,88 @@ class _AccountHubState extends State<AccountHub> {
       ),
     );
   }
+}
+
+class _LocalHistoryTile extends StatefulWidget {
+  const _LocalHistoryTile({
+    super.key,
+    required this.name,
+    required this.tr,
+    required this.load,
+  });
+  final String name;
+  final String Function(String, String) tr;
+  final Future<Map<String, dynamic>> Function() load;
+  @override
+  State<_LocalHistoryTile> createState() => _LocalHistoryTileState();
+}
+
+class _LocalHistoryTileState extends State<_LocalHistoryTile> {
+  Future<Map<String, dynamic>>? timeline;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    leading: const Icon(Icons.history),
+    title: Text(widget.name),
+    subtitle: Text(
+      widget.tr(
+        'Локальная история · только чтение',
+        'Local history · read only',
+      ),
+    ),
+    onExpansionChanged: (open) {
+      final result = open ? widget.load() : null;
+      setState(() {
+        timeline = result;
+      });
+    },
+    children: [
+      if (timeline != null)
+        FutureBuilder<Map<String, dynamic>>(
+          future: timeline,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            final messages = snapshot.data?['messages'];
+            if (snapshot.hasError || messages is! List) {
+              return Text(
+                widget.tr(
+                  'Не удалось открыть историю.',
+                  'Could not open history.',
+                ),
+              );
+            }
+            final rows = messages
+                .whereType<Map>()
+                .where((row) => row['text'] is String)
+                .toList();
+            if (rows.isEmpty) {
+              return Text(
+                widget.tr(
+                  'В этой части истории нет текстовых сообщений.',
+                  'No text messages in this part of the chat.',
+                ),
+              );
+            }
+            return ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView.builder(
+                primary: false,
+                shrinkWrap: true,
+                itemCount: rows.length,
+                itemBuilder: (_, i) => ListTile(
+                  title: SelectableText(rows[i]['text'] as String),
+                  subtitle: Text(
+                    rows[i]['own'] == true
+                        ? widget.tr('Вы', 'You')
+                        : widget.name,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+    ],
+  );
 }

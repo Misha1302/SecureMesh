@@ -9,6 +9,72 @@ import 'package:securemesh_client/chat_folders.dart';
 import 'package:securemesh_client/profile_photo.dart';
 
 void main() {
+  for (final revokeWhileReading in [false, true]) {
+    testWidgets(
+      'cached chat reads during startup and honors trust withdrawal (pending read: $revokeWhileReading)',
+      (tester) async {
+        final me = Completer<Map>();
+        final local = Completer<Map<String, dynamic>>();
+        final calls = <String>[];
+        Future<void> build(String trust) => tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AccountHub(
+                russian: false,
+                profile: {
+                  'trustState': trust,
+                  'verifiedChats': {
+                    'dm': {'name': 'Alice', 'key': 'key', 'device': 'device'},
+                  },
+                },
+                api: (route, {data}) async {
+                  expect(route, '/v1/users/me');
+                  return me.future;
+                },
+                crypto: (op, [args = const {}]) {
+                  calls.add(op);
+                  expect(args['group'], 'dm');
+                  return local.future;
+                },
+                saveProfile: (_) async {},
+                openChat: (_, _, _, _) async =>
+                    fail('this is a read-only history'),
+              ),
+            ),
+          ),
+        );
+        await build('DEVICE_TRUSTED');
+        await tester.tap(find.text('Local history · read only'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(calls, ['timeline']);
+        final data = {
+          'messages': [
+            {'text': 'cached text', 'own': true},
+          ],
+        };
+        if (!revokeWhileReading) {
+          local.complete(data);
+          await tester.pump();
+          expect(find.text('cached text'), findsOneWidget);
+        }
+        if (revokeWhileReading) await build('DEVICE_PENDING_TRUST');
+        me.complete({
+          'trustState': revokeWhileReading
+              ? 'DEVICE_TRUSTED'
+              : 'DEVICE_PENDING_TRUST',
+          'userId': 'self',
+        });
+        await tester.pumpAndSettle();
+        if (revokeWhileReading) {
+          local.complete(data);
+          await tester.pump();
+        }
+        expect(find.text('Local history · read only'), findsNothing);
+        expect(find.text('cached text'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
   testWidgets(
     'mobile inbox shows only local previews with matching identities',
     (tester) async {
