@@ -12,6 +12,8 @@ mod history_page;
 mod history_search;
 mod history_transfer;
 mod onboarding;
+#[cfg(all(test, feature = "pq-interop-lab"))]
+mod pq_store_lab;
 mod profile_archive;
 mod queued_epoch;
 mod roster;

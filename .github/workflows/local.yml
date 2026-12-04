@@ -62,7 +62,9 @@ jobs:
           path: ${{ runner.temp }}/netem-runtime.tgz
           retention-days: 1
       - name: Exercise upstream draft hybrid MLS in the isolated lab profile
-        run: cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --test pq_interop_lab -- --nocapture
+        run: |
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --test pq_interop_lab -- --nocapture
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --lib pq_store_lab
   direct-call:
     needs: binaries
     runs-on: ubuntu-24.04
