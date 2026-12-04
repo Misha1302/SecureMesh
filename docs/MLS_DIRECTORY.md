@@ -15,3 +15,11 @@ Invitation creation, acceptance and dismissal, KeyPackage publication and leasin
 POST /v1/conversations (the old local harness bootstrap) is disabled by default. Original low-level delivery tests explicitly opt in with EnableLegacyConversationBootstrap=true; application demo uses the routed workflow. Production startup remains disabled regardless of this development fixture flag.
 
 Executed tests: tests/integration/directory.py and migrations.py, plus real signup/username-request/consent/Welcome/DM GUI tests in tests/gui/native_v2.py. This covers initial one-device-per-account DM establishment, not complete multi-device/group membership, key transparency, block UI, expiry cleanup or an audited production AS. Peer pinning is still an explicit independent comparison. Server metadata and denial-of-service remain visible/possible.
+
+## Согласование при разделении сети
+
+При конкурирующих изменениях состава клиент ждёт проверяемый общий журнал. Получение корректно подписанного Commit по IP, BLE или DTN само по себе не устанавливает его позицию при конфликте. Проверенный отзыв немедленно прекращает выпуск приватных данных затронутой группе. Остальные диалоги продолжают работу по доступным маршрутам. Изолированное устройство применяет отзыв при первом получении проверяемых данных.
+
+Состояние MLS и право передавать пользовательские данные проверяются отдельно. Проигравший Commit не даёт права на отправку или восстановление доверия. При согласовании проверяются непрерывность, привязка автора, эпохи и состава, повтор и несовпадение с сохранённой записью. Допустимое сообщение остаётся в зашифрованной очереди до подтверждённой эпохи. При повторе требуется сохранить исходный ID и убедиться, что сообщение ещё не принято. Переупаковка для более широкой аудитории требует отдельного основания.
+
+Источник транспорта и источник подтверждения порядка независимы. Цель для BLE и DTN — проверять полученное через посредника свидетельство относительно закреплённых участников и сохранённой истории. При недостаточных доказательствах клиент удерживает затронутую отправку. Независимый кворум для журнала MLS оставлен для дальнейшего исследования. Физические испытания и межклиентское обнаружение разошедшихся журналов остаются открытыми.
