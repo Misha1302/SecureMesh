@@ -714,11 +714,9 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     }
     let group = load_group(p, gid)?;
     let epoch = group.epoch().as_u64();
-    let own = meta(db, "identity")?;
     ensure!(
         t["recovery"] == true
             && t["action"] == "remove"
-            && own != target
             && target != approver
             && group.is_active()
             && t["epoch"].as_u64() == Some(epoch),
@@ -727,6 +725,8 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     let members = members(&group)?;
     let key = members.get(target).context("recovery target missing")?;
     let signer_key = members.get(approver).context("recovery approver missing")?;
+    // On the target's profile roster_join creates this same link only after
+    // verifying its enrollment grant and the approver's signed group Welcome.
     let known: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM receipt_links WHERE group_id=? AND device=? AND approver=?)",
         params![gid, target, approver],

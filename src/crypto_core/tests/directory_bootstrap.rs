@@ -1053,3 +1053,145 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
     drop((owner, observer, candidate));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn linked_target_quarantines_its_own_sends_on_verified_detached_recovery() {
+    use securemesh_crypto::api::with_standard_dispatch;
+
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "self-target-recovery-quarantine".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("owner");
+    let target_client = open("target");
+    let (actor, target, group, stage) = add_fixture(&owner, &target_client);
+    for (client, id) in [(&owner, &actor), (&target_client, &target)] {
+        call(
+            client,
+            &json!({"op":"profile_put","profile":{
+                "deviceId":id,"trustState":"DEVICE_TRUSTED"
+            }}),
+        );
+    }
+    let packet = |t: &Value| {
+        json!({"op":"ingest","group":group,"id":t["id"],
+        "seq":t["seq"],"epoch":t["epoch"],"sender":t["committer"],"kind":3,
+        "ciphertext":t["commit"],"rosterTransition":t})
+    };
+    let add = call(&owner, &stage);
+    call(&owner, &packet(&add));
+    let welcome = json!({"op":"roster_join","transition":add,
+        "expected_members":[actor,target],"confirmed":true});
+    call(&target_client, &welcome);
+
+    let authorize = |t: &Value| json!({"op":"roster_authorize_recovery","transition":t});
+    let mut approve = json!({"op":"roster_approve","group":group,"id":Uuid::new_v4().to_string(),
+        "epoch":1,"approver":actor,"device":target,"action":"remove","confirmed":true});
+    call(&owner, &approve);
+    approve["op"] = json!("roster_stage");
+    let manual = call(&owner, &approve);
+    assert!(target_client
+        .execute(authorize(&manual).to_string())
+        .is_err());
+    let mut relabeled = manual.clone();
+    relabeled["recovery"] = json!(true);
+    assert!(target_client
+        .execute(authorize(&relabeled).to_string())
+        .is_err());
+    call(
+        &owner,
+        &json!({"op":"roster_rejected","group":group,"id":manual["id"],
+        "digest":manual["digest"],"epoch_conflict_confirmed":true}),
+    );
+
+    let queued = call(
+        &target_client,
+        &json!({"op":"queue","group":group,
+        "id":Uuid::new_v4().to_string(),"text":"keep the outgoing draft"}),
+    );
+    let policy = call(&target_client, &json!({"op":"dispatch_policy"}));
+    let token = policy["handle"].as_str().unwrap();
+    with_standard_dispatch(token, &queued, || Ok(())).unwrap();
+
+    let mut before_remove = call(
+        &owner,
+        &json!({"op":"queue","group":group,
+        "id":Uuid::new_v4().to_string(),"text":"legitimate earlier history"}),
+    );
+    before_remove["op"] = json!("ingest");
+    before_remove["sender"] = json!(actor);
+    before_remove["seq"] = json!(2);
+    call(&owner, &before_remove);
+    for op in [
+        "record_device_revocation_intent",
+        "remember_device_revocations",
+    ] {
+        call(&owner, &json!({"op":op,"actor":actor,"devices":[target]}));
+    }
+    let recovery =
+        call(&owner, &json!({"op":"roster_stage_recovery","group":group}))["transition"].clone();
+    assert_eq!(recovery["seq"], 3);
+    let mut forged = recovery.clone();
+    forged["signature"] = json!(B64.encode([0; 64]));
+    assert!(target_client
+        .execute(authorize(&forged).to_string())
+        .is_err());
+    with_standard_dispatch(token, &queued, || Ok(())).unwrap();
+
+    call(&target_client, &authorize(&recovery));
+    let blocked = |token| {
+        assert!(
+            with_standard_dispatch(token, &queued, || -> anyhow::Result<()> {
+                panic!("a quarantined local device reached enqueue");
+            })
+            .is_err()
+        );
+    };
+    blocked(token);
+    assert_eq!(
+        call(&target_client, &json!({"op":"cursor","group":group}))["seq"],
+        1
+    );
+    assert_eq!(
+        call(
+            &target_client,
+            &json!({"op":"roster_state","group":group,"forRemoval":true})
+        )["epoch"],
+        1
+    );
+    assert!(target_client
+        .execute(packet(&recovery).to_string())
+        .is_err());
+    drop(target_client);
+
+    let reopened = open("target");
+    call(&reopened, &authorize(&recovery));
+    let policy = call(&reopened, &json!({"op":"dispatch_policy"}));
+    blocked(policy["handle"].as_str().unwrap());
+    let own = call(&reopened, &json!({"op":"identity"}));
+    let pin = call(
+        &reopened,
+        &json!({"op":"peer_key_status","identity":target,"public_key":own["public_key"]}),
+    );
+    assert_eq!(pin["status"], "matches");
+    assert_eq!(
+        call(&reopened, &before_remove)["event"]["text"],
+        "legitimate earlier history"
+    );
+    assert_eq!(
+        call(&reopened, &packet(&recovery))["event"]["active"],
+        false
+    );
+    call(&reopened, &authorize(&recovery));
+    assert_eq!(
+        call(&reopened, &json!({"op":"history","group":group}))["events"][0]["text"],
+        "legitimate earlier history"
+    );
+    drop((owner, reopened));
+    fs::remove_dir_all(dir).unwrap();
+}
