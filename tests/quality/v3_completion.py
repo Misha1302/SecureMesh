@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import json
 import subprocess
@@ -132,6 +133,92 @@ class AddendumEvidence(unittest.TestCase):
             with self.subTest(change=change):
                 record([[first | change, *runs[1:]]])
                 self.denied()
+
+    def test_transitive_dtn_evidence(self):
+        # Synthetic schema fixtures only. Each trace stands for one independent trial.
+        self.row.update(ID="NET-T03", Stage="FULL")
+        self.doc["requirement_id"] = "NET-T03"
+        digest = hashlib.sha256(b"format fixture").hexdigest()
+        def trace(n):
+            nodes = ["A", *[f"R{i}" for i in range(n)], "B"]
+            route = list(reversed(nodes)) if n < 2 else ["B", "X", "A"]
+            return dict(
+                sender="A", recipient="B", message_id="test-m", inner_sha256=digest,
+                client_instances={label: f"install-{label}" for label in nodes + route},
+                manual_transfer_actions=0, endpoints_in_range=n == 0,
+                hops=[{"from": a, "to": b, "contact_start": 3*i, "contact_end": 3*i+1,
+                       "message_id": "test-m", "inner_sha256": digest, "transport": "ble" if i==0 else "ip"}
+                      for i, (a,b) in enumerate(zip(nodes, nodes[1:]))],
+                relay_inspections={label: dict(consented=True, mls_member=False, chat_keys_found=False,
+                                               plaintext_found=False, decrypted=False, restarted_at=3*i+2)
+                                   for i, label in enumerate(nodes[1:-1])},
+                stored_ids=["test-m"], decrypted_ids=["test-m"], visible_ids=["test-m"],
+                ack=dict(issued_by="B", message_id="test-m", context_verified_by="A", authenticated=True,
+                         after_durable_ingest=True, sender_delivered_before_ack=False,
+                         sender_delivered_after_ack=True, route=route))
+
+        def record(batches):
+            trials = []
+            for index, batch in enumerate(batches):
+                path = self.root / f"dtn-{index}.json"
+                data = json.dumps({"schema":"securemesh.net-t03.v1", "runs":batch}).encode()
+                path.write_bytes(data)
+                artifact = {"path":path.name, "sha256":hashlib.sha256(data).hexdigest(),
+                            "role":"net-t03-runs"}
+                trials.append(self.test | {"artifacts":[artifact]})
+            self.commit_doc(self.doc | {"tests":trials})
+
+        self.commit_doc(self.doc)
+        self.denied()
+        good = [trace(n) for n in range(4)]
+        for batches in ([good], [[run] for run in good]):
+            record(batches)
+            self.assertEqual(pending([self.row], "full", self.root), [])
+        (self.root / "dtn-2.json").write_text("modified")
+        self.denied()
+        for i in range(4):
+            record([good[:i]+good[i+1:]])
+            self.denied()
+
+        # Mutate a single mandatory observation in the four-client path.
+        for keys, value in [
+            (["hops",1,"from"], "B"), (["hops",1,"to"], "A"),
+            (["hops",1,"contact_start"], 1), (["hops",1,"message_id"], "other"),
+            (["hops",1,"inner_sha256"], "0"*64), (["hops",1,"transport"], "typo"),
+            (["manual_transfer_actions"], False), (["endpoints_in_range"], True),
+            (["client_instances","R1"], "install-R0"), (["relay_inspections"], {}),
+            (["relay_inspections","R0","restarted_at"], 4),
+            (["relay_inspections","R0","consented"], False), (["relay_inspections","R0","mls_member"], True),
+            (["relay_inspections","R0","chat_keys_found"], True), (["relay_inspections","R0","plaintext_found"], True),
+            (["visible_ids"], ["test-m","test-m"]), (["decrypted_ids"], []),
+            (["ack","issued_by"], "R0"), (["ack","authenticated"], False),
+            (["ack","context_verified_by"], "R1"), (["ack","message_id"], "other"),
+            (["ack","after_durable_ingest"], False), (["ack","sender_delivered_before_ack"], True),
+            (["ack","route"], ["B","R0"]),
+        ]:
+            with self.subTest(field=keys):
+                runs = copy.deepcopy(good)
+                target = runs[2]
+                for key in keys[:-1]:
+                    target = target[key]
+                target[keys[-1]] = value
+                record([runs])
+                self.denied()
+
+        for missing in ("restart", "alternate", "mixed"):
+            runs = copy.deepcopy(good)
+            for run in runs:
+                if missing == "restart":
+                    for inspection in run["relay_inspections"].values():
+                        inspection.pop("restarted_at")
+                elif missing == "alternate":
+                    run["ack"]["route"] = ["B", *[h["from"] for h in run["hops"][::-1]]]
+                    run["client_instances"].pop("X", None)
+                else:
+                    for hop in run["hops"]:
+                        hop["transport"] = "ble"
+            record([runs])
+            self.denied()
 
     def test_artifacts_cannot_escape_repository(self):
         outside = self.root.parent / "elsewhere"
