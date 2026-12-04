@@ -1,4 +1,4 @@
-"""Count completed long diagnostic writes in an isolated emulator's H4 btsnoop capture.
+"""Count completed long diagnostic writes in an isolated emulator's H4 btsnoop or netsim PCAP.
 
 Only aggregate counts are printed. Run on a recording from the disposable radio pair.
 """
@@ -8,7 +8,7 @@ import struct
 from pathlib import Path
 
 
-def att_packets(stream):
+def snoop_packets(stream):
     if stream.read(16) != b"btsnoop\x00" + struct.pack(">II", 1, 1002):
         raise ValueError("Expected an H4 btsnoop capture")
     while header := stream.read(24):
@@ -18,13 +18,38 @@ def att_packets(stream):
         packet = stream.read(length)
         if len(packet) != length:
             raise ValueError("Truncated capture")
+        yield flags & 1, packet
+
+
+def netsim_packets(stream):
+    header = stream.read(24)
+    if len(header) != 24 or struct.unpack("<IHH", header[:8]) != (0xa1b2c3d4, 2, 4):
+        raise ValueError("Expected a little-endian libpcap 2.4 capture")
+    if struct.unpack_from("<I", header, 20)[0] != 201:  # LINKTYPE_BLUETOOTH_HCI_H4_WITH_PHDR
+        raise ValueError("Expected H4 with direction pseudo-header")
+    while record := stream.read(16):
+        _, _, captured, original = struct.unpack("<IIII", record)
+        if captured != original or not 5 <= captured <= 65544:
+            raise ValueError("Truncated or oversized H4 record")
+        direction = struct.unpack(">I", stream.read(4))[0]
+        packet = stream.read(captured - 4)
+        if len(packet) != captured - 4 or direction not in (0, 1):
+            raise ValueError("Invalid H4 record")
+        yield direction, packet
+
+
+def att_packets(stream):
+    magic = stream.read(4)
+    stream.seek(0)
+    records = netsim_packets(stream) if magic == bytes.fromhex("d4c3b2a1") else snoop_packets(stream)
+    for direction, packet in records:
         if len(packet) < 10 or packet[0] != 2:
             continue
         handle, acl_size, l2_size, cid = struct.unpack_from("<HHHH", packet, 1)
         if (handle >> 12) & 3 == 1:  # ACL continuation has no L2CAP header
             continue
         if cid == 4 and len(packet) == 5 + acl_size == 9 + l2_size:
-            yield handle & 0x0fff, flags & 1, packet[9:]
+            yield handle & 0x0fff, direction, packet[9:]
 
 
 def completed_probes(stream):
