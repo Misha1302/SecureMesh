@@ -93,7 +93,14 @@ impl NativeClient {
                 handle: uuid::Uuid::new_v4(),
                 nearby: Mutex::default(),
             })
-            .map_err(|_| "STORE_UNLOCK_FAILED".to_owned())
+            .map_err(|error| {
+                if error.is::<crate::UnsupportedProfileMode>() {
+                    "PROFILE_POLICY_UNAVAILABLE"
+                } else {
+                    "STORE_UNLOCK_FAILED"
+                }
+                .to_owned()
+            })
     }
 
     pub fn execute(&self, request: String) -> Result<String, String> {

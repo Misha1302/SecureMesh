@@ -678,7 +678,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           cause is PlatformException &&
               (cause.code == 'cancelled' || cause.code == 'hardwareUnavailable')
           ? null
-          : cause is UnsupportedError
+          : cause is UnsupportedError || cause == 'PROFILE_POLICY_UNAVAILABLE'
           ? tr(
               'Режим защиты этого профиля недоступен в этой сборке.',
               'This build cannot open the security mode required by this profile.',
