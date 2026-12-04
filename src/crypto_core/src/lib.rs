@@ -1139,11 +1139,29 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 )
                 .optional()?
                 .flatten();
+            // The chat badge covers all queued user-visible messages, even
+            // when only the newest authored rows are loaded. Control envelopes
+            // without a timeline entry are never counted as outgoing messages.
+            let queued_count = if own_before == 0 {
+                entries
+                    .iter()
+                    .filter(|event| event["status"] == "queued")
+                    .count() as i64
+            } else {
+                db.query_row(
+                    "SELECT count(*) FROM outgoing o
+                     WHERE o.group_id=? AND o.status='queued' AND EXISTS (
+                         SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id
+                     )",
+                    [gid],
+                    |row| row.get::<_, i64>(0),
+                )?
+            };
             let older = (own_before > 0 || incoming_before > 0).then(
                 || json!({"group":gid,"ownThrough":own_before,"incomingThrough":incoming_before}),
             );
             Ok(
-                json!({"messages":entries,"peerRevocation":roster::pending_removal_notice(db,gid)?,"hasRestoredHistory":db.query_row("SELECT EXISTS(SELECT 1 FROM restored_history WHERE group_id=?)", [gid], |r|r.get::<_,bool>(0))?,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
+                json!({"messages":entries,"queuedCount":queued_count,"peerRevocation":roster::pending_removal_notice(db,gid)?,"hasRestoredHistory":db.query_row("SELECT EXISTS(SELECT 1 FROM restored_history WHERE group_id=?)", [gid], |r|r.get::<_,bool>(0))?,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
             )
         }
         _ => bail!("unknown operation"),
@@ -1200,6 +1218,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
       CREATE TABLE IF NOT EXISTS pins(identity TEXT PRIMARY KEY,public_key BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS outgoing(group_id TEXT,id TEXT,envelope TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
       CREATE INDEX IF NOT EXISTS outbox_queued ON outgoing(status) WHERE status='queued';
+      CREATE INDEX IF NOT EXISTS outbox_queued_group ON outgoing(group_id) WHERE status='queued';
       CREATE TABLE IF NOT EXISTS incoming(group_id TEXT,id TEXT,event TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS received(group_id TEXT,seq INTEGER,envelope TEXT NOT NULL,PRIMARY KEY(group_id,seq));
       CREATE TABLE IF NOT EXISTS local_cursors(group_id TEXT PRIMARY KEY,seq INTEGER NOT NULL,cursor TEXT NOT NULL);")?;

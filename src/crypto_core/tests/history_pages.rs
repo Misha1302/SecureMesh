@@ -72,7 +72,26 @@ fn pages_survive_new_inserts_and_reopen_and_cover_old_rows_once() {
         .is_err());
     drop(client);
     insert("a", 175, 197);
+    {
+        let db = Connection::open(&path).unwrap();
+        db.pragma_update(None, "key", pass).unwrap();
+        db.execute_batch(
+            "UPDATE outgoing SET status='queued',seq=NULL WHERE group_id='b' OR id='a-0';
+             UPDATE outgoing SET status='held',seq=NULL WHERE id='a-2';
+             INSERT INTO outgoing VALUES('a','internal-control','{}','queued',NULL);",
+        )
+        .unwrap();
+    }
     let client = open();
+    // One queued user message is outside the visible page. Neither other
+    // conversations, held messages, nor invisible MLS controls affect the badge.
+    for (group, limit, count) in [("a", 12, 1), ("b", 12, 6), ("a", 1000, 1)] {
+        let page = query(
+            &client,
+            json!({"op":"timeline","group":group,"limit":limit}),
+        );
+        assert_eq!(page["queuedCount"], count);
+    }
     let mut pages = 0;
     let mut previous = i64::MAX;
     while !cursor.is_null() {

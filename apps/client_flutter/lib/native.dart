@@ -269,7 +269,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   Future<void> profileWrites = Future.value();
   ThemeMode theme = ThemeMode.system;
   String tr(String a, String b) => ru ? a : b;
-  int get queued => messages.where((m) => m['status'] == 'queued').length;
+  int queued = 0;
   Future<Map<String, dynamic>> crypto(
     String op, [
     Map<String, dynamic> args = const {},
@@ -385,6 +385,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         messages = [];
+        queued = 0;
         peerRevocation = null;
         draftLoadFailed = false;
         sendError = null;
@@ -944,7 +945,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   Future<void> reload({bool follow = false}) async {
     if (profile?['group'] == null) {
-      if (mounted) setState(() => messages = []);
+      if (mounted) {
+        setState(() {
+          messages = [];
+          queued = 0;
+        });
+      }
       return;
     }
     final group = profile!['group'];
@@ -965,7 +971,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       olderHistory = result['older'] as Map<String, dynamic>?;
       unseenId = result['unseenThrough'] as String?;
       unseenGroup = group as String;
-      setState(() => messages = result['messages'] as List<dynamic>);
+      setState(() {
+        messages = result['messages'] as List<dynamic>;
+        queued =
+            result['queuedCount'] as int? ??
+            messages.where((message) => message['status'] == 'queued').length;
+      });
       final changed = messages.isNotEmpty && messages.last['id'] != previous;
       if (changed) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1636,6 +1647,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       showLocalUnlock = true;
       profile = null;
       messages = [];
+      queued = 0;
       olderHistory = pinnedMessage = peerRevocation = null;
       restoredHistoryGroup = null;
       devices = [];
@@ -1747,7 +1759,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       }..remove('group'),
     );
     if (mounted) {
-      setState(() => messages = []);
+      setState(() {
+        messages = [];
+        queued = 0;
+      });
       unawaited(pump());
     }
   }

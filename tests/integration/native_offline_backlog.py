@@ -81,6 +81,8 @@ def main():
             for stream in (producer.process.stdin, producer.process.stdout, producer.process.stderr):
                 stream.close()
         assert producer.process.returncode == -signal.SIGKILL
+        page = a.call('timeline', group=group, limit=64)
+        assert len(page['messages']) == 64 and page['queuedCount'] == COUNT
         assert rows(db, group) == []
         assert b.call('cursor', group=group)['seq'] == 0
 
@@ -137,6 +139,7 @@ def main():
         assert [event['id'] for event in events] == [row[0] for row in persisted]
         assert all(event['text'] == texts_by_id[event['id']] for event in events)
         assert a.call('outbox_pending')['pending'] is False
+        assert a.call('timeline', group=group, limit=64)['queuedCount'] == 0
         assert b.call('cursor', group=group)['seq'] == COUNT
         receipt = query(db, f"SELECT seq FROM cursors WHERE device_id='{uuid.UUID(b.identity)}' "
                             f"AND conversation_id='{uuid.UUID(group)}'")
