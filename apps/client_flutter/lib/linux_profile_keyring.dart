@@ -116,7 +116,17 @@ class LinuxProfileKeyring {
       throw StateError('profile');
     }
     final id = await _id(path);
-    if (await status(path) != 'available') throw StateError('keyring');
+    final state = await status(path);
+    if (state == 'enrolled') {
+      // An earlier attempt may have committed in Secret Service just before
+      // the application exited. Never overwrite another profile binding.
+      final current = await unlock(path);
+      if (current['deviceId'] == device &&
+          current['passphrase'] == passphrase) {
+        return;
+      }
+    }
+    if (state != 'available') throw StateError('keyring');
     await _run(
       _secretTool,
       ['store', '--label=SecureMesh profile unlock', ..._attributes(id)],
