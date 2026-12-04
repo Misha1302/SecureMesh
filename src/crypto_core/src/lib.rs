@@ -1023,6 +1023,31 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Ok(json!({"events":values}))
         }
+        "profile_label" => {
+            let label: Option<String> = db
+                .query_row(
+                    "SELECT value FROM app_meta WHERE key='profile_label'",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(json!({"label": label.unwrap_or_default()}))
+        }
+        "profile_label_set" | "profile_label_import" => {
+            let label = s(req, "label")?;
+            ensure!(
+                label.len() <= 384
+                    && !label.chars().any(|c| c.is_control()
+                        || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')),
+                "invalid label"
+            );
+            if op == "profile_label_import" {
+                db.execute("INSERT INTO app_meta(key,value) VALUES('profile_label',?) ON CONFLICT(key) DO NOTHING", [label])?;
+            } else {
+                set_meta(db, "profile_label", label)?;
+            }
+            Ok(json!({"saved":true}))
+        }
         "profile_put" => {
             // A verified replacement invalidates the previous rotation journal.
             if let Some(old) = db

@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,8 @@ void main() {
       final file = Platform.environment['SECUREMESH_PROFILE']!;
       const password = 'test-only local vault password';
       const canary = 'synthetic_vault_user';
+      const privateLabel = 'fixture private label';
+      late File legacyLabel;
       expect(File(file).existsSync(), isFalse);
       await tester.runAsync(() async {
         await initializeNativeBridge();
@@ -41,6 +44,10 @@ void main() {
         } finally {
           store.dispose();
         }
+        final id = sha256.convert(utf8.encode(await File(file).resolveSymbolicLinks()));
+        legacyLabel = File('${File(file).parent.path}/profile-labels/$id');
+        await legacyLabel.parent.create();
+        await legacyLabel.writeAsString(privateLabel);
       });
       tester.view.physicalSize = const Size(1100, 1550);
       tester.view.devicePixelRatio = 1;
@@ -97,9 +104,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         await waitFor(find.text('@$canary'));
+        await tester.tap(find.text('Data and storage'));
+        await tester.pumpAndSettle();
+        await waitFor(find.text(privateLabel));
+        expect(legacyLabel.existsSync(), isFalse);
         if (cycle == 0) {
           await tester.pump(const Duration(minutes: 5));
         } else {
+          await tester.tap(find.text('Label on this device'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextFormField), 'uncommitted fixture edit');
           await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
             'securemesh/vault-events',
             const StandardMethodCodec().encodeMethodCall(
@@ -110,7 +124,9 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(find.text('@$canary', skipOffstage: false), findsNothing);
+        expect(find.text('uncommitted fixture edit', skipOffstage: false), findsNothing);
         expect(passwordField, findsOneWidget);
+        expect(find.text(privateLabel, skipOffstage: false), findsNothing);
       }
       // A newer client may have written a stronger policy into this profile.
       // Preserve its encrypted record and require an explicit, supported reader.

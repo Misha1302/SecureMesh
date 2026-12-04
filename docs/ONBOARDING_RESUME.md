@@ -21,7 +21,7 @@ Signing out in Settings revokes the server session, clears the session credentia
 
 ## Native flow
 
-On the unlock screen, the folder action lists saved `.db` files from the application profile directory (or the explicitly configured local development directory). Account labels are not stored in a plaintext index. The existing manual path field remains available. The list is bounded to 128 encountered files, sorted by modification time; discovery of more profiles and OS-native file picking remain future work.
+On the unlock screen, the folder action lists saved `.db` files from the application profile directory (or the explicitly configured local development directory). The locked picker shows file information. Edit your local label after unlock in Settings → Data and storage. The app saves the label in SQLCipher. On first unlock of an older profile it copies the existing label into that vault, then removes the original label file. Older backups can still contain that file. Desktop clients also support browsing to the original profile file.
 
 Unlock the chosen file with its original store passphrase. A prepared or authenticated setup journal opens **Continue sign-in**. The server/username binding is read-only. A prepared draft asks for the account password; a cached valid session offers **Finish signing in** without asking again. Expiration explains that the account password is needed with the same device keys. A wrong store passphrase fails closed. Back preserves the encrypted file.
 

@@ -281,3 +281,50 @@ fn separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost() {
     assert!(read(key, None).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn label_survives_reopen_in_vault_and_stale_import_cannot_replace_user_edit() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("profile.db");
+    let open = || {
+        NativeClient::open(
+            path.to_str().unwrap().into(),
+            "fixture-label-store-pass".into(),
+        )
+        .unwrap()
+    };
+    let run = |client: &NativeClient, request: Value| -> Value {
+        serde_json::from_str(&client.execute(request.to_string()).unwrap()).unwrap()
+    };
+    let client = open();
+    run(&client, json!({"op":"init","identity":"fixture-device"}));
+    assert_eq!(run(&client, json!({"op":"profile_label"}))["label"], "");
+    run(
+        &client,
+        json!({"op":"profile_label_import","label":"legacy-private-label"}),
+    );
+    drop(client);
+    let client = open();
+    assert_eq!(
+        run(&client, json!({"op":"profile_label"}))["label"],
+        "legacy-private-label"
+    );
+    run(&client, json!({"op":"profile_label_set","label":""}));
+    run(
+        &client,
+        json!({"op":"profile_label_import","label":"legacy-private-label"}),
+    );
+    assert_eq!(run(&client, json!({"op":"profile_label"}))["label"], "");
+    assert!(client
+        .execute(json!({"op":"profile_label_set","label":"x".repeat(385)}).to_string())
+        .is_err());
+    for file in std::fs::read_dir(&dir).unwrap() {
+        let data = std::fs::read(file.unwrap().path()).unwrap();
+        assert!(!data
+            .windows(b"legacy-private-label".len())
+            .any(|s| s == b"legacy-private-label"));
+    }
+    drop(client);
+    std::fs::remove_dir_all(dir).unwrap();
+}
