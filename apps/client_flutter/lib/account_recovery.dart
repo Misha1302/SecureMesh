@@ -1,3 +1,5 @@
+import 'account_username.dart';
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -69,8 +71,8 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
     super.dispose();
   }
 
-  String get normalizedUsername =>
-      username.text.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+  String? get normalizedUsername =>
+      accountUsername(username.text, allowAt: true);
 
   Future<void> begin({required bool sendEmail}) async {
     if (busy) return;
@@ -316,8 +318,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
           enabled: !busy,
           autocorrect: false,
           decoration: label(tr('Имя аккаунта', 'Account username')),
-          validator: (_) =>
-              RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(normalizedUsername)
+          validator: (_) => normalizedUsername != null
               ? null
               : tr(
                   'Используйте строчные a–z, цифры и знак подчёркивания.',

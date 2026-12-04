@@ -1,3 +1,4 @@
+import 'account_username.dart';
 import 'chat_folders.dart';
 import 'display_name.dart';
 import 'identity_comparison.dart';
@@ -606,11 +607,8 @@ class _AccountHubState extends State<AccountHub> {
   }
 
   Future<void> invite() async {
-    final name = username.text
-        .trim()
-        .replaceFirst(RegExp(r'^@'), '')
-        .toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(name)) {
+    final name = accountUsername(username.text, allowAt: true);
+    if (name == null) {
       setState(
         () => actionError = tr(
           'Имя: 3–32 латинские буквы, цифры или _.',

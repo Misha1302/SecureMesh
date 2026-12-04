@@ -324,8 +324,9 @@ export function createMessenger(ctx) {
   }
 
   async function invite(input) {
-    const username = input.trim().replace(/^@/, "").toLowerCase();
-    requireValue(usernamePattern.test(username), "username", "Use 3–32 lowercase letters, numbers or underscores");
+    const handle = input.replace(/^ +| +$/g, "").replace(/^@/, "");
+    requireValue(handle.length >= 3 && handle.length <= 32 && !/[^A-Za-z0-9_]/.test(handle), "username", "Use 3–32 lowercase letters, numbers or underscores");
+    const username = handle.toLowerCase();
     let row;
     await ctx.update((draft) => {
       const data = transport(draft);

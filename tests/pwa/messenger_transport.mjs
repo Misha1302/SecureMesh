@@ -181,7 +181,11 @@ const alice = client("alice");
 const bob = client("bobby");
 const a = createMessenger(alice.ctx);
 const b = createMessenger(bob.ctx);
-await a.invite("@Bobby");
+for (const name of ["Kate", "bоbby", "bo\u202ebby", "bo\u200bbby", "bobby\n"]) {
+  await assert.rejects(a.invite(name), { code: "username" });
+}
+assert.equal(invitations.size, 0);
+await a.invite(" @Bobby ");
 const incoming = (await b.refresh()).requests[0];
 await assert.rejects(b.accept(incoming, "mismatched code"), { code: "verification" });
 await b.accept(incoming, await fingerprint(alice.own.public_key));

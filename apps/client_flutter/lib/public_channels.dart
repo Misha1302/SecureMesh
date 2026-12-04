@@ -1,3 +1,4 @@
+import 'account_username.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'display_name.dart';
@@ -234,8 +235,8 @@ class _PublicChannelsState extends State<PublicChannels> {
   }
 
   Future<void> invite() async {
-    final name = inviteName.text.trim().toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(name)) {
+    final name = accountUsername(inviteName.text);
+    if (name == null) {
       error = tr(
         'Введите точное имя пользователя без @.',
         'Enter the exact username without @.',
@@ -252,8 +253,8 @@ class _PublicChannelsState extends State<PublicChannels> {
   }
 
   Future<void> revoke() async {
-    final name = inviteName.text.trim().toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(name)) {
+    final name = accountUsername(inviteName.text);
+    if (name == null) {
       error = tr(
         'Введите точное имя пользователя без @.',
         'Enter the exact username without @.',
