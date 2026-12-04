@@ -401,7 +401,7 @@ pub(super) fn validate_change(
     after: &Members,
     packet: &Value,
     journal: bool,
-) -> Result<Option<String>> {
+) -> Result<(Option<String>, bool)> {
     let gid = s(packet, "group")?;
     let committer = s(packet, "sender")?;
     let transition = &packet["rosterTransition"];
@@ -416,7 +416,7 @@ pub(super) fn validate_change(
             !restricted_add && recovery.is_none(),
             "expected authorized membership change"
         );
-        return Ok(None);
+        return Ok((None, false));
     }
     let slot = format!("roster-approval:{gid}");
     let grant: Value = match &recovery {
@@ -513,7 +513,10 @@ pub(super) fn validate_change(
     if recovery.is_none() {
         db.execute("DELETE FROM app_meta WHERE key=?", [slot])?;
     }
-    Ok((grant["action"] == "add").then(|| target.to_owned()))
+    Ok((
+        (grant["action"] == "add").then(|| target.to_owned()),
+        recovery.is_some() && grant["action"] == "remove",
+    ))
 }
 
 pub(super) fn require_journal_removal(db: &Connection, gid: &str) -> Result<()> {
@@ -1174,6 +1177,13 @@ pub(super) fn reconcile_journal_echo(
             status == "saved" && ack_seq == Some(seq),
             "unexpected roster status"
         );
+    }
+    if transition["recovery"] == true && transition["action"] == "remove" {
+        let old = transition["epoch"].as_u64().context("missing epoch")?;
+        let current = load_group(p, s(req, "group")?)?.epoch().as_u64();
+        if old.checked_add(1) == Some(current) {
+            queued_epoch::record_recovery_remove(db, s(req, "group")?, old, current)?;
+        }
     }
     Ok(())
 }

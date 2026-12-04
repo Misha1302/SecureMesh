@@ -187,6 +187,21 @@ Future<void> main(List<String> args) async {
         (roster) =>
             roster['epoch'] == epoch && (roster['members'] as List).length == 2,
       )) {
+        if (fixture['awaitDelivery'] case final String id) {
+          final timelines = await Future.wait(
+            commands.map((crypto) => crypto('timeline', {'group': group})),
+          );
+          if (!timelines.every(
+            (timeline) => (timeline['messages'] as List).any(
+              (row) =>
+                  row['id'] == id &&
+                  row['status'] != 'held' &&
+                  row['status'] != 'queued',
+            ),
+          )) {
+            continue;
+          }
+        }
         stdout.writeln(
           jsonEncode({
             'recoveryPosts': recoveryPosts,

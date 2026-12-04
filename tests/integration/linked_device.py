@@ -336,13 +336,19 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     assert sum(row['clientMessageId']==reserved['id'] for row in sync(at))==1
                     result=run_recovery(denyRecoveryPost=True)
                     assert result['recoveryPosts']==[reserved['id']]
+                elif revoke_pending in ('contention','detached-notice'):
+                    selected=held if revoke_pending=='contention' else pending_text
+                    result=run_recovery(awaitDelivery=selected['id'])
+                    delivered=[m for m in sync(bt) if m['clientMessageId']==selected['id']]
+                    assert len(delivered)==1 and delivered[0]['mlsEpoch']==target_epoch
+                    c.call('process',reject=True,group=group,ciphertext=delivered[0]['ciphertext'])
                 else:
                     result=run_recovery()
                 assert result['forgedRejected']>0,result
                 if revoke_pending=='contention':
                     assert result['conflicts']==1 and len(set(result['recoveryPosts']))==2,result
                     row=next(row for row in a.call('timeline',group=group)['messages'] if row['id']==held['id'])
-                    assert row['status']=='held' and row['text']=='held during recovery'
+                    assert row['status'] not in ('held','queued') and row['text']=='held during recovery'
                 elif controls:
                     assert result['conflicts']==0 and len(set(result['recoveryPosts']))==1,result
                     assert result['controlLookups']==(0 if revoke_pending=='controls-accepted' else len(ctrl_candidates)),result

@@ -955,6 +955,7 @@ fn execute_with_journal(
                         roster::check_change_members(db, &g, None)?;
                     }
                     let mut unchanged_members = false;
+                    let mut recovery_remove = false;
                     let mut admitted_device = None;
                     if let Some(before) = before {
                         // A device removed from the group must not be able to veto its own removal.
@@ -962,7 +963,7 @@ fn execute_with_journal(
                         if g.is_active() {
                             let after = roster::members(&g)?;
                             unchanged_members = before == after;
-                            admitted_device = roster::validate_change(
+                            (admitted_device, recovery_remove) = roster::validate_change(
                                 db, p, old_epoch, &before, &after, req, journal,
                             )?;
                         }
@@ -972,7 +973,7 @@ fn execute_with_journal(
                         "competing Commit must preserve membership"
                     );
                     Ok(
-                        json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members,"admittedDevice":admitted_device}),
+                        json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members,"recoveryRemove":recovery_remove,"admittedDevice":admitted_device}),
                     )
                 }
                 _ => bail!("unsupported event"),
@@ -1094,6 +1095,14 @@ fn execute_with_journal(
                         // Contiguous sync has reconciled every own write accepted
                         // before this change. Preserve remaining texts locally.
                         roster::hold_authored(db, gid)?;
+                        if event["recoveryRemove"] == true {
+                            queued_epoch::record_recovery_remove(
+                                db,
+                                gid,
+                                group.epoch().as_u64(),
+                                event["epoch"].as_u64().context("missing recovery epoch")?,
+                            )?;
+                        }
                     }
                 } else {
                     ensure!(s(&event, "id")? == s(req, "id")?, "message id mismatch");

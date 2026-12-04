@@ -26,6 +26,22 @@ pub(super) fn record_update(db: &Connection, gid: &str, old: u64, new: u64) -> R
     )
 }
 
+// A contiguous verified Remove narrows the audience. Crossing an Add or a
+// manual membership change breaks this interval. A durable HTTP ACK alone
+// cannot establish which earlier outgoing messages already have journal echoes.
+pub(super) fn record_recovery_remove(db: &Connection, gid: &str, old: u64, new: u64) -> Result<()> {
+    record_update(db, gid, old, new)?;
+    let (start, _) = span(db, gid)?.context("missing recovery interval")?;
+    db.execute(
+        "UPDATE outgoing SET status='queued' WHERE group_id=?1 AND status='held' AND seq IS NULL
+         AND json_extract(envelope,'$.epoch') BETWEEN ?2 AND ?3
+         AND json_extract(envelope,'$.kind')=1 AND EXISTS (
+             SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)",
+        params![gid, i64::try_from(start)?, i64::try_from(old)?],
+    )?;
+    Ok(())
+}
+
 pub(super) fn refresh(
     db: &Connection,
     p: &Provider,
