@@ -100,7 +100,8 @@ impl Session {
     pub(super) fn exchange(&mut self, db: &Connection, req: &Value) -> Result<Value> {
         let identity = meta(db, "identity")?;
         let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
-        if profile["deviceId"].as_str() != Some(identity.as_str())
+        if !supports_local_profile(&profile)
+            || profile["deviceId"].as_str() != Some(identity.as_str())
             || profile["trustState"] != "DEVICE_TRUSTED"
             || !profile
                 .get("requiresEnrollment")

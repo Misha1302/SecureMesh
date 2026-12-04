@@ -145,6 +145,15 @@ impl<'a> OpenMlsProvider for Provider<'a> {
     }
 }
 
+// Profiles created before mode selection use Standard. A present unknown,
+// null or stronger mode requires a reader qualified for that profile.
+fn supports_local_profile(profile: &Value) -> bool {
+    profile.is_object()
+        && profile
+            .get("securityProfile")
+            .is_none_or(|mode| mode == "standard")
+}
+
 fn s<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
     v[key].as_str().ok_or_else(|| anyhow!("missing field"))
 }

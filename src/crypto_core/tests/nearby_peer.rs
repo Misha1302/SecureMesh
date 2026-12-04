@@ -102,6 +102,9 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     for (client, field, value, responder) in [
         (&bob, "trustState", json!("DEVICE_PENDING_TRUST"), true),
         (&alice, "trustState", json!("DEVICE_REVOKED"), false),
+        (&bob, "securityProfile", json!("high"), true),
+        (&alice, "securityProfile", json!("maximum"), false),
+        (&bob, "securityProfile", Value::Null, true),
         (&bob, "requiresEnrollment", json!(true), true),
         (&alice, "requiresEnrollment", json!(true), false),
     ] {
