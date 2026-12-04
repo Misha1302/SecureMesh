@@ -116,7 +116,7 @@ pub(super) fn issue(
     Ok(B64.encode(wire))
 }
 
-pub(super) fn accept(db: &Connection, p: &Provider, req: &Value, identity: &str) -> Result<Value> {
+pub(super) fn accept(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let gid = s(req, "group")?;
     let encoded = s(req, "deviceReceipt")?;
     let max = FIXED_HEADER_BYTES + MAX_ID_BYTES + SIGNATURE_BYTES;
@@ -138,17 +138,8 @@ pub(super) fn accept(db: &Connection, p: &Provider, req: &Value, identity: &str)
         ensure!(expected == id, "receipt message mismatch");
     }
 
-    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
-    ensure!(
-        supports_local_profile(&profile)
-            && profile["deviceId"] == identity
-            && profile["trustState"] == "DEVICE_TRUSTED"
-            && profile
-                .get("requiresEnrollment")
-                .is_none_or(|value| value == false),
-        "trusted enrolled device required"
-    );
-    let binding = Binding::load(db, p, gid, identity, epoch)?;
+    let (identity, profile) = trusted_handoff_owner(db)?;
+    let binding = Binding::load(db, p, gid, &identity, epoch)?;
     let chat = &profile["verifiedChats"][gid];
     ensure!(
         chat["device"] == binding.peer
@@ -173,7 +164,7 @@ pub(super) fn accept(db: &Connection, p: &Provider, req: &Value, identity: &str)
         "outgoing receipt binding changed"
     );
     let ciphertext = suite_policy::CIPHERTEXT.decode(&envelope)?;
-    let payload = binding.payload(p, identity, false, header, &ciphertext)?;
+    let payload = binding.payload(p, &identity, false, header, &ciphertext)?;
     p.crypto().verify_signature(
         SignatureScheme::ED25519,
         &payload,

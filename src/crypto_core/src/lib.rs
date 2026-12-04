@@ -1119,7 +1119,7 @@ fn execute_with_journal(
             }
             Ok(result)
         }
-        "direct_receipt_verify" => direct_receipts::accept(db, p, req, &identity),
+        "direct_receipt_verify" => direct_receipts::accept(db, p, req),
         "device_receipt_verify" => {
             let seq = delivery_receipts::accept(
                 db,

@@ -237,8 +237,6 @@ fn message_block(db: &Connection, group: &str) -> Result<Option<MessageBlock>> {
     Ok(saved.map(|raw| serde_json::from_str(&raw)).transpose()?)
 }
 
-// Called only for a received authenticated conversation-list response. An old
-// server or malformed row supplies no replacement for the last known state.
 pub(super) fn direct_text_allowed(
     db: &Connection,
     gid: &str,
@@ -251,15 +249,16 @@ pub(super) fn direct_text_allowed(
         }))
 }
 
+// Called only for a received authenticated conversation-list response. An old
+// server or malformed row supplies no replacement for the last known state.
 pub(super) fn observe_message_blocks(db: &Connection, req: &Value) -> Result<Value> {
-    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
     let rows = req["conversations"]
         .as_array()
         .context("missing conversations")?;
     ensure!(rows.len() <= 100, "too many conversations");
-    if profile["trustState"] != "DEVICE_TRUSTED" {
+    let Ok((_, profile)) = trusted_handoff_owner(db) else {
         return Ok(json!({}));
-    }
+    };
     for row in rows {
         let (Some(group), Some(peer_device), Some(peer_key), Some(revision), Some(mut blocked)) = (
             row["id"].as_str(),
@@ -326,18 +325,13 @@ impl Session {
     }
 
     pub(super) fn exchange(&mut self, db: &Connection, req: &Value) -> Result<Value> {
-        let identity = meta(db, "identity")?;
-        let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
-        if !supports_local_profile(&profile)
-            || profile["deviceId"].as_str() != Some(identity.as_str())
-            || profile["trustState"] != "DEVICE_TRUSTED"
-            || !profile
-                .get("requiresEnrollment")
-                .is_none_or(|value| value == false)
-        {
+        // A provisioned vault requires witnessed current membership. The
+        // Nearby transcript has no directory proof, including diagnostic mode.
+        if directory_provisioned(db)? {
             self.cancel();
-            bail!("trusted enrolled device required");
+            bail!("directory proof required for nearby");
         }
+        let (identity, profile) = trusted_handoff_owner(db).inspect_err(|_| self.cancel())?;
         let provider = Provider {
             crypto: RustCrypto::default(),
             storage: SqliteStorageProvider::new(db),
@@ -393,7 +387,7 @@ impl Session {
                 self.cancel();
                 bail!("conversation policy changed");
             }
-            if !state.is_some_and(|state| !state.blocked) || directory_provisioned(db)? {
+            if !state.is_some_and(|state| !state.blocked) {
                 self.cancel();
                 bail!("direct text unavailable");
             }

@@ -8,6 +8,7 @@ fn cmd(client: &NativeClient, request: Value) -> Value {
     serde_json::from_str(&client.execute(request.to_string()).unwrap()).unwrap()
 }
 
+#[track_caller]
 fn rejected(client: &NativeClient, request: &Value) {
     assert!(client.execute(request.to_string()).is_err());
 }
@@ -24,6 +25,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         .unwrap()
     };
     let alice = open("alice");
+    let alice_other = open("alice");
     let bob = open("bob");
     let a = cmd(&alice, json!({"op":"init","identity":"alice"}));
     let b = cmd(&bob, json!({"op":"init","identity":"bob"}));
@@ -33,7 +35,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
             json!({"op":"pin","identity":remote["identity"],"public_key":remote["public_key"],"confirmed":true}),
         );
     }
-    for gid in ["first", "second"] {
+    for gid in ["first", "second", "third"] {
         cmd(&alice, json!({"op":"create","group":gid}));
         rejected(&alice, &json!({"op":"nearby_hello","group":gid}));
         let kp = cmd(&bob, json!({"op":"keypackage"}));
@@ -51,7 +53,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         let hello = json!({"op":"nearby_hello","group":"first"});
         rejected(client, &hello);
         let contact = json!({"device":remote["identity"],"key":remote["public_key"]});
-        let mut profile = json!({"deviceId":local["identity"],"trustState":"DEVICE_TRUSTED","verifiedChats":{"first":contact,"second":contact}});
+        let mut profile = json!({"deviceId":local["identity"],"trustState":"DEVICE_TRUSTED","verifiedChats":{"first":contact,"second":contact,"third":contact}});
         profile["verifiedChats"]["first"]["key"] = local["public_key"].clone();
         cmd(client, json!({"op":"profile_put","profile":profile}));
         rejected(client, &hello);
@@ -182,6 +184,24 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     };
     let interrupted = exchange(&id);
     observe(&alice, snapshot(&b, 1, true));
+    let trusted_profile = cmd(&alice, json!({"op":"profile"}));
+    let mut enrolling = trusted_profile.clone();
+    enrolling["requiresEnrollment"] = json!(true);
+    cmd(
+        &alice_other,
+        json!({"op":"profile_put","profile":enrolling}),
+    );
+    observe(&alice, snapshot(&b, 2, false));
+    cmd(
+        &alice_other,
+        json!({"op":"profile_put","profile":trusted_profile}),
+    );
+    rejected(&alice, &prepare(&id));
+    enrolling["enrollmentVerified"] = json!(true);
+    cmd(
+        &alice_other,
+        json!({"op":"profile_put","profile":enrolling}),
+    );
     observe(&alice, snapshot(&b, 0, false)); // An older concurrent response arrives last.
     observe(&alice, legacy_row);
     observe(&alice, row(&b, json!({"revision":2,"blocked":"false"})));
@@ -254,6 +274,18 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     assert_eq!(incoming["received"], true);
     let receipt = &incoming["deviceReceipt"];
     let receipt_req = json!({"op":"direct_receipt_verify","group":"first","deviceReceipt":receipt});
+    let enrolled_profile = cmd(&alice, json!({"op":"profile"}));
+    let mut unverified_profile = enrolled_profile.clone();
+    unverified_profile["enrollmentVerified"] = json!(false);
+    cmd(
+        &alice_other,
+        json!({"op":"profile_put","profile":unverified_profile}),
+    );
+    rejected(&alice, &receipt_req);
+    cmd(
+        &alice_other,
+        json!({"op":"profile_put","profile":enrolled_profile}),
+    );
     let receipt_command =
         |value| json!({"op":"direct_receipt_verify","group":"first","deviceReceipt":value});
     let mut forged = STANDARD.decode(receipt.as_str().unwrap()).unwrap();
@@ -616,6 +648,34 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     for client in [&alice, &bob] {
         assert_eq!(cmd(client, json!({"op":"outbox"}))["messages"], json!([]));
     }
-    drop((alice, bob));
+    // Provision after both peers established a valid diagnostic exchange.
+    // Nearby must fail closed even when MLS, pins and the profile still agree.
+    let hello = cmd(&bob, json!({"op":"nearby_hello","group":"third"}));
+    let proof = request("third", &hello);
+    let response = cmd(
+        &bob,
+        json!({"op":"nearby_respond","group":"third","request":proof["request"]}),
+    );
+    // The test only installs the same durable provisioning marker consumed
+    // by the native exclusion. The directory suite covers witness acceptance.
+    let checkpoint = rusqlite::Connection::open(dir.join("alice")).unwrap();
+    checkpoint
+        .pragma_update(None, "key", "nearby-disposable-passphrase")
+        .unwrap();
+    checkpoint
+        .execute("CREATE TABLE kt_checkpoint(slot INTEGER PRIMARY KEY)", [])
+        .unwrap();
+    rejected(
+        &alice,
+        &json!({"op":"nearby_verify","group":"third","response":response["response"]}),
+    );
+    rejected(&alice, &json!({"op":"nearby_hello","group":"third"}));
+    rejected(
+        &alice,
+        &json!({"op":"nearby_request","group":"third","hello":hello["hello"]}),
+    );
+    cmd(&alice, json!({"op":"nearby_cancel"}));
+
+    drop((alice, alice_other, bob, checkpoint));
     fs::remove_dir_all(dir).unwrap();
 }
