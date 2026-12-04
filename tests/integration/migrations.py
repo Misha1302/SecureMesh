@@ -86,6 +86,7 @@ def main():
                 '202612020002_AccountPasskeys',
                 '202612020003_AccountNotices',
                 '202612020004_PasskeyBootstrap',
+                '202612040001_DeviceReceipt',
             ]
             assert result.strip().splitlines() == expected
             # A missing table in this disposable database must produce a bounded diagnostic.
