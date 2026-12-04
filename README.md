@@ -39,6 +39,8 @@ make build-linux                 # GTK toolchain in project-only container
 make client
 ```
 
+To build a standalone Linux bundle with the native crypto library, run `scripts/build-linux.sh --release` after installing the pinned Flutter and Rust toolchains. The executable is `apps/client_flutter/build/linux/x64/release/bundle/securemesh_client`. Keep the entire `bundle` directory together. Linked worktrees can use a shared Flutter installation via `.local/flutter` or `FLUTTER_ROOT` and a shared `PUB_CACHE`.
+
 Choose “Создать аккаунт или войти”, register and retrieve the development verification code from Mailpit at http://127.0.0.1:58028. The local-store passphrase is separate and never sent to the API. New Linux profiles are kept under ignored .local/profiles by make client. Use a second account/device to accept a username request and independently compare public keys before messaging. Approval alone does not import old history: transfer/recovery is still unavailable.
 
 If sign-in is interrupted after the device keys are prepared, use the folder action on the unlock screen and the original store passphrase. Continue the same device instead of creating another one; a saved valid session finishes directly, an expired session asks for the account password. This does not recover a lost store/passphrase or another device's history. See [resume behavior and limits](docs/ONBOARDING_RESUME.md).
