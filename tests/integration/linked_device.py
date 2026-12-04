@@ -81,14 +81,21 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None):
     request('/v1/sync?conversationId='+group,token=ct,expected=401)
     if on_revoked:
         on_revoked(group)
+    offline=a.call('queue',group=group,id=str(uuid.uuid4()),text='saved during revocation')
     remove=dict(group=group,device=c.identity,epoch=2,action='remove')
     for client in (a,b):
         client.call('roster_approve',**remove,approver=a.identity,confirmed=True)
     t=a.call('roster_stage',**remove,id=str(uuid.uuid4()))
+    assert a.call('roster_pending',group=group)['transition']==t
+    assert a.call('outbox',dispatch=True)['messages']==[]
     ack=post(endpoint,t,at)
+    assert post(endpoint,t,at)['alreadySaved']
     a.call('roster_saved',group=group,id=t['id'],**ack)
     for client,token in ((a,at),(b,bt)):
         ingest(client,sync(token)[-1])
+    held=next(m for m in a.call('timeline',group=group)['messages'] if m['id']==offline['id'])
+    assert held['status']=='held' and held['text']=='saved during revocation'
+    assert all(row['clientMessageId']!=offline['id'] for row in sync(bt))
     last=a.call('queue',group=group,id=str(uuid.uuid4()),text='after removal')
     send(last)
     assert ingest(b,sync(bt)[-1])['event']['text']=='after removal'

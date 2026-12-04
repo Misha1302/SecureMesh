@@ -105,6 +105,15 @@ pub(super) fn validate_change(
     Ok(())
 }
 
+pub(super) fn hold_authored(db: &Connection, gid: &str) -> Result<()> {
+    db.execute(
+        "UPDATE outgoing SET status='held' WHERE group_id=?1 AND status='queued'
+         AND EXISTS (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)",
+        [gid],
+    )?;
+    Ok(())
+}
+
 pub(super) fn reserved(db: &Connection, gid: &str) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM roster_transitions WHERE group_id=? AND status='pending')",
@@ -166,10 +175,14 @@ pub(super) fn stage(
         group.is_active() && group.epoch().as_u64() == epoch && group.pending_commit().is_none(),
         "MLS epoch unavailable"
     );
-    // Older queued ciphertext must receive its durable ACK before an epoch barrier.
+    // Revocation can prevent the server from accepting old-epoch traffic.
+    // Locally authored messages can wait for Remove. Other operations still
+    // require reconciliation, and Add must never broaden a queued audience.
     let busy: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM outgoing WHERE group_id=?1 AND (status='queued' OR id=?2))",
-        params![gid, id],
+        "SELECT EXISTS(SELECT 1 FROM outgoing WHERE group_id=?1 AND (id=?2 OR
+           (status='queued' AND (?3<>'remove' OR NOT EXISTS
+              (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)))))",
+        params![gid, id, action],
         |r| r.get(0),
     )?;
     ensure!(
@@ -282,6 +295,9 @@ pub(super) fn resolve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
     );
     group.merge_pending_commit(p)?;
     check_group(db, &group)?;
+    if transition["action"] == "remove" {
+        hold_authored(db, gid)?;
+    }
     db.execute(
         "UPDATE roster_transitions SET status='saved',seq=? WHERE group_id=? AND id=?",
         params![seq, gid, id],

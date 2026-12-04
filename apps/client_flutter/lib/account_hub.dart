@@ -1081,10 +1081,25 @@ class _AccountHubState extends State<AccountHub> {
         ...Map<String, dynamic>.from(package),
       });
     }
-    final ack = await widget.api(
-      '/v1/roster/transitions',
-      data: Map<String, dynamic>.from(transition),
-    ) as Map;
+    final Map ack;
+    try {
+      ack = await widget.api(
+        '/v1/roster/transitions',
+        data: Map<String, dynamic>.from(transition),
+      ) as Map;
+    } on ApiFailure catch (failure) {
+      // The server checks its durable idempotency record before the position.
+      // An ambiguous network failure must retain the exact staged transition.
+      if (failure.status == 409 && failure.code == 'ROSTER_POSITION_CONFLICT') {
+        await widget.crypto('roster_rejected', {
+          'group': group,
+          'id': transition['id'],
+          'digest': transition['digest'],
+          'epoch_conflict_confirmed': true,
+        });
+      }
+      rethrow;
+    }
     await widget.crypto('roster_saved', {
       'group': group,
       'id': transition['id'],

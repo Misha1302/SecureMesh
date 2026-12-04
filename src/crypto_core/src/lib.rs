@@ -84,7 +84,8 @@ use suite_policy::SUITE;
 const OUTBOX_DISPATCH_QUERY: &str = "SELECT o.rowid,o.group_id,o.id,o.envelope,c.id IS NOT NULL
     FROM outgoing o LEFT JOIN call_signal_ids c
       ON c.g=o.group_id AND c.id=o.id AND c.outbound=1
-    WHERE o.status='queued' AND (c.id IS NULL OR (c.until>unixepoch() AND EXISTS(
+    WHERE o.status='queued' AND NOT EXISTS (SELECT 1 FROM roster_transitions t
+      WHERE t.group_id=o.group_id AND t.status='pending') AND (c.id IS NULL OR (c.until>unixepoch() AND EXISTS(
       SELECT 1 FROM call_sessions s WHERE s.g=c.g AND s.call=c.call AND s.until>unixepoch())
       AND NOT EXISTS(SELECT 1 FROM outgoing earlier JOIN call_signal_ids prior
         ON prior.g=earlier.group_id AND prior.id=earlier.id
@@ -848,9 +849,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     } else {
                         // Contiguous sync has reconciled every own write accepted
                         // before this change. Preserve remaining texts locally.
-                        db.execute("UPDATE outgoing SET status='held' WHERE group_id=?1 AND status='queued'
-                            AND EXISTS (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)",
-                            [gid])?;
+                        roster::hold_authored(db, gid)?;
                     }
                 } else {
                     ensure!(s(&event, "id")? == s(req, "id")?, "message id mismatch");
@@ -890,7 +889,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             let group_id = s(req, "group")?;
             let group = load_group(p, group_id)?;
             ensure!(
-                group.is_active() && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
+                group.is_active()
+                    && !roster::reserved(db, group_id)?
+                    && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
                 "outdated send attempt"
             );
             check_group(db, &group)?;
@@ -910,7 +911,8 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         }
         "outbox_pending" => {
             let pending: bool = db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM outgoing WHERE status='queued')",
+                "SELECT EXISTS(SELECT 1 FROM outgoing o WHERE status='queued' AND NOT EXISTS (
+                    SELECT 1 FROM roster_transitions t WHERE t.group_id=o.group_id AND t.status='pending'))",
                 [],
                 |row| row.get(0),
             )?;
