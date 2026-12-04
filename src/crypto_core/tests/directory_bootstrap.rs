@@ -900,9 +900,35 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
         &json!({"op":"queue","group":group,
         "id":Uuid::new_v4().to_string(),"text":"keep local while quarantined"}),
     );
+    let media_id = Uuid::new_v4().to_string();
+    let staged_media_id = Uuid::new_v4().to_string();
+    let plaintext = b"synthetic attachment known only to local authenticated history";
+    let prepare_media = |id: &str| {
+        json!({"op":"attachment_prepare","group":group,"id":id,
+        "name":"private.bin","media":"file","data":B64.encode(plaintext)})
+    };
+    let read_blob = |id: &str| json!({"op":"attachment_ciphertext","group":group,"id":id});
+    let queue_media = |id: &str| json!({"op":"attachment_queue","group":group,"id":id});
+    let descriptor = call(&observer, &prepare_media(&media_id));
+    let staged_descriptor = call(&observer, &prepare_media(&staged_media_id));
+    assert_ne!(descriptor["blobId"], staged_descriptor["blobId"]);
+    assert_eq!(
+        descriptor.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["blobId", "ciphertextBytes", "id"]
+    );
+    let cached_blob = call(&observer, &read_blob(&media_id));
+    let staged_blob = call(&observer, &read_blob(&staged_media_id));
+    let raw = B64
+        .decode(cached_blob["ciphertext"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(raw.len(), plaintext.len() + 16);
+    assert!(!raw.windows(plaintext.len()).any(|part| part == plaintext));
+    assert_ne!(cached_blob, staged_blob);
+    let media_envelope = call(&observer, &queue_media(&media_id));
     let policy = call(&observer, &json!({"op":"dispatch_policy"}));
     let token = policy["handle"].as_str().unwrap();
     with_standard_dispatch(token, &queued, || Ok(())).unwrap();
+    with_standard_dispatch(token, &media_envelope, || Ok(())).unwrap();
 
     let mut history = call(
         &owner,
@@ -954,6 +980,24 @@ fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
         );
     };
     blocked(token);
+    assert!(
+        with_standard_dispatch(token, &media_envelope, || -> anyhow::Result<()> {
+            panic!("private attachment descriptor reached enqueue");
+        })
+        .is_err()
+    );
+    assert!(observer
+        .execute(read_blob(&staged_media_id).to_string())
+        .is_err());
+    assert!(observer
+        .execute(queue_media(&staged_media_id).to_string())
+        .is_err());
+    let opened = call(
+        &observer,
+        &json!({"op":"attachment_open","group":group,"id":media_id,
+        "ciphertext":cached_blob["ciphertext"]}),
+    );
+    assert_eq!(opened["data"], B64.encode(plaintext));
     drop(observer);
     observer = open("observer");
     call(&observer, &authorize(&recovery));
