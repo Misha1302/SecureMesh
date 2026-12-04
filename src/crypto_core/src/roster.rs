@@ -85,37 +85,48 @@ fn matches_recovery_envelope(grant: &Value, packet: &Value) -> bool {
             == &packet["ciphertext"]
 }
 
-// Only the ordered ingest transaction may supersede a local reservation.
-// The caller still verifies the actual MLS membership change before commit.
+// A verified MLS Commit can supersede an exact losing recovery position.
+// The caller rolls back this change unless merge and roster validation succeed.
 pub(super) fn release_reservation_for_recovery(
     db: &Connection,
     p: &Provider,
     group: &mut MlsGroup,
     packet: &Value,
     journal: bool,
-) -> Result<()> {
+) -> Result<bool> {
     let gid = s(packet, "group")?;
-    if !reserved(db, gid)? {
-        return Ok(());
-    }
+    let pending: Option<String> = db
+        .query_row(
+            "SELECT transition FROM roster_transitions WHERE group_id=? AND status='pending'",
+            [gid],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(pending) = pending else {
+        return Ok(false);
+    };
+    let pending: Value = serde_json::from_str(&pending)?;
     let id = s(packet, "id")?;
+    let incoming_recovery =
+        recovery_grant(db, gid, id)?.is_some_and(|grant| matches_recovery_envelope(&grant, packet));
+    let competing_update = pending["recovery"] == true
+        && pending["seq"] == packet["seq"]
+        && pending["epoch"] == packet["epoch"]
+        && packet["rosterTransition"].is_null();
     ensure!(
-        journal
-            && recovery_grant(db, gid, id)?
-                .is_some_and(|grant| matches_recovery_envelope(&grant, packet))
-            && group.is_active(),
+        journal && (incoming_recovery || competing_update) && group.is_active(),
         "resolve outstanding roster transition"
     );
     group.clear_pending_commit(p.storage())?;
     ensure!(
         db.execute(
             "UPDATE roster_transitions SET status='rejected'
-             WHERE group_id=? AND id<>? AND status='pending'",
-            params![gid, id],
+             WHERE group_id=? AND id=? AND status='pending'",
+            params![gid, s(&pending, "id")?],
         )? == 1,
         "conflicting roster reservation changed"
     );
-    Ok(())
+    Ok(competing_update && !incoming_recovery)
 }
 
 // The local removal picker and durable ACK reconciliation consume existing state.
@@ -713,14 +724,23 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         return Ok(json!({"approved":true}));
     }
     let group = load_group(p, gid)?;
-    let epoch = group.epoch().as_u64();
+    let epoch = t["epoch"].as_u64().context("missing recovery epoch")?;
     ensure!(
         t["recovery"] == true
             && t["action"] == "remove"
             && target != approver
             && group.is_active()
-            && t["epoch"].as_u64() == Some(epoch),
+            && epoch >= group.epoch().as_u64(),
         "invalid recovery scope"
+    );
+    let cursor: i64 = db.query_row(
+        "SELECT coalesce((SELECT seq FROM local_cursors WHERE group_id=?),0)",
+        [gid],
+        |row| row.get(0),
+    )?;
+    ensure!(
+        t["seq"].as_i64().is_some_and(|seq| seq > cursor),
+        "recovery position already passed"
     );
     let members = members(&group)?;
     let key = members.get(target).context("recovery target missing")?;
@@ -749,13 +769,18 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         signer_key,
         &bytes(t, "signature")?,
     )?;
-    let grant = json!({"epoch":epoch,"approver":approver,"device":target,"key":B64.encode(key),
-        "action":"remove","recoveryId":t["id"],"recoverySeq":t["seq"],"signedTransition":signed});
-    set_meta(db, &recovery_slot(gid, id), &grant.to_string())?;
     db.execute(
         "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING",
         params![quarantine_slot(gid, target), B64.encode(key)],
     )?;
+    // A verified future control withdraws local release authorization only.
+    // Reauthorize against the actual epoch's roster when journal sync catches up.
+    if epoch != group.epoch().as_u64() {
+        return Ok(json!({"approved":false,"quarantined":true}));
+    }
+    let grant = json!({"epoch":epoch,"approver":approver,"device":target,"key":B64.encode(key),
+        "action":"remove","recoveryId":t["id"],"recoverySeq":t["seq"],"signedTransition":signed});
+    set_meta(db, &recovery_slot(gid, id), &grant.to_string())?;
     Ok(json!({"approved":true}))
 }
 

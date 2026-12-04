@@ -938,7 +938,8 @@ fn execute_with_journal(
                         req["kind"].is_null() || req["kind"].as_i64() == Some(3),
                         "wrong envelope kind"
                     );
-                    roster::release_reservation_for_recovery(db, p, &mut g, req, journal)?;
+                    let competing_update =
+                        roster::release_reservation_for_recovery(db, p, &mut g, req, journal)?;
                     let authenticated_delivery = req["sender"].is_string();
                     let before = authenticated_delivery
                         .then(|| roster::members(&g))
@@ -966,6 +967,10 @@ fn execute_with_journal(
                             )?;
                         }
                     }
+                    ensure!(
+                        !competing_update || unchanged_members,
+                        "competing Commit must preserve membership"
+                    );
                     Ok(
                         json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members,"admittedDevice":admitted_device}),
                     )
