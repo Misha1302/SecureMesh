@@ -85,7 +85,7 @@ chown -R 1654:1654 /fixture
             after = sql(ledger).splitlines()
             assert after == before + ["202612020001_DeviceBoundRefresh","202612020002_AccountPasskeys",
                                      "202612020003_AccountNotices","202612020004_PasskeyBootstrap",
-                                     "202612040001_DeviceReceipt"]
+                                     "202612040001_DeviceReceipt","202612040002_CanonicalUsername"]
             assert sql("SELECT display_name FROM users WHERE username='upgrade_fixture'") == "Upgrade fixture"
         port = int(docker("port",api,"8080/tcp").rsplit(":",1)[1])
         def request(path, headers):

@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Npgsql;
 
 namespace SecureMesh;
@@ -42,10 +41,11 @@ public static class MlsDirectory
         app.MapPost("/v1/chat-requests",async(ChatRequestInput input,HttpContext ctx,NpgsqlDataSource db)=>
         {
             var actor=await Sql.Authenticate(ctx,db);
-            if(input.Id==Guid.Empty || !Regex.IsMatch(input.Username,"^[a-z0-9_]{3,32}$")) throw new ApiError(400,"INVALID_CHAT_REQUEST");
+            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_CHAT_REQUEST");
+            if(input.Id==Guid.Empty) throw new ApiError(400,"INVALID_CHAT_REQUEST");
             await using var c=await db.OpenConnectionAsync();await using var tx=await c.BeginTransactionAsync();
             Guid recipient;
-            await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE username=$1 AND verified",input.Username))
+            await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE username=$1 AND verified",username))
                 recipient=await cmd.ExecuteScalarAsync() is Guid id?id:throw new ApiError(404,"USER_NOT_FOUND");
             if(recipient==actor.UserId) throw new ApiError(400,"SELF_REQUEST_NOT_SUPPORTED");
             // Existing pair quota/block locks must stay in canonical order; validate the session after acquiring them.

@@ -38,8 +38,8 @@ public static class Identity
             if (input.BootstrapOnly && !bootstrapOnly) throw new ApiError(400, "BOOTSTRAP_UNAVAILABLE");
             var secret = Passwords.Input(version, input.Password, input.Credential) ?? throw new ApiError(400, "INVALID_REGISTRATION");
             var display = version == 2 ? DisplayNames.Normalize(input.DisplayName) : "";
-            var username = input.Username.ToLowerInvariant();
-            if (!Regex.IsMatch(username, "^[a-z0-9_]{3,32}$") || input.Email.Length > 254 || (version == 1 && new StringInfo(secret).LengthInTextElements < 16) || (version == 2 && display.Length == 0) || !MailAddress.TryCreate(input.Email, out var mail) || mail.Address != input.Email)
+            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_REGISTRATION");
+            if (input.Email is not { Length: <= 254 } || (version == 1 && new StringInfo(secret).LengthInTextElements < 16) || (version == 2 && display.Length == 0) || !MailAddress.TryCreate(input.Email, out var mail) || mail.Address != input.Email)
                 throw new ApiError(400, "INVALID_REGISTRATION");
             var phc = (bootstrapOnly ? Passwords.BootstrapMarker : Passwords.Marker(version)) + await Passwords.Hash(secret);
             var user = Guid.NewGuid();
@@ -60,9 +60,9 @@ public static class Identity
             app.MapPost($"/v{version}/auth/resend-verification", async (VerificationResend input, NpgsqlDataSource db,
                 VerificationEmailQueue email, CancellationToken cancellationToken) =>
             {
-                var username = input.Username?.ToLowerInvariant();
+                var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_REGISTRATION");
                 var secret = Passwords.Input(version, input.Password, input.Credential);
-                if (username is null || !Regex.IsMatch(username, "^[a-z0-9_]{3,32}$") || secret is null)
+                if (secret is null)
                     throw new ApiError(400, "INVALID_REGISTRATION");
                 string? phc;
                 await using (var lookup = db.CreateCommand("SELECT password_hash FROM users WHERE username=$1"))
@@ -189,29 +189,27 @@ public static class Identity
             int version, CancellationToken cancellationToken)
         {
             var secret = Passwords.Input(version, input.Password, input.Credential);
-            if (secret is null || input.Token is null || input.Username is null ||
-                !Regex.IsMatch(input.Username, "^[a-z0-9_]{3,32}$") ||
+            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_RECOVERY");
+            if (secret is null || input.Token is null ||
                 !Regex.IsMatch(input.Token, "^[a-f0-9]{64}$") ||
                 (version == 1 && new StringInfo(secret).LengthInTextElements < 16))
                 throw new ApiError(400, "INVALID_RECOVERY");
             var tokenHash = Sql.Hash(input.Token);
             Guid user;
-            string username;
             string originalHash;
             await using (var lookup = db.CreateCommand("""
-                SELECT u.id,u.username,u.password_hash FROM users u
+                SELECT u.id,u.password_hash FROM users u
                 JOIN email_tokens t ON t.user_id=u.id
                 WHERE t.hash=$1 AND t.purpose='account_recovery' AND t.expires_at>statement_timestamp()
                   AND u.verified AND u.username=$2
                 """))
             {
                 lookup.Parameters.AddWithValue(tokenHash);
-                lookup.Parameters.AddWithValue(input.Username);
+                lookup.Parameters.AddWithValue(username);
                 await using var row = await lookup.ExecuteReaderAsync(cancellationToken);
                 if (!await row.ReadAsync(cancellationToken)) throw new ApiError(400, "INVALID_RECOVERY");
                 user = row.GetGuid(0);
-                username = row.GetString(1);
-                originalHash = row.GetString(2);
+                originalHash = row.GetString(1);
             }
             if (originalHash.StartsWith("sm2$", StringComparison.Ordinal) != (version == 2))
                 throw new ApiError(400, "INVALID_RECOVERY");
@@ -252,14 +250,15 @@ public static class Identity
         }
         app.MapPost("/v1/auth/challenge", async (Challenge input, NpgsqlDataSource db) =>
         {
-            if (!Regex.IsMatch(input.Username,"^[a-z0-9_]{3,32}$") || input.DeviceId == Guid.Empty) throw new ApiError(400,"INVALID_CHALLENGE");
+            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_CHALLENGE");
+            if (input.DeviceId == Guid.Empty) throw new ApiError(400,"INVALID_CHALLENGE");
             var id=Guid.NewGuid();
-            var payload=Encoding.UTF8.GetBytes($"SecureMesh/device/v1\n{id:D}\n{input.DeviceId:D}\n{input.Username}\n{Sql.Token()}");
+            var payload=Encoding.UTF8.GetBytes($"SecureMesh/device/v1\n{id:D}\n{input.DeviceId:D}\n{username}\n{Sql.Token()}");
             await using var c=await db.OpenConnectionAsync();
             await using var cmd=Sql.Cmd(c,"""
                 WITH owner AS (SELECT id FROM users WHERE username=$2 FOR SHARE)
                 INSERT INTO auth_challenges SELECT $1,$2,$3,$4,now()+interval '2 minutes' FROM owner
-                """,id,input.Username,input.DeviceId,payload);
+                """,id,username,input.DeviceId,payload);
             await cmd.ExecuteNonQueryAsync();
             return Results.Ok(new { challengeId=id, payload=Convert.ToBase64String(payload) });
         });
@@ -273,17 +272,18 @@ public static class Identity
             if (existingDeviceOnly && (input.ExpectedUserId is null || input.ExpectedUserId == Guid.Empty ||
                 input.ExpectedTrustState is not ("DEVICE_TRUSTED" or "DEVICE_PENDING_TRUST")))
                 throw new ApiError(400, "INVALID_REAUTHENTICATION");
+            var username = Usernames.CanonicalizeV1(input.Username, 401, "INVALID_CREDENTIALS");
             var secret = Passwords.Input(version, input.Password, input.Credential) ?? throw new ApiError(401,"INVALID_CREDENTIALS");
             await using var c=await db.OpenConnectionAsync();
             Guid user=Guid.Empty; string phc=DummyPhc; bool verified=false;
-            await using(var cmd=Sql.Cmd(c,"SELECT id,password_hash,verified FROM users WHERE username=$1",input.Username))
+            await using(var cmd=Sql.Cmd(c,"SELECT id,password_hash,verified FROM users WHERE username=$1",username))
             await using(var r=await cmd.ExecuteReaderAsync())
                 if(await r.ReadAsync()) { user=r.GetGuid(0); phc=r.GetString(1); verified=r.GetBoolean(2); }
             if(!await Passwords.VerifyVersion(version,secret,phc,DummyPhc) || user==Guid.Empty || !verified) throw new ApiError(401,"INVALID_CREDENTIALS");
             await using var tx=await c.BeginTransactionAsync();
             if (existingDeviceOnly && input.ExpectedUserId != user) throw new ApiError(403, "REAUTHENTICATION_MISMATCH");
             // Serialize device enrollment for the account; concurrent first-login cannot enroll hidden devices.
-            await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE id=$1 AND username=$2 AND verified AND password_hash=$3 FOR UPDATE",user,input.Username,phc))
+            await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE id=$1 AND username=$2 AND verified AND password_hash=$3 FOR UPDATE",user,username,phc))
                 if(await cmd.ExecuteScalarAsync() is null) throw new ApiError(401,"INVALID_CREDENTIALS");
             if (phc.StartsWith(Passwords.BootstrapMarker, StringComparison.Ordinal))
             {
@@ -292,7 +292,7 @@ public static class Identity
                 if (await other.ExecuteScalarAsync() is not null) throw new ApiError(401, "INVALID_CREDENTIALS");
             }
             byte[] payload;
-            await using(var cmd=Sql.Cmd(c,"DELETE FROM auth_challenges WHERE id=$1 AND username=$2 AND device_id=$3 AND expires_at>statement_timestamp() RETURNING payload",input.ChallengeId,input.Username,input.DeviceId))
+            await using(var cmd=Sql.Cmd(c,"DELETE FROM auth_challenges WHERE id=$1 AND username=$2 AND device_id=$3 AND expires_at>statement_timestamp() RETURNING payload",input.ChallengeId,username,input.DeviceId))
                 payload=await cmd.ExecuteScalarAsync() as byte[] ?? throw new ApiError(401,"DEVICE_PROOF_REQUIRED");
             var result = await FinishDeviceSignIn(c, user, input, payload, existingDeviceOnly, allowFirstTrust: true);
             await tx.CommitAsync();

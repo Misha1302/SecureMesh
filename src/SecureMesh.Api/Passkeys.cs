@@ -158,7 +158,8 @@ internal sealed class Passkeys
 
     private async Task<IResult> LoginOptions(LoginStart input, NpgsqlDataSource db, CancellationToken ct)
     {
-        if (input.Username is null || !Regex.IsMatch(input.Username, "^[a-z0-9_]{3,32}$") || input.DeviceId == Guid.Empty ||
+        input = input with { Username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_PASSKEY") };
+        if (input.DeviceId == Guid.Empty ||
             input.PublicKey is not { Length: 44 } || Convert.FromBase64String(input.PublicKey).Length != 32 ||
             (input.ExpectedUserId.HasValue != (input.ExpectedTrustState is not null)) || input.ExpectedUserId == Guid.Empty ||
             input.ExpectedTrustState is not (null or "DEVICE_TRUSTED" or "DEVICE_PENDING_TRUST")) throw Invalid();
