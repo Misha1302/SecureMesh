@@ -96,8 +96,8 @@ def audit(root, security_spec=None):
         if family == "V3":
             addenda = v3_addenda(root)
             digest = hashlib.sha256(json.dumps(sorted(addenda), ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
-            # Owner addendum: identity/username anti-impersonation NET-T13–NET-T16; all earlier rows preserved.
-            if digest != "d195c1c5fba006bc51bd2d56d2b372b112a48351a19caf48aa3bc900baf87ace":
+            # Owner addenda through NET-T24 and PQ-13; all earlier rows preserved.
+            if digest != "79a04118f7fff097296b9ea80e187de656e99d54475e332380d2bcc25a1c2c8a":
                 errors.append("V3: owner addenda differ from recorded baseline")
             original += addenda
         errors.extend(compare_rows(original, csv_rows(root / working, fields), fields))
@@ -159,7 +159,7 @@ def main():
     if problems:
         print("Requirements inventory incomplete:", *problems, sep="\n")
         return 1
-    print("Requirement definitions agree: AT 40, V2 20, V3 44 + 23 addenda, SEC 22. Product outcomes are checked separately.")
+    print("Requirement definitions agree: AT 40, V2 20, V3 44 + 37 addenda, SEC 22. Product outcomes are checked separately.")
     return 0
 
 

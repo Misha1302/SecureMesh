@@ -109,6 +109,20 @@ class InventoryTest(unittest.TestCase):
                                     if not line.startswith(("| NET-T16 |", '"NET-T16",'))))
         self.assertIn("V3: owner addenda differ from recorded baseline", inventory.audit(self.root))
 
+    def test_hardening_addendum_cannot_be_removed_from_both_registers(self):
+        for name in ("docs/v3/PRODUCT_REQUIREMENTS_RU.md", "reports/V3_ACCEPTANCE_MATRIX.csv"):
+            path = self.root / name
+            path.write_text("".join(line for line in path.read_text().splitlines(True)
+                                    if not line.startswith(("| NET-T24 |", '"NET-T24",'))))
+        self.assertIn("V3: owner addenda differ from recorded baseline", inventory.audit(self.root))
+
+    def test_crypto_incident_addendum_cannot_be_removed_from_both_registers(self):
+        for name in ("PLAN.md", "reports/V3_ACCEPTANCE_MATRIX.csv"):
+            path = self.root / name
+            path.write_text("".join(line for line in path.read_text().splitlines(True)
+                                    if not line.startswith(("| PQ-10 |", '"PQ-10",'))))
+        self.assertIn("V3: owner addenda differ from recorded baseline", inventory.audit(self.root))
+
     def test_lowering_priority_and_rewriting_criteria_are_detected(self):
         for _, _, working, fields, _ in inventory.REGISTERS:
             path = self.root / working

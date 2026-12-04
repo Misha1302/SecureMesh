@@ -248,7 +248,7 @@ def pending(rows, stage, root):
             gaps.append((row["ID"], row["Status"]))
             continue
         try:
-            if re.fullmatch(r"PQ-0[1-7]|NET-T(?:0[1-9]|1[0-6])", row["ID"]):
+            if re.fullmatch(r"PQ-(?:0[1-9]|1[0-3])|NET-T(?:0[1-9]|1[0-9]|2[0-4])", row["ID"]):
                 valid = (row["ExitCode"] == "0" and row["Environment"].strip()
                          and addendum_evidence(row, root.resolve()))
             else:

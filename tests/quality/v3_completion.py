@@ -65,7 +65,7 @@ class AddendumEvidence(unittest.TestCase):
         self.assertEqual(pending([row], "full", self.root), [(row["ID"], "INSUFFICIENT_EVIDENCE")])
 
     def test_positive_and_failed_or_substituted_receipts(self):
-        for requirement in ("PQ-01", "PQ-07", "NET-T08", "NET-T09", "NET-T10", "NET-T11", "NET-T12", "NET-T13", "NET-T14", "NET-T15", "NET-T16"):
+        for requirement in ("PQ-01", "PQ-07", "NET-T08", "NET-T09", "NET-T10", "NET-T11", "NET-T12", "NET-T13", "NET-T14", "NET-T15", "NET-T16", "NET-T17", "NET-T18", "NET-T19", "NET-T20", "NET-T21", "NET-T22", "NET-T23", "NET-T24", "PQ-08", "PQ-09", "PQ-10", "PQ-11", "PQ-12", "PQ-13"):
             self.commit_doc(self.doc | {"requirement_id": requirement})
             self.assertEqual(pending([self.row | {"ID": requirement}], "full", self.root), [])
         for change in ({"platform": ""}, {"environment": "unmeasured host"}, {"commit": "f" * 40},
@@ -79,7 +79,7 @@ class AddendumEvidence(unittest.TestCase):
         self.commit_doc(self.doc)
         self.denied(Commit=self.row["Commit"][:7])
         self.denied(ID="PQ-02")
-        for requirement in ("NET-T09", "NET-T10", "NET-T11", "NET-T12", "NET-T13", "NET-T14", "NET-T15", "NET-T16"):
+        for requirement in ("NET-T09", "NET-T10", "NET-T11", "NET-T12", "NET-T13", "NET-T14", "NET-T15", "NET-T16", "NET-T17", "NET-T18", "NET-T19", "NET-T20", "NET-T21", "NET-T22", "NET-T23", "NET-T24", "PQ-08", "PQ-09", "PQ-10", "PQ-11", "PQ-12", "PQ-13"):
             self.denied(ID=requirement, Evidence="raw.txt")
         (self.root / "receipt.json").write_text(json.dumps(self.doc | {"platform":"different"}))
         self.denied()
