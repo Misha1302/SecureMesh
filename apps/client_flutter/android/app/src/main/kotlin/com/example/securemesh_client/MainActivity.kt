@@ -14,6 +14,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val nearbyProbe by lazy { NearbyProbe(this) }
     private val archivePicker by lazy { ProfileArchivePicker(this) }
     private val clipboardPhoto by lazy { ClipboardPhoto(this) }
     private val passkeys by lazy { AccountPasskeys(this) }
@@ -22,7 +23,10 @@ class MainActivity : FlutterActivity() {
     private var vaultEvents: MethodChannel? = null
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) vaultEvents?.invokeMethod("lock", null)
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                nearbyProbe.cancel()
+                vaultEvents?.invokeMethod("lock", null)
+            }
         }
     }
     private val exportRequest = 47291
@@ -48,14 +52,15 @@ class MainActivity : FlutterActivity() {
             registerReceiver(screenOff, screenFilter)
         }
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/nearby-support").setMethodCallHandler { call, result ->
-            if (call.method != "hardware") {
-                result.notImplemented()
-            } else {
-                result.success(mapOf(
+            when (call.method) {
+                "startProbe" -> nearbyProbe.start(result)
+                "stopProbe" -> { nearbyProbe.cancel(); result.success(null) }
+                "hardware" -> result.success(mapOf(
                     "ble" to packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE),
                     "wifiDirect" to packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
                     "wifiAware" to packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE),
                 ))
+                else -> result.notImplemented()
             }
         }
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/passkeys").setMethodCallHandler(passkeys::handle)
@@ -123,6 +128,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NearbyProbe.permissionRequest) nearbyProbe.permissionReturned()
         if (requestCode == MessageNotifications.permissionRequest) notifications.permissionReturned()
     }
 
@@ -136,13 +142,25 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
+    override fun onResume() {
+        super.onResume()
+        nearbyProbe.resume()
+    }
+
+    override fun onPause() {
+        nearbyProbe.pause()
+        super.onPause()
+    }
+
     override fun onStop() {
+        nearbyProbe.cancel()
         clipboardPhoto.cancel()
         biometrics.cancel()
         super.onStop()
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        nearbyProbe.cancel()
         passkeys.cancel()
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/nearby-support").setMethodCallHandler(null)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/passkeys").setMethodCallHandler(null)
