@@ -1,0 +1,26 @@
+Implementation 43108a9, known-proof omission 6ab3546, ledger 0ab01ac. Linux x86_64; isolated test PostgreSQL, TLS API, SQLCipher/OpenMLS profiles, production Dart WSS/HTTPS path. Each listed command exited 0. Delivery receipts cover two-leaf native chats with contiguous history from sequence 1. Physical devices, larger/late-join groups, PWA, direct radio/DTN and weak-link budgets remain open.
+
+cargo +1.94.1 test --locked --manifest-path src/crypto_core/Cargo.toml --lib delivery_receipts
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.04s
+
+dotnet build src/SecureMesh.Api --no-restore
+    0 Warning(s)
+    0 Error(s)
+
+python tests/integration/native_transport.py
+PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once with authenticated peer-device delivery. Not a GUI or GPRS timing run.
+Fault proxy dropped real TLS-decoded transport bytes: 558
+PASS: native child terminated within 45 seconds including lost close frames; no hanging process accepted as success.
+Fault proxy observed modes: ['badupgrade', 'blocked', 'halfopen', 'lostack', 'malformed', 'pass']
+
+python tests/integration/delivery.py
+PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; signed HTTP receipts survive restart/retry; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.
+
+python tests/integration/migrations.py
+PASS: 38 EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.
+
+flutter test --no-pub test/delivery_replay_test.dart test/delivery_diagnostics_test.dart test/list_delivery_test.dart test/transport_recovery_test.dart
+00:01 +19: All tests passed!
+
+flutter test --no-pub test/conversation_timeline_test.dart
+01:23 +17: All tests passed!
