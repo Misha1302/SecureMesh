@@ -21,3 +21,17 @@ python3 tests/chaos-2g/pq_wire_trial.py "$TRIAL_BINARY" --suite 82 --profile gpr
 ```
 
 All recorded JSON has SHA-256 entries in `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in this directory.
+
+
+## Full-size observed-ID wire trials
+
+In twelve isolated, concurrent runs on the same host, both endpoint groups reported 0x0052. Each receiver verified the ID, direction and complete body of all 200 scheduled logical texts. Across the two endpoints and three seeds per condition, the trial checked 4,800 texts. Each driver exited 0. First-contact, SQLCipher, API/PG, user-traffic handoff and signed receipt latency remain outside this wire measurement.
+
+| Link | Max texts/frame | Frames each way | Total MLS bytes, both ways | p95 seed 7, s | p95 seed 19, s | p95 seed 41, s |
+|---|---:|---:|---:|---:|---:|---:|
+| gprs | 1 | 200 | 1060000 | 37.947 | 32.100 | 37.733 |
+| gprs | 2 | 101 | 560644 | 2.305 | 2.499 | 2.582 |
+| severe | 1 | 200 | 1060000 | 170.586 | 181.516 | 172.917 |
+| severe | 2 | 101 | 560644 | 7.138 | 6.098 | 7.739 |
+
+Use the same driver and binary as the short controls, with `--suite 82 --count 200`. Use both values of `--batch` (1 and 2), both values of `--profile` (gprs and severe), and `--seed` 7, 19 and 41. The driver fixes GPRS at 20 kbit/s, 1.5 s RTT, 3% random loss and 1 s logical cadence in each direction; severe uses 10 kbit/s, 3 s RTT, 10% loss and 1.5 s logical cadence. The samples include time spent waiting for a second logical text, up to 1.6 s. Each JSON keeps 400 individual delays, all three percentiles, CPU/wall measurements and Linux queue counters. The unbatched GPRS runs exceeded 15 s on every seed. The two-text GPRS runs stayed below 15 s on each seed. The severe profile requires eventual delivery and has no numerical SLA here. Machine load and packet scheduling influence the measured delays.
