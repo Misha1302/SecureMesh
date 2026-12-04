@@ -31,3 +31,15 @@ running 1 test
 test rfc_test_vectors ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+ML-DSA raw signature cross-verification (empty signing context), 2026-12-04.
+Revision: 567f9c45efa2cf4d2347cb5c853ec29207343fef
+Linux host: .NET SDK 10.0.115, Microsoft.NETCore.App 10.0.15, system OpenSSL 3.5.9. Only synthetic public keys and signatures cross processes.
+915082a7633cea9646c3412120d9e979b5c61cfd6ed42f21fd910a36ef9e8fed tests/crypto/PqSignaturePeer.cs
+9f034b36ab5fd0f1df013b2730b43f8eec6eb27d06cdf934f0024ab64c6d778d .local/pq-isolated-target/debug/deps/pq_interop_lab-3eda1f24c1d6c474
+cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml --test pq_interop_lab --features pq-interop-lab -- --ignored --exact openmls_signatures_interoperate_with_platform_mldsa --nocapture
+ML-DSA-44: public=1312 signature=2420 cross-verified in both directions
+ML-DSA-65: public=1952 signature=3309 cross-verified in both directions
+ML-DSA-87: public=2592 signature=4627 cross-verified in both directions
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 11.78s
+Both peers also rejected a signature checked against the other role’s message. Default feature-lab suite: 3 passed, 2 explicitly invoked tests ignored. Account credentials, identity migration and full cross-implementation MLS remain unqualified.
