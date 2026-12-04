@@ -256,3 +256,78 @@ fn pq_hpke_opens_between_rustcrypto_and_libcrux_in_both_roles() {
             kem as u16, kdf as u16, aead as u16, enc.len(), ct.len());
     }
 }
+
+#[test]
+#[ignore = "requires .NET 10 with platform ML-DSA support"]
+fn openmls_signatures_interoperate_with_platform_mldsa() -> Result<()> {
+    use openmls_traits::{crypto::OpenMlsCrypto, signatures::Signer, types::SignatureScheme};
+    use std::{
+        io::Write,
+        path::Path,
+        process::{Command, Stdio},
+    };
+
+    let from_rust = b"SecureMesh lab ML-DSA / Rust sender";
+    let from_platform = b"SecureMesh lab ML-DSA / platform sender";
+    let schemes = [
+        (44, SignatureScheme::MLDSA44),
+        (65, SignatureScheme::MLDSA65),
+        (87, SignatureScheme::MLDSA87),
+    ];
+    let mut requests = Vec::new();
+    for (level, scheme) in schemes {
+        let own = SignatureKeyPair::new(scheme)?;
+        let signature = own
+            .sign(from_rust)
+            .map_err(|_| anyhow::anyhow!("OpenMLS signing failed"))?;
+        requests.push(json!({"Level": level, "Public": B64.encode(own.public()),
+                            "Signature": B64.encode(signature)}));
+    }
+    let peer = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/crypto/PqSignaturePeer.cs");
+    let mut child = Command::new("dotnet")
+        .args(["run", "--verbosity", "quiet", "--file"])
+        .arg(peer)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(&requests)?)?;
+    let result = child.wait_with_output()?;
+    anyhow::ensure!(
+        result.status.success(),
+        "platform signature peer failed: {} {}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stdout = std::str::from_utf8(&result.stdout)?;
+    let replies: Vec<serde_json::Value> = serde_json::from_str(
+        stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("SIGNATURE_RESULT "))
+            .ok_or_else(|| anyhow::anyhow!("missing platform response"))?,
+    )?;
+    anyhow::ensure!(replies.len() == schemes.len(), "missing reply");
+    let crypto = OpenMlsRustCrypto::default();
+    for ((level, scheme), reply) in schemes.into_iter().zip(replies) {
+        anyhow::ensure!(reply["Level"] == level, "wrong parameter set");
+        let public = B64.decode(reply["Public"].as_str().unwrap())?;
+        let signature = B64.decode(reply["Signature"].as_str().unwrap())?;
+        crypto
+            .crypto()
+            .verify_signature(scheme, from_platform, &public, &signature)?;
+        assert!(crypto
+            .crypto()
+            .verify_signature(scheme, from_rust, &public, &signature)
+            .is_err());
+        println!(
+            "ML-DSA-{level}: public={} signature={} cross-verified in both directions",
+            public.len(),
+            signature.len()
+        );
+    }
+    Ok(())
+}
