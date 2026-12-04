@@ -1,5 +1,8 @@
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use securemesh_crypto::{api::NativeClient, validate_keypackage};
+use securemesh_crypto::{
+    api::{HandoffBuffer, NativeClient},
+    securemesh_roster_handoff_v1, validate_keypackage,
+};
 use serde_json::{json, Value};
 use std::fs;
 use uuid::Uuid;
@@ -307,6 +310,81 @@ fn add_fixture(owner: &NativeClient, candidate: &NativeClient) -> (String, Strin
     let stage = json!({"op":"roster_stage","group":group,"id":uid(),"epoch":0,"device":target,"action":"add",
                        "keypackage":call(candidate,&json!({"op":"keypackage"}))["keypackage"]});
     (owner_id, target, group, stage)
+}
+
+#[test]
+fn roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue() {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    static ENTERED: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn enqueue() -> i32 {
+        ENTERED.fetch_add(1, Relaxed);
+        1
+    }
+    extern "C" fn failed_enqueue() -> i32 {
+        ENTERED.fetch_add(1, Relaxed);
+        0
+    }
+
+    fn buffer(text: &str) -> HandoffBuffer {
+        HandoffBuffer {
+            data: text.as_ptr(),
+            len: text.len(),
+        }
+    }
+
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name: &str| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "roster-handoff-test".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("owner");
+    let other_handle = open("owner");
+    let candidate = open("candidate");
+    let (actor, target, group, stage) = add_fixture(&owner, &candidate);
+    let mut profile = json!({"op":"profile_put","profile":{
+        "deviceId":actor,"trustState":"DEVICE_TRUSTED"
+    }});
+    call(&owner, &profile);
+    let staged = call(&owner, &stage);
+    let unlock = call(&owner, &json!({"op":"dispatch_policy"}));
+    let token = unlock["handle"].as_str().unwrap();
+    let run = |body: &Value, callback| unsafe {
+        securemesh_roster_handoff_v1(buffer(token), buffer(&body.to_string()), Some(callback))
+    };
+
+    let mut wrong = staged.clone();
+    wrong["welcome"] = json!("");
+    assert_eq!(run(&wrong, enqueue), 0);
+    assert_eq!(ENTERED.load(Relaxed), 0);
+    assert_eq!(run(&staged, failed_enqueue), 0);
+    assert_eq!(run(&staged, enqueue), 1);
+    // Loss of the server ACK cannot change the pending row or permit a
+    // different packet to use the same local authorization.
+    assert_eq!(run(&staged, enqueue), 1);
+    assert_eq!(ENTERED.load(Relaxed), 3);
+    profile["profile"]["requiresEnrollment"] = json!(true);
+    call(&other_handle, &profile);
+    assert_eq!(run(&staged, enqueue), 0);
+    profile["profile"]["requiresEnrollment"] = json!(false);
+    call(&other_handle, &profile);
+
+    call(
+        &other_handle,
+        &json!({"op":"remember_device_revocations","actor":actor,"devices":[target]}),
+    );
+    assert_eq!(run(&staged, enqueue), 0);
+    assert_eq!(ENTERED.load(Relaxed), 3);
+    let pending = call(&owner, &json!({"op":"roster_pending","group":group}));
+    assert!(pending["transition"].is_null());
+    assert_eq!(pending["reconciliation"]["id"], staged["id"]);
+
+    drop((owner, other_handle, candidate));
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

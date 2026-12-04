@@ -16,6 +16,7 @@ import 'vault_lifecycle.dart';
 import 'security_email_tile.dart';
 import 'delivery_client.dart';
 import 'linux_directory_handoff.dart';
+import 'native_write_handoff.dart';
 import 'conversation_drafts.dart';
 import 'chat_background.dart';
 import 'conversation_composer.dart';
@@ -333,12 +334,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 
   LinuxDirectoryHandoff? directoryHandoff;
+  NativeWriteHandoff? rosterHandoff;
 
   void releaseLocalStore() {
     unlockedLabel = '';
     labelCleanupPending = false;
     directoryHandoff?.close();
     directoryHandoff = null;
+    rosterHandoff?.close();
+    rosterHandoff = null;
     directCall?.dispose();
     directCall = null;
     attachments?.dispose();
@@ -578,6 +582,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           when directoryPolicy?['required'] == true) {
         directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
       }
+      if (directoryPolicy?['handle'] case final String handle) {
+        rosterHandoff = NativeWriteHandoff.tryOpen(
+          handle,
+          'securemesh_roster_handoff_v1',
+          failurePrefix: 'ROSTER_HANDOFF',
+        );
+      }
       unlockedLabel = storedLabel['label'] as String;
       labelCleanupPending = cleanupPending;
       profile = saved;
@@ -648,6 +659,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         crypto: crypto,
         transport: transport!,
         onRosterChange: approveIncomingRoster,
+        rosterRequest: _bindRosterRequest(),
         recoverRevokedRoster: true,
         onCallSignal: (group) {
           unawaited(bindCall(group)?.poll());
@@ -1124,6 +1136,32 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       'actor': profile?['deviceId'],
       'devices': ids.toList(),
     });
+  }
+
+  RosterRequest _bindRosterRequest() {
+    final activeSession = session;
+    final activeGeneration = generation;
+    final handoff = rosterHandoff;
+    void check() {
+      if (!mounted ||
+          generation != activeGeneration ||
+          !identical(session, activeSession)) {
+        throw CryptoFailure();
+      }
+    }
+
+    return (transition) {
+      check();
+      if (handoff == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
+      return api(
+        '/v1/roster/transitions',
+        data: transition,
+        guard: (write) {
+          check();
+          handoff.run(transition, write);
+        },
+      );
+    };
   }
 
   Future<dynamic> api(
@@ -1852,6 +1890,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     crypto: crypto,
     api: (route, {data}) => api(route, data: data),
     channelApi: session!.request,
+    rosterRequest: _bindRosterRequest(),
     onDirectory: updateDirectoryLabels,
     onShowContacts: () => selectTab(contactsTab),
     onUnreadChats: (count) {

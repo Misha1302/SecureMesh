@@ -49,6 +49,7 @@ class NativeDelivery {
     this.onIncomingText,
     this.onCallSignal,
     this.onRosterChange,
+    this.rosterRequest,
     this.recoverRevokedRoster = false,
     this.directoryWrite,
   });
@@ -56,6 +57,7 @@ class NativeDelivery {
   final void Function(String group)? onCallSignal;
   final Future<void> Function(String, Map)? onRosterChange;
   final bool recoverRevokedRoster;
+  final RosterRequest? rosterRequest;
   final void Function(Map<String, dynamic> attempt, void Function() write)?
   directoryWrite;
   final CryptoCommand crypto;
@@ -302,10 +304,9 @@ class NativeDelivery {
   Future<void> _dispatchRoster(String group, Map pending) async {
     final Map ack;
     try {
-      ack = await transport.https(
-        '/v1/roster/transitions',
-        data: Map<String, dynamic>.from(pending),
-      ) as Map;
+      final submit = rosterRequest;
+      if (submit == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
+      ack = await submit(Map<String, dynamic>.from(pending)) as Map;
     } on ApiFailure catch (failure) {
       if (_closed) return;
       if (failure.status != 409 || failure.code != 'ROSTER_POSITION_CONFLICT') {

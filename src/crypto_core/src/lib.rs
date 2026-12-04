@@ -21,6 +21,7 @@ mod pq_store_lab;
 mod profile_archive;
 mod queued_epoch;
 mod roster;
+pub use roster::securemesh_roster_handoff_v1;
 mod server_credential;
 mod session;
 mod suite_policy;

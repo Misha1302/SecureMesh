@@ -41,6 +41,7 @@ class AccountHub extends StatefulWidget {
     this.onMute,
     required this.openChat,
     this.channelApi,
+    this.rosterRequest,
     this.onDirectory,
     this.onUnreadChats,
     this.onShowContacts,
@@ -57,6 +58,7 @@ class AccountHub extends StatefulWidget {
   final VoidCallback? onShowContacts;
   final PrivateAttachments Function(String group)? mediaAttachments;
   final HttpsRequest api;
+  final RosterRequest? rosterRequest;
   final Future<void> Function(Map<String, dynamic>) saveProfile;
   final Future<void> Function(
     Map<String, dynamic> changes,
@@ -1098,10 +1100,9 @@ class _AccountHubState extends State<AccountHub> {
     }
     final Map ack;
     try {
-      ack = await widget.api(
-        '/v1/roster/transitions',
-        data: Map<String, dynamic>.from(transition),
-      ) as Map;
+      final submit = widget.rosterRequest;
+      if (submit == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
+      ack = await submit(Map<String, dynamic>.from(transition)) as Map;
     } on ApiFailure catch (failure) {
       // The server checks its durable idempotency record before the position.
       // An ambiguous network failure must retain the exact staged transition.

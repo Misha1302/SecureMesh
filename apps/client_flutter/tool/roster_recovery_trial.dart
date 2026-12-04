@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:securemesh_client/delivery_client.dart';
+import 'package:securemesh_client/native_write_handoff.dart';
 import 'package:securemesh_client/session.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 import 'package:securemesh_client/src/rust/frb_generated.dart';
@@ -21,6 +23,7 @@ Future<void> main(List<String> args) async {
   final connections = <HttpClient>[];
   final transports = <MeshTransport>[];
   final runners = <NativeDelivery>[];
+  final handoffs = <NativeWriteHandoff>[];
   final commands = <CryptoCommand>[];
   final recoveryPosts = <String>[];
   var statusLookups = 0;
@@ -41,6 +44,14 @@ Future<void> main(List<String> args) async {
         await store.execute(request: jsonEncode({'op': op, ...data})),
       ) as Map<String, dynamic>;
       commands.add(crypto);
+      final policy = await crypto('dispatch_policy');
+      final handoff = NativeWriteHandoff.tryOpen(
+        policy['handle'] as String,
+        'securemesh_roster_handoff_v1',
+        library: DynamicLibrary.open(fixture['library'] as String),
+        failurePrefix: 'ROSTER_HANDOFF',
+      )!;
+      handoffs.add(handoff);
       final context = SecurityContext(withTrustedRoots: false)
         ..setTrustedCertificates(fixture['cert'] as String);
       final http = meshTlsClient(
@@ -76,9 +87,6 @@ Future<void> main(List<String> args) async {
               throw ApiFailure(503, 'FIXTURE_STATUS_UNAVAILABLE');
             }
           }
-          if (route == '/v1/roster/transitions' && data?['recovery'] == true) {
-            recoveryPosts.add(data!['id'] as String);
-          }
           try {
             final response = await session.request(route, data: data);
             final transition = response is Map ? response['transition'] : null;
@@ -110,6 +118,21 @@ Future<void> main(List<String> args) async {
           crypto: crypto,
           transport: transport,
           recoverRevokedRoster: true,
+          rosterRequest: (transition) async {
+            if (transition['recovery'] == true) {
+              recoveryPosts.add(transition['id'] as String);
+            }
+            try {
+              return await session.request(
+                '/v1/roster/transitions',
+                data: transition,
+                guard: (write) => handoff.run(transition, write),
+              );
+            } on ApiFailure catch (failure) {
+              if (failure.code == 'ROSTER_POSITION_CONFLICT') conflicts++;
+              rethrow;
+            }
+          },
           onRosterChange: (_, _) =>
               throw StateError('Unexpected roster prompt'),
         ),
@@ -159,6 +182,9 @@ Future<void> main(List<String> args) async {
     }
     for (final http in connections) {
       http.close(force: true);
+    }
+    for (final handoff in handoffs) {
+      handoff.close();
     }
     for (final client in clients) {
       client.dispose();

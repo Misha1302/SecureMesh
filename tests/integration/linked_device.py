@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from pathlib import Path
 
 
-def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None, revoke_pending=None):
+def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None, revoke_pending=None, guard_staged=None):
     import delivery as d
     from delivery import Stream, wire
     from process_spike import NATIVE_DIR
@@ -162,6 +162,11 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                 a.call('record_device_revocation_intent',actor=a.identity,devices=[c.identity])
                 if revoke_pending=='automatic':
                     assert a.call('peer_key_status',identity=c.identity,public_key=c.public)['status']=='matches'
+            if revoke_pending == 'unsaved' and guard_staged:
+                # The relay still considers the target trusted. A leaked Add
+                # would be accepted, which the retained 404 below detects.
+                guard_staged(group, at, t)
+                lookup(expected=404)
             request('/v1/devices/'+c.identity,token=at,method='DELETE',expected=204)
             if not automatic:
                 a.call('profile_put',profile=dict(deviceId=a.identity,trustState='DEVICE_TRUSTED'))
@@ -530,17 +535,22 @@ if __name__=='__main__':
         a,b=[d.account(Path(tmp)) for _ in range(2)]
         c=d.Device(Path(tmp))
         ct=d.login(a['username'],a['password'],c)['accessToken']
-        def change_in_ui(group, adding, token):
+        def flutter_handoff(group, token, **options):
             device=a['device']
-            if adding:
-                d.request('/v1/devices/me/name',{'name':'Fixture phone'},method='PUT',token=ct,expected=204)
             profile=d.request('/v1/users/me',token=token)
+            device.call('profile_put',profile=profile)
             fixture=dict(path=str(device.path),password=device.password,token=token,group=group,profile=profile,
-                         endpoint=d.BASE,ca=str(d.ROOT/'.local/tls.pem'),adding=adding)
+                         endpoint=d.BASE,ca=str(d.ROOT/'.local/tls.pem'),**options)
             subprocess.run([os.environ.get('SECUREMESH_TEST_FLUTTER','flutter'),'test','--no-pub',
                             'integration/linked_roster_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',
                            env={**os.environ,'SECUREMESH_ROSTER_FIXTURE':json.dumps(fixture),
                                 'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so')},check=True)
+        def change_in_ui(group, adding, token):
+            if adding:
+                d.request('/v1/devices/me/name',{'name':'Fixture phone'},method='PUT',token=ct,expected=204)
+            flutter_handoff(group, token, adding=adding)
+        def guard_staged(group, token, transition):
+            flutter_handoff(group, token, revokeBeforeEnqueue=True, transition=transition)
         def show_peer_notice(group, token):
             device=b['device']
             peer=a['device']
@@ -559,4 +569,4 @@ if __name__=='__main__':
         run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
             renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None,
             show_peer_notice=show_peer_notice if '--flutter-notice' in sys.argv else None,
-            revoke_pending=revoked_mode)
+            revoke_pending=revoked_mode,guard_staged=guard_staged)

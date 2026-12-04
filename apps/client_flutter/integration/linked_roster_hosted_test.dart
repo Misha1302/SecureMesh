@@ -10,6 +10,7 @@ import 'package:securemesh_client/account_hub.dart';
 import 'package:securemesh_client/http_api.dart';
 import 'package:securemesh_client/local_client.dart';
 import 'package:securemesh_client/messenger_theme.dart';
+import 'package:securemesh_client/native_write_handoff.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 
 class _LocalTls extends HttpOverrides {}
@@ -18,14 +19,80 @@ void main() {
   final fixture =
       jsonDecode(Platform.environment['SECUREMESH_ROSTER_FIXTURE']!) as Map;
   late NativeClient native;
+  late NativeWriteHandoff handoff;
   setUpAll(() async {
     await initializeNativeBridge();
     native = await NativeClient.open(
       path: fixture['path'],
       passphrase: fixture['password'],
     );
+    final policy = jsonDecode(
+      await native.execute(request: '{"op":"dispatch_policy"}'),
+    ) as Map;
+    handoff = NativeWriteHandoff.tryOpen(
+      policy['handle'] as String,
+      'securemesh_roster_handoff_v1',
+      failurePrefix: 'ROSTER_HANDOFF',
+    )!;
   });
-  tearDownAll(() => native.dispose());
+  tearDownAll(() {
+    handoff.close();
+    native.dispose();
+  });
+  if (fixture['revokeBeforeEnqueue'] == true) {
+    test(
+      'a second unlocked profile can revoke before the TLS body is queued',
+      () async {
+        final secondary = await NativeClient.open(
+          path: fixture['path'],
+          passphrase: fixture['password'],
+        );
+        addTearDown(secondary.dispose);
+        final context = SecurityContext(withTrustedRoots: false)
+          ..setTrustedCertificates(fixture['ca'] as String);
+        final http = _LocalTls().createHttpClient(context);
+        addTearDown(() => http.close(force: true));
+        final transition = Map<String, dynamic>.from(
+          fixture['transition'] as Map,
+        );
+        var prepared = false;
+        var enqueues = 0;
+        await expectLater(
+          meshHttp(
+            http,
+            Uri.parse(fixture['endpoint'] as String),
+            '/v1/roster/transitions',
+            token: fixture['token'] as String,
+            data: transition,
+            beforeWrite: () async {
+              await secondary.execute(
+                request: jsonEncode({
+                  'op': 'remember_device_revocations',
+                  'actor': transition['committer'],
+                  'devices': [transition['device']],
+                }),
+              );
+              prepared = true;
+            },
+            guard: (write) => handoff.run(transition, () {
+              enqueues++;
+              write();
+            }),
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'error code',
+              'ROSTER_HANDOFF_REQUIRED',
+            ),
+          ),
+        );
+        expect(prepared, isTrue);
+        expect(enqueues, 0);
+      },
+    );
+    return;
+  }
   testWidgets(
     'choose an enrolled or revoked device from the real account chat menu',
     (tester) async {
@@ -74,6 +141,27 @@ void main() {
                 },
                 openChat: (_, _, _, _) =>
                     throw StateError('unexpected chat open'),
+                rosterRequest: (transition) async {
+                  Future<dynamic> submit() => meshHttp(
+                    http,
+                    endpoint,
+                    '/v1/roster/transitions',
+                    token: fixture['token'] as String,
+                    data: transition,
+                    guard: (write) => handoff.run(transition, write),
+                  );
+                  if (adding) {
+                    // Simulate a lost ACK. The UI has not yet been told that
+                    // the server accepted the first enqueue.
+                    final lost = await submit() as Map;
+                    expect(lost['durable'], isTrue);
+                    final replay = await submit() as Map;
+                    expect(replay['seq'], lost['seq']);
+                    expect(replay['digest'], lost['digest']);
+                    return replay;
+                  }
+                  return submit();
+                },
                 api: (route, {data}) => meshHttp(
                   http,
                   endpoint,

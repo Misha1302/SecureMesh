@@ -33,6 +33,10 @@ typedef HttpsRequest = Future<dynamic> Function(
   Map<String, dynamic>? data,
 });
 
+typedef RosterRequest = Future<dynamic> Function(
+  Map<String, dynamic> transition,
+);
+
 /// A bounded window permits text and sync to share a high-RTT connection.
 /// Durable outbox and cursor ownership stay with
 /// the encrypted store; changing transport never creates another message ID.

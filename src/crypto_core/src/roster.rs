@@ -72,13 +72,17 @@ pub(super) fn check_change_members(
 
 fn check_retry(db: &Connection, p: &Provider, transition: &Value) -> Result<()> {
     let group = load_group(p, s(transition, "group")?)?;
+    check_retry_members(db, &group, transition)
+}
+
+fn check_retry_members(db: &Connection, group: &MlsGroup, transition: &Value) -> Result<()> {
     let target = s(transition, "device")?;
     let removing = s(transition, "action")? == "remove";
     ensure!(
         group.is_active() && target != s(transition, "committer")?,
         "invalid transition"
     );
-    check_change_members(db, &group, removing.then_some(target))?;
+    check_change_members(db, group, removing.then_some(target))?;
     let key = if removing {
         recorded_key(db, target)?
     } else {
@@ -94,6 +98,78 @@ fn check_retry(db: &Connection, p: &Provider, transition: &Value) -> Result<()> 
         "transition key changed"
     );
     Ok(())
+}
+
+/// Enqueue exactly one pending, locally authored roster transition. The caller
+/// must keep the profile write transaction through the synchronous enqueue.
+fn check_handoff(db: &Connection, transition: &Value) -> Result<()> {
+    let gid = s(transition, "group")?;
+    let id = s(transition, "id")?;
+    let stored: String = db.query_row(
+        "SELECT transition FROM roster_transitions WHERE group_id=? AND id=? AND status='pending'",
+        params![gid, id],
+        |row| row.get(0),
+    )?;
+    ensure!(
+        serde_json::from_str::<Value>(&stored)? == *transition && !revoked_add(db, transition)?,
+        "roster handoff no longer authorized"
+    );
+
+    let p = Provider {
+        crypto: RustCrypto::default(),
+        storage: SqliteStorageProvider::new(db),
+    };
+    let group = load_group(&p, gid)?;
+    let owner = meta(db, "identity")?;
+    let public = B64.decode(meta(db, "public")?)?;
+    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+    ensure!(
+        supports_local_profile(&profile)
+            && profile["deviceId"] == owner
+            && profile["trustState"] == "DEVICE_TRUSTED"
+            && profile
+                .get("requiresEnrollment")
+                .is_none_or(|value| value == false),
+        "trusted enrolled roster owner required"
+    );
+    // A pin check does not consume detached KT revocations. Until the KT
+    // policy can authorize this control path, never release an Add's Welcome.
+    ensure!(
+        transition["action"] != "add" || !directory_provisioned(db)?,
+        "directory proof required for roster Add"
+    );
+    ensure!(
+        s(transition, "committer")? == owner
+            && transition["epoch"].as_u64() == Some(group.epoch().as_u64())
+            && group.pending_commit().is_some()
+            && members(&group)?.get(&owner) == Some(&public)
+            && pin_status(db, &owner, &public)? == "matches",
+        "roster handoff owner or epoch changed"
+    );
+    check_retry_members(db, &group, transition)
+}
+
+/// # Safety
+/// Both buffers must remain readable for this call. The trusted callback may
+/// only synchronously enqueue the exact supplied HTTP body, without reentry.
+#[no_mangle]
+pub unsafe extern "C" fn securemesh_roster_handoff_v1(
+    token: api::HandoffBuffer,
+    attempt: api::HandoffBuffer,
+    write: Option<extern "C" fn() -> i32>,
+) -> i32 {
+    // At most two 32 KiB MLS fields plus their base64 and JSON overhead.
+    let result = std::panic::catch_unwind(|| -> Result<()> {
+        let token = unsafe { token.text(36)? };
+        let attempt: Value = serde_json::from_str(unsafe { attempt.text(96 * 1024)? })?;
+        let write = write.context("missing synchronous enqueue callback")?;
+        api::with_profile_write(token, |tx| {
+            check_handoff(tx, &attempt)?;
+            ensure!(write() == 1, "roster enqueue failed");
+            Ok(())
+        })
+    });
+    i32::from(matches!(result, Ok(Ok(()))))
 }
 
 pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
