@@ -96,7 +96,7 @@ fn direct(db: &Connection, group: &MlsGroup, local: &str, remote: &str) -> Resul
     for m in &mut members {
         let cred = BasicCredential::try_from(m.credential.clone())?;
         let id = std::str::from_utf8(cred.identity())?;
-        if ids.len() == 2 || pinned_key(db, id)?.as_deref() != Some(&m.signature_key) {
+        if ids.len() == 2 || pin_status(db, id, &m.signature_key)? != "matches" {
             return Ok(false);
         }
         ids.push(id.to_string());
@@ -304,6 +304,18 @@ pub(super) fn execute(
     let gid = s(req, "group")?;
     let group = load_group(p, gid)?;
     if s(req, "op")? == "call_events" {
+        // Another handle can observe a revocation while this connection still
+        // has a live media session and buffered descriptions.
+        let peer: Option<String> = db
+            .query_row("SELECT peer FROM call_sessions WHERE g=?", [gid], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(peer) = peer {
+            if !direct(db, &group, identity, &peer)? {
+                reset(db, gid)?;
+            }
+        }
         // Only the currently unlocked session can observe received descriptions.
         let after = req["after"].as_i64().unwrap_or(0);
         let mut stmt=db.prepare("SELECT e.rowid,e.event FROM call_events e JOIN call_sessions s ON e.g=s.g AND e.call=s.call WHERE e.g=? AND s.epoch=? AND e.rowid>? ORDER BY e.rowid LIMIT 128")?;
@@ -347,6 +359,10 @@ pub(super) fn execute(
         wire.to,
         wire.signal
     ]))?);
+    ensure!(
+        direct(db, &group, identity, &wire.to)? && !roster::reserved(db, gid)?,
+        "call peer unavailable"
+    );
     let old:Option<(Vec<u8>,i64,String)>=db.query_row(
       "SELECT c.digest,c.until,o.envelope FROM call_signal_ids c JOIN outgoing o ON o.group_id=c.g AND o.id=c.id JOIN call_sessions s ON s.g=c.g AND s.call=c.call WHERE c.g=? AND c.id=? AND c.outbound=1",params![gid,id],
       |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
