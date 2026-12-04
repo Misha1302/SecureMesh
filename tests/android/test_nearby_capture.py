@@ -1,8 +1,10 @@
 import hashlib
+import io
+import struct
 import unittest
 from unittest.mock import patch
 
-from nearby_capture import completed_probes
+from nearby_capture import att_packets, completed_probes
 
 
 class NearbyCaptureTests(unittest.TestCase):
@@ -22,6 +24,21 @@ class NearbyCaptureTests(unittest.TestCase):
         self.assertEqual(self.count(self.packets * 2), 1)
         for i in range(len(self.packets)):
             self.assertEqual(self.count(self.packets[:i] + self.packets[i+1:]), 0)
+
+    def test_h4_capture_formats_require_an_att_header(self):
+        value = bytes([0x0b, 45])
+        h4 = b"\x02" + struct.pack("<HHHH", 0x2005, 6, 2, 4) + value
+        continuation = h4[:2] + b"\x10" + h4[3:]
+        pcap = struct.pack("<IHHIIII", 0xa1b2c3d4, 2, 4, 0, 0, 65535, 201)
+        snoop = b"btsnoop\x00" + struct.pack(">II", 1, 1002)
+        for packet in (h4, continuation):
+            payload = struct.pack(">I", 1) + packet
+            pcap += struct.pack("<IIII", 1, 0, len(payload), len(payload)) + payload
+            snoop += struct.pack(">IIIIQ", len(packet), len(packet), 1, 0, 0) + packet
+        for stream in (pcap, snoop):
+            self.assertEqual(list(att_packets(io.BytesIO(stream))), [(5, 1, value)])
+            with self.assertRaises(ValueError):
+                list(att_packets(io.BytesIO(stream[:-1])))
 
     def test_requires_matching_digest_and_one_attribute(self):
         for index in (1, 3, 5, 7):
