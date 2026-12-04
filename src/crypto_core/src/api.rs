@@ -123,6 +123,40 @@ impl HandoffBuffer {
     }
 }
 
+#[flutter_rust_bridge::frb(ignore)]
+pub fn with_standard_dispatch<T>(
+    token: &str,
+    attempt: &serde_json::Value,
+    enqueue: impl FnOnce() -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    with_profile_write(token, |tx| {
+        crate::check_standard_handoff(tx, attempt)?;
+        enqueue()
+    })
+}
+
+/// # Safety
+/// Both buffers must remain valid for this call. The trusted callback must
+/// synchronously enqueue only the prepared envelope and must not wait or
+/// reenter the profile.
+#[no_mangle]
+#[flutter_rust_bridge::frb(ignore)]
+pub unsafe extern "C" fn securemesh_standard_handoff_v1(
+    token: HandoffBuffer,
+    attempt: HandoffBuffer,
+    enqueue: Option<extern "C" fn() -> i32>,
+) -> i32 {
+    std::panic::catch_unwind(|| -> anyhow::Result<()> {
+        let callback = enqueue.ok_or_else(|| anyhow::anyhow!("missing enqueue callback"))?;
+        let attempt = serde_json::from_str(attempt.text(256 * 1024)?)?;
+        with_standard_dispatch(token.text(36)?, &attempt, || {
+            anyhow::ensure!(callback() == 1, "transport rejected enqueue");
+            Ok(())
+        })
+    })
+    .is_ok_and(|result| result.is_ok()) as i32
+}
+
 impl NativeClient {
     pub fn open(path: String, passphrase: String) -> Result<NativeClient, String> {
         crate::open_store(&path, &zeroize::Zeroizing::new(passphrase))

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'local_client.dart';
+import 'src/rust/api.dart';
 import 'transport.dart';
 
 final class _Buffer extends Struct {
@@ -35,6 +36,25 @@ final class NativeWriteHandoff {
   final String _failurePrefix;
   bool _writing = false;
   bool _closed = false;
+
+  static Future<NativeWriteHandoff> requireStandard(
+    NativeClient store, {
+    DynamicLibrary? library,
+  }) async {
+    final policy = jsonDecode(
+      await store.execute(request: '{"op":"dispatch_policy"}'),
+    ) as Map;
+    final handle = policy['handle'];
+    if (policy['required'] == false && handle is String) {
+      final handoff = tryOpen(
+        handle,
+        'securemesh_standard_handoff_v1',
+        library: library,
+      );
+      if (handoff != null) return handoff;
+    }
+    throw StateError('STANDARD_HANDOFF_REQUIRED');
+  }
 
   static NativeWriteHandoff? tryOpen(
     String token,

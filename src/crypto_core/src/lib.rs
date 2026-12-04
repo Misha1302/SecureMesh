@@ -343,6 +343,67 @@ fn open_mls_message(
     Ok((processed, sender_id))
 }
 
+fn standard_dispatch_current(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    exact: bool,
+) -> Result<Value> {
+    let group_id = s(req, "group")?;
+    let (raw, status): (String, String) = db.query_row(
+        "SELECT envelope,status FROM outgoing WHERE group_id=? AND id=?",
+        params![group_id, s(req, "id")?],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let queued: Value = serde_json::from_str(&raw)?;
+    ensure!(
+        queued["kind"] == req["kind"]
+            && queued["epoch"] == req["epoch"]
+            && queued["ciphertext"] == req["ciphertext"]
+            && (!exact || queued == *req),
+        "queued envelope changed"
+    );
+    // Sync or a previous ACK may have settled this exact envelope
+    // after candidate selection and before the socket write.
+    if status == "saved" {
+        return Ok(json!({"current":false,"alreadySaved":true}));
+    }
+    ensure!(status == "queued", "outbox entry is not dispatchable");
+    // The ordinary transport currently supplies no signed directory
+    // evidence. Recheck even if this envelope was selected before
+    // provisioning or by a previous connection.
+    ensure!(!directory_provisioned(db)?, "directory proof required");
+    let group = load_group(p, group_id)?;
+    ensure!(
+        group.is_active()
+            && !roster::reserved(db, group_id)?
+            && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
+        "outdated send attempt"
+    );
+    roster::check_change_members(db, &group, None)?;
+    if exact {
+        let (selected, _) = selected_dispatch_row(db, group_id, s(req, "id")?)?;
+        ensure!(selected == raw, "dispatch candidate changed");
+        ensure!(
+            matches!(req["kind"].as_i64(), Some(1 | 3)),
+            "invalid envelope kind"
+        );
+    }
+    Ok(json!({"current":true}))
+}
+
+pub(crate) fn check_standard_handoff(db: &Connection, attempt: &Value) -> Result<()> {
+    let p = Provider {
+        crypto: RustCrypto::default(),
+        storage: SqliteStorageProvider::new(db),
+    };
+    ensure!(
+        standard_dispatch_current(db, &p, attempt, true)?["current"] == true,
+        "message already settled"
+    );
+    Ok(())
+}
+
 fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     execute_with_journal(db, p, req, false)
 }
@@ -1050,40 +1111,7 @@ fn execute_with_journal(
             )?;
             Ok(json!({"accepted":seq.is_some(),"seq":seq}))
         }
-        "dispatch_current" => {
-            let group_id = s(req, "group")?;
-            let (raw, status): (String, String) = db.query_row(
-                "SELECT envelope,status FROM outgoing WHERE group_id=? AND id=?",
-                params![group_id, s(req, "id")?],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )?;
-            let queued: Value = serde_json::from_str(&raw)?;
-            ensure!(
-                queued["kind"] == req["kind"]
-                    && queued["epoch"] == req["epoch"]
-                    && queued["ciphertext"] == req["ciphertext"],
-                "queued envelope changed"
-            );
-            // Sync or a previous ACK may have settled this exact envelope
-            // after candidate selection and before the socket write.
-            if status == "saved" {
-                return Ok(json!({"current":false,"alreadySaved":true}));
-            }
-            ensure!(status == "queued", "outbox entry is not dispatchable");
-            // The ordinary transport currently supplies no signed directory
-            // evidence. Recheck even if this envelope was selected before
-            // provisioning or by a previous connection.
-            ensure!(!directory_provisioned(db)?, "directory proof required");
-            let group = load_group(p, group_id)?;
-            ensure!(
-                group.is_active()
-                    && !roster::reserved(db, group_id)?
-                    && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
-                "outdated send attempt"
-            );
-            roster::check_change_members(db, &group, None)?;
-            Ok(json!({"current":true}))
-        }
+        "dispatch_current" => standard_dispatch_current(db, p, req, false),
         // A denied protected write may race a durable receipt. This read-only
         // answer cannot authorize, settle, acknowledge or modify any message.
         "dispatch_settled" => {
@@ -1558,27 +1586,8 @@ pub(crate) fn queued_dispatch_snapshot(
         "MLS group unavailable"
     );
     roster::check_change_members(db, &group, None)?;
-    let mut query = db.prepare(OUTBOX_DISPATCH_QUERY)?;
-    let mut rows = query.query([])?;
-    let mut first_pending = std::collections::HashMap::<String, i64>::new();
-    let mut envelope_raw = None;
-    while let Some(row) = rows.next()? {
-        let order = row.get::<_, i64>(0)?;
-        let queued_group = row.get::<_, String>(1)?;
-        let queued_id = row.get::<_, String>(2)?;
-        if !dispatch_window_allows(&mut first_pending, queued_group.clone(), order) {
-            continue;
-        }
-        if queued_group == group_id && queued_id == message_id {
-            ensure!(
-                !row.get::<_, bool>(4)?,
-                "control messages use the call path"
-            );
-            envelope_raw = Some(row.get::<_, String>(3)?);
-            break;
-        }
-    }
-    let envelope_raw = envelope_raw.context("message is outside the dispatch window")?;
+    let (envelope_raw, call_control) = selected_dispatch_row(db, group_id, message_id)?;
+    ensure!(!call_control, "control messages use the call path");
     let envelope: Value = serde_json::from_str(&envelope_raw)?;
     ensure!(
         envelope["group"].as_str() == Some(group_id)
@@ -1615,4 +1624,22 @@ pub(crate) fn queued_dispatch_snapshot(
         envelope_epoch,
         members,
     })
+}
+
+fn selected_dispatch_row(db: &Connection, group: &str, message: &str) -> Result<(String, bool)> {
+    let mut query = db.prepare(OUTBOX_DISPATCH_QUERY)?;
+    let mut rows = query.query([])?;
+    let mut first_pending = std::collections::HashMap::<String, i64>::new();
+    while let Some(row) = rows.next()? {
+        let order = row.get::<_, i64>(0)?;
+        let queued_group = row.get::<_, String>(1)?;
+        let queued_id = row.get::<_, String>(2)?;
+        if dispatch_window_allows(&mut first_pending, queued_group.clone(), order)
+            && queued_group == group
+            && queued_id == message
+        {
+            return Ok((row.get(3)?, row.get(4)?));
+        }
+    }
+    bail!("message is outside the dispatch window")
 }

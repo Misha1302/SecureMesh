@@ -491,7 +491,9 @@ class MeshTransport {
         result = await attempt();
         break;
       } on StateError catch (error) {
-        if (error.message != 'DIRECTORY_HANDOFF_REQUIRED' ||
+        final directoryDenial = error.message == 'DIRECTORY_HANDOFF_REQUIRED';
+        if ((!directoryDenial &&
+                error.message != 'STANDARD_HANDOFF_REQUIRED') ||
             guard == null ||
             _closed) {
           rethrow;
@@ -499,6 +501,7 @@ class MeshTransport {
         if (isAlreadySaved != null && await isAlreadySaved()) {
           throw const EnvelopeAlreadySaved();
         }
+        if (!directoryDenial) rethrow;
         final refresh = refreshDirectory;
         if (refreshed ||
             refresh == null ||

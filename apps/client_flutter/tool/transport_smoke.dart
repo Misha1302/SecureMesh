@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:securemesh_client/http_api.dart';
+import 'package:securemesh_client/native_write_handoff.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 import 'package:securemesh_client/src/rust/frb_generated.dart';
 import 'package:securemesh_client/tls_client.dart';
@@ -25,11 +27,11 @@ Future<Map<String, dynamic>> crypto(
 Future<void> main(List<String> args) async {
   final fixture =
       jsonDecode(File(args.single).readAsStringSync()) as Map<String, dynamic>;
-  await RustLib.init(
-    externalLibrary: ExternalLibrary.open(fixture['library'] as String),
-  );
+  final library = ExternalLibrary.open(fixture['library'] as String);
+  await RustLib.init(externalLibrary: library);
   final stores = <NativeClient>[],
       clients = <HttpClient>[],
+      handoffs = <NativeWriteHandoff>[],
       transports = <MeshTransport>[];
   final mode = File(fixture['mode'] as String);
   final group = fixture['group'] as String;
@@ -40,6 +42,12 @@ Future<void> main(List<String> args) async {
         await NativeClient.open(
           path: d['path'] as String,
           passphrase: d['passphrase'] as String,
+        ),
+      );
+      handoffs.add(
+        await NativeWriteHandoff.requireStandard(
+          stores.last,
+          library: library.ffiDynamicLibrary,
         ),
       );
       final context = SecurityContext(withTrustedRoots: true)
@@ -57,32 +65,22 @@ Future<void> main(List<String> args) async {
           http: http,
           timeout: const Duration(seconds: 1),
           probeDelay: const Duration(milliseconds: 100),
-          https: (route, {data}) async {
-            final req = await http.openUrl(
-              data == null ? 'GET' : 'POST',
-              endpoint.resolve(route),
-            );
-            req.headers.set(
-              HttpHeaders.authorizationHeader,
-              'Bearer ${d['token']}',
-            );
-            req.headers.contentType = ContentType.json;
-            if (data != null) {
-              req.write(jsonEncode(data));
-            }
-            final response = await req.close().timeout(
-              const Duration(seconds: 3),
-            );
-            final body = await utf8.decoder.bind(response).join();
-            final value = body.isEmpty ? null : jsonDecode(body);
-            if (response.statusCode >= 400) {
-              throw ApiFailure(
-                response.statusCode,
-                (value as Map)['code'] as String,
-              );
-            }
-            return value;
-          },
+          https: (route, {data}) => meshHttp(
+            http,
+            endpoint,
+            route,
+            data: data,
+            token: d['token'] as String,
+          ),
+          guardedHttps: (route, data, check, guard) => meshHttp(
+            http,
+            endpoint,
+            route,
+            data: data,
+            token: d['token'] as String,
+            beforeWrite: check,
+            guard: guard,
+          ),
         ),
       );
     }
@@ -98,9 +96,21 @@ Future<void> main(List<String> args) async {
       });
     }
 
+    Future<Map<String, dynamic>> dispatch(
+      int index,
+      Map<String, dynamic> message,
+    ) {
+      final attempt = Map<String, dynamic>.unmodifiable(message);
+      return transports[index].send(
+        attempt,
+        beforeWrite: () async {},
+        guard: (write) => handoffs[index].run(attempt, write),
+      );
+    }
+
     Future<void> send(int index, {bool duplicate = false}) async {
       final m = await queue(index);
-      final ack = await transports[index].send(m);
+      final ack = await dispatch(index, m);
       require(
         ack['durable'] == true && ack['alreadyCommitted'] == duplicate,
         'ACK_SEMANTICS: expected duplicate=$duplicate, actual=${ack['alreadyCommitted']}, mode=${transports[index].mode}',
@@ -123,7 +133,7 @@ Future<void> main(List<String> args) async {
       'group': group,
       'id': uuidString(List.generate(16, (_) => Random.secure().nextInt(256))),
     });
-    final updated = await transports[1].send(update);
+    final updated = await dispatch(1, update);
     await crypto(stores[1], 'commit_saved', {
       'group': group,
       'id': update['id'],
@@ -132,9 +142,10 @@ Future<void> main(List<String> args) async {
     final attempts = <int>[];
     final cycle = NativeDelivery(
       transport: transports[0],
-      crypto: (op, [args = const {}]) {
-        if (op == 'dispatch_current') attempts.add(args['epoch'] as int);
-        return crypto(stores[0], op, args);
+      crypto: (op, [args = const {}]) => crypto(stores[0], op, args),
+      standardWrite: (attempt, write) {
+        handoffs[0].run(attempt, write);
+        attempts.add(attempt['epoch'] as int);
       },
     );
     var saved = 0;
@@ -173,11 +184,31 @@ Future<void> main(List<String> args) async {
     mode.writeAsStringSync('pass');
     await Future<void>.delayed(const Duration(milliseconds: 150));
     await send(0);
-    mode.writeAsStringSync('malformed');
     final bad = await queue(0);
+    final fallbackBefore = transports[0].fallbackAttempts;
+    var uncertain = false;
+    try {
+      await transports[0].send(
+        bad,
+        beforeWrite: () async {},
+        guard: (_) => handoffs[0].run(
+          bad,
+          () => throw const SocketException('FIXTURE_ENQUEUE_FAILED'),
+        ),
+      );
+    } on TransportHandoffUncertain {
+      uncertain = true;
+    }
+    require(
+      uncertain && transports[0].fallbackAttempts == fallbackBefore,
+      'UNCERTAIN_ENQUEUE_FELL_BACK',
+    );
+    await transports[0].sync(group, '');
+    require(transports[0].mode == 'wss', 'WSS_NOT_RESTORED_AFTER_UNCERTAIN');
+    mode.writeAsStringSync('malformed');
     var rejected = false;
     try {
-      await transports[0].send(bad);
+      await dispatch(0, bad);
     } on ApiFailure catch (e) {
       rejected = e.code == 'INVALID_STREAM_FRAME';
     }
@@ -192,13 +223,13 @@ Future<void> main(List<String> args) async {
     mode.writeAsStringSync('badupgrade');
     var invalidUpgrade = false;
     try {
-      await transports[0].send(bad);
+      await dispatch(0, bad);
     } on ApiFailure catch (error) {
       invalidUpgrade = error.code == 'INVALID_STREAM_UPGRADE';
     }
     require(invalidUpgrade, 'INVALID_UPGRADE_ACCEPTED');
     mode.writeAsStringSync('pass');
-    final retried = await transports[0].send(bad);
+    final retried = await dispatch(0, bad);
     require(
       retried['alreadyCommitted'] == true,
       'INVALID_ACK_RETRY_NOT_IDEMPOTENT',
@@ -254,6 +285,7 @@ Future<void> main(List<String> args) async {
       for (var index = 0; index < stores.length; index++)
         NativeDelivery(
           transport: transports[index],
+          standardWrite: handoffs[index].run,
           crypto: (op, [args = const {}]) => crypto(stores[index], op, args),
         ),
     ];
@@ -284,6 +316,48 @@ Future<void> main(List<String> args) async {
         pump.close();
       }
     }
+    // A separate unlocked SQLite connection commits revocation after an
+    // optimistic preflight, before this process can enqueue the private frame.
+    final devices = fixture['devices'] as List;
+    final sender = devices.first as Map;
+    final peer = devices.last as Map;
+    await crypto(stores[0], 'profile_put', {
+      'profile': {'deviceId': sender['id'], 'trustState': 'DEVICE_TRUSTED'},
+    });
+    final competing = await NativeClient.open(
+      path: sender['path'] as String,
+      passphrase: sender['passphrase'] as String,
+    );
+    try {
+      final attempt = Map<String, dynamic>.unmodifiable(await queue(0));
+      final bytesBefore = transports[0].sentApplicationBytes;
+      final fallbacksBefore = transports[0].fallbackAttempts;
+      var denied = false;
+      try {
+        await transports[0].send(
+          attempt,
+          beforeWrite: () async {
+            final stale = await crypto(stores[0], 'dispatch_current', attempt);
+            require(stale['current'] == true, 'FIXTURE_PREFLIGHT_NOT_CURRENT');
+            await crypto(competing, 'remember_device_revocations', {
+              'actor': sender['id'],
+              'devices': [peer['id']],
+            });
+          },
+          guard: (write) => handoffs[0].run(attempt, write),
+        );
+      } on StateError catch (failure) {
+        denied = failure.message == 'STANDARD_HANDOFF_REQUIRED';
+      }
+      require(
+        denied &&
+            transports[0].sentApplicationBytes == bytesBefore &&
+            transports[0].fallbackAttempts == fallbacksBefore,
+        'STALE_PREFLIGHT_RELEASED_PRIVATE_FRAME',
+      );
+    } finally {
+      competing.dispose();
+    }
     // Close an active real WSS while the proxy drops close frames. The child
     // must still terminate; a cancelled raw reader used to leak CLOSE_WAIT.
     mode.writeAsStringSync('halfopen');
@@ -292,12 +366,15 @@ Future<void> main(List<String> args) async {
     }
     await Future<void>.delayed(const Duration(seconds: 7));
     stdout.writeln(
-      'PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once with authenticated peer-device delivery. Not a GUI or GPRS timing run.',
+      'PASS: native Standard WSS and HTTPS enqueue guard; a second SQLCipher handle revoked a peer after preflight and no private frame or fallback was released; uncertain enqueue did not fall back; guarded epoch refresh, lost-ACK idempotence and verified peer receipts for all 11 delivered IDs.',
     );
   } finally {
     mode.writeAsStringSync('pass');
     for (final t in transports) {
       t.close();
+    }
+    for (final handoff in handoffs) {
+      handoff.close();
     }
     for (final http in clients) {
       http.close(force: true);

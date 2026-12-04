@@ -336,6 +336,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   LinuxDirectoryHandoff? directoryHandoff;
   NativeWriteHandoff? rosterHandoff;
   NativeWriteHandoff? establishHandoff;
+  NativeWriteHandoff? standardHandoff;
 
   void releaseLocalStore() {
     unlockedLabel = '';
@@ -344,6 +345,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     directoryHandoff = null;
     rosterHandoff?.close();
     rosterHandoff = null;
+    standardHandoff?.close();
+    standardHandoff = null;
     directCall?.dispose();
     directCall = null;
     attachments?.dispose();
@@ -578,15 +581,25 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         opening = null;
         return;
       }
-      if (directoryPolicy['handle'] case final String handle
-          when directoryPolicy['required'] == true) {
-        directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
-      }
-      if (directoryPolicy?['handle'] case final String handle) {
+      final directoryRequired = directoryPolicy['required'] == true;
+      if (directoryPolicy['handle'] case final String handle) {
+        if (directoryRequired) {
+          directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
+        } else {
+          standardHandoff = NativeWriteHandoff.tryOpen(
+            handle,
+            'securemesh_standard_handoff_v1',
+          );
+        }
         rosterHandoff = NativeWriteHandoff.tryOpen(
           handle,
           'securemesh_roster_handoff_v1',
           failurePrefix: 'ROSTER_HANDOFF',
+        );
+        establishHandoff = NativeWriteHandoff.tryOpen(
+          handle,
+          'securemesh_establish_handoff_v1',
+          failurePrefix: 'ESTABLISH_HANDOFF',
         );
       }
       unlockedLabel = storedLabel['label'] as String;
@@ -594,13 +607,6 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       profile = saved;
       final unlocked = opening;
       store = unlocked;
-      if (directoryPolicy['handle'] case final String handle) {
-        establishHandoff = NativeWriteHandoff.tryOpen(
-          handle,
-          'securemesh_establish_handoff_v1',
-          failurePrefix: 'ESTABLISH_HANDOFF',
-        );
-      }
       vaultLifecycle.open();
       voicePlaybackPositions = VoicePlaybackPositions();
       opening = null;
@@ -640,6 +646,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       sessionInactivity = SessionInactivity(session!.request);
       final activeSession = session!;
       final activeGeneration = generation;
+      final activeStandardHandoff = standardHandoff;
       nativePasskeys = NativePasskeys(
         activeSession.endpoint,
         bindLoginRequest(activeSession.http, activeSession.endpoint),
@@ -663,6 +670,17 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       );
       delivery = NativeDelivery(
         directoryWrite: directoryHandoff?.run,
+        standardWrite: directoryRequired
+            ? null
+            : (attempt, write) {
+                final handoff = activeStandardHandoff;
+                if (handoff == null ||
+                    !identical(standardHandoff, handoff) ||
+                    generation != activeGeneration) {
+                  throw StateError('STANDARD_HANDOFF_REQUIRED');
+                }
+                handoff.run(attempt, write);
+              },
         crypto: crypto,
         transport: transport!,
         onRosterChange: approveIncomingRoster,

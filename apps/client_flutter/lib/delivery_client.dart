@@ -52,6 +52,7 @@ class NativeDelivery {
     this.rosterRequest,
     this.recoverRevokedRoster = false,
     this.directoryWrite,
+    this.standardWrite,
   });
   final void Function(String group)? onIncomingText;
   final void Function(String group)? onCallSignal;
@@ -60,6 +61,8 @@ class NativeDelivery {
   final RosterRequest? rosterRequest;
   final void Function(Map<String, dynamic> attempt, void Function() write)?
   directoryWrite;
+  final void Function(Map<String, dynamic> attempt, void Function() write)?
+  standardWrite;
   final CryptoCommand crypto;
   final MeshTransport transport;
   final diagnostics = DeliveryDiagnostics();
@@ -220,7 +223,9 @@ class NativeDelivery {
     _errorStack ??= stack;
   }
 
-  void _startSend(String key, Map<String, dynamic> message) {
+  void _startSend(String key, Map<String, dynamic> selected) {
+    final message = Map<String, dynamic>.unmodifiable(selected);
+    final handoff = directoryWrite ?? standardWrite;
     final generation = transport.recoveryGeneration;
     diagnostics.record(DeliveryEvent.sendStarted);
     _sends[key] =
@@ -234,7 +239,7 @@ class NativeDelivery {
                   if (generation != transport.recoveryGeneration) {
                     throw const _GroupNeedsSync();
                   }
-                  if (directoryWrite == null) {
+                  if (handoff == null) {
                     final verdict = await crypto('dispatch_current', message);
                     if (verdict['current'] == false &&
                         verdict['alreadySaved'] == true) {
@@ -249,7 +254,7 @@ class NativeDelivery {
                   }
                   if (!_ready(group)) throw const _GroupNeedsSync();
                 },
-                isAlreadySaved: directoryWrite == null
+                isAlreadySaved: handoff == null
                     ? null
                     : () async {
                         if (_closed) return false;
@@ -263,7 +268,7 @@ class NativeDelivery {
                           return false;
                         }
                       },
-                guard: directoryWrite == null
+                guard: handoff == null
                     ? null
                     : (write) {
                         if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
@@ -271,7 +276,7 @@ class NativeDelivery {
                             !_ready(message['group'] as String)) {
                           throw const _GroupNeedsSync();
                         }
-                        directoryWrite!(message, write);
+                        handoff(message, write);
                       },
               );
               if (_closed) {

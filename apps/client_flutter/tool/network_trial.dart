@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:securemesh_client/delivery_client.dart';
 import 'package:securemesh_client/local_client.dart';
+import 'package:securemesh_client/native_write_handoff.dart';
 import 'package:securemesh_client/session.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 import 'package:securemesh_client/src/rust/frb_generated.dart';
@@ -41,13 +42,13 @@ Future<void> runNetworkTrial(
   Future<void> Function()? warm,
 }) async {
   final fixture = jsonDecode(configuration.readAsStringSync()) as Map;
-  await RustLib.init(
-    externalLibrary: ExternalLibrary.open(fixture['library'] as String),
-  );
+  final library = ExternalLibrary.open(fixture['library'] as String);
+  await RustLib.init(externalLibrary: library);
   final stores = <NativeClient>[],
       clients = <HttpClient>[],
       sessions = <AccountSession>[],
       transports = <MeshTransport>[],
+      handoffs = <NativeWriteHandoff>[],
       pumps = <NativeDelivery>[];
   final group = fixture['group'] as String,
       count = fixture['count'] as int,
@@ -96,6 +97,11 @@ Future<void> runNetworkTrial(
         passphrase: device['passphrase'] as String,
       );
       stores.add(store);
+      final handoff = await NativeWriteHandoff.requireStandard(
+        store,
+        library: library.ffiDynamicLibrary,
+      );
+      handoffs.add(handoff);
       final context = SecurityContext(withTrustedRoots: true)
         ..setTrustedCertificates(fixture['cert'] as String);
       final http = meshTlsClient(context)..maxConnectionsPerHost = 4;
@@ -139,8 +145,12 @@ Future<void> runNetworkTrial(
       pumps.add(
         NativeDelivery(
           transport: transport,
+          standardWrite: (attempt, write) {
+            handoff.run(attempt, write);
+            sent[attempt['id']]?.putIfAbsent('dispatch_current', now);
+          },
           crypto: (op, [args = const {}]) async {
-            if (op == 'dispatch_current' || op == 'saved') {
+            if (op == 'saved') {
               final result = await command(store, op, args);
               sent[args['id']]?.putIfAbsent(op, now);
               return result;
@@ -662,6 +672,9 @@ Future<void> runNetworkTrial(
     stop = true;
     for (final p in pumps) {
       p.close();
+    }
+    for (final handoff in handoffs) {
+      handoff.close();
     }
     for (final t in transports) {
       t.close();
