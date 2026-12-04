@@ -944,7 +944,10 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> manageRoster(Map chat, bool adding) async {
     final group = chat['id'] as String;
-    final state = await widget.crypto('roster_state', {'group': group});
+    final state = await widget.crypto('roster_state', {
+      'group': group,
+      if (!adding) 'forRemoval': true,
+    });
     final members = state['members'] as List;
     if (adding && members.length != 2) {
       throw StateError('ONLY_ONE_EXTRA_DEVICE_SUPPORTED');

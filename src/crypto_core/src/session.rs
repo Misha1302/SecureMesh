@@ -70,7 +70,15 @@ pub(super) fn execute(
     );
     let pending = optional_meta(db, PENDING)?;
     match s(req, "op")? {
-        "refresh_status" => Ok(json!({"pending":pending})),
+        "refresh_status" => {
+            if pending.is_some() {
+                ensure!(
+                    pinned_key(db, identity)?.as_deref() == Some(signer.public()),
+                    "KEY_CHANGED_REJECTED"
+                );
+            }
+            Ok(json!({"pending":pending}))
+        }
         "refresh_prepare" => {
             ensure!(
                 s(req, "endpoint")? == s(&profile, "endpoint")?,

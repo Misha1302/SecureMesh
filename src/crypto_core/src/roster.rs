@@ -25,6 +25,59 @@ pub(super) fn members(g: &MlsGroup) -> Result<Members> {
     Ok(result)
 }
 
+fn recorded_key(db: &Connection, device: &str) -> Result<Vec<u8>> {
+    Ok(db.query_row(
+        "SELECT public_key FROM pins WHERE identity=?",
+        [device],
+        |row| row.get(0),
+    )?)
+}
+
+// The local removal picker and durable ACK reconciliation consume existing state.
+// Neither path signs a transition or authorizes transmission.
+pub(super) fn check_recorded_members(db: &Connection, group: &MlsGroup) -> Result<()> {
+    for (device, key) in members(group)? {
+        ensure!(recorded_key(db, &device)? == key, "member key changed");
+    }
+    Ok(())
+}
+
+fn check_change_members(db: &Connection, group: &MlsGroup, removed: Option<&str>) -> Result<()> {
+    for (device, key) in members(group)? {
+        if removed == Some(device.as_str()) {
+            // The removed leaf receives no Welcome. Verify its stored device/key pair.
+            ensure!(recorded_key(db, &device)? == key, "removal key changed");
+        } else {
+            ensure!(
+                pin_status(db, &device, &key)? == "matches",
+                "KEY_CHANGED_REJECTED"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn check_retry(db: &Connection, p: &Provider, transition: &Value) -> Result<()> {
+    let group = load_group(p, s(transition, "group")?)?;
+    let target = s(transition, "device")?;
+    let removing = s(transition, "action")? == "remove";
+    ensure!(
+        group.is_active() && target != s(transition, "committer")?,
+        "invalid transition"
+    );
+    check_change_members(db, &group, removing.then_some(target))?;
+    let key = if removing {
+        recorded_key(db, target)?
+    } else {
+        pinned_key(db, target)?.context("ambiguous or unknown candidate")?
+    };
+    ensure!(
+        s(transition, "digest")? == digest(transcript(transition, &key)?.as_bytes()),
+        "transition key changed"
+    );
+    Ok(())
+}
+
 pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     ensure!(
         req["confirmed"].as_bool() == Some(true),
@@ -36,7 +89,6 @@ pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
         g.is_active() && req["epoch"].as_u64() == Some(g.epoch().as_u64()),
         "stale group epoch"
     );
-    check_group(db, &g)?;
     let current = members(&g)?;
     let approver = s(req, "approver")?;
     let target = s(req, "device")?;
@@ -45,6 +97,7 @@ pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
         .get(approver)
         .context("approver is not a group member")?;
     ensure!(target != approver, "self change");
+    check_change_members(db, &g, (action == "remove").then_some(target))?;
     let (key, expires) = match action {
         "add" => {
             ensure!(!current.contains_key(target), "device already in group");
@@ -187,7 +240,9 @@ pub(super) fn stage(
             old == binding && status != "rejected",
             "reservation changed or rejected"
         );
-        return Ok(serde_json::from_str(&receipt)?);
+        let transition: Value = serde_json::from_str(&receipt)?;
+        check_retry(db, p, &transition)?;
+        return Ok(transition);
     }
     let mut group = load_group(p, gid)?;
     ensure!(
@@ -218,9 +273,13 @@ pub(super) fn stage(
             && grant["expires"].as_u64().unwrap_or(0) > now()?,
         "current explicit approval required"
     );
-    check_group(db, &group)?;
+    check_change_members(db, &group, (action == "remove").then_some(target))?;
     let key = bytes(&grant, "key")?;
     let (commit, welcome) = if action == "add" {
+        ensure!(
+            pin_status(db, target, &key)? == "matches",
+            "KEY_CHANGED_REJECTED"
+        );
         let package = suite_policy::keypackage(&kp, p.crypto())?;
         let leaf = package.leaf_node();
         ensure!(
@@ -313,7 +372,7 @@ pub(super) fn resolve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
         "wrong pending epoch"
     );
     group.merge_pending_commit(p)?;
-    check_group(db, &group)?;
+    check_recorded_members(db, &group)?;
     if transition["action"] == "remove" {
         hold_authored(db, gid)?;
     }
@@ -324,7 +383,7 @@ pub(super) fn resolve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
     Ok(json!({"saved":true,"epoch":group.epoch().as_u64()}))
 }
 
-pub(super) fn pending(db: &Connection, gid: &str) -> Result<Value> {
+pub(super) fn pending(db: &Connection, p: &Provider, gid: &str) -> Result<Value> {
     let raw: Option<String> = db
         .query_row(
             "SELECT transition FROM roster_transitions WHERE group_id=? AND status='pending'",
@@ -332,7 +391,11 @@ pub(super) fn pending(db: &Connection, gid: &str) -> Result<Value> {
             |r| r.get(0),
         )
         .optional()?;
-    Ok(json!({"transition":raw.map(|s| serde_json::from_str::<Value>(&s)).transpose()?}))
+    let transition = raw.map(|s| serde_json::from_str::<Value>(&s)).transpose()?;
+    if let Some(value) = &transition {
+        check_retry(db, p, value)?;
+    }
+    Ok(json!({"transition":transition}))
 }
 
 pub(super) fn has_id(db: &Connection, gid: &str, id: &str) -> Result<bool> {
@@ -447,7 +510,11 @@ pub(super) fn join(
     let marker = format!("roster-welcome:{gid}");
     if let Some(group) = MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))? {
         suite_policy::check(group.ciphersuite())?;
-        ensure!(meta(db, &marker)? == hash, "group already exists");
+        ensure!(
+            group.is_active() && meta(db, &marker)? == hash,
+            "group already exists"
+        );
+        check_group(db, &group)?;
         return Ok(json!({"already_joined":true}));
     }
     let result = execute(

@@ -339,7 +339,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let public = B64.decode(meta(db, "public")?)?;
     let signer = SignatureKeyPair::read(p.storage(), &public, SUITE.signature_algorithm())
         .context("missing signer")?;
-    if matches!(op, "sign" | "keypackage" | "create")
+    if matches!(op, "sign" | "keypackage" | "create" | "refresh_prepare")
         || op.starts_with("enrollment_")
         || op.starts_with("directory_") && op != "directory_withdraw_consent"
     {
@@ -354,7 +354,11 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     if op == "roster_state" {
         let group = load_group(p, s(req, "group")?)?;
         ensure!(group.is_active(), "inactive group");
-        check_group(db, &group)?;
+        if req["forRemoval"] == true {
+            roster::check_recorded_members(db, &group)?;
+        } else {
+            check_group(db, &group)?;
+        }
         let members = roster::members(&group)?
             .into_iter()
             .map(|(id, key)| json!({"device":id,"key":B64.encode(key)}))
@@ -374,7 +378,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         return Ok(json!({"acknowledged":changed==1}));
     }
     if op == "roster_pending" {
-        return roster::pending(db, s(req, "group")?);
+        return roster::pending(db, p, s(req, "group")?);
     }
     if op == "roster_stage" {
         return roster::stage(db, p, req, &identity, &signer);
@@ -731,8 +735,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             if let Some(expected) = req["sender"].as_str() {
                 ensure!(expected == sender_id, "sender mismatch");
             }
+            let sender_leaf = processed.sender().clone();
             match processed.into_content() {
                 ProcessedMessageContent::ApplicationMessage(app) => {
+                    check_group(db, &g)?;
                     ensure!(
                         req["kind"].is_null() || req["kind"].as_i64() == Some(1),
                         "wrong envelope kind"
@@ -754,6 +760,11 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     Ok(event)
                 }
                 ProcessedMessageContent::StagedCommitMessage(commit) => {
+                    let Sender::Member(index) = sender_leaf else {
+                        bail!("commit requires a known member");
+                    };
+                    let member = g.member_at(index).context("unknown committer")?;
+                    check_member(db, &member.credential, &member.signature_key)?;
                     ensure!(
                         req["kind"].is_null() || req["kind"].as_i64() == Some(3),
                         "wrong envelope kind"
@@ -1333,6 +1344,10 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
       );
       CREATE TABLE IF NOT EXISTS pins(identity TEXT PRIMARY KEY,public_key BLOB NOT NULL);
       CREATE INDEX IF NOT EXISTS pins_key_identity ON pins(public_key,identity);
+      CREATE TRIGGER IF NOT EXISTS pins_no_new_alias BEFORE INSERT ON pins
+        WHEN EXISTS (SELECT 1 FROM pins WHERE public_key=NEW.public_key AND identity<>NEW.identity)
+         AND NOT EXISTS (SELECT 1 FROM pins WHERE identity=NEW.identity AND public_key=NEW.public_key)
+        BEGIN SELECT RAISE(ABORT,'device key already pinned'); END;
       CREATE TABLE IF NOT EXISTS outgoing(group_id TEXT,id TEXT,envelope TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
       CREATE INDEX IF NOT EXISTS outbox_queued ON outgoing(status) WHERE status='queued';
       CREATE INDEX IF NOT EXISTS outbox_queued_group ON outgoing(group_id) WHERE status='queued';
