@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -32,8 +33,11 @@ void main() {
   testWidgets(
     'exchange files through the linked history screen using real enrolled profiles',
     (tester) async {
+      final locks = StreamController<void>.broadcast(sync: true);
+      addTearDown(locks.close);
       const picker = MethodChannel('plugins.flutter.io/file_selector');
       String selection = '', savedPath = '';
+      bool lockOnResult = false;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, (
         call,
@@ -64,17 +68,23 @@ void main() {
             home: LinkedHistory(
               key: UniqueKey(),
               readOnly: readOnly,
+              vaultLocks: locks.stream,
               tr: (_, en) => en,
-              run: (op, args) async => jsonDecode(
-                await stores[device].execute(
+              run: (op, args) async {
+                final output = await stores[device].execute(
                   request: jsonEncode({
                     ...args,
                     'op': 'history_transfer_$op',
                     'group': fixture['group'],
                     'activeDevices': fixture['active'],
                   }),
-                ),
-              ) as Map<String, dynamic>,
+                );
+                if (op == 'backup' && lockOnResult) {
+                  locks.add(null);
+                  lockOnResult = false;
+                }
+                return jsonDecode(output) as Map<String, dynamic>;
+              },
             ),
           ),
         );
@@ -105,6 +115,55 @@ void main() {
       expect(find.text('Create request'), findsNothing);
       expect(find.text('before enrollment'), findsOneWidget);
       await show(0);
+      await click('Back up with a separate key', 'Save the recovery key');
+      savedPath = '';
+      for (final event in ['system lock', 'lock while hidden']) {
+        if (event == 'system lock') {
+          locks.add(null);
+        } else {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          locks.add(null);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        await tester.pump();
+        expect(
+          find.text('Save the recovery key', skipOffstage: false),
+          findsNothing,
+        );
+        expect(savedPath, isEmpty);
+        await waitFor(
+          () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        );
+        await click('Back up with a separate key', 'Save the recovery key');
+      }
+      await tester.tap(find.text('Cancel'));
+      await waitFor(
+        () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+      );
+      lockOnResult = true;
+      final backup = find.text('Back up with a separate key');
+      await tester.ensureVisible(backup);
+      await tester.tap(backup);
+      await waitFor(
+        () =>
+            !lockOnResult &&
+            find.byType(LinearProgressIndicator).evaluate().isEmpty,
+      );
+      expect(
+        find.text('Save the recovery key', skipOffstage: false),
+        findsNothing,
+      );
+      expect(savedPath, isEmpty);
       await click('Back up with a separate key', 'Save the recovery key');
       final key = tester
           .widgetList<SelectableText>(find.byType(SelectableText))

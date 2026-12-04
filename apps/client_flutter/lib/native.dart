@@ -3179,6 +3179,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => LinkedHistory(
+          vaultLocks: archiveEvents.stream
+              .where((event) => event == ArchiveEvent.lock)
+              .map<void>((_) {}),
           tr: tr,
           readOnly: readOnly,
           run: (op, input) async {

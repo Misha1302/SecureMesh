@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -12,9 +13,11 @@ class LinkedHistory extends StatefulWidget {
     super.key,
     required this.tr,
     required this.run,
+    required this.vaultLocks,
     this.readOnly = false,
   });
   final bool readOnly;
+  final Stream<void> vaultLocks;
   final String Function(String, String) tr;
   final Future<Map<String, dynamic>> Function(String, Map<String, dynamic>) run;
 
@@ -22,14 +25,49 @@ class LinkedHistory extends StatefulWidget {
   State<LinkedHistory> createState() => _LinkedHistoryState();
 }
 
-class _LinkedHistoryState extends State<LinkedHistory> {
+class _LinkedHistoryState extends State<LinkedHistory>
+    with WidgetsBindingObserver {
   final rows = <Map>[];
   bool busy = true, more = false;
   String? notice;
+  late final StreamSubscription<void> lockSubscription;
+  int backupGeneration = 0;
+  DialogRoute<bool>? keyPrompt;
+
+  void cancelBackup() {
+    backupGeneration++;
+    final prompt = keyPrompt;
+    keyPrompt = null;
+    if (prompt?.isActive == true) prompt!.navigator!.removeRoute(prompt);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      // The app obscures its entire navigator while in the background. Allow a
+      // user to record an already-visible key in their password manager during
+      // the vault's grace period. A real lock always revokes the prompt.
+      if (keyPrompt == null || state == AppLifecycleState.detached) {
+        cancelBackup();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    backupGeneration++;
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(lockSubscription.cancel());
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    lockSubscription = widget.vaultLocks.listen((_) => cancelBackup());
     perform(() => load());
   }
 
@@ -110,18 +148,26 @@ class _LinkedHistoryState extends State<LinkedHistory> {
   }
 
   Future<void> backup() async {
+    final generation = backupGeneration;
+    bool available() =>
+        mounted &&
+        generation == backupGeneration &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true;
     final tr = widget.tr;
     final scratch = await Directory.systemTemp.createTemp(
       'securemesh-history-',
     );
     try {
       final file = File('${scratch.path}/recovery.db');
+      if (!available()) return;
       final result = await widget.run('backup', {'path': file.path});
-      if (!mounted) return;
+      if (!mounted || !available()) return;
       final key = result['recoveryKey'] as String;
       final count = result['count'] as int;
-      final confirmed = await showDialog<bool>(
+      final prompt = DialogRoute<bool>(
         context: context,
+        animationStyle: AnimationStyle.noAnimation,
         builder: (ctx) => AlertDialog(
           title: Text(
             tr('Сохраните ключ восстановления', 'Save the recovery key'),
@@ -154,10 +200,15 @@ class _LinkedHistoryState extends State<LinkedHistory> {
           ],
         ),
       );
-      if (!mounted || confirmed != true) return;
+      keyPrompt = prompt;
+      final confirmed = await Navigator.of(context).push(prompt);
+      keyPrompt = null;
+      if (!available() || confirmed != true) return;
+      final bytes = await file.readAsBytes();
+      if (!available()) return;
       final saved = await exportAttachment(
         'SecureMesh-${DateTime.now().toUtc().millisecondsSinceEpoch}.db',
-        await file.readAsBytes(),
+        bytes,
       );
       if (mounted && saved) {
         notice = tr(
