@@ -409,6 +409,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     if op == "roster_stage_recovery" {
         return roster::stage_recovery(db, p, req, &identity, &signer);
     }
+    if op == "roster_retire_recovery_control" {
+        return roster::retire_recovery_control(db, p, req, &identity);
+    }
     if op == "roster_authorize_recovery" {
         return roster::authorize_recovery(db, p, req);
     }

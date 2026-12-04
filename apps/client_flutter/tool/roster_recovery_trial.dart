@@ -24,6 +24,7 @@ Future<void> main(List<String> args) async {
   final commands = <CryptoCommand>[];
   final recoveryPosts = <String>[];
   var statusLookups = 0;
+  var controlLookups = 0;
   var conflicts = 0;
   var forgedRejected = 0;
   try {
@@ -63,6 +64,12 @@ Future<void> main(List<String> args) async {
         token: () => profile['accessToken'] as String,
         http: http,
         https: (route, {data}) async {
+          if (route.contains('/recovery-control/')) {
+            controlLookups++;
+            if (fixture['interruptControlLookup'] == true) {
+              throw ApiFailure(503, 'FIXTURE_CONTROL_STATUS_UNAVAILABLE');
+            }
+          }
           if (route.contains('/roster-status/')) {
             statusLookups++;
             if (fixture['denyStatus'] == true) {
@@ -128,6 +135,7 @@ Future<void> main(List<String> args) async {
           jsonEncode({
             'recoveryPosts': recoveryPosts,
             'statusLookups': statusLookups,
+            'controlLookups': controlLookups,
             'conflicts': conflicts,
             'forgedRejected': forgedRejected,
           }),
@@ -136,6 +144,12 @@ Future<void> main(List<String> args) async {
       }
     }
     throw StateError('Roster recovery timed out');
+  } on ApiFailure catch (failure) {
+    if (fixture['interruptControlLookup'] != true ||
+        failure.code != 'FIXTURE_CONTROL_STATUS_UNAVAILABLE') {
+      rethrow;
+    }
+    stdout.writeln(jsonEncode({'controlLookupInterrupted': true}));
   } finally {
     for (final runner in runners) {
       runner.close();

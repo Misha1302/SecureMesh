@@ -241,15 +241,8 @@ fn digest(value: &[u8]) -> String {
     B64.encode(Sha256::digest(value))
 }
 
-pub(super) fn stage_recovery(
-    db: &Connection,
-    p: &Provider,
-    req: &Value,
-    identity: &str,
-    signer: &SignatureKeyPair,
-) -> Result<Value> {
-    let gid = s(req, "group")?;
-    let target: Option<String> = db
+fn recovery_target(db: &Connection, gid: &str, identity: &str) -> Result<Option<String>> {
+    Ok(db
         .query_row(
             "SELECT l.device FROM receipt_links l
          JOIN received r ON r.group_id=l.group_id AND r.seq=l.floor
@@ -264,10 +257,10 @@ pub(super) fn stage_recovery(
             params![gid, identity],
             |row| row.get(0),
         )
-        .optional()?;
-    let Some(target) = target else {
-        return Ok(json!({"transition":null}));
-    };
+        .optional()?)
+}
+
+fn check_recovery_owner(db: &Connection, identity: &str) -> Result<()> {
     let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
     ensure!(
         supports_local_profile(&profile)
@@ -278,6 +271,116 @@ pub(super) fn stage_recovery(
                 .is_none_or(|value| value == false),
         "trusted recovery owner required"
     );
+    Ok(())
+}
+
+fn recovery_control_ids(db: &Connection, gid: &str) -> Result<Vec<String>> {
+    let mut statement = db.prepare(
+        "SELECT o.id FROM outgoing o WHERE group_id=?1 AND status='queued'
+           AND NOT EXISTS(SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id)
+           AND ((json_extract(o.envelope,'$.kind')=3 AND EXISTS(
+                     SELECT 1 FROM app_meta WHERE key='pending:' || ?1 AND value=o.id))
+               OR (json_extract(o.envelope,'$.kind')=1 AND EXISTS(
+                     SELECT 1 FROM call_signal_ids c WHERE c.g=?1 AND c.id=o.id AND c.outbound=1)))
+         ORDER BY o.rowid LIMIT 8",
+    )?;
+    let ids = statement
+        .query_map([gid], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids)
+}
+
+fn control_binding(db: &Connection, gid: &str, id: &str, target: &str) -> Result<Value> {
+    let raw: String = db.query_row(
+        "SELECT envelope FROM outgoing WHERE group_id=? AND id=?",
+        params![gid, id],
+        |row| row.get(0),
+    )?;
+    let envelope: Value = serde_json::from_str(&raw)?;
+    let ciphertext = suite_policy::CIPHERTEXT.decode(&envelope)?;
+    ensure!(
+        envelope["group"] == gid && envelope["id"] == id && !ciphertext.is_empty(),
+        "control envelope mismatch"
+    );
+    Ok(
+        json!({"group":gid,"id":id,"device":target,"epoch":envelope["epoch"],
+        "kind":envelope["kind"],"digest":digest(&ciphertext)}),
+    )
+}
+
+pub(super) fn retire_recovery_control(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    identity: &str,
+) -> Result<Value> {
+    let gid = s(req, "group")?;
+    let id = s(req, "id")?;
+    let target = recovery_target(db, gid, identity)?.context("recovery target unavailable")?;
+    check_recovery_owner(db, identity)?;
+    ensure!(
+        req["committed"] == false,
+        "terminal absent control required"
+    );
+    let binding = control_binding(db, gid, id, &target)?;
+    for field in ["group", "id", "device", "epoch", "kind", "digest"] {
+        ensure!(req[field] == binding[field], "control status mismatch");
+    }
+    let (status, received): (String, bool) = db.query_row(
+        "SELECT status, EXISTS(SELECT 1 FROM received r WHERE r.group_id=?1
+           AND json_extract(r.envelope,'$.id')=?2 AND json_extract(r.envelope,'$.sender')=?3)
+         FROM outgoing WHERE group_id=?1 AND id=?2",
+        params![gid, id, identity],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if received || status != "queued" {
+        return Ok(json!({"retired":false}));
+    }
+    ensure!(
+        recovery_control_ids(db, gid)?
+            .iter()
+            .any(|candidate| candidate == id),
+        "control is not eligible for recovery"
+    );
+    let cursor: i64 = db.query_row(
+        "SELECT seq FROM local_cursors WHERE group_id=?",
+        [gid],
+        |row| row.get(0),
+    )?;
+    let head = req["head"]
+        .as_i64()
+        .filter(|head| *head >= 0)
+        .context("missing journal head")?;
+    if cursor < head {
+        return Ok(json!({"retired":false}));
+    }
+    if binding["kind"] == 3 {
+        let mut group = load_group(p, gid)?;
+        group.clear_pending_commit(p.storage())?;
+        set_meta(db, &format!("pending:{gid}"), "")?;
+    } else {
+        calls::reset(db, gid)?;
+    }
+    db.execute(
+        "UPDATE outgoing SET status='rejected' WHERE group_id=? AND id=? AND status='queued'",
+        params![gid, id],
+    )?;
+    Ok(json!({"retired":true}))
+}
+
+pub(super) fn stage_recovery(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    identity: &str,
+    signer: &SignatureKeyPair,
+) -> Result<Value> {
+    let gid = s(req, "group")?;
+    let target = recovery_target(db, gid, identity)?;
+    let Some(target) = target else {
+        return Ok(json!({"transition":null}));
+    };
+    check_recovery_owner(db, identity)?;
     let group = load_group(p, gid)?;
     let blocked: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM outgoing o WHERE group_id=? AND status='queued'
@@ -285,12 +388,17 @@ pub(super) fn stage_recovery(
         [gid],
         |row| row.get(0),
     )?;
-    if blocked
-        || reserved(db, gid)?
-        || !group.is_active()
-        || group.pending_commit().is_some()
-        || group.pending_proposals().next().is_some()
-    {
+    if reserved(db, gid)? || !group.is_active() {
+        return Ok(json!({"transition":null}));
+    }
+    if blocked {
+        let controls = recovery_control_ids(db, gid)?
+            .iter()
+            .map(|id| control_binding(db, gid, id, &target))
+            .collect::<Result<Vec<_>>>()?;
+        return Ok(json!({"transition":null,"controls":controls}));
+    }
+    if group.pending_commit().is_some() || group.pending_proposals().next().is_some() {
         return Ok(json!({"transition":null}));
     }
     let members = members(&group)?;

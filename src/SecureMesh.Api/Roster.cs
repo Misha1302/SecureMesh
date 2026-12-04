@@ -16,6 +16,7 @@ public static class Roster
     {
         app.MapPost("/v1/roster/transitions", Commit);
         app.MapGet("/v1/conversations/{group:guid}/roster-status/{id:guid}", Reconcile);
+        app.MapGet("/v1/conversations/{group:guid}/recovery-control/{id:guid}", RecoveryControl);
         app.MapPost("/v1/conversations/{group:guid}/roster-packages/{device:guid}/{id:guid}", Lease);
         app.MapGet("/v1/roster/welcomes", async (HttpContext ctx,NpgsqlDataSource db) =>
         {
@@ -100,6 +101,63 @@ public static class Roster
         }
         await transaction.CommitAsync();
         return Results.Ok(new { durable, revokedUncommitted = !durable, seq, digest = Convert.ToBase64String(supplied) });
+    }
+
+    private static async Task<IResult> RecoveryControl(Guid group, Guid id, Guid device, long epoch, int kind,
+        string digest, HttpContext ctx, NpgsqlDataSource db)
+    {
+        var actor = await Sql.Authenticate(ctx, db);
+        var supplied = new byte[32];
+        if (group == Guid.Empty || id == Guid.Empty || device == Guid.Empty || device == actor.DeviceId ||
+            epoch < 0 || kind is not (1 or 3) || digest.Length != 44 ||
+            !Convert.TryFromBase64String(digest, supplied, out var length) || length != supplied.Length)
+            throw new ApiError(400, "INVALID_CONTROL_STATUS");
+
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await Sql.LockTrustedDeliverySession(connection, actor, ctx.RequestAborted);
+        long currentEpoch, head;
+        // The same conversation lock protects Send and roster mutations.
+        await using (var command = Sql.Cmd(connection, """
+            SELECT epoch,next_seq FROM conversations WHERE id=$1 AND NOT account_removed FOR SHARE
+            """, group))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            if (!await reader.ReadAsync()) throw new ApiError(404, "CONTROL_STATUS_UNAVAILABLE");
+            currentEpoch=reader.GetInt64(0);
+            head=reader.GetInt64(1);
+        }
+        await using (var command = Sql.Cmd(connection, """
+            SELECT 1 FROM conversation_links l JOIN devices d ON d.id=l.device_id
+            JOIN members m ON m.conversation_id=l.conversation_id
+            JOIN roster_changes r ON r.conversation_id=l.conversation_id AND r.seq=l.join_seq
+              AND r.device_id=d.id AND r.committer=m.device_id AND r.transition->>'action'='add'
+            WHERE l.conversation_id=$1 AND d.id=$2 AND m.device_id=$3 AND d.user_id=$4 AND d.revoked
+            FOR SHARE OF d
+            """, group, device, actor.DeviceId, actor.UserId))
+            if (await command.ExecuteScalarAsync() is null || epoch > currentEpoch)
+                throw new ApiError(404, "CONTROL_STATUS_UNAVAILABLE");
+
+        long? serverSequence = null;
+        await using (var command = Sql.Cmd(connection, """
+            SELECT epoch,kind,digest,seq FROM messages
+            WHERE conversation_id=$1 AND device_id=$2 AND client_id=$3
+            """, group, actor.DeviceId, id))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                if (reader.GetInt64(0) != epoch || reader.GetInt32(1) != kind ||
+                    !CryptographicOperations.FixedTimeEquals((byte[])reader[2], supplied))
+                    throw new ApiError(409, "IDEMPOTENCY_CONFLICT");
+                serverSequence=reader.GetInt64(3);
+            }
+        }
+        // An absent envelope cannot later become durable: ordinary sends stay
+        // blocked until Remove, which advances the epoch beyond this envelope.
+        await transaction.CommitAsync();
+        return Results.Ok(new { group, id, device, epoch, kind, digest = Convert.ToBase64String(supplied),
+            head, committed = serverSequence.HasValue, serverSequence });
     }
 
     private static async Task<IResult> Lease(Guid group,Guid device,Guid id,HttpContext ctx,NpgsqlDataSource db)

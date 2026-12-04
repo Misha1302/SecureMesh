@@ -1,5 +1,6 @@
 """Three independent MLS stores using the real HTTPS roster, sync, and revocation routes."""
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -85,10 +86,23 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
             lookup(expected=404)
             a.call('roster_rejected',group=group,id=rid,seq=t['seq'],digest=t['digest'],
                    revokedUncommitted=True,reject=True)
-            automatic=revoke_pending in ('automatic','contention')
+            controls=revoke_pending in ('controls-accepted','controls-absent')
+            automatic=revoke_pending in ('automatic','contention') or controls
             if revoke_pending == 'committed' or automatic:
                 assert post(endpoint,t,at)['durable']  # Response intentionally never reaches local MLS.
             if automatic:
+                old_call=None
+                if revoke_pending=='controls-absent':
+                    # This is a genuine legacy call signal. Older profiles could
+                    # queue it between staging Add and committing the Welcome.
+                    command=dict(op='call_queue',group=group,id=str(uuid.uuid4()),
+                                 call=str(uuid.uuid4()),peer=b.identity,signal=dict(kind='invite',media='audio'),
+                                 confirmed=True,passphrase=a.password)
+                    from process_spike import BIN
+                    old_cli=os.environ.get('SECUREMESH_TEST_LEGACY_CALL_CLI',str(BIN))
+                    created=subprocess.run([old_cli,a.path],input=json.dumps(command),
+                                           text=True,capture_output=True,check=True)
+                    old_call=json.loads(created.stdout)
                 # The peer consented to and processed the original Add. The linked device
                 # really received the Welcome and could decrypt in the previous epoch.
                 change=request(f'/v1/conversations/{group}/roster/{t["seq"]}',token=bt)
@@ -101,10 +115,15 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                 send(early,bt)
                 ingest(b,sync(bt)[-1])
                 assert ingest(c,sync(ct)[-1])['event']['text']=='known to linked device'
-                rekey=b.call('stage_rekey',group=group,id=str(uuid.uuid4()))
-                send(rekey,bt)
-                ingest(b,sync(bt)[-1])
-                ingest(c,sync(ct)[-1])
+                if controls:
+                    a.call('roster_saved',group=group,id=rid,durable=True,seq=t['seq'],digest=t['digest'])
+                    for row in sync(at)[1:]:
+                        ingest(a,row)
+                rekey=(a if controls else b).call('stage_rekey',group=group,id=str(uuid.uuid4()))
+                if revoke_pending!='controls-absent':
+                    send(rekey,at if controls else bt)
+                    ingest(b,sync(bt)[-1])
+                    ingest(c,sync(ct)[-1])
                 for device,token in ((a,at),(b,bt)):
                     profile=request('/v1/users/me',token=token)
                     device.call('profile_put',profile=profile|dict(endpoint=d.BASE,accessToken=token))
@@ -129,6 +148,30 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
             a.call('remember_device_revocations',actor=a.identity,devices=[c.identity])
             if automatic:
                 held=None
+                if controls:
+                    ctrl_candidates=[rekey] if old_call is None else [old_call,rekey]
+                    for controlled in ctrl_candidates:
+                        digest=base64.b64encode(hashlib.sha256(
+                            base64.b64decode(controlled['ciphertext'])).digest()).decode()
+                        query=dict(device=c.identity,epoch=controlled['epoch'],kind=controlled['kind'],digest=digest)
+                        locate_control=f'/v1/conversations/{group}/recovery-control/{controlled["id"]}'
+                        route_control=locate_control+'?'+urlencode(query)
+                        request(route_control,token=bt,expected=404)
+                        verdict_control=request(route_control,token=at)
+                        assert verdict_control['committed']==(revoke_pending=='controls-accepted')
+                        if verdict_control['committed']:
+                            request(locate_control+'?'+urlencode(query|dict(digest=base64.b64encode(bytes(32)).decode())),
+                                    token=at,expected=409)
+                            a.call('roster_retire_recovery_control',**verdict_control,reject=True)
+                            # Even dishonest absence cannot bypass a journal
+                            # head we have not yet consumed.
+                            optimistic=verdict_control|dict(committed=False,serverSequence=None)
+                            check=a.call('roster_retire_recovery_control',**optimistic)
+                            assert not check['retired']
+                        else:
+                            ahead=verdict_control|dict(head=verdict_control['head']+1)
+                            assert not a.call('roster_retire_recovery_control',**ahead)['retired']
+                            a.call('roster_retire_recovery_control',**(verdict_control|dict(digest='bad')),reject=True)
                 if revoke_pending == 'contention':
                     assert lookup()['durable']
                     held=a.call('queue',group=group,id=str(uuid.uuid4()),text='held during recovery')
@@ -138,32 +181,53 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     post(endpoint,stale|dict(recovery=False),at,403)
                 root=Path(a.path).parent
                 fixture=root/'automatic-remove.json'
-                fixture.write_text(json.dumps(dict(group=group,epoch=4,denyStatus=revoke_pending=='automatic',
+                target_epoch=3 if revoke_pending=='controls-absent' else 4
+                fixture_data=dict(group=group,epoch=target_epoch,denyStatus=revoke_pending=='automatic',
                     endpoint=d.BASE,cert=str(d.ROOT/'.local/tls.pem'),
                     library=str(NATIVE_DIR/'libsecuremesh_crypto.so'),
                     devices=[dict(id=device.identity,path=str(device.path),password=device.password,
                                   session=request('/v1/users/me',token=token)|dict(accessToken=token))
-                             for device,token in ((a,at),(b,bt))])))
-                fixture.chmod(0o600)
+                             for device,token in ((a,at),(b,bt))])
+                fixture.touch(mode=0o600)
                 dart=d.ROOT/'.local/flutter/bin/dart'
-                process=subprocess.run([dart,'run','tool/roster_recovery_trial.dart',fixture],
-                                       cwd=d.ROOT/'apps/client_flutter',text=True,capture_output=True,timeout=120)
-                assert process.returncode==0, process.stdout[-2500:]+process.stderr[-2500:]
-                result=json.loads(process.stdout.splitlines()[-1])
+                def run_recovery(**overrides):
+                    fixture.write_text(json.dumps(fixture_data|overrides))
+                    process=subprocess.run([dart,'run','tool/roster_recovery_trial.dart',fixture],
+                                           cwd=d.ROOT/'apps/client_flutter',text=True,capture_output=True,timeout=120)
+                    assert process.returncode==0, process.stdout[-2500:]+process.stderr[-2500:]
+                    return json.loads(process.stdout.splitlines()[-1])
+                if revoke_pending=='controls-absent':
+                    assert run_recovery(interruptControlLookup=True)=={'controlLookupInterrupted':True}
+                    pending_controls=a.call('roster_stage_recovery',group=group)['controls']
+                    assert {row['id'] for row in pending_controls}=={item['id'] for item in ctrl_candidates}
+                result=run_recovery()
                 assert result['forgedRejected']>0,result
                 if revoke_pending=='contention':
                     assert result['conflicts']==1 and len(set(result['recoveryPosts']))==2,result
                     row=next(row for row in a.call('timeline',group=group)['messages'] if row['id']==held['id'])
                     assert row['status']=='held' and row['text']=='held during recovery'
+                elif controls:
+                    assert result['conflicts']==0 and len(set(result['recoveryPosts']))==1,result
+                    assert result['controlLookups']==(0 if revoke_pending=='controls-accepted' else len(ctrl_candidates)),result
+                    assert a.call('dispatch_settled',attempt=rekey)['alreadySaved']==(revoke_pending=='controls-accepted')
+                    if revoke_pending=='controls-absent':
+                        for envelope in ctrl_candidates:
+                            assert not a.call('dispatch_settled',attempt=envelope)['alreadySaved']
+                            send_statuses=request('/v1/messages',dict(conversationId=group,clientMessageId=envelope['id'],
+                                mlsEpoch=envelope['epoch'],envelopeKind=envelope['kind'],ciphertext=envelope['ciphertext']),
+                                token=at,expected=409)
+                            assert send_statuses['code']=='MLS_EPOCH_CONFLICT'
+                    else:
+                        assert sum(row['clientMessageId']==rekey['id'] for row in sync(at))==1
                 else:
                     assert result['statusLookups']>0 and result['conflicts']==0 and len(set(result['recoveryPosts']))==1,result
                 for device in (a,b):
                     state=device.call('roster_state',group=group)
-                    assert state['epoch']==4 and {m['device'] for m in state['members']}=={a.identity,b.identity}
+                    assert state['epoch']==target_epoch and {m['device'] for m in state['members']}=={a.identity,b.identity}
                 assert a.call('peer_key_status',identity=c.identity,public_key=c.public)['status']=='changed'
                 assert 'before enrollment' in [row['text'] for row in a.call('timeline',group=group)['messages']]
                 assert 'known to linked device' in [row['text'] for row in c.call('timeline',group=group)['messages']]
-                assert b.call('timeline',group=group)['peerRevocation']['sourceEpoch']==3
+                assert b.call('timeline',group=group)['peerRevocation']['sourceEpoch']==target_epoch-1
                 after=a.call('queue',group=group,id=str(uuid.uuid4()),text='after automatic recovery')
                 send(after)
                 assert ingest(b,sync(bt)[-1])['event']['text']=='after automatic recovery'
@@ -381,7 +445,8 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 
 if __name__=='__main__':
     import delivery as d
-    revoked_mode=next((mode for mode in ('committed','unsaved','automatic','contention') if f'--reconcile-{mode}' in sys.argv),None)
+    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent')
+    revoked_mode=next((mode for mode in modes if f'--reconcile-{mode}' in sys.argv),None)
     recovery_port=int(os.environ.get('SECUREMESH_TEST_ROSTER_PORT', '35219'))
     d.BASE=(f'https://127.0.0.1:{recovery_port}' if revoked_mode else
             'https://127.0.0.1:35150' if '--flutter-notice' in sys.argv else

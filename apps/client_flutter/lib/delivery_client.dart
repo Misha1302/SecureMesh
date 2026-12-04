@@ -327,6 +327,48 @@ class NativeDelivery {
     });
   }
 
+  Future<void> _settleRecoveryControls(String group, List controls) async {
+    for (final control in controls.cast<Map>()) {
+      if (_closed) return;
+      final id = control['id'] as String;
+      final path = Uri(
+        path: '/v1/conversations/$group/recovery-control/$id',
+        queryParameters: {
+          'device': control['device'] as String,
+          'epoch': (control['epoch'] as int).toString(),
+          'kind': (control['kind'] as int).toString(),
+          'digest': control['digest'] as String,
+        },
+      );
+      final status = await transport.https(path.toString());
+      if (_closed) return;
+      if (status is! Map ||
+          status['committed'] is! bool ||
+          status['head'] is! int ||
+          const [
+            'group',
+            'id',
+            'device',
+            'epoch',
+            'kind',
+            'digest',
+          ].any((key) => status[key] != control[key])) {
+        throw StateError('INVALID_RECOVERY_CONTROL_STATUS');
+      }
+      if (status['committed'] == true) {
+        // Only a validated contiguous journal echo can settle an accepted write.
+        continue;
+      }
+      if (status['serverSequence'] != null) {
+        throw StateError('INVALID_RECOVERY_CONTROL_STATUS');
+      }
+      await crypto(
+        'roster_retire_recovery_control',
+        Map<String, dynamic>.from(status),
+      );
+    }
+  }
+
   Future<void> _pullMessages(String group) async {
     (Object, StackTrace)? reconciliationIssue;
     if (onRosterChange != null || recoverRevokedRoster) {
@@ -505,10 +547,18 @@ class NativeDelivery {
           }
         }
         if (recoverRevokedRoster) {
-          final recovery = await crypto('roster_stage_recovery', {
+          var recovery = await crypto('roster_stage_recovery', {
             'group': group,
           });
           if (_closed) return;
+          if (recovery['controls'] case final List controls
+              when controls.isNotEmpty) {
+            _syncedGeneration.remove(group);
+            await _settleRecoveryControls(group, controls);
+            if (_closed) return;
+            recovery = await crypto('roster_stage_recovery', {'group': group});
+            if (_closed || recovery['controls'] is List) return;
+          }
           if (recovery['transition'] case final Map pending) {
             _syncedGeneration.remove(group);
             await _dispatchRoster(group, pending);
