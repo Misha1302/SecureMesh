@@ -259,6 +259,41 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         assert_eq!(reduced.stdout, encoded.stdout);
         assert!(!reduced.stderr.is_empty());
     }
+    #[cfg(unix)]
+    {
+        use std::time::{Duration, Instant};
+        assert!(Command::new("mkfifo")
+            .arg(at.join("fifo"))
+            .status()?
+            .success());
+        let mut process = Command::new(env!("CARGO_BIN_EXE_kt-witness"))
+            .current_dir(at)
+            .args([
+                "bundle-observations",
+                "cfg",
+                "next",
+                "fifo",
+                "obs0",
+                "obs1",
+                "obs2",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while process.try_wait()?.is_none() {
+            if Instant::now() >= deadline {
+                process.kill()?;
+                process.wait()?;
+                anyhow::bail!("publisher blocked on an observation FIFO without a writer");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let reduced = process.wait_with_output()?;
+        assert!(reduced.status.success());
+        assert_eq!(reduced.stdout, encoded.stdout);
+        assert!(!reduced.stderr.is_empty());
+    }
     let short = cli(
         at,
         &[

@@ -26,7 +26,11 @@ fn secret(limit: usize) -> Result<Zeroizing<Vec<u8>>> {
 }
 
 fn fields<const N: usize>(path: &str) -> Result<[String; N]> {
-    let data = bounded(File::open(path)?, 1024)?;
+    read_fields(File::open(path)?)
+}
+
+fn read_fields<const N: usize>(file: File) -> Result<[String; N]> {
+    let data = bounded(file, 1024)?;
     std::str::from_utf8(&data)?
         .split_ascii_whitespace()
         .map(str::to_owned)
@@ -90,7 +94,20 @@ fn signing_key() -> Result<SigningKey> {
 }
 
 fn observation(file: &str) -> Result<Observation> {
-    let [slot, epoch, root, time, signature] = fields(file)?;
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // A FIFO can block on open itself, before we can inspect its file type.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let input = options.open(file)?;
+    ensure!(
+        input.metadata()?.is_file(),
+        "expected a regular observation file"
+    );
+    let [slot, epoch, root, time, signature] = read_fields(input)?;
     let head = Checkpoint {
         epoch: epoch.parse()?,
         root: bytes(&root)?,

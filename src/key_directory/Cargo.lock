@@ -2480,6 +2480,7 @@ dependencies = [
  "base64",
  "ed25519-dalek",
  "hex",
+ "libc",
  "protobuf",
  "rusqlite",
  "securemesh-crypto",

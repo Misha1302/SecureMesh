@@ -26,6 +26,9 @@ hex = "=0.4.3"
 tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread"] }
 securemesh-crypto = { path = "../crypto_core" }
 
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
+
 [dev-dependencies]
 
 # Keep the profile codec identical to crypto_core's SQLCipher 4.20.0 pin.
