@@ -11,8 +11,9 @@ import tempfile
 VERSION = "8.30.1"
 MERGE_NORMALIZATION_BASE = "bd04a37894733afd513e1ead6b9977582cdf429a"
 # Fingerprints reviewed through 9193c7a. Scope and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
-REVIEWED_COUNT = 373
-REVIEWED_FINGERPRINTS_SHA256 = "3a5714990fae199f251c8bdbc437470793401fed394dc28b1c49a7500f170b20"
+# The evidence branch adds six identical DLL digests in b98ae63. See the trial README.
+REVIEWED_COUNT = 379
+REVIEWED_FINGERPRINTS_SHA256 = "1c3f0390fb162a53ec2ff84d2e3f0725de89c809e15c28b707ad7bf594ef7ef8"
 
 
 def git(repo, *args):
