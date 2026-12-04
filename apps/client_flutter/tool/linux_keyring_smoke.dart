@@ -141,6 +141,44 @@ Future<void> main(List<String> args) async {
       await LinuxProfileKeyring.status(a) == 'enrolled',
       'after persistence',
     );
+    // Hold the same kernel lock in another process through a crash. Neither
+    // mutation may race an active writer or lose the previously saved item.
+    final otherWriter = await Process.start('/usr/bin/flock', [
+      '--exclusive',
+      '--no-fork',
+      directory.path,
+      '/bin/sh',
+      '-c',
+      'echo locked; read answer',
+    ]);
+    try {
+      final ready = await otherWriter.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .first
+          .timeout(const Duration(seconds: 5));
+      check(ready == 'locked', 'competing writer ready');
+      for (final mutation in [
+        () => LinuxProfileKeyring.enable(a, second, pass),
+        () => LinuxProfileKeyring.forget(a),
+      ]) {
+        var denied = false;
+        try {
+          await mutation();
+        } on StateError {
+          denied = true;
+        }
+        check(denied, 'active keyring mutation excluded');
+      }
+      check(
+        (await LinuxProfileKeyring.unlock(a))['deviceId'] == first,
+        'competing writes preserved credential',
+      );
+    } finally {
+      otherWriter.kill(ProcessSignal.sigkill);
+      await otherWriter.exitCode;
+      await otherWriter.stdin.close();
+    }
     await LinuxProfileKeyring.enable(a, first, pass);
     for (final (device, secret) in [
       (second, pass),
