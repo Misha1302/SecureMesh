@@ -132,6 +132,10 @@ void main() {
           'found',
           'Compatible Bluetooth signal detected. The sender is unverified.',
         ),
+        (
+          'exchanged',
+          'Test data exchanged in both directions. The peer’s identity is unverified.',
+        ),
         ('timeout', 'No compatible signal detected.'),
         ('denied', 'Allow Nearby devices to run the check.'),
         ('bluetoothOff', 'Turn on Bluetooth and try again.'),

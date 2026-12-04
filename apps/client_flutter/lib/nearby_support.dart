@@ -113,6 +113,10 @@ class _NearbySupportState extends State<NearbySupport>
   }
 
   String _outcome(String value) => switch (value) {
+    'exchanged' => _text(
+      'Проверочные данные переданы в обе стороны. Личность собеседника не проверена.',
+      'Test data exchanged in both directions. The peer’s identity is unverified.',
+    ),
     'found' => _text(
       'Обнаружен совместимый сигнал Bluetooth. Отправитель не проверен.',
       'Compatible Bluetooth signal detected. The sender is unverified.',
@@ -180,8 +184,8 @@ class _NearbySupportState extends State<NearbySupport>
           if (_hardware?['ble'] == true) ...[
             Text(
               _text(
-                'Запустите проверку на обоих телефонах. До 10 секунд телефон ищет и передаёт общий сигнал SecureMesh, видимый устройствам рядом. Имя, аккаунт и сообщения в сигнал не входят.',
-                'Start the check on both phones. For up to 10 seconds, this phone looks for and broadcasts a shared SecureMesh signal visible to nearby devices. The signal contains no name, account or messages.',
+                'Запустите проверку на обоих телефонах. До 10 секунд телефон ищет и передаёт общий сигнал SecureMesh, видимый устройствам рядом. При соединении телефоны обмениваются случайными проверочными данными. Данные вашего профиля SecureMesh и сообщения в проверку не входят.',
+                'Start the check on both phones. For up to 10 seconds, this phone looks for and broadcasts a shared SecureMesh signal visible to nearby devices. Connected phones exchange random test data. The check contains no SecureMesh profile details or messages.',
               ),
             ),
             if (_result case final result?)

@@ -100,14 +100,15 @@ internal class NearbyProbe(private val activity: Activity) {
     @SuppressLint("MissingPermission")
     private fun begin() {
         try {
-            val adapter = activity.getSystemService(BluetoothManager::class.java)?.adapter
+            val manager = activity.getSystemService(BluetoothManager::class.java) ?: return finish("unsupported")
+            val adapter = manager.adapter
             if (adapter == null) return finish("unsupported")
             if (!adapter.isEnabled) return finish("bluetoothOff")
             val scanner = adapter.bluetoothLeScanner ?: return finish("unavailable")
             val advertiser = adapter.bluetoothLeAdvertiser ?: return finish("unsupported")
             val next = Session(adapter, scanner, advertiser)
             session = next
-            next.start()
+            next.start(manager)
         } catch (_: SecurityException) {
             finish("denied")
         } catch (_: RuntimeException) {
@@ -124,6 +125,11 @@ internal class NearbyProbe(private val activity: Activity) {
         private val startedAtNanos = SystemClock.elapsedRealtimeNanos()
         private var advertised = false
         private var found = false
+        private var exchanged = false
+        private val gatt = NearbyGatt(activity, handler, service.uuid,
+            ready = { startDiscovery() },
+            exchanged = { exchanged = true },
+            failed = { finish("unavailable") })
         private val deadline = Runnable {
             if (session === this) {
                 val outcome = try {
@@ -131,6 +137,7 @@ internal class NearbyProbe(private val activity: Activity) {
                         !permitted() -> "denied"
                         !adapter.isEnabled -> "bluetoothOff"
                         !advertised -> "unavailable"
+                        exchanged -> "exchanged"
                         found -> "found"
                         else -> "timeout"
                     }
@@ -145,6 +152,11 @@ internal class NearbyProbe(private val activity: Activity) {
                 if (session === this@Session && result.timestampNanos >= startedAtNanos &&
                     result.scanRecord?.serviceUuids?.contains(service) == true) {
                     found = true
+                    if (result.isConnectable) {
+                        try { gatt.connect(result.device) }
+                        catch (_: SecurityException) { finish("denied") }
+                        catch (_: RuntimeException) { finish("unavailable") }
+                    }
                 }
             }
 
@@ -163,21 +175,26 @@ internal class NearbyProbe(private val activity: Activity) {
             }
         }
 
-        fun start() {
+        fun start(manager: BluetoothManager) {
             handler.postDelayed(deadline, durationMs.toLong())
+            gatt.open(manager)
+        }
+
+        private fun startDiscovery() {
             val filter = ScanFilter.Builder().setServiceUuid(service).build()
             scanner.startScan(listOf(filter), ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scan)
             if (session !== this) return
             advertiser.startAdvertising(AdvertiseSettings.Builder()
                 .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-                .setConnectable(false).setTimeout(durationMs).build(),
+                .setConnectable(true).setTimeout(durationMs).build(),
                 AdvertiseData.Builder().addServiceUuid(service)
                     .setIncludeDeviceName(false).setIncludeTxPowerLevel(false).build(), advertise)
         }
 
         fun stop() {
             handler.removeCallbacks(deadline)
+            gatt.close()
             runCatching { scanner.stopScan(scan) }
             runCatching { advertiser.stopAdvertising(advertise) }
         }
