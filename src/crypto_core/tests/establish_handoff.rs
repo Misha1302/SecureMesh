@@ -85,6 +85,15 @@ fn establish_enqueues_only_exact_current_welcome_and_never_after_revoke_or_lock(
     wrong = prepared.clone();
     wrong["binding"]["recipient"] = a["identity"].clone();
     assert_eq!(attempt(handle, &wrong), 0);
+    let db = rusqlite::Connection::open(folder.join("alice")).unwrap();
+    db.pragma_update(None, "key", "disposable-established-test")
+        .unwrap();
+    db.execute_batch("CREATE TABLE kt_checkpoint(epoch INTEGER)")
+        .unwrap();
+    assert_eq!(attempt(handle, &prepared), 0);
+    // Reset this test-only policy marker to exercise the Standard revocation path.
+    db.execute_batch("DROP TABLE kt_checkpoint").unwrap();
+    drop(db);
     profile(&alice, "DEVICE_PENDING_TRUST");
     assert_eq!(attempt(handle, &prepared), 0);
     profile(&alice, "DEVICE_TRUSTED");

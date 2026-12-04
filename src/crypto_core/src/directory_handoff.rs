@@ -18,6 +18,11 @@ pub unsafe extern "C" fn securemesh_establish_handoff_v1(
         let prepared: Value = serde_json::from_str(unsafe { prepared.text(96 * 1024)? })?;
         let write = write.context("missing synchronous establish callback")?;
         api::with_profile_write(token, |tx| {
+            // A cached pin cannot attest current witnessed admission to a new group.
+            ensure!(
+                !directory_provisioned(tx)?,
+                "directory proof required for establishment"
+            );
             let identity = meta(tx, "identity")?;
             let profile: Value = serde_json::from_str(&meta(tx, "local_profile")?)?;
             ensure!(

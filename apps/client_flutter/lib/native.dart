@@ -669,7 +669,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             api(route, data: data, beforeWrite: check, guard: guard),
       );
       delivery = NativeDelivery(
-        directoryWrite: directoryHandoff?.run,
+        directoryWrite: directoryRequired
+            ? (attempt, write) {
+                final handoff = directoryHandoff;
+                if (handoff == null || generation != activeGeneration) {
+                  throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+                }
+                handoff.run(attempt, write);
+              }
+            : null,
         standardWrite: directoryRequired
             ? null
             : (attempt, write) {
@@ -1178,12 +1186,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return (transition) {
       check();
       if (handoff == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
+      final body = Map<String, dynamic>.unmodifiable(transition);
       return api(
         '/v1/roster/transitions',
-        data: transition,
+        data: body,
         guard: (write) {
           check();
-          handoff.run(transition, write);
+          handoff.run(body, write);
         },
       );
     };
