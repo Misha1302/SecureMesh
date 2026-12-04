@@ -45,3 +45,24 @@ flutter test --no-pub test/conversation_header_test.dart
 00:10 +5: All tests passed!
 
 Open gates: user-secret backup/recovery, larger datasets, attachments, physical platform transfer dialogs, independent security audit. Production approval remains false.
+
+Recovery copy on 2026-12-04
+Product revision: 9ec77fa17dda82f2e288aaa2a4cf1aa4aa97124f
+Scope: V3-08 and V3-12, offline reading of a saved Standard-chat text backup after losing the originating device.
+
+cargo +1.100.0 test --locked --manifest-path src/crypto_core/Cargo.toml --test profile_archive
+4 passed. Source SQLCipher file removed before recovery. The matching 256-bit recovery key read the single synced message. Wrong vault password, key from another export, corrupted and incomplete file rejected. Pending text and session material excluded. Live profile open rejected without changing the saved file. Existing snapshots remained readable with their original vault passwords.
+
+cargo +1.100.0 test --locked --manifest-path src/crypto_core/Cargo.toml --lib history_
+2 passed. Linked import admission boundaries and eligibility rules for attachments, replies and retention events still enforced.
+
+python tests/integration/native_history_transfer.py --flutter
+Linux hosted Flutter, real SQLCipher/OpenMLS bridge, local HTTPS, PostgreSQL, Mailpit and three client stores. Flutter saved a new encrypted document, showed its separate key, and opened it through the account-independent archive reader. Picker selections were provided by the test. The actual filesystem export, encrypted file copy, archive reading and application widgets ran. 1 Flutter test passed; enrollment, linked transfer, pre-admission history selection, restart and revocation fixture completed.
+
+python3 tests/crypto/native_lock_ui.py
+5 passed. Real Flutter Rust bridge. Existing archive closure under OS lock, idle timeout, hidden-during-unlock and Back navigation covered.
+
+flutter analyze --no-pub lib/history_transfer.dart lib/profile_archive.dart integration/linked_history_hosted_test.dart integration/archive_lock_hosted_test.dart
+No issues found.
+
+Coverage limits: 4 MiB Standalone Standard chat archive; ordinary synced text only. Physical platform file pickers, merging restored text into a new live MLS chat, and independent audit remain open. Other concurrent changes were present during the hosted integration run.
