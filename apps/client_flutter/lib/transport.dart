@@ -491,10 +491,17 @@ class MeshTransport {
     );
     dynamic result;
     var refreshed = false;
+    var writerRetries = 0;
     while (true) {
       try {
         result = await attempt();
         break;
+      } on ProfileWriterBusy {
+        // A concurrent profile operation preempted the enqueue. Give its
+        // worker time to finish, then recheck the complete attempt on the wire.
+        if (_closed || writerRetries == 4) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 4 << writerRetries));
+        writerRetries++;
       } on StateError catch (error) {
         final directoryDenial = error.message == 'DIRECTORY_HANDOFF_REQUIRED';
         if ((!directoryDenial &&

@@ -207,7 +207,13 @@ Future<void> main(List<String> args) async {
         if (page['peerProcessedSequence'] == ids.length) break;
       }
       if (replayClock.elapsed > const Duration(seconds: 180)) {
-        throw TimeoutException('BACKLOG_DEADLINE_${elapsedById.length}');
+        final positions = [
+          for (final index in [0, 1])
+            (await crypto(index, 'cursor', {'group': group}))['seq'],
+        ];
+        throw TimeoutException(
+          'BACKLOG_DEADLINE received=${elapsedById.length} cursors=$positions failures=$failures',
+        );
       }
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
