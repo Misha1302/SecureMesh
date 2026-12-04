@@ -15,6 +15,7 @@ import 'session_inactivity.dart';
 import 'vault_lifecycle.dart';
 import 'security_email_tile.dart';
 import 'delivery_client.dart';
+import 'linux_directory_handoff.dart';
 import 'conversation_drafts.dart';
 import 'chat_background.dart';
 import 'conversation_composer.dart';
@@ -317,7 +318,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return next;
   }
 
+  LinuxDirectoryHandoff? directoryHandoff;
+
   void releaseLocalStore() {
+    directoryHandoff?.close();
+    directoryHandoff = null;
     directCall?.dispose();
     directCall = null;
     attachments?.dispose();
@@ -510,6 +515,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (boundDevice != null && saved['deviceId'] != boundDevice) {
         throw CryptoFailure();
       }
+      Map<String, dynamic>? directoryPolicy;
+      if (Platform.isLinux) {
+        directoryPolicy = jsonDecode(
+          await opening.execute(request: jsonEncode({'op': 'dispatch_policy'})),
+        ) as Map<String, dynamic>;
+      }
       if (biometric == BiometricAction.enable) {
         // The encrypted profile was successfully opened with the manually entered secret.
         if (DesktopProfileKeyring.supported) {
@@ -531,6 +542,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         opening.dispose();
         opening = null;
         return;
+      }
+      if (directoryPolicy?['handle'] case final String handle
+          when directoryPolicy?['required'] == true) {
+        directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
       }
       profile = saved;
       final unlocked = opening;
@@ -591,10 +606,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         token: () => profile!['accessToken'] as String,
         http: http!,
         https: (route, {data}) => api(route, data: data),
-        guardedHttps: (route, data, check) =>
-            api(route, data: data, beforeWrite: check),
+        guardedHttps: (route, data, check, guard) =>
+            api(route, data: data, beforeWrite: check, guard: guard),
       );
       delivery = NativeDelivery(
+        directoryWrite: directoryHandoff?.run,
         crypto: crypto,
         transport: transport!,
         onRosterChange: approveIncomingRoster,
@@ -1053,6 +1069,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     Map<String, dynamic>? data,
     String? method,
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     final owner = session!;
     final epoch = generation;
@@ -1063,6 +1080,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         data: data,
         method: method,
         beforeWrite: beforeWrite,
+        guard: guard,
       );
     } on ApiFailure catch (failure) {
       if (failure.status == 401 &&
@@ -1446,7 +1464,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (epoch != generation) return;
       online = false;
       failures++;
-      if (failure is CryptoFailure) {
+      if (failure is StateError &&
+          failure.message == 'DIRECTORY_HANDOFF_REQUIRED') {
+        connectionState = 'keys';
+        error = tr(
+          'Не удалось подтвердить устройства собеседника. Сообщение сохранено и будет отправлено после проверки.',
+          'Could not verify the contact’s devices. Your message is saved and will be sent after verification.',
+        );
+      } else if (failure is CryptoFailure) {
         connectionState = 'keys';
         error = tr(
           'Ошибка ключей или хранилища. Событие не подтверждено; проверьте профиль.',
@@ -4313,7 +4338,10 @@ class ConversationHeader extends StatelessWidget {
                             ),
                             if (onTransfer != null)
                               IconButton(
-                                tooltip: tr('Перенос истории', 'History transfer'),
+                                tooltip: tr(
+                                  'Перенос истории',
+                                  'History transfer',
+                                ),
                                 onPressed: onTransfer,
                                 icon: const Icon(Icons.history),
                               ),

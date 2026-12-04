@@ -52,6 +52,7 @@ class AccountSession {
     String? method,
     String? notFoundCode,
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
     bool retried = false,
   }) async {
     final result = await authorized(
@@ -64,6 +65,7 @@ class AccountSession {
         token: token,
         notFoundCode: notFoundCode,
         beforeWrite: beforeWrite,
+        guard: guard,
       ),
       retried: retried,
     );

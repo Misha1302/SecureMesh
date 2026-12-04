@@ -41,6 +41,7 @@ class ReplayRelay implements MeshTransport {
   Future<Map<String, dynamic>> send(
     Map<String, dynamic> message, {
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     await beforeWrite!();
     sends++;

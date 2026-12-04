@@ -48,10 +48,13 @@ class NativeDelivery {
     this.onIncomingText,
     this.onCallSignal,
     this.onRosterChange,
+    this.directoryWrite,
   });
   final void Function(String group)? onIncomingText;
   final void Function(String group)? onCallSignal;
   final Future<void> Function(String, Map)? onRosterChange;
+  final void Function(Map<String, dynamic> attempt, void Function() write)?
+  directoryWrite;
   final CryptoCommand crypto;
   final MeshTransport transport;
   final diagnostics = DeliveryDiagnostics();
@@ -173,7 +176,10 @@ class NativeDelivery {
 
   Future<List> _outbox({bool dispatch = false}) async {
     try {
-      final result = await crypto('outbox', {if (dispatch) 'dispatch': true});
+      final result = await crypto('outbox', {
+        if (dispatch) 'dispatch': true,
+        if (dispatch && directoryWrite != null) 'protectedHandoff': true,
+      });
       if (dispatch) {
         _preparingOutbox = result['preparing'] == true;
         _heldGroups = (result['heldGroups'] as List? ?? const [])
@@ -217,15 +223,27 @@ class NativeDelivery {
                   if (generation != transport.recoveryGeneration) {
                     throw const _GroupNeedsSync();
                   }
-                  final verdict = await crypto('dispatch_current', message);
-                  if (_closed || verdict['current'] != true) {
-                    throw StateError('DELIVERY_NOT_AVAILABLE');
+                  if (directoryWrite == null) {
+                    final verdict = await crypto('dispatch_current', message);
+                    if (_closed || verdict['current'] != true) {
+                      throw StateError('DELIVERY_NOT_AVAILABLE');
+                    }
                   }
                   if (generation != transport.recoveryGeneration) {
                     throw const _GroupNeedsSync();
                   }
                   if (!_ready(group)) throw const _GroupNeedsSync();
                 },
+                guard: directoryWrite == null
+                    ? null
+                    : (write) {
+                        if (_closed) throw StateError('DELIVERY_NOT_AVAILABLE');
+                        if (generation != transport.recoveryGeneration ||
+                            !_ready(message['group'] as String)) {
+                          throw const _GroupNeedsSync();
+                        }
+                        directoryWrite!(message, write);
+                      },
               );
               if (_closed) {
                 return; // durable ciphertext remains retryable after reopen.

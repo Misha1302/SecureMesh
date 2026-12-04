@@ -15,6 +15,7 @@ import 'package:securemesh_client/conversation_drafts.dart';
 import 'package:securemesh_client/conversation_timeline.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/session.dart';
+import 'package:securemesh_client/transport.dart' show WriteGuard;
 import 'package:securemesh_client/src/rust/api.dart';
 
 import 'messenger_capture_camera.dart';
@@ -132,6 +133,7 @@ class FixtureSession extends Fake implements AccountSession {
     String? method,
     String? notFoundCode,
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
     bool retried = false,
   }) async {
     if (beforeWrite != null) await beforeWrite();

@@ -124,9 +124,14 @@ Future<void> runNetworkTrial(
           httpsRequests++;
           return session.request(route, data: data);
         },
-        guardedHttps: (route, data, check) {
+        guardedHttps: (route, data, check, guard) {
           httpsRequests++;
-          return session.request(route, data: data, beforeWrite: check);
+          return session.request(
+            route,
+            data: data,
+            beforeWrite: check,
+            guard: guard,
+          );
         },
       );
       transports.add(transport);

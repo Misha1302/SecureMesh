@@ -15,6 +15,9 @@ class ApiFailure implements Exception {
   ApiFailure(this.status, [this.code = '']);
 }
 
+/// Runs the concrete socket/body write synchronously inside its authorization check.
+typedef WriteGuard = void Function(void Function() write);
+
 typedef HttpsRequest = Future<dynamic> Function(
   String route, {
   Map<String, dynamic>? data,
@@ -51,6 +54,7 @@ class MeshTransport {
     String route,
     Map<String, dynamic> data,
     Future<void> Function() beforeWrite,
+    WriteGuard? guard,
   )?
   guardedHttps;
   final Duration timeout, upgradeTimeout, probeDelay;
@@ -143,7 +147,7 @@ class MeshTransport {
     }
   }
 
-  Future<wire.Frame> _exchange(wire.Frame frame) async {
+  Future<wire.Frame> _exchange(wire.Frame frame, {WriteGuard? guard}) async {
     if (_closed) throw const SocketException('TRANSPORT_CLOSED');
     if (_pending.length >= maxInFlight) throw StateError('STREAM_BACKPRESSURE');
     final random = Random.secure();
@@ -174,11 +178,24 @@ class MeshTransport {
         throw TimeoutException('STREAM_RESPONSE_TIMEOUT');
       },
     );
+    final packet = Uint8List.fromList([...prefix, ...bytes]);
+    void write() {
+      try {
+        _socket!.add(packet);
+        sentApplicationBytes += packet.length;
+      } catch (_) {
+        _disconnect();
+      }
+    }
+
     try {
-      sentApplicationBytes += prefix.length + bytes.length;
-      _socket!.add(Uint8List.fromList([...prefix, ...bytes]));
-    } catch (_) {
-      _disconnect();
+      if (guard == null) {
+        write();
+      } else {
+        guard(write);
+      }
+    } catch (error, stack) {
+      if (!pending.isCompleted) pending.completeError(error, stack);
     }
     wire.Frame response;
     try {
@@ -333,6 +350,7 @@ class MeshTransport {
     String route, {
     Map<String, dynamic>? data,
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     if (_closed) throw const SocketException('TRANSPORT_CLOSED');
     if (_operations >= maxInFlight) throw StateError('TRANSPORT_BACKPRESSURE');
@@ -350,7 +368,7 @@ class MeshTransport {
               throw const SocketException('STREAM_CHANGED');
             }
           }
-          return decode(await _exchange(frame));
+          return decode(await _exchange(frame, guard: guard));
         } on ApiFailure catch (failure) {
           if (failure.status != 401) {
             if (failure.status == 502 &&
@@ -378,9 +396,12 @@ class MeshTransport {
         if (_closed) throw const SocketException('TRANSPORT_CLOSED');
         if (_socket == null) mode = 'https';
         fallbackAttempts++;
+        if (guard != null && (guardedHttps == null || beforeWrite == null)) {
+          throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+        }
         if (beforeWrite != null) {
           if (guardedHttps != null) {
-            return await guardedHttps!(route, data!, beforeWrite);
+            return await guardedHttps!(route, data!, beforeWrite, guard);
           }
           await beforeWrite();
           if (_closed) throw const SocketException('TRANSPORT_CLOSED');
@@ -405,6 +426,7 @@ class MeshTransport {
   Future<Map<String, dynamic>> send(
     Map<String, dynamic> message, {
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     final result = await _perform(
       wire.Frame(
@@ -434,6 +456,7 @@ class MeshTransport {
       },
       '/v1/messages',
       beforeWrite: beforeWrite,
+      guard: guard,
       data: {
         'conversationId': message['group'],
         'clientMessageId': message['id'],

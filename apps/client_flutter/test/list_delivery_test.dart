@@ -24,9 +24,15 @@ class _Relay implements MeshTransport {
   Future<Map<String, dynamic>> send(
     Map<String, dynamic> message, {
     Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     await beforeWrite!();
-    sent.add(message['id'] as String);
+    void write() => sent.add(message['id'] as String);
+    if (guard == null) {
+      write();
+    } else {
+      guard(write);
+    }
     return {'durable': true, 'serverSequence': 1};
   }
 
@@ -59,6 +65,55 @@ void main() {
       expect(relay.pulled, isEmpty);
     },
   );
+
+  test('a provisioned profile validates each attempt before the relay receives bytes', () async {
+    final relay = _Relay();
+    final pending = {'group': 'chat', 'kind': 1, 'id': 'queued'};
+    var allowed = false, saved = false;
+    final attempts = <String>[];
+    final delivery = NativeDelivery(
+      transport: relay,
+      directoryWrite: (message, write) {
+        attempts.add(message['id'] as String);
+        if (!allowed) throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+        write();
+      },
+      crypto: (op, [args = const {}]) async {
+        switch (op) {
+          case 'outbox':
+            expect(
+              args['protectedHandoff'],
+              args['dispatch'] == true ? true : null,
+            );
+            return {
+              'messages': saved ? [] : [pending],
+            };
+          case 'cursor':
+            return {'cursor': '', 'seq': 0};
+          case 'saved':
+            saved = true;
+            return {};
+          default:
+            throw StateError(op);
+        }
+      },
+    );
+    try {
+      await delivery.tick('chat'); // Establish the current sync generation.
+      await delivery.tick('chat');
+      await expectLater(delivery.tick('chat'), throwsStateError);
+      expect(relay.sent, isEmpty);
+      expect(saved, isFalse);
+      allowed = true;
+      await delivery.tick('chat');
+      await Future<void>.delayed(Duration.zero);
+      expect(attempts, ['queued', 'queued']);
+      expect(relay.sent, ['queued']);
+      expect(saved, isTrue);
+    } finally {
+      delivery.close();
+    }
+  });
 
   test('list view drains the outbox and rotates verified chats; an open chat takes precedence', () async {
     final relay = _Relay();

@@ -14,6 +14,7 @@ Future<dynamic> meshHttp(
   String? token,
   String? notFoundCode,
   Future<void> Function()? beforeWrite,
+  WriteGuard? guard,
 }) async {
   final uri = endpoint.resolve(route);
   if (uri.scheme != 'https' ||
@@ -32,7 +33,13 @@ Future<dynamic> meshHttp(
   }
   try {
     if (beforeWrite != null) await beforeWrite();
-    if (data != null) request.write(jsonEncode(data));
+    if (guard != null) {
+      if (data == null) throw StateError('MISSING_GUARDED_BODY');
+      final body = jsonEncode(data);
+      guard(() => request.write(body));
+    } else if (data != null) {
+      request.write(jsonEncode(data));
+    }
     final response = await request.close().timeout(const Duration(seconds: 20));
     if (response.statusCode == 404 && notFoundCode != null) {
       await response.listen(null).cancel();

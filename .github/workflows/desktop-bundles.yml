@@ -6,7 +6,9 @@ on:
       - 'apps/client_flutter/**'
       - 'tests/gui/linux_screen_lock.py'
       - 'tests/gui/profile_unlock.py'
+      - 'tests/transport/directory_handoff.sh'
       - 'src/crypto_core/**'
+      - 'src/key_directory/**'
       - '.github/workflows/desktop-bundles.yml'
 
 concurrency:
@@ -56,6 +58,11 @@ jobs:
           cargo build --locked --release --manifest-path src/crypto_core/Cargo.toml --bin securemesh-crypto
           export SECUREMESH_CRYPTO_CLI="$CARGO_TARGET_DIR/release/securemesh-crypto"
           /usr/bin/python3 tests/gui/linux_screen_lock.py apps/client_flutter/build/linux/x64/release/bundle/securemesh_client
+      - name: Exercise the packaged Linux directory verifier during WSS and HTTPS writes
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/cargo
+        run: tests/transport/directory_handoff.sh apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
       - name: Save, read and forget independent Windows profile credentials
         if: runner.os == 'Windows'
         working-directory: apps/client_flutter
