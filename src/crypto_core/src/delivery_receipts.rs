@@ -218,6 +218,11 @@ pub(super) fn issue(
     }
     check_group(db, &group)?;
     let members = roster::members(&group)?;
+    for (device, key) in &members {
+        if pin_status(db, device, key)? != "matches" {
+            return Ok(Value::Null);
+        }
+    }
     let link = active_link(db, gid, &members)?;
     let floor = link.as_ref().map(|link| link.floor);
     let hash = if let Some(floor) = floor {
@@ -299,7 +304,7 @@ pub(super) fn accept(
     let Some(key) = members.get(&signer) else {
         return Ok(None);
     };
-    if pinned_key(db, &signer)?.as_deref() != Some(key.as_slice()) {
+    if pin_status(db, &signer, key)? != "matches" {
         return Ok(None);
     }
     let payload = transcript(

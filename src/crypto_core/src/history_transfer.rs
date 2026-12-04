@@ -256,7 +256,7 @@ pub(super) fn execute(
     let endpoint = s(&profile, "endpoint")?;
     let g = load_group(p, group)?;
     ensure!(g.is_active(), "inactive chat");
-    check_group(db, &g)?;
+    roster::check_change_members(db, &g, None)?;
     let members = roster::members(&g)?;
     let epoch = g.epoch().as_u64();
     let pending = format!("history-transfer:{group}");

@@ -350,3 +350,43 @@ fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
     drop((owner, candidate, legacy));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn observed_device_revocations_survive_restart_and_reject_repin() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = || {
+        NativeClient::open(
+            dir.join("owner").display().to_string(),
+            "device-observation-fixture".into(),
+        )
+        .unwrap()
+    };
+    let client = open();
+    let actor = Uuid::new_v4().to_string();
+    let device = Uuid::new_v4().to_string();
+    call(&client, &json!({"op":"init","identity":actor}));
+    call(
+        &client,
+        &json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    let key = B64.encode([21u8; 32]);
+    let pin = json!({"op":"pin","identity":device,"public_key":key,"confirmed":true});
+    call(&client, &pin);
+    let status = json!({"op":"peer_key_status","identity":device,"public_key":key});
+    let observe = |actor: &str, devices: Value| json!({"op":"remember_device_revocations","actor":actor,"devices":devices});
+    assert!(client
+        .execute(observe(&device, json!([device])).to_string())
+        .is_err());
+    assert!(client
+        .execute(observe(&actor, json!([device, actor])).to_string())
+        .is_err());
+    assert_eq!(call(&client, &status)["status"], "matches");
+    call(&client, &observe(&actor, json!([device, device])));
+    drop(client);
+    let reopened = open();
+    assert_eq!(call(&reopened, &status)["status"], "changed");
+    assert!(reopened.execute(pin.to_string()).is_err());
+    drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}

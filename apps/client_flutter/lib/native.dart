@@ -1109,6 +1109,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return write;
   }
 
+  Future<void> rememberDeviceRevocations(Iterable<String> devices) async {
+    final ids = devices.toSet();
+    if (ids.isEmpty) return;
+    await crypto('remember_device_revocations', {
+      'actor': profile?['deviceId'],
+      'devices': ids.toList(),
+    });
+  }
+
   Future<dynamic> api(
     String route, {
     Map<String, dynamic>? data,
@@ -1132,6 +1141,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           data == null &&
           result is List) {
         await observeMessageBlocks(owner, epoch, result);
+      }
+      if (route == '/v1/devices' && (method == null || method == 'GET') &&
+          result is List && generation == epoch && identical(owner, session)) {
+        final rows = result.whereType<Map>();
+        if (rows.any((row) => row['isCurrent'] == true && row['id'] == profile?['deviceId'])) {
+          await rememberDeviceRevocations(rows.where((row) => row['revoked'] == true)
+              .map((row) => row['id']).whereType<String>());
+        }
       }
       return result;
     } on ApiFailure catch (failure) {
@@ -3375,6 +3392,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             '/v1/devices/${Uri.encodeComponent(id)}',
             method: 'DELETE',
           );
+          if (active()) await rememberDeviceRevocations([id]);
         },
         refresh: () async {
           await loadDevices();
@@ -3393,6 +3411,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     setState(() => revokingDevice = true);
     try {
       await api('/v1/devices/${Uri.encodeComponent(id)}', method: 'DELETE');
+      if (!mounted || generation != epoch) return;
+      await rememberDeviceRevocations([id]);
       if (!mounted || generation != epoch) return;
       ++deviceLoad;
       setState(() {

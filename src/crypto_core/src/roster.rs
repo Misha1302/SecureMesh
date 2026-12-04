@@ -42,7 +42,11 @@ pub(super) fn check_recorded_members(db: &Connection, group: &MlsGroup) -> Resul
     Ok(())
 }
 
-fn check_change_members(db: &Connection, group: &MlsGroup, removed: Option<&str>) -> Result<()> {
+pub(super) fn check_change_members(
+    db: &Connection,
+    group: &MlsGroup,
+    removed: Option<&str>,
+) -> Result<()> {
     for (device, key) in members(group)? {
         if removed == Some(device.as_str()) {
             // The removed leaf receives no Welcome. Verify its stored device/key pair.
@@ -69,7 +73,12 @@ fn check_retry(db: &Connection, p: &Provider, transition: &Value) -> Result<()> 
     let key = if removing {
         recorded_key(db, target)?
     } else {
-        pinned_key(db, target)?.context("ambiguous or unknown candidate")?
+        let key = recorded_key(db, target)?;
+        ensure!(
+            pin_status(db, target, &key)? == "matches",
+            "candidate unavailable"
+        );
+        key
     };
     ensure!(
         s(transition, "digest")? == digest(transcript(transition, &key)?.as_bytes()),
@@ -143,10 +152,16 @@ pub(super) fn validate_change(
     let key = bytes(&grant, "key")?;
     let mut expected = before.clone();
     match s(&grant, "action")? {
-        "add" => ensure!(
-            expected.insert(target.to_owned(), key).is_none(),
-            "target present"
-        ),
+        "add" => {
+            ensure!(
+                pin_status(db, target, &key)? == "matches",
+                "candidate unavailable"
+            );
+            ensure!(
+                expected.insert(target.to_owned(), key).is_none(),
+                "target present"
+            );
+        }
         "remove" => ensure!(
             expected.remove(target).as_deref() == Some(key.as_slice()),
             "target changed"
@@ -495,6 +510,10 @@ pub(super) fn join(
         "unexpected enrollment approver"
     );
     let key = pinned_key(db, approver)?.context("unknown approver")?;
+    ensure!(
+        pin_status(db, approver, &key)? == "matches",
+        "approver unavailable"
+    );
     let payload = transcript(transition, public)?;
     let hash = digest(payload.as_bytes());
     ensure!(

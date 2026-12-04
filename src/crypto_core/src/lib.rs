@@ -201,7 +201,8 @@ fn pinned_key(db: &Connection, identity: &str) -> Result<Option<Vec<u8>>> {
 fn pin_status(db: &Connection, identity: &str, key: &[u8]) -> Result<&'static str> {
     let (existing, claimed): (Option<Vec<u8>>, bool) = db.query_row(
         "SELECT (SELECT public_key FROM pins WHERE identity=?1),
-                EXISTS(SELECT 1 FROM pins WHERE public_key=?2 AND identity<>?1)",
+                EXISTS(SELECT 1 FROM pins WHERE public_key=?2 AND identity<>?1) OR
+                EXISTS(SELECT 1 FROM app_meta WHERE key='revoked-device:' || ?1)",
         params![identity, key],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
@@ -442,6 +443,27 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             Ok(
                 json!({"signature":B64.encode(signer.sign(&payload).map_err(|_|anyhow!("signature failed"))?)}),
             )
+        }
+        "remember_device_revocations" => {
+            let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+            ensure!(
+                profile["deviceId"] == identity
+                    && profile["trustState"] == "DEVICE_TRUSTED"
+                    && s(req, "actor")? == identity,
+                "wrong local device"
+            );
+            for target in req["devices"].as_array().context("missing devices")? {
+                let id = target.as_str().context("invalid device")?;
+                ensure!(
+                    uuid::Uuid::parse_str(id)?.to_string() == id && id != identity,
+                    "invalid target"
+                );
+                db.execute(
+                    "INSERT OR IGNORE INTO app_meta(key,value) VALUES(?, '1')",
+                    [format!("revoked-device:{id}")],
+                )?;
+            }
+            Ok(json!({}))
         }
         "peer_key_status" => {
             let key = bytes(req, "public_key")?;
@@ -1005,7 +1027,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
                 "outdated send attempt"
             );
-            check_group(db, &group)?;
+            roster::check_change_members(db, &group, None)?;
             Ok(json!({"current":true}))
         }
         // A denied protected write may race a durable receipt. This read-only
@@ -1482,7 +1504,7 @@ pub(crate) fn queued_dispatch_snapshot(
         group.is_active() && group.pending_commit().is_none(),
         "MLS group unavailable"
     );
-    check_group(db, &group)?;
+    roster::check_change_members(db, &group, None)?;
     let mut query = db.prepare(OUTBOX_DISPATCH_QUERY)?;
     let mut rows = query.query([])?;
     let mut first_pending = std::collections::HashMap::<String, i64>::new();
