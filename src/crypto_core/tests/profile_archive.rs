@@ -152,6 +152,8 @@ fn archive_index_and_saved_page_cursor_require_a_supported_profile() {
         json!({"securityProfile":"high"}),
         json!({"securityProfile":"maximum"}),
         json!({"securityProfile":"future"}),
+        json!({"securityProfile":"standard","textRecoveryVersion":2}),
+        json!({"securityProfile":"standard","textRecoveryVersion":1}),
         json!({"securityProfile":null}),
         json!([]),
     ] {
@@ -167,6 +169,13 @@ fn archive_index_and_saved_page_cursor_require_a_supported_profile() {
         );
         assert_eq!(std::fs::read(&path).unwrap(), before);
     }
+    set_profile(json!({"securityProfile":"standard"}));
+    let db = Connection::open(file).unwrap();
+    db.pragma_update(None, "key", pass).unwrap();
+    db.pragma_update(None, "application_id", 9).unwrap();
+    drop(db);
+    assert!(read(index).is_err());
+    assert!(read(page).is_err());
     drop(client);
     std::fs::remove_file(path).unwrap();
 }
@@ -256,6 +265,15 @@ fn separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost() {
     assert!(!meta.contains("fixture-session"));
     drop(projection);
     assert_eq!(std::fs::read(&backup).unwrap(), sealed);
+    let altered = Connection::open(&backup).unwrap();
+    altered.pragma_update(None, "key", key).unwrap();
+    altered.execute(
+        "UPDATE app_meta SET value=json_remove(value,'$.textRecoveryVersion') WHERE key='local_profile'",
+        [],
+    ).unwrap();
+    drop(altered);
+    assert!(read(key, None).is_err());
+    assert!(read(key, Some(&index["chats"][0]["cursor"])).is_err());
     let mut damaged = sealed;
     let last = damaged.len() - 150;
     damaged[last] ^= 0x80;
