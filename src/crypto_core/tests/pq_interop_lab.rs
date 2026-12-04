@@ -10,12 +10,16 @@ use openmls_traits::OpenMlsProvider;
 use securemesh_crypto::validate_keypackage;
 use serde_json::json;
 
-const DRAFT: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
+const CLASSICAL: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+const DRAFT_ED25519: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
-fn identity(name: &[u8]) -> Result<(SignatureKeyPair, CredentialWithKey)> {
-    let signer = SignatureKeyPair::new(DRAFT.signature_algorithm())?;
+const DRAFT_MLDSA44: Ciphersuite =
+    Ciphersuite::MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44;
+
+fn identity(name: &str, suite: Ciphersuite) -> Result<(SignatureKeyPair, CredentialWithKey)> {
+    let signer = SignatureKeyPair::new(suite.signature_algorithm())?;
     let credential = CredentialWithKey {
-        credential: BasicCredential::new(name.to_vec()).into(),
+        credential: BasicCredential::new(name.as_bytes().to_vec()).into(),
         signature_key: signer.public().into(),
     };
     Ok((signer, credential))
@@ -25,35 +29,42 @@ fn protocol(wire: &[u8]) -> Result<ProtocolMessage> {
     Ok(MlsMessageIn::tls_deserialize_exact(wire)?.try_into_protocol_message()?)
 }
 
-#[test]
-fn draft_hybrid_bootstrap_delivery_and_epoch_update() -> Result<()> {
+fn measure_exchange(suite: Ciphersuite) -> Result<serde_json::Value> {
     let alice = OpenMlsRustCrypto::default();
     let bob = OpenMlsRustCrypto::default();
-    let (a_key, a_cred) = identity(b"alice")?;
-    let (b_key, b_cred) = identity(b"bob")?;
+    let (a_key, a_cred) = identity("00000000-0000-4000-8000-000000000001", suite)?;
+    let bob_id = "00000000-0000-4000-8000-000000000002";
+    let (b_key, b_cred) = identity(bob_id, suite)?;
     let config = MlsGroupCreateConfig::builder()
         .use_ratchet_tree_extension(true)
-        .ciphersuite(DRAFT)
+        .ciphersuite(suite)
+        .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
         .build();
-    let mut a_group = MlsGroup::new(&alice, &a_key, &config, a_cred)?;
-    let bundle = KeyPackage::builder().build(DRAFT, &bob, &b_key, b_cred)?;
+    let group_id = GroupId::from_slice(b"00000000-0000-4000-8000-000000000003");
+    let mut a_group = MlsGroup::new_with_group_id(&alice, &a_key, &config, group_id, a_cred)?;
+    let bundle = KeyPackage::builder().build(suite, &bob, &b_key, b_cred)?;
     let wire = bundle.key_package().tls_serialize_detached()?;
-    let request = json!({"identity":"bob","public_key":B64.encode(b_key.public()),"keypackage":B64.encode(&wire)});
-    assert!(validate_keypackage(&request.to_string()).is_err());
+    let package_bytes = wire.len();
+    let request = json!({"identity":bob_id,"public_key":B64.encode(b_key.public()),"keypackage":B64.encode(&wire)});
+    assert_eq!(
+        validate_keypackage(&request.to_string()).is_ok(),
+        suite == CLASSICAL
+    );
     let package = KeyPackageIn::tls_deserialize_exact(&wire)?
         .validate(alice.crypto(), ProtocolVersion::Mls10)?;
-    let (_, welcome, _) = a_group.add_members(&alice, &a_key, &[package])?;
+    let (add, welcome, _) = a_group.add_members(&alice, &a_key, &[package])?;
     a_group.merge_pending_commit(&alice)?;
     let wire = welcome.tls_serialize_detached()?;
+    let welcome_bytes = wire.len();
     let MlsMessageBodyIn::Welcome(welcome) = MlsMessageIn::tls_deserialize_exact(&wire)?.extract()
     else {
         bail!("expected a Welcome");
     };
-    assert_eq!(welcome.ciphersuite(), DRAFT);
+    assert_eq!(welcome.ciphersuite(), suite);
     let mut b_group =
         StagedWelcome::new_from_welcome(&bob, &MlsGroupJoinConfig::default(), welcome, None)?
             .into_group(&bob)?;
-    assert_eq!(b_group.ciphersuite(), DRAFT);
+    assert_eq!(b_group.ciphersuite(), suite);
     assert_eq!(b_group.group_id(), a_group.group_id());
     let wire = a_group
         .create_message(&alice, &a_key, b"hybrid delivery")?
@@ -67,6 +78,7 @@ fn draft_hybrid_bootstrap_delivery_and_epoch_update() -> Result<()> {
 
     let update = b_group.self_update(&bob, &b_key, LeafNodeParameters::default())?;
     let wire = update.commit().tls_serialize_detached()?;
+    let update_bytes = wire.len();
     let update = a_group.process_message(&alice, protocol(&wire)?)?;
     let ProcessedMessageContent::StagedCommitMessage(commit) = update.into_content() else {
         bail!("expected an update commit");
@@ -84,5 +96,20 @@ fn draft_hybrid_bootstrap_delivery_and_epoch_update() -> Result<()> {
         bail!("expected an application message after rekey");
     };
     assert_eq!(payload.into_bytes(), b"reply after rekey");
+    Ok(json!({
+        "suite_id": suite as u16,
+        "keypackage": package_bytes,
+        "welcome": welcome_bytes,
+        "add_commit": add.tls_serialize_detached()?.len(),
+        "update_commit": update_bytes,
+    }))
+}
+
+#[test]
+fn classical_and_draft_hybrid_bootstrap_delivery_and_epoch_update() -> Result<()> {
+    for suite in [CLASSICAL, DRAFT_ED25519, DRAFT_MLDSA44] {
+        let wire_bytes = measure_exchange(suite)?;
+        println!("MLS wire bytes {wire_bytes}");
+    }
     Ok(())
 }
