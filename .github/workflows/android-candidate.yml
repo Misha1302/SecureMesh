@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/client_flutter/**'
       - 'src/crypto_core/**'
+      - 'src/key_directory/**'
       - 'scripts/build-android-release.sh'
       - '.github/workflows/android-candidate.yml'
       - '.github/gradle/central-mirror.init.gradle'
@@ -264,7 +265,7 @@ jobs:
           chmod 0600 "$authority"
           xauth -f "$authority" add "$display" . "$(openssl rand -hex 16)"
           Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp -auth "$authority" >"$RUNNER_TEMP/mesh-xvfb.log" 2>&1 &
-          for attempt in {1..20}; do
+          for _ in {1..20}; do
             if DISPLAY="$display" XAUTHORITY="$authority" xdotool getdisplaygeometry >/dev/null 2>&1; then break; fi
             sleep .25
           done

@@ -13,6 +13,7 @@ dependencies:
   flutter_rust_bridge: 2.13.0
   protobuf: 6.1.0
   fixnum: 1.1.1
+  ffi: 2.2.0
   path_provider: 2.1.6
   crypto: 3.0.8
   zxing2: 0.2.4

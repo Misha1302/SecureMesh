@@ -913,7 +913,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "outbox" => {
             let mut q = db.prepare(OUTBOX_DISPATCH_QUERY)?;
             let dispatch = req["dispatch"].as_bool().unwrap_or(false);
-            if dispatch && directory_provisioned(db)? {
+            // Candidate selection does not authorize network output. The
+            // protected transport verifies the locked snapshot at every write.
+            if dispatch && req["protectedHandoff"] != true && directory_provisioned(db)? {
                 let held = q
                     .query_map([], |row| row.get::<_, String>(1))?
                     .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;

@@ -304,9 +304,17 @@ impl Store {
     /// Return both detached proofs for the locally bound accounts in one SQL snapshot.
     /// The caller must reverify them with the current witness quorum at dispatch.
     pub fn bound_dm_proofs(&self, group: &str) -> Result<crate::writer::DmRosterProofs> {
+        Self::bound_proofs_on(&self.db, &self.owner, self.vrf_key, group)
+    }
+
+    fn bound_proofs_on(
+        db: &Connection,
+        owner: &str,
+        vrf: [u8; 32],
+        group: &str,
+    ) -> Result<crate::writer::DmRosterProofs> {
         canonical_id(group)?;
-        self.db
-            .query_row(
+        db.query_row(
                 "SELECT c.epoch,c.root,l.proof,p.proof
              FROM kt_checkpoint c
              JOIN kt_dm_accounts b ON b.owner=c.owner AND b.vrf=c.vrf
@@ -316,7 +324,7 @@ impl Store {
                  AND p.epoch=c.epoch AND p.root=c.root
              WHERE c.slot=1 AND c.schema_version=2 AND c.epoch>=0 AND c.owner=? AND c.vrf=? AND b.chat=?
                  AND length(l.proof) BETWEEN 1 AND ?4 AND length(p.proof) BETWEEN 1 AND ?4",
-                params![self.owner, self.vrf_key, group, i64::try_from(crate::MAX_PROOF_BYTES)?],
+                params![owner, vrf, group, i64::try_from(crate::MAX_PROOF_BYTES)?],
                 |r| {
                     Ok(crate::writer::DmRosterProofs {
                         checkpoint: Checkpoint {
@@ -346,6 +354,76 @@ impl Store {
             "roster proof is not the currently accepted roster"
         );
         Roster::verify(&found.value.0, account, &root)
+    }
+
+    /// Hand off the exact queued ciphertext synchronously to a ready transport.
+    /// No receipt or callable permission escapes. Do not wait for a network ACK
+    /// in the callback, reenter the store, or retry a write inside the callback.
+    pub fn handoff_queued_dm(
+        token: &str,
+        attempt: &serde_json::Value,
+        write: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        securemesh_crypto::api::with_directory_profile(token, |db| {
+            Self::handoff_on(db, attempt, write)
+        })
+    }
+
+    fn handoff_on(
+        db: &Connection,
+        attempt: &serde_json::Value,
+        write: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let group = attempt["group"].as_str().context("missing conversation")?;
+        let message = attempt["id"].as_str().context("missing message")?;
+        let (owner, vrf): (String, [u8; 32]) = db.query_row(
+            "SELECT c.owner,c.vrf FROM kt_checkpoint c JOIN app_meta a ON a.key='identity'
+             AND a.value=c.owner WHERE c.slot=1 AND c.schema_version=2",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
+        let proofs = Self::bound_proofs_on(db, &owner, vrf, group)?;
+        let client = crate::Client::from_pin(vrf, proofs.checkpoint);
+        // A transport side effect must follow the durable clock commit. Take
+        // a new write lock and check SQLite's connection-local data_version:
+        // any intervening commit by another connection invalidates the entire
+        // verified snapshot, including the outbox, policy and roster proofs.
+        for _ in 0..3 {
+            let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+            let version: i64 = tx.pragma_query_value(None, "data_version", |r| r.get(0))?;
+            let snapshot =
+                securemesh_crypto::api::queued_dispatch_in_transaction(&tx, group, message)?;
+            let verdict = client.check_bound_snapshot(
+                &tx,
+                &snapshot,
+                &policy,
+                group,
+                [&proofs.local, &proofs.peer],
+                None,
+                Some(attempt),
+            );
+            if let Err(error) = verdict {
+                tx.commit()?;
+                return Err(error);
+            }
+            let floor: i64 = tx.query_row(
+                "SELECT local_time FROM kt_checkpoint_clock WHERE owner=? AND vrf=?",
+                params![owner, vrf],
+                |r| r.get(0),
+            )?;
+            tx.commit()?;
+            let locked = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+            let current: i64 = locked.pragma_query_value(None, "data_version", |r| r.get(0))?;
+            if version != current || u64::try_from(floor)? != crate::witness::unix_time_seconds()? {
+                locked.commit()?;
+                continue;
+            }
+            let result = write();
+            locked.commit()?;
+            return result;
+        }
+        anyhow::bail!("directory clock changed during transport handoff")
     }
 
     /// Verify the exact non-empty active KeyPackage set under one SQLCipher snapshot.
@@ -538,52 +616,65 @@ impl crate::Client {
     ) -> Result<()> {
         native
             .with_queued_dispatch_snapshot(group_id, message_id, |db, snapshot| {
-                let device: String =
-                    db.query_row("SELECT value FROM app_meta WHERE key='identity'", [], |r| {
-                        r.get(0)
-                    })?;
-                // Return the verdict after commit to retain the observed clock floor.
-                let verdict = Store::check_while_fresh(
-                    db,
-                    &device,
-                    &self.vrf_key,
-                    policy,
-                    crate::witness::unix_time_seconds,
-                    || {
-                        let (local, peer): (String, String) = db
-                            .query_row(
-                                "SELECT local,peer FROM kt_dm_accounts
+                Ok(self.check_bound_snapshot(
+                    db, snapshot, policy, group_id, proofs, expected, attempt,
+                ))
+            })
+            .map_err(anyhow::Error::msg)?
+    }
+
+    fn check_bound_snapshot(
+        &self,
+        db: &Connection,
+        snapshot: &securemesh_crypto::api::QueuedDispatchSnapshot,
+        policy: &crate::witness::Policy,
+        group_id: &str,
+        proofs: [&[u8]; 2],
+        expected: Option<[&str; 2]>,
+        attempt: Option<&serde_json::Value>,
+    ) -> Result<()> {
+        let device: String =
+            db.query_row("SELECT value FROM app_meta WHERE key='identity'", [], |r| {
+                r.get(0)
+            })?;
+        // Return the verdict after commit to retain the observed clock floor.
+        Store::check_while_fresh(
+            db,
+            &device,
+            &self.vrf_key,
+            policy,
+            crate::witness::unix_time_seconds,
+            || {
+                let (local, peer): (String, String) = db
+                    .query_row(
+                        "SELECT local,peer FROM kt_dm_accounts
                          WHERE owner=? AND vrf=? AND chat=? AND EXISTS (
                            SELECT 1 FROM app_meta WHERE key='local_profile'
                            AND json_extract(value,'$.userId')=kt_dm_accounts.local
                            AND json_extract(value,'$.deviceId')=kt_dm_accounts.owner)",
-                                params![device, self.vrf_key, group_id],
-                                |r| Ok((r.get(0)?, r.get(1)?)),
-                            )
-                            .context("missing matching conversation account binding")?;
-                        if let Some(accounts) = expected {
-                            ensure!(
-                                accounts == [local.as_str(), peer.as_str()],
-                                "conversation account mismatch"
-                            );
-                        }
-                        if let Some(wire) = attempt {
-                            let queued: serde_json::Value =
-                                serde_json::from_str(&snapshot.envelope)?;
-                            ensure!(wire == &queued, "outdated transport attempt");
-                        }
-                        self.match_dm_members(
-                            db,
-                            snapshot,
-                            &device,
-                            (&local, proofs[0]),
-                            (&peer, proofs[1]),
-                        )
-                    },
-                );
-                Ok(verdict)
-            })
-            .map_err(anyhow::Error::msg)?
+                        params![device, self.vrf_key, group_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .context("missing matching conversation account binding")?;
+                if let Some(accounts) = expected {
+                    ensure!(
+                        accounts == [local.as_str(), peer.as_str()],
+                        "conversation account mismatch"
+                    );
+                }
+                if let Some(wire) = attempt {
+                    let queued: serde_json::Value = serde_json::from_str(&snapshot.envelope)?;
+                    ensure!(wire == &queued, "outdated transport attempt");
+                }
+                self.match_dm_members(
+                    db,
+                    snapshot,
+                    &device,
+                    (&local, proofs[0]),
+                    (&peer, proofs[1]),
+                )
+            },
+        )
     }
 
     fn match_dm_members(

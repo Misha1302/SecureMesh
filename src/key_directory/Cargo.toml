@@ -5,6 +5,9 @@ edition = "2021"
 publish = false
 license = "MIT"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 uuid = "=1.29.3"
 base64 = "=0.22.1"

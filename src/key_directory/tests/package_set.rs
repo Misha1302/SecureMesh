@@ -479,6 +479,81 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     client.check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)?;
     // A successful detached proof check cannot unlock a later proofless send.
     assert!(command(dispatch).is_err());
+    let policy_info: serde_json::Value =
+        serde_json::from_str(&command(json!({"op":"dispatch_policy"}))?)?;
+    assert_eq!(policy_info["required"], true);
+    let handle = policy_info["handle"].as_str().unwrap();
+    // A second unlock of the same encrypted file cannot acquire the first
+    // unlock's connection-local state or retain authority after its lock.
+    let other_unlock = NativeClient::open(path.to_string_lossy().into_owned(), PASSWORD.into())
+        .map_err(anyhow::Error::msg)?;
+    let other: serde_json::Value = serde_json::from_str(
+        &other_unlock
+            .execute(json!({"op":"dispatch_policy"}).to_string())
+            .map_err(anyhow::Error::msg)?,
+    )?;
+    let other_handle = other["handle"].as_str().unwrap();
+    assert_ne!(other_handle, handle);
+    securemesh_crypto::api::with_directory_profile(handle, |db| {
+        db.execute_batch("CREATE TEMP TABLE kt_connection_control(value INTEGER)")?;
+        Ok(())
+    })?;
+    securemesh_crypto::api::with_directory_profile(other_handle, |db| {
+        let present: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_temp_schema WHERE name='kt_connection_control')",
+            [],
+            |r| r.get(0),
+        )?;
+        assert!(!present);
+        Ok(())
+    })?;
+    other_unlock
+        .execute(json!({"op":"lock"}).to_string())
+        .map_err(anyhow::Error::msg)?;
+    assert!(
+        Store::handoff_queued_dm(other_handle, &attempt, || panic!("locked client wrote")).is_err()
+    );
+    drop(other_unlock);
+    assert!(securemesh_crypto::api::with_directory_profile(other_handle, |_| Ok(())).is_err());
+    let mut handed_off = false;
+    Store::handoff_queued_dm(handle, &attempt, || {
+        let writer = rusqlite::Connection::open(&path)?;
+        writer.pragma_update(None, "key", PASSWORD)?;
+        writer.busy_timeout(std::time::Duration::ZERO)?;
+        let blocked = writer.execute_batch("BEGIN IMMEDIATE").unwrap_err();
+        assert_eq!(
+            blocked.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy)
+        );
+        handed_off = true;
+        Ok(())
+    })?;
+    assert!(handed_off);
+    #[cfg(unix)]
+    if let Some(dir) = std::env::var_os("SECUREMESH_KT_TRIAL_DIR") {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let dir = Path::new(&dir);
+        anyhow::ensure!(
+            dir.is_dir()
+                && dir.metadata()?.permissions().mode() & 0o077 == 0
+                && fs::read_dir(dir)?.next().is_none(),
+            "private empty trial directory required"
+        );
+        let copy = rusqlite::Connection::open(&path)?;
+        copy.pragma_update(None, "key", PASSWORD)?;
+        copy.execute(
+            "ATTACH DATABASE ? AS trial KEY ?",
+            rusqlite::params![dir.join("profile.db").to_str().unwrap(), PASSWORD],
+        )?;
+        copy.query_row("SELECT sqlcipher_export('trial')", [], |_| Ok(()))?;
+        copy.execute_batch("DETACH DATABASE trial")?;
+        fs::write(
+            dir.join("fixture.json"),
+            serde_json::to_vec(&json!({
+                "passphrase":PASSWORD,"owner":D1,"vrf":B64.encode(vrf),"attempt":attempt,
+            }))?,
+        )?;
+    }
     let mut damaged = response.clone();
     // Framing and anchor survive, but the embedded local AKD proof does not.
     let first_proof = response.len() - evidence.local.len() - evidence.peer.len();
@@ -492,6 +567,12 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     assert!(client
         .check_bound_queued_dm_attempt(&native, &policy, &changed_attempt, &evidence)
         .is_err());
+    assert!(
+        Store::handoff_queued_dm(handle, &changed_attempt, || panic!(
+            "stale attempt was dispatched"
+        ))
+        .is_err()
+    );
     let swapped = writer
         .dm_roster_proofs(head, PEER, ACCOUNT)
         .await?
@@ -560,6 +641,10 @@ async fn queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile()
     assert!(client
         .check_bound_queued_dm_attempt(&native, &policy, &attempt, &evidence)
         .is_err());
+    assert!(Store::handoff_queued_dm(handle, &attempt, || panic!(
+        "stale checkpoint was dispatched"
+    ))
+    .is_err());
     let next = writer.dm_roster_proofs(next_head, ACCOUNT, PEER).await?;
     let (local_next, peer_next) = (next.local, next.peer);
     assert!(check(

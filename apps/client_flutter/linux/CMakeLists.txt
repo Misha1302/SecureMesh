@@ -137,7 +137,9 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   if(CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR "Build the SecureMesh Linux release on its target architecture.")
   endif()
-  set(CRYPTO_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/crypto_core/Cargo.toml")
+  # The KT crate links the native core, exporting both existing FRB entry
+  # points and the synchronous handoff from one SQLCipher implementation.
+  set(CRYPTO_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/key_directory/Cargo.toml")
   if(DEFINED ENV{CARGO_TARGET_DIR} AND IS_ABSOLUTE "$ENV{CARGO_TARGET_DIR}")
     set(CRYPTO_TARGET_DIR "$ENV{CARGO_TARGET_DIR}")
   else()
@@ -148,6 +150,6 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
       --manifest-path "${CRYPTO_MANIFEST}" --target-dir "${CRYPTO_TARGET_DIR}"
     VERBATIM)
   add_dependencies(${BINARY_NAME} securemesh_crypto)
-  install(FILES "${CRYPTO_TARGET_DIR}/release/libsecuremesh_crypto.so"
-    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+  install(FILES "${CRYPTO_TARGET_DIR}/release/libsecuremesh_key_directory.so"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" RENAME libsecuremesh_crypto.so COMPONENT Runtime)
 endif()

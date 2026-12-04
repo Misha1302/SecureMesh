@@ -1,3 +1,10 @@
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, Weak};
+
+type Profile = Mutex<Option<rusqlite::Connection>>;
+static DIRECTORY_CLIENTS: LazyLock<Mutex<HashMap<uuid::Uuid, Weak<Profile>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 /// Executes one atomic local crypto/store operation. Errors never contain input or key material.
 pub fn command(path: String, request: String) -> Result<String, String> {
     crate::execute_json(&path, &request).map_err(|_| "CRYPTO_OR_STORE_REJECTED".to_owned())
@@ -6,7 +13,8 @@ pub fn command(path: String, request: String) -> Result<String, String> {
 /// One unlocked store per client. Database access is serialized; keys never leave the client.
 #[flutter_rust_bridge::frb(opaque)]
 pub struct NativeClient {
-    db: std::sync::Mutex<Option<rusqlite::Connection>>,
+    db: Arc<Profile>,
+    handle: uuid::Uuid,
 }
 
 /// Live local MLS membership bound to exactly one encrypted queued envelope.
@@ -28,11 +36,60 @@ pub struct DispatchMember {
     pub signing_key: Vec<u8>,
 }
 
+/// Read the live MLS membership and dispatch window under the caller's profile
+/// transaction. The caller owns serialization through its synchronous handoff.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn queued_dispatch_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
+    group: &str,
+    message: &str,
+) -> anyhow::Result<QueuedDispatchSnapshot> {
+    crate::queued_dispatch_snapshot(tx, group, message)
+}
+
+impl Drop for NativeClient {
+    fn drop(&mut self) {
+        if let Ok(mut clients) = DIRECTORY_CLIENTS.lock() {
+            clients.remove(&self.handle);
+        }
+    }
+}
+
+/// Borrow the exact unlocked native connection for synchronous directory
+/// transport verification. Tokens are local to this process and unlock.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn with_directory_profile<T>(
+    token: &str,
+    action: impl FnOnce(&rusqlite::Connection) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    let owner = DIRECTORY_CLIENTS
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("registry busy"))?
+        .get(&uuid::Uuid::parse_str(token)?)
+        .and_then(Weak::upgrade)
+        .ok_or_else(|| anyhow::anyhow!("unknown unlock"))?;
+    let guard = owner
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("profile busy"))?;
+    let db = guard.as_ref().ok_or_else(|| anyhow::anyhow!("locked"))?;
+    struct RestoreTimeout<'a>(&'a rusqlite::Connection, std::time::Duration);
+    impl Drop for RestoreTimeout<'_> {
+        fn drop(&mut self) {
+            let _ = self.0.busy_timeout(self.1);
+        }
+    }
+    let previous: u32 = db.pragma_query_value(None, "busy_timeout", |r| r.get(0))?;
+    let _restore = RestoreTimeout(db, std::time::Duration::from_millis(u64::from(previous)));
+    db.busy_timeout(std::time::Duration::ZERO)?;
+    action(db)
+}
+
 impl NativeClient {
     pub fn open(path: String, passphrase: String) -> Result<NativeClient, String> {
         crate::open_store(&path, &passphrase)
             .map(|db| NativeClient {
-                db: std::sync::Mutex::new(Some(db)),
+                db: Arc::new(Mutex::new(Some(db))),
+                handle: uuid::Uuid::new_v4(),
             })
             .map_err(|_| "STORE_UNLOCK_FAILED".to_owned())
     }
@@ -51,6 +108,19 @@ impl NativeClient {
             let db = guard
                 .as_ref()
                 .ok_or_else(|| anyhow::anyhow!("store locked"))?;
+            if req["op"] == "dispatch_policy" {
+                if !crate::directory_provisioned(db)? {
+                    return Ok(r#"{"required":false}"#.to_owned());
+                }
+                DIRECTORY_CLIENTS
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("registry unavailable"))?
+                    .insert(self.handle, Arc::downgrade(&self.db));
+                return Ok(
+                    serde_json::json!({"required":true,"handle":self.handle.to_string()})
+                        .to_string(),
+                );
+            }
             crate::transact(db, &req)
         };
         action().map_err(|_| "CRYPTO_OR_STORE_REJECTED".to_owned())
