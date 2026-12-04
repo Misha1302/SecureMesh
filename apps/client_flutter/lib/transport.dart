@@ -20,6 +20,11 @@ class EnvelopeAlreadySaved implements Exception {
   const EnvelopeAlreadySaved();
 }
 
+/// No bytes were enqueued. A later pump can recheck the complete attempt.
+class ProfileWriterBusy implements Exception {
+  const ProfileWriterBusy();
+}
+
 /// A guarded enqueue was entered, so transport fallback must not replay it.
 class TransportHandoffUncertain implements Exception {
   const TransportHandoffUncertain();

@@ -105,6 +105,7 @@ final class NativeWriteHandoff {
       );
       if (result != 1 || !entered) {
         if (entered) throw const TransportHandoffUncertain();
+        if (result == -1) throw const ProfileWriterBusy();
         throw StateError('${_failurePrefix}_REQUIRED');
       }
     } finally {

@@ -296,7 +296,9 @@ class NativeDelivery {
               _sent++;
             }()
             .catchError((Object error, StackTrace stack) {
-              if (error is _GroupNeedsSync || error is EnvelopeAlreadySaved) {
+              if (error is _GroupNeedsSync ||
+                  error is EnvelopeAlreadySaved ||
+                  error is ProfileWriterBusy) {
                 return;
               }
               _rememberError(DeliveryEvent.sendFailed, error, stack);

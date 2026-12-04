@@ -56,6 +56,15 @@ impl Drop for NativeClient {
     }
 }
 
+fn profile_lock_error<T>(error: std::sync::TryLockError<T>) -> anyhow::Error {
+    match error {
+        std::sync::TryLockError::WouldBlock => {
+            std::io::Error::from(std::io::ErrorKind::WouldBlock).into()
+        }
+        std::sync::TryLockError::Poisoned(_) => anyhow::anyhow!("profile lock unavailable"),
+    }
+}
+
 /// Borrow the exact unlocked native connection for synchronous directory
 /// transport verification. Tokens are local to this process and unlock.
 #[flutter_rust_bridge::frb(ignore)]
@@ -65,13 +74,11 @@ pub fn with_directory_profile<T>(
 ) -> anyhow::Result<T> {
     let owner = DIRECTORY_CLIENTS
         .try_lock()
-        .map_err(|_| anyhow::anyhow!("registry busy"))?
+        .map_err(profile_lock_error)?
         .get(&uuid::Uuid::parse_str(token)?)
         .and_then(Weak::upgrade)
         .ok_or_else(|| anyhow::anyhow!("unknown unlock"))?;
-    let guard = owner
-        .try_lock()
-        .map_err(|_| anyhow::anyhow!("profile busy"))?;
+    let guard = owner.try_lock().map_err(profile_lock_error)?;
     let db = guard.as_ref().ok_or_else(|| anyhow::anyhow!("locked"))?;
     struct RestoreTimeout<'a>(&'a rusqlite::Connection, std::time::Duration);
     impl Drop for RestoreTimeout<'_> {
@@ -146,15 +153,31 @@ pub unsafe extern "C" fn securemesh_standard_handoff_v1(
     attempt: HandoffBuffer,
     enqueue: Option<extern "C" fn() -> i32>,
 ) -> i32 {
-    std::panic::catch_unwind(|| -> anyhow::Result<()> {
+    let result = std::panic::catch_unwind(|| -> anyhow::Result<()> {
         let callback = enqueue.ok_or_else(|| anyhow::anyhow!("missing enqueue callback"))?;
         let attempt = serde_json::from_str(attempt.text(256 * 1024)?)?;
         with_standard_dispatch(token.text(36)?, &attempt, || {
             anyhow::ensure!(callback() == 1, "transport rejected enqueue");
             Ok(())
         })
-    })
-    .is_ok_and(|result| result.is_ok()) as i32
+    });
+    match result {
+        Ok(Ok(())) => 1,
+        Ok(Err(error))
+            if error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+                || matches!(
+                    error
+                        .downcast_ref::<rusqlite::Error>()
+                        .and_then(|e| e.sqlite_error_code()),
+                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+                ) =>
+        {
+            -1
+        }
+        _ => 0,
+    }
 }
 
 impl NativeClient {

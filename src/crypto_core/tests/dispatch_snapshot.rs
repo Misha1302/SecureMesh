@@ -132,6 +132,16 @@ fn standard_handoff_checks_current_owner_before_entering_ffi_callback() {
         assert_eq!(write(&token), 1);
     }
 
+    let competing = rusqlite::Connection::open(&path).unwrap();
+    competing
+        .pragma_update(None, "key", "dispatch snapshot test passphrase")
+        .unwrap();
+    competing.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(write(&token), -1);
+    assert_eq!(ENQUEUES.load(Ordering::Relaxed), 2);
+    competing.execute_batch("ROLLBACK").unwrap();
+    drop(competing);
+
     for (field, value) in [
         ("deviceId", other),
         ("trustState", json!("DEVICE_PENDING_TRUST")),
