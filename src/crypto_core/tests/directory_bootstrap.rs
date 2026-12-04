@@ -397,6 +397,23 @@ fn observed_device_revocations_survive_restart_and_reject_repin() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+fn permutations<T: Copy, const N: usize>(mut events: [T; N]) -> Vec<[T; N]> {
+    fn visit<T: Copy, const N: usize>(events: &mut [T; N], at: usize, out: &mut Vec<[T; N]>) {
+        if at == N {
+            out.push(*events);
+            return;
+        }
+        for i in at..N {
+            events.swap(i, at);
+            visit(events, at + 1, out);
+            events.swap(i, at);
+        }
+    }
+    let mut result = Vec::new();
+    visit(&mut events, 0, &mut result);
+    result
+}
+
 #[test]
 fn durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart() {
     let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
@@ -456,59 +473,94 @@ fn durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart() {
     call(&fault, &echo);
     assert_eq!(call(&fault, &trust)["status"], "changed");
     drop(fault);
-    // Exhaust the finite input domain: all 4! delivery schedules.
-    for a in 0..4 {
-        for b in 0..4 {
-            for c in 0..4 {
-                if a == b || b == c || a == c {
-                    continue;
+    #[derive(Copy, Clone)]
+    enum Event {
+        Ack,
+        Echo,
+        Revoke,
+        Reopen,
+    }
+    use Event::*;
+    for (index, schedule) in permutations([Ack, Echo, Revoke, Reopen])
+        .into_iter()
+        .enumerate()
+    {
+        let name = format!("committed-{index}");
+        fs::copy(dir.join("template"), dir.join(&name)).unwrap();
+        let mut client = open(&name);
+        let mut revoked = false;
+        let mut delivered = false;
+        let mut settled = false;
+        for action in schedule {
+            match action {
+                Ack => {
+                    call(&client, &ack);
+                    settled = true;
                 }
-                let schedule = [a, b, c, 6 - a - b - c];
-                let name = format!("case-{a}{b}{c}");
-                fs::copy(dir.join("template"), dir.join(&name)).unwrap();
-                let mut client = open(&name);
-                let mut revoked = false;
-                let mut delivered = false;
-                let mut settled = false;
-                for action in schedule {
-                    match action {
-                        0 => {
-                            call(&client, &ack);
-                            settled = true;
-                        }
-                        1 => {
-                            let mut corrupt = echo.clone();
-                            corrupt["ciphertext"] = json!(B64.encode(b"wrong commit"));
-                            assert!(client.execute(corrupt.to_string()).is_err());
-                            call(&client, &echo);
-                            delivered = true;
-                            settled = true;
-                        }
-                        2 => {
-                            call(&client, &revoke);
-                            revoked = true;
-                        }
-                        _ => {
-                            drop(client);
-                            client = open(&name);
-                        }
-                    }
-                    assert_eq!(call(&client, &cursor)["seq"], i64::from(delivered));
-                    assert_eq!(
-                        call(&client, &trust)["status"],
-                        if revoked { "changed" } else { "matches" }
-                    );
-                    let state = call(
-                        &client,
-                        &json!({"op":"roster_state","group":group,"forRemoval":true}),
-                    );
-                    assert_eq!(state["epoch"], u64::from(settled));
+                Echo => {
+                    let mut corrupt = echo.clone();
+                    corrupt["ciphertext"] = json!(B64.encode(b"wrong commit"));
+                    assert!(client.execute(corrupt.to_string()).is_err());
+                    call(&client, &echo);
+                    delivered = true;
+                    settled = true;
                 }
-                assert_eq!(call(&client, &echo)["duplicate"], true);
-                assert_eq!(call(&client, &ack)["already_saved"], true);
-                assert!(client.execute(stage.to_string()).is_err());
+                Revoke => {
+                    call(&client, &revoke);
+                    revoked = true;
+                }
+                Reopen => {
+                    drop(client);
+                    client = open(&name);
+                }
+            }
+            assert_eq!(call(&client, &cursor)["seq"], i64::from(delivered));
+            assert_eq!(
+                call(&client, &trust)["status"],
+                if revoked { "changed" } else { "matches" }
+            );
+            let state = call(
+                &client,
+                &json!({"op":"roster_state","group":group,"forRemoval":true}),
+            );
+            assert_eq!(state["epoch"], u64::from(settled));
+        }
+        assert_eq!(call(&client, &echo)["duplicate"], true);
+        assert_eq!(call(&client, &ack)["already_saved"], true);
+        assert!(client.execute(stage.to_string()).is_err());
+    }
+    // When the journal never accepted the Add, a terminal negative response
+    // can clear the reservation only after local receipt of the revocation.
+    let absent = json!({"op":"roster_rejected","group":group,"id":t["id"],"seq":1,
+                      "digest":t["digest"],"revokedUncommitted":true});
+    for (index, schedule) in permutations([Ack, Revoke, Reopen]).into_iter().enumerate() {
+        let name = format!("absent-{index}");
+        fs::copy(dir.join("template"), dir.join(&name)).unwrap();
+        let mut client = open(&name);
+        let mut revoked = false;
+        for action in schedule {
+            match action {
+                Ack => assert_eq!(client.execute(absent.to_string()).is_ok(), revoked),
+                Revoke => {
+                    call(&client, &revoke);
+                    revoked = true;
+                }
+                Reopen => {
+                    drop(client);
+                    client = open(&name);
+                }
+                Echo => unreachable!(),
             }
         }
+        call(&client, &absent);
+        assert!(client.execute(ack.to_string()).is_err());
+        assert!(client.execute(echo.to_string()).is_err());
+        assert_eq!(call(&client, &cursor)["seq"], 0);
+        assert_eq!(
+            call(&client, &json!({"op":"roster_state","group":group}))["epoch"],
+            0
+        );
+        assert_eq!(call(&client, &trust)["status"], "changed");
     }
     drop(candidate);
     fs::remove_dir_all(dir).unwrap();
