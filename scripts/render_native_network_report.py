@@ -1,21 +1,55 @@
 #!/usr/bin/env python3
 """Render only observed production-native measurements; missing/failed trials fail the gate."""
+import argparse
 import hashlib
 import json
 import math
+import re
 import subprocess
 from collections import Counter
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--android-at', metavar='COMMIT',
+                    help='verify the six archived Android trials against their full source commit and print results')
+android = parser.parse_args().android_at
+if android:
+    if not re.fullmatch(r'[0-9a-f]{40}', android):
+        parser.error('--android-at requires a full commit SHA')
+    head = subprocess.check_output(['git', 'rev-parse', '--verify', android+'^{commit}'], cwd=root, text=True).strip()
+    if head != android:
+        parser.error('Android evidence commit mismatch')
+
+
+ANDROID_SOURCES = {
+    'apps/client_flutter/lib/delivery_client.dart',
+    'apps/client_flutter/lib/transport.dart',
+    'apps/client_flutter/lib/session.dart',
+    'apps/client_flutter/lib/tls_client.dart',
+    'apps/client_flutter/tool/network_trial.dart',
+    'apps/client_flutter/tool/android_netem_app.dart',
+    'tests/chaos-2g/android_trial.py',
+    'tests/chaos-2g/native_run.py',
+}
+
+
+def measured_source(name):
+    if android:
+        return subprocess.check_output(['git', 'show', head+':'+name], cwd=root)
+    return (root / name).read_bytes()
+
+
+apk_set = None
 rows = []
 failures = []
 binary_set = None
 for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)]:
     seen_ids = set()
     for seed in (7, 19, 41):
-        path = root / f'reports/evidence/native-netem-{profile}-{seed}-200.json'
+        prefix = 'android-' if android else ''
+        path = root / f'reports/evidence/{prefix}native-netem-{profile}-{seed}-200.json'
         if not path.exists():
             failures.append(f'{profile}/{seed}: NOT_RUN')
             rows.append(f'| {profile} | {seed} | NOT_RUN | — | — | — | — |')
@@ -62,7 +96,25 @@ for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)
             reasons.append('p95 exceeds unchanged 15-second gate')
         if not data['source_sha256'] or not data['binary_sha256'] or not all(data[n + '_tc_stats'] for n in ('netem-a', 'netem-b')):
             reasons.append('provenance/counters missing')
-        if any(hashlib.sha256((root / name).read_bytes()).hexdigest() != digest for name, digest in data['source_sha256'].items()):
+        if android:
+            device = data.get('android', {})
+            apk = device.get('installed_apk_sha256', '')
+            if (data.get('outcome') != 'PASS' or data.get('server_unique_ids') != 400
+                    or not str(data.get('platform', '')).startswith('android ')
+                    or not re.fullmatch(r'[0-9a-f]{64}', apk)
+                    or not all(device.get(field) for field in ('api', 'abi', 'fingerprint'))
+                    or not re.fullmatch(r'[0-9a-f]{64}', data['binary_sha256'].get('apk/lib/x86_64/libsecuremesh_crypto.so', ''))):
+                reasons.append('Android package, device or database verification missing')
+            if set(data['source_sha256']) != ANDROID_SOURCES:
+                reasons.append('Android source inventory differs from the measured entry point')
+            if not re.fullmatch(r'[0-9a-f]{64}', data['binary_sha256'].get(
+                    'src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll', '')):
+                reasons.append('API binary hash missing')
+            if apk_set is None:
+                apk_set = device
+            elif apk_set != device:
+                reasons.append('Android device or installed package differs between trials')
+        if any(hashlib.sha256(measured_source(name)).hexdigest() != digest for name, digest in data['source_sha256'].items() if not android or name in ANDROID_SOURCES):
             reasons.append('measured native sources differ from current sources')
         if binary_set is None:
             binary_set = data['binary_sha256']
@@ -89,7 +141,10 @@ A separate earlier severe trial delivered 400 IDs but failed to terminate with a
 
 WSS byte counters cover application framing, not TLS/network overhead or an exact 100-character envelope. Historical Python-client figures are separate in 2G_REPORT.md. These steady-link measurements do not complete the combined 60-second blackout, lost-ACK, SIGKILL, half-open, DB interruption and competing-media schedule. AT-013 and V2-08 remain partial. No universal 2G or production claim.
 '''
-(root / 'reports/NATIVE_2G_REPORT.md').write_text(text)
+if android:
+    print('\n'.join(rows))
+else:
+    (root / 'reports/NATIVE_2G_REPORT.md').write_text(text)
 for failure in failures:
     print(failure)
 print(f'Native network gate: {6 - len(failures)}/6 observed trials pass')
