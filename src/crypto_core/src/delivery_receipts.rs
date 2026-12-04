@@ -258,6 +258,24 @@ pub(super) fn issue(
     Ok(json!({"proof":B64.encode(proof)}))
 }
 
+// Read only the fixed v1 coordinates before speculative journal processing.
+// This is not authentication; accept() must still verify the terminal proof.
+pub(super) fn full_prefix_coordinates(encoded: &str) -> Result<(String, i64)> {
+    ensure!(
+        encoded.len() == PROOF_BYTES.div_ceil(3) * 4,
+        "invalid receipt size"
+    );
+    let proof = B64.decode(encoded)?;
+    ensure!(
+        proof.len() == PROOF_BYTES && proof[0] == 1,
+        "full-prefix v1 receipt required"
+    );
+    Ok((
+        uuid::Uuid::from_slice(&proof[1..17])?.to_string(),
+        i64::from_be_bytes(proof[17..25].try_into()?),
+    ))
+}
+
 pub(super) fn accept(
     db: &Connection,
     p: &Provider,

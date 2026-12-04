@@ -16,6 +16,7 @@ mod favorites;
 mod history_page;
 mod history_search;
 mod history_transfer;
+mod journal_bundle;
 mod local_pending;
 mod nearby;
 mod onboarding;
@@ -986,6 +987,7 @@ fn execute_with_journal(
                 _ => bail!("unsupported event"),
             }
         }
+        "journal_bundle_import" => journal_bundle::import(db, p, req),
         "ingest" => {
             let gid = s(req, "group")?;
             let seq = req["seq"].as_i64().context("sequence")?;
