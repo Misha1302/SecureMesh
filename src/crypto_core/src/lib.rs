@@ -189,11 +189,26 @@ fn load_group(p: &Provider, id: &str) -> Result<MlsGroup> {
 fn pinned_key(db: &Connection, identity: &str) -> Result<Option<Vec<u8>>> {
     Ok(db
         .query_row(
-            "SELECT public_key FROM pins WHERE identity=?",
+            "SELECT p.public_key FROM pins p WHERE p.identity=? AND NOT EXISTS (
+                 SELECT 1 FROM pins other WHERE other.public_key=p.public_key AND other.identity<>p.identity)",
             [identity],
             |r| r.get(0),
         )
         .optional()?)
+}
+
+fn pin_status(db: &Connection, identity: &str, key: &[u8]) -> Result<&'static str> {
+    let (existing, claimed): (Option<Vec<u8>>, bool) = db.query_row(
+        "SELECT (SELECT public_key FROM pins WHERE identity=?1),
+                EXISTS(SELECT 1 FROM pins WHERE public_key=?2 AND identity<>?1)",
+        params![identity, key],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(match (claimed, existing.as_deref()) {
+        (false, None) => "unknown",
+        (false, Some(old)) if old == key => "matches",
+        _ => "changed",
+    })
 }
 
 fn check_member(db: &Connection, cred: &Credential, key: &[u8]) -> Result<()> {
@@ -324,6 +339,15 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let public = B64.decode(meta(db, "public")?)?;
     let signer = SignatureKeyPair::read(p.storage(), &public, SUITE.signature_algorithm())
         .context("missing signer")?;
+    if matches!(op, "sign" | "keypackage" | "create")
+        || op.starts_with("enrollment_")
+        || op.starts_with("directory_") && op != "directory_withdraw_consent"
+    {
+        ensure!(
+            pinned_key(db, &identity)?.as_deref() == Some(public.as_slice()),
+            "KEY_CHANGED_REJECTED"
+        );
+    }
     if op == "roster_join" {
         return roster::join(db, p, req, &identity, &public);
     }
@@ -397,11 +421,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "peer_key_status" => {
             let key = bytes(req, "public_key")?;
             ensure!(key.len() == 32, "bad key");
-            let status = match pinned_key(db, s(req, "identity")?)? {
-                None => "unknown",
-                Some(existing) if existing == key => "matches",
-                Some(_) => "changed",
-            };
+            let status = pin_status(db, s(req, "identity")?, &key)?;
             Ok(json!({"status":status}))
         }
         "pin" => {
@@ -413,12 +433,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             let id = s(req, "identity")?;
             let key = bytes(req, "public_key")?;
             ensure!(key.len() == 32, "bad key");
-            let old = pinned_key(db, id)?;
-            ensure!(
-                old.as_ref().is_none_or(|v| v == &key),
-                "KEY_CHANGED_REJECTED"
-            );
-            db.execute("INSERT OR IGNORE INTO pins VALUES(?,?)", params![id, key])?;
+            enrollment::execute_pin(db, id, &key)?;
             Ok(json!({"verified":true}))
         }
         "keypackage" => {
@@ -1317,6 +1332,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
         recipient TEXT NOT NULL,username TEXT NOT NULL,joined_group TEXT UNIQUE,keypackage TEXT
       );
       CREATE TABLE IF NOT EXISTS pins(identity TEXT PRIMARY KEY,public_key BLOB NOT NULL);
+      CREATE INDEX IF NOT EXISTS pins_key_identity ON pins(public_key,identity);
       CREATE TABLE IF NOT EXISTS outgoing(group_id TEXT,id TEXT,envelope TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
       CREATE INDEX IF NOT EXISTS outbox_queued ON outgoing(status) WHERE status='queued';
       CREATE INDEX IF NOT EXISTS outbox_queued_group ON outgoing(group_id) WHERE status='queued';
