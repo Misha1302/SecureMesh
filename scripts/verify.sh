@@ -71,6 +71,9 @@ if [[ -x .local/flutter/bin/flutter ]]; then
   check native-roster-enqueue env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved --flutter-guard
   check automatic-roster-remove .local/venv/bin/python tests/integration/linked_device.py --reconcile-automatic
   check automatic-roster-approved-delayed .local/venv/bin/python tests/integration/linked_device.py --reconcile-approved-delayed
+  check automatic-roster-accepted-control .local/venv/bin/python tests/integration/linked_device.py --reconcile-controls-accepted
+  check automatic-roster-absent-control .local/venv/bin/python tests/integration/linked_device.py --reconcile-rekey-absent
+  check automatic-roster-remove-ack-loss .local/venv/bin/python tests/integration/linked_device.py --reconcile-remove-lost-ack
   check automatic-roster-contention .local/venv/bin/python tests/integration/linked_device.py --reconcile-contention
   check native-peer-revocation env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --flutter-notice
   check native-linked-history env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_history_transfer.py --flutter

@@ -58,7 +58,7 @@ jobs:
           .local/venv/bin/python tests/integration/conversation_message_blocks.py
       - name: Exercise roster recovery and concurrent changes
         run: |
-          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap --test dispatch_snapshot --test call_signals
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap --test establish_handoff --test dispatch_snapshot --test call_signals
           .local/venv/bin/python tests/integration/roster_contention.py
           .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved
       - name: Preserve the same executables for all six measurements

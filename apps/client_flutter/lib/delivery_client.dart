@@ -380,11 +380,11 @@ class NativeDelivery {
   Future<void> _pullMessages(String group) async {
     (Object, StackTrace)? reconciliationIssue;
     if (onRosterChange != null || recoverRevokedRoster) {
-      final status = await crypto('roster_pending', {'group': group});
-      if (_closed) return;
-      final pending = status['transition'];
-      if (status['reconciliation'] case final Map reservation) {
-        try {
+      try {
+        final status = await crypto('roster_pending', {'group': group});
+        if (_closed) return;
+        final pending = status['transition'];
+        if (status['reconciliation'] case final Map reservation) {
           await reconcileRevokedRoster(
             group: group,
             reservation: reservation,
@@ -392,13 +392,13 @@ class NativeDelivery {
             crypto: crypto,
             active: () => !_closed,
           );
-        } catch (error, stack) {
-          // A contiguous, authenticated journal echo can settle the same Add.
-          // An unresolved reservation still gates dispatch in the native store.
-          reconciliationIssue = (error, stack);
+        } else if (pending is Map) {
+          await _dispatchRoster(group, pending);
         }
-      } else if (pending is Map) {
-        await _dispatchRoster(group, pending);
+      } catch (error, stack) {
+        // Read-only journal sync can settle an exact accepted Commit even
+        // when publishing that transition is no longer available.
+        reconciliationIssue = (error, stack);
       }
       if (_closed) return;
     }
@@ -558,7 +558,8 @@ class NativeDelivery {
         if (reconciliationIssue case (final error, final stack)) {
           final status = await crypto('roster_pending', {'group': group});
           if (_closed) return;
-          if (status['reconciliation'] != null) {
+          if (status['reconciliation'] != null ||
+              status['transition'] != null) {
             _syncedGeneration.remove(group);
             _rememberError(DeliveryEvent.syncFailed, error, stack);
             return;

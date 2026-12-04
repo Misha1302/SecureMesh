@@ -133,12 +133,24 @@ Future<void> main(List<String> args) async {
             if (transition['recovery'] == true) {
               recoveryPosts.add(transition['id'] as String);
             }
+            if (fixture['denyRecoveryPost'] == true) {
+              throw ApiFailure(503, 'FIXTURE_RETRY_UNAVAILABLE');
+            }
             try {
-              return await session.request(
+              final ack = await session.request(
                 '/v1/roster/transitions',
                 data: transition,
                 guard: (write) => handoff.run(transition, write),
               );
+              if (fixture['loseRecoveryAck'] == true &&
+                  ack is Map &&
+                  ack['durable'] == true) {
+                // Crash before persisting the durable Remove acknowledgement.
+                Process.killPid(pid, ProcessSignal.sigkill);
+                await Future<void>.delayed(const Duration(seconds: 1));
+                throw StateError('Expected SIGKILL');
+              }
+              return ack;
             } on ApiFailure catch (failure) {
               if (failure.code == 'ROSTER_POSITION_CONFLICT') conflicts++;
               rethrow;
@@ -200,5 +212,6 @@ Future<void> main(List<String> args) async {
     for (final client in clients) {
       client.dispose();
     }
+    RustLib.dispose();
   }
 }

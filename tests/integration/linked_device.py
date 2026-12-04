@@ -95,8 +95,9 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
             a.call('roster_rejected',group=group,id=rid,seq=t['seq'],digest=t['digest'],
                    revokedUncommitted=True,reject=True)
             delayed=revoke_pending=='approved-delayed'
-            controls=revoke_pending in ('controls-accepted','controls-absent')
-            automatic=revoke_pending in ('automatic','contention') or controls or delayed
+            absent_control=revoke_pending in ('controls-absent','rekey-absent')
+            controls=revoke_pending=='controls-accepted' or absent_control
+            automatic=revoke_pending in ('automatic','contention','remove-lost-ack') or controls or delayed
             if revoke_pending == 'committed' or automatic:
                 assert post(endpoint,t,at)['durable']  # Response intentionally never reaches local MLS.
             if automatic:
@@ -143,7 +144,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                         for row in sync(at)[1:]:
                             ingest(a,row)
                     rekey=(a if controls else b).call('stage_rekey',group=group,id=str(uuid.uuid4()))
-                    if revoke_pending!='controls-absent':
+                    if not absent_control:
                         send(rekey,at if controls else bt)
                         ingest(b,sync(bt)[-1])
                         ingest(c,sync(ct)[-1])
@@ -256,7 +257,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     post(endpoint,stale|dict(recovery=False),at,403)
                 root=Path(a.path).parent
                 fixture=root/'automatic-remove.json'
-                target_epoch=3 if delayed or revoke_pending=='controls-absent' else 4
+                target_epoch=3 if delayed or absent_control else 4
                 fixture_data=dict(group=group,epoch=target_epoch,denyStatus=delayed or revoke_pending=='automatic',
                     endpoint=d.BASE,cert=str(d.ROOT/'.local/tls.pem'),
                     library=str(NATIVE_DIR/'libsecuremesh_crypto.so'),
@@ -269,13 +270,24 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     fixture.write_text(json.dumps(fixture_data|overrides))
                     process=subprocess.run([dart,'run','tool/roster_recovery_trial.dart',fixture],
                                            cwd=d.ROOT/'apps/client_flutter',text=True,capture_output=True,timeout=120)
+                    if overrides.get('loseRecoveryAck'):
+                        assert process.returncode == -signal.SIGKILL, process.stdout[-1000:]+process.stderr[-1200:]
+                        return
                     assert process.returncode==0, process.stdout[-2500:]+process.stderr[-2500:]
                     return json.loads(process.stdout.splitlines()[-1])
-                if revoke_pending=='controls-absent':
+                if absent_control:
                     assert run_recovery(interruptControlLookup=True)=={'controlLookupInterrupted':True}
                     pending_controls=a.call('roster_stage_recovery',group=group)['controls']
                     assert {row['id'] for row in pending_controls}=={item['id'] for item in ctrl_candidates}
-                result=run_recovery()
+                if revoke_pending=='remove-lost-ack':
+                    run_recovery(loseRecoveryAck=True)
+                    reserved=a.call('roster_pending',group=group)['transition']
+                    assert reserved['action']=='remove' and reserved['recovery']
+                    assert sum(row['clientMessageId']==reserved['id'] for row in sync(at))==1
+                    result=run_recovery(denyRecoveryPost=True)
+                    assert result['recoveryPosts']==[reserved['id']]
+                else:
+                    result=run_recovery()
                 assert result['forgedRejected']>0,result
                 if revoke_pending=='contention':
                     assert result['conflicts']==1 and len(set(result['recoveryPosts']))==2,result
@@ -285,7 +297,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     assert result['conflicts']==0 and len(set(result['recoveryPosts']))==1,result
                     assert result['controlLookups']==(0 if revoke_pending=='controls-accepted' else len(ctrl_candidates)),result
                     assert a.call('dispatch_settled',attempt=rekey)['alreadySaved']==(revoke_pending=='controls-accepted')
-                    if revoke_pending=='controls-absent':
+                    if absent_control:
                         for envelope in ctrl_candidates:
                             assert not a.call('dispatch_settled',attempt=envelope)['alreadySaved']
                             send_statuses=request('/v1/messages',dict(conversationId=group,clientMessageId=envelope['id'],
@@ -294,7 +306,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                             assert send_statuses['code']=='MLS_EPOCH_CONFLICT'
                     else:
                         assert sum(row['clientMessageId']==rekey['id'] for row in sync(at))==1
-                else:
+                elif revoke_pending!='remove-lost-ack':
                     assert result['statusLookups']>0 and result['conflicts']==0 and len(set(result['recoveryPosts']))==1,result
                 for device in (a,b):
                     state=device.call('roster_state',group=group)
@@ -526,7 +538,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 if __name__=='__main__':
     import delivery as d
     from process_spike import NATIVE_DIR
-    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','approved-delayed')
+    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','rekey-absent','approved-delayed','remove-lost-ack')
     revoked_mode=next((mode for mode in modes if f'--reconcile-{mode}' in sys.argv),None)
     recovery_port=int(os.environ.get('SECUREMESH_TEST_ROSTER_PORT', '35219'))
     d.BASE=(f'https://127.0.0.1:{recovery_port}' if revoked_mode else
