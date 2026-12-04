@@ -140,11 +140,23 @@ Future<void> runNetworkTrial(
         NativeDelivery(
           transport: transport,
           crypto: (op, [args = const {}]) async {
+            if (op == 'dispatch_current' || op == 'saved') {
+              final result = await command(store, op, args);
+              sent[args['id']]?.putIfAbsent(op, now);
+              return result;
+            }
             if (op != 'ingest') return command(store, op, args);
             final sender = args['sender'] as String;
+            final record = sent[args['id']];
+            if (sender != device['id']) {
+              record?.putIfAbsent('ingest_start', now);
+            }
             final ordinal = sent[args['id']]?['ordinal'] as int?;
             try {
               final result = await command(store, op, args);
+              if (sender != device['id']) {
+                record?.putIfAbsent('ingest_commit', now);
+              }
               if (ordinal != null) {
                 highestOrdinal[sender] = max(
                   highestOrdinal[sender] ?? -1,
@@ -239,6 +251,7 @@ Future<void> runNetworkTrial(
           'id': id,
           'text': text,
         });
+        sent[id]!['queue_commit'] = now();
       }
     }
 
