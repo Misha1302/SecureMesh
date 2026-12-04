@@ -29,7 +29,7 @@ fn protocol(wire: &[u8]) -> Result<ProtocolMessage> {
     Ok(MlsMessageIn::tls_deserialize_exact(wire)?.try_into_protocol_message()?)
 }
 
-fn measure_exchange(suite: Ciphersuite) -> Result<serde_json::Value> {
+fn measure_exchange(suite: Ciphersuite, run_link: bool) -> Result<serde_json::Value> {
     let alice = OpenMlsRustCrypto::default();
     let bob = OpenMlsRustCrypto::default();
     let (a_key, a_cred) = identity("00000000-0000-4000-8000-000000000001", suite)?;
@@ -45,6 +45,11 @@ fn measure_exchange(suite: Ciphersuite) -> Result<serde_json::Value> {
     let bundle = KeyPackage::builder().build(suite, &bob, &b_key, b_cred)?;
     let wire = bundle.key_package().tls_serialize_detached()?;
     let package_bytes = wire.len();
+    let reference_bytes = bundle
+        .key_package()
+        .hash_ref(bob.crypto())?
+        .as_slice()
+        .len();
     let request = json!({"identity":bob_id,"public_key":B64.encode(b_key.public()),"keypackage":B64.encode(&wire)});
     assert_eq!(
         validate_keypackage(&request.to_string()).is_ok(),
@@ -96,7 +101,13 @@ fn measure_exchange(suite: Ciphersuite) -> Result<serde_json::Value> {
         bail!("expected an application message after rekey");
     };
     assert_eq!(payload.into_bytes(), b"reply after rekey");
+    if run_link {
+        let result = link_trial::run((&mut a_group, &alice, &a_key), (&mut b_group, &bob, &b_key))?;
+        println!("LINK_RESULT {result}");
+    }
     Ok(json!({
+        "reference_bytes": reference_bytes,
+        "device_public_key_bytes": b_key.public().len(),
         "suite_id": suite as u16,
         "keypackage": package_bytes,
         "welcome": welcome_bytes,
@@ -108,8 +119,24 @@ fn measure_exchange(suite: Ciphersuite) -> Result<serde_json::Value> {
 #[test]
 fn classical_and_draft_hybrid_bootstrap_delivery_and_epoch_update() -> Result<()> {
     for suite in [CLASSICAL, DRAFT_ED25519, DRAFT_MLDSA44] {
-        let wire_bytes = measure_exchange(suite)?;
+        let wire_bytes = measure_exchange(suite, false)?;
         println!("MLS wire bytes {wire_bytes}");
     }
+    Ok(())
+}
+
+#[path = "support/pq_link_trial.rs"]
+mod link_trial;
+
+#[test]
+#[ignore = "requires two ports of a disposable shaped TCP route"]
+fn scheduled_hybrid_wire_delivery() -> Result<()> {
+    let suite = match std::env::var("SM_PQ_SUITE")?.as_str() {
+        "1" => CLASSICAL,
+        "78" => DRAFT_ED25519,
+        "82" => DRAFT_MLDSA44,
+        _ => bail!("unsupported lab suite"),
+    };
+    measure_exchange(suite, true)?;
     Ok(())
 }
