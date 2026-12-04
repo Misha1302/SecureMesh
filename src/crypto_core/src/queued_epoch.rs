@@ -91,7 +91,8 @@ pub(super) fn refresh(
             payload["attachment"] = attachments::descriptor(db, &gid, &id)?;
         }
         let msg = group.create_message(p, signer, &serde_json::to_vec(&payload)?)?;
-        envelope["ciphertext"] = json!(B64.encode(msg.tls_serialize_detached()?));
+        envelope["ciphertext"] =
+            json!(suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?);
         envelope["epoch"] = json!(current);
         // A fresh epoch can already contain user-composed ciphertext. Its MLS
         // generations precede this replacement, even if its authored rows are

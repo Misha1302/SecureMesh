@@ -3,8 +3,7 @@ use openmls_traits::crypto::OpenMlsCrypto;
 
 /// Public-only AS validation. It never opens a store or accepts a private key.
 pub(crate) fn validate(req: &Value) -> Result<Value> {
-    let raw = bytes(req, "keypackage")?;
-    ensure!(raw.len() <= 16384, "keypackage too large");
+    let raw = suite_policy::KEY_PACKAGE.decode(req)?;
     let crypto = RustCrypto::default();
     let kp = suite_policy::keypackage(&raw, &crypto)?;
     let identity = BasicCredential::try_from(kp.leaf_node().credential().clone())?;
@@ -28,10 +27,7 @@ fn transcript(req: &Value, welcome: &[u8]) -> Result<Vec<u8>> {
         );
     }
     let reference = bytes(req, "reference")?;
-    ensure!(
-        reference.len() == 32 && welcome.len() <= 32768,
-        "invalid welcome binding"
-    );
+    ensure!(reference.len() == 32, "invalid welcome binding");
     ensure!(
         s(req, "sender")? != s(req, "recipient")?,
         "distinct devices required"
@@ -180,7 +176,7 @@ pub(super) fn execute(
             );
             return Ok(old);
         }
-        let kp = suite_policy::keypackage(&bytes(req, "keypackage")?, p.crypto())?;
+        let kp = suite_policy::keypackage(&suite_policy::KEY_PACKAGE.decode(req)?, p.crypto())?;
         ensure!(
             kp.hash_ref(p.crypto())?.as_slice() == bytes(req, "reference")?,
             "package reference mismatch"
@@ -208,7 +204,7 @@ pub(super) fn execute(
         set_meta(db, &meta_key, &serde_json::to_string(&result)?)?;
         return Ok(result);
     }
-    let welcome = bytes(req, "welcome")?;
+    let welcome = suite_policy::WELCOME.decode(req)?;
     let data = transcript(req, &welcome)?;
     match s(req, "op")? {
         "directory_sign" => {

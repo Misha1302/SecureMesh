@@ -3,6 +3,54 @@
 use super::*;
 
 pub(super) const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+// These are the v1 directory and delivery contracts shared with the relay.
+pub(super) struct WireField {
+    name: &'static str,
+    limit: usize,
+}
+
+pub(super) const KEY_PACKAGE: WireField = WireField {
+    name: "keypackage",
+    limit: 16_384,
+};
+pub(super) const WELCOME: WireField = WireField {
+    name: "welcome",
+    limit: 32_768,
+};
+pub(super) const CIPHERTEXT: WireField = WireField {
+    name: "ciphertext",
+    limit: 32_768,
+};
+pub(super) const COMMIT: WireField = WireField {
+    name: "commit",
+    limit: 32_768,
+};
+
+impl WireField {
+    fn check(&self, len: usize) -> Result<()> {
+        ensure!(len <= self.limit, "MLS {} too large", self.name);
+        Ok(())
+    }
+
+    pub(super) fn decode(&self, req: &Value) -> Result<Vec<u8>> {
+        let encoded = s(req, self.name)?;
+        ensure!(
+            encoded.len() <= self.limit.div_ceil(3) * 4,
+            "MLS {} too large",
+            self.name
+        );
+        let raw = B64.decode(encoded)?;
+        // Up to three decoded sizes can have the same encoded length.
+        self.check(raw.len())?;
+        Ok(raw)
+    }
+
+    pub(super) fn encode(&self, raw: &[u8]) -> Result<String> {
+        self.check(raw.len())?;
+        Ok(B64.encode(raw))
+    }
+}
+
 const VERSION: ProtocolVersion = ProtocolVersion::Mls10;
 
 pub(super) fn capabilities() -> Capabilities {
@@ -43,6 +91,25 @@ pub(super) fn welcome(raw: &[u8]) -> Result<Welcome> {
 mod tests {
     use super::*;
     use openmls_rust_crypto::OpenMlsRustCrypto;
+
+    #[test]
+    fn v1_objects_have_the_same_publish_and_receive_limits() {
+        for field in [KEY_PACKAGE, WELCOME, COMMIT, CIPHERTEXT] {
+            let at_limit = vec![0; field.limit];
+            let encoded = field.encode(&at_limit).unwrap();
+            assert_eq!(
+                field.decode(&json!({(field.name):encoded})).unwrap(),
+                at_limit
+            );
+            for len in [field.limit + 1, field.limit + 4] {
+                let over = vec![0; len];
+                assert!(field.encode(&over).is_err());
+                assert!(field
+                    .decode(&json!({(field.name):B64.encode(over)}))
+                    .is_err());
+            }
+        }
+    }
 
     #[test]
     fn stored_group_must_meet_current_policy() -> Result<()> {
