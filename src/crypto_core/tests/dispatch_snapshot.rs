@@ -385,3 +385,40 @@ fn locked_handle_rejects_commands_and_dispatch_even_after_reopen() {
     drop(reopened);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn observed_revocation_stops_preselected_writes_and_allows_removal() {
+    let (dir, _, a, b, gid) = two_member_profile();
+    let actor = call(&a, json!({"op":"identity"}))["identity"].clone();
+    let peer = call(&b, json!({"op":"identity"}))["identity"].clone();
+    call(
+        &a,
+        json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    let id = Uuid::new_v4().to_string();
+    let mut attempt = call(
+        &a,
+        json!({"op":"queue","group":gid,"id":id,"text":"local text"}),
+    );
+    attempt["op"] = json!("dispatch_current");
+    assert_eq!(call(&a, attempt.clone())["current"], true);
+    call(
+        &a,
+        json!({"op":"remember_device_revocations","actor":actor,"devices":[peer]}),
+    );
+    assert!(a.execute(attempt.to_string()).is_err());
+    assert!(a
+        .with_queued_dispatch_snapshot(&gid, &id, |_, _| -> anyhow::Result<()> {
+            panic!("revoked recipient reached the transport");
+        })
+        .is_err());
+    call(&a, json!({"op":"remove","group":gid,"identity":peer}));
+    let kp = call(&b, json!({"op":"keypackage"}));
+    assert!(a
+        .execute(json!({"op":"add","group":gid,"keypackage":kp["keypackage"]}).to_string())
+        .is_err());
+    let state = call(&a, json!({"op":"roster_state","group":gid}));
+    assert_eq!(state["members"].as_array().unwrap().len(), 1);
+    drop((a, b));
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -527,7 +527,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             let (commit, welcome, _) = g.add_members(p, &signer, &[kp])?;
             g.merge_pending_commit(p)?;
             calls::reset(db, s(req, "group")?)?;
-            check_group(db, &g)?;
+            roster::check_change_members(db, &g, None)?;
             Ok(
                 json!({"commit":suite_policy::COMMIT.encode(&commit.tls_serialize_detached()?)?,"welcome":suite_policy::WELCOME.encode(&welcome.tls_serialize_detached()?)?,"epoch":g.epoch().as_u64()}),
             )
@@ -543,6 +543,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     meta(db, &format!("welcome:{gid}"))? == digest,
                     "group already exists"
                 );
+                roster::check_change_members(db, &group, None)?;
                 return Ok(json!({"already_joined":true}));
             }
             let welcome = suite_policy::welcome(&raw)?;
@@ -554,7 +555,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 g.group_id().as_slice() == s(req, "group")?.as_bytes(),
                 "wrong group"
             );
-            check_group(db, &g)?;
+            roster::check_change_members(db, &g, None)?;
             if let Some(expected) = req["expected_members"].as_array() {
                 let actual: std::collections::BTreeSet<_> = g
                     .members()
