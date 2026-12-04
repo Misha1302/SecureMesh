@@ -96,7 +96,8 @@ def audit(root, security_spec=None):
         if family == "V3":
             addenda = v3_addenda(root)
             digest = hashlib.sha256(json.dumps(sorted(addenda), ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
-            if digest != "0d95e75f308a4f2ca3a8c55a4544c9e222bfc478fe11ee27484761ba4e8cd9bf":
+            # dc006fc clarified transitive DTN in NET-T03 and NET-T07.
+            if digest != "3d3f58ff0f13c28c4e049cabbca2a74fc1e93d48480ec646b68d65777c0bb060":
                 errors.append("V3: owner addenda differ from recorded baseline")
             original += addenda
         errors.extend(compare_rows(original, csv_rows(root / working, fields), fields))
