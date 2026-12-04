@@ -11,7 +11,11 @@ type Nonce = [u8; 32];
 
 enum Pending {
     Listening(Nonce),
-    Waiting { hello: Nonce, nonce: Nonce },
+    Waiting {
+        hello: Nonce,
+        nonce: Nonce,
+        envelope: Option<Value>,
+    },
 }
 
 struct Attempt {
@@ -43,6 +47,7 @@ impl Binding<'_, '_> {
         &self,
         initiator: bool,
         response: bool,
+        text_transfer: bool,
         hello: &Nonce,
         nonce: &Nonce,
     ) -> Result<Vec<u8>> {
@@ -57,7 +62,11 @@ impl Binding<'_, '_> {
         // OpenMLS scopes exported secrets to the group and current epoch.
         let secret = self.group.export_secret(
             self.provider.crypto(),
-            "SecureMesh nearby peer v1",
+            if text_transfer {
+                "SecureMesh nearby text v1"
+            } else {
+                "SecureMesh nearby peer v1"
+            },
             &context,
             32,
         )?;
@@ -79,6 +88,20 @@ impl Binding<'_, '_> {
         )?;
         Ok(())
     }
+}
+
+// Use the existing dispatch policy on both sides of the radio handshake.
+fn queued_text(db: &Connection, group: &str, id: &str) -> Result<Value> {
+    ensure!(!directory_provisioned(db)?, "directory proof required");
+    let snapshot = queued_dispatch_snapshot(db, group, id)?;
+    let text: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM authored WHERE group_id=? AND id=?
+         AND json_type(event,'$.text')='text' AND json_type(event,'$.attachment') IS NULL)",
+        params![group, id],
+        |row| row.get(0),
+    )?;
+    ensure!(text, "queued text required");
+    Ok(serde_json::from_str(&snapshot.envelope)?)
 }
 
 impl Session {
@@ -165,37 +188,73 @@ impl Session {
                 self.0 = attempt(Pending::Listening(hello));
                 Ok(json!({"hello":B64.encode(hello)}))
             }
-            "nearby_request" => {
+            "nearby_request" | "nearby_request_text" => {
+                let envelope = if req["op"] == "nearby_request_text" {
+                    Some(queued_text(db, gid, s(req, "id")?)?)
+                } else {
+                    None
+                };
                 let hello = frame(req, "hello")?;
                 let nonce = provider.rand().random_array()?;
-                let signature = binding.sign(&binding.transcript(true, false, &hello, &nonce)?)?;
-                self.0 = attempt(Pending::Waiting { hello, nonce });
+                let signature = binding.sign(&binding.transcript(
+                    true,
+                    false,
+                    envelope.is_some(),
+                    &hello,
+                    &nonce,
+                )?)?;
+                self.0 = attempt(Pending::Waiting {
+                    hello,
+                    nonce,
+                    envelope,
+                });
                 Ok(json!({"request":B64.encode([nonce.as_slice(), &signature].concat())}))
             }
-            "nearby_respond" => {
+            "nearby_respond" | "nearby_respond_text" => {
+                let text_transfer = req["op"] == "nearby_respond_text";
                 let Pending::Listening(hello) = self.pending(gid, epoch)? else {
                     bail!("unexpected role")
                 };
                 let request = frame::<96>(req, "request")?;
                 let nonce = request[..32].try_into()?;
                 binding.verify(
-                    &binding.transcript(false, false, hello, &nonce)?,
+                    &binding.transcript(false, false, text_transfer, hello, &nonce)?,
                     &request[32..],
                 )?;
-                let signature = binding.sign(&binding.transcript(false, true, hello, &nonce)?)?;
+                let signature = binding.sign(&binding.transcript(
+                    false,
+                    true,
+                    text_transfer,
+                    hello,
+                    &nonce,
+                )?)?;
                 self.cancel();
                 Ok(json!({"response":B64.encode(signature)}))
             }
-            "nearby_verify" => {
-                let Pending::Waiting { hello, nonce } = self.pending(gid, epoch)? else {
+            "nearby_verify" | "nearby_verify_text" => {
+                let Pending::Waiting {
+                    hello,
+                    nonce,
+                    envelope,
+                } = self.pending(gid, epoch)?
+                else {
                     bail!("unexpected role")
                 };
                 binding.verify(
-                    &binding.transcript(true, true, hello, nonce)?,
+                    &binding.transcript(true, true, envelope.is_some(), hello, nonce)?,
                     &frame::<64>(req, "response")?,
                 )?;
+                let result = match (s(req, "op")?, envelope) {
+                    ("nearby_verify", None) => json!({"verified":true}),
+                    ("nearby_verify_text", Some(selected)) => {
+                        let current = queued_text(db, gid, s(selected, "id")?)?;
+                        ensure!(&current == selected, "queued envelope changed");
+                        json!({"envelope":current})
+                    }
+                    _ => bail!("unexpected nearby operation"),
+                };
                 self.cancel();
-                Ok(json!({"verified":true}))
+                Ok(result)
             }
             _ => bail!("unknown nearby operation"),
         }

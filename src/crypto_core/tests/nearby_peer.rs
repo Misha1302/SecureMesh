@@ -129,6 +129,44 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         rejected(client, &finish);
     }
 
+    // A verified discovery alone cannot select a text. Bind selection before
+    // sending the challenge and release exactly the persisted MLS envelope.
+    let id = Uuid::new_v4().to_string();
+    let queued = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":id,"text":"offline"}),
+    );
+    let prepare = |id: &str| {
+        let hello = cmd(&bob, hello_cmd.clone());
+        json!({"op":"nearby_request_text","group":"first","id":id,"hello":hello["hello"]})
+    };
+    rejected(&alice, &prepare("absent"));
+    let exchange = |id: &str| {
+        let challenge = cmd(&alice, prepare(id));
+        rejected(&bob, &respond(&challenge));
+        let answer = cmd(
+            &bob,
+            json!({"op":"nearby_respond_text","group":"first","request":challenge["request"]}),
+        );
+        json!({"op":"nearby_verify_text","group":"first","response":answer["response"]})
+    };
+    let ordinary = request("first", &cmd(&bob, hello_cmd.clone()));
+    let answer = cmd(&bob, respond(&ordinary));
+    rejected(
+        &alice,
+        &json!({"op":"nearby_verify_text","group":"first","response":answer["response"]}),
+    );
+    let finish = exchange(&id);
+    assert_eq!(cmd(&alice, finish.clone()), json!({"envelope":queued}));
+    rejected(&alice, &finish);
+    let finish = exchange(&id);
+    cmd(
+        &alice,
+        json!({"op":"saved","group":"first","id":id,"seq":1}),
+    );
+    rejected(&alice, &finish);
+    rejected(&alice, &prepare(&id));
+
     let pending = request("first", &cmd(&bob, hello_cmd.clone()));
     cmd(&bob, json!({"op":"lock"}));
     rejected(&bob, &respond(&pending));
