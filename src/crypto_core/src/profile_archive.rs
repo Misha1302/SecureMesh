@@ -22,10 +22,7 @@ pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     let snapshot = db.transaction()?;
     let profile: Value = serde_json::from_str(&meta(&snapshot, "local_profile")?)?;
     ensure!(
-        profile.is_object()
-            && profile
-                .get("securityProfile")
-                .is_none_or(|mode| mode == "standard"),
+        crate::supports_local_profile(&profile),
         "unsupported archive security profile"
     );
     let application_id: i32 = snapshot.query_row("PRAGMA application_id", [], |r| r.get(0))?;

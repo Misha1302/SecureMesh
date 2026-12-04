@@ -249,9 +249,7 @@ pub(super) fn execute(
     ensure!(
         profile["deviceId"] == identity
             && profile["trustState"] == "DEVICE_TRUSTED"
-            && profile
-                .get("securityProfile")
-                .is_none_or(|v| v == "standard"),
+            && supports_local_profile(&profile),
         "unavailable profile"
     );
     let account = s(&profile, "userId")?;
