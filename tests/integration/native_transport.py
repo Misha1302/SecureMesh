@@ -107,6 +107,8 @@ def main():
         except RuntimeError as error:
             assert str(error)=='TEST_API_PORT_IN_USE_5097'
         root=Path(tmp);a,b=[d.account(root) for _ in range(2)]
+        for account in (a, b):
+            account['device'].call('profile_put', profile=account['session'])
         da,db=a['device'],b['device'];da.pin(db);db.pin(da)
         group=str(uuid.uuid4());da.call('create',group=group)
         welcome=da.call('add',group=group,keypackage=db.call('keypackage')['keypackage']);db.call('join',group=group,welcome=welcome['welcome'])

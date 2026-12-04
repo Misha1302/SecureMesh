@@ -274,6 +274,8 @@ def main():
                 if output.exists():
                     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f')
                     output.rename(output.with_name(output.stem+'.previous-'+stamp+'.json'))
+                for account in (a, b):
+                    account['device'].call('profile_put', profile=account['session'])
                 fixture=root/'fixture.json';fixture.write_text(json.dumps(dict(clock_ticks_per_second=os.sysconf("SC_CLK_TCK"),profile=profile,seed=seed,count=args.count,group=group,output=str(output),progress=str(ROOT/'.local/native-network-progress.json'),cert=str(ROOT/'.local/tls.pem'),library=str(ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),devices=[dict(id=who['device'].identity,path=str(who['device'].path),passphrase=who['device'].password,session=who['session'],endpoint=f'https://127.0.0.1:{15990+i}') for i,who in enumerate((a,b))])));fixture.chmod(0o600)
                 if args.media_priority or args.outage:
                     data = json.loads(fixture.read_text())

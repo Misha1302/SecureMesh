@@ -58,6 +58,8 @@ def main():
     with database() as db, d.Server(db, legacy_bootstrap=False), tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         sender, recipient = [d.account(root) for _ in range(2)]
+        for account in (sender, recipient):
+            account['device'].call('profile_put', profile=account['session'])
         a, b = sender['device'], recipient['device']
         a.pin(b)
         b.pin(a)

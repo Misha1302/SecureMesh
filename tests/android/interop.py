@@ -62,6 +62,7 @@ def exchange(root, phase):
     phone.pin(peer)
     peer.pin(phone)
     group = establish(android, linux)
+    peer.call('profile_put', profile=linux['session'])
     phone.call('profile_put', profile={
         **android['session'], 'endpoint': d.BASE, 'group': group,
         'peerDevice': peer.identity, 'peerName': linux['username'],

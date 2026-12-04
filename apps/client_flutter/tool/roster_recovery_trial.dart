@@ -51,7 +51,11 @@ Future<void> main(List<String> args) async {
         library: DynamicLibrary.open(fixture['library'] as String),
         failurePrefix: 'ROSTER_HANDOFF',
       )!;
-      handoffs.add(handoff);
+      final standard = await NativeWriteHandoff.requireStandard(
+        store,
+        library: DynamicLibrary.open(fixture['library'] as String),
+      );
+      handoffs.addAll([handoff, standard]);
       final context = SecurityContext(withTrustedRoots: false)
         ..setTrustedCertificates(fixture['cert'] as String);
       final http = meshTlsClient(
@@ -74,6 +78,12 @@ Future<void> main(List<String> args) async {
         device: device['id'] as String,
         token: () => profile['accessToken'] as String,
         http: http,
+        guardedHttps: (route, data, check, guard) => session.request(
+          route,
+          data: data,
+          beforeWrite: check,
+          guard: guard,
+        ),
         https: (route, {data}) async {
           if (route.contains('/recovery-control/')) {
             controlLookups++;
@@ -116,6 +126,7 @@ Future<void> main(List<String> args) async {
       runners.add(
         NativeDelivery(
           crypto: crypto,
+          standardWrite: standard.run,
           transport: transport,
           recoverRevokedRoster: true,
           rosterRequest: (transition) async {
