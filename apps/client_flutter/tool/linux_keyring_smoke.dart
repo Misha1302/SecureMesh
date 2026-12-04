@@ -61,8 +61,9 @@ Future<void> main(List<String> args) async {
     final pass = jsonDecode(stdin.readLineSync()!) as String;
     final store = await NativeClient.open(path: path, passphrase: pass);
     check((await op(store, 'profile'))['deviceId'] == device, 'worker profile');
-    if (step == 'after-store')
+    if (step == 'after-store') {
       await LinuxProfileKeyring.enable(path, device, pass);
+    }
     Process.killPid(pid, ProcessSignal.sigkill);
     await Future<void>.delayed(const Duration(seconds: 10));
     throw StateError('worker survived SIGKILL');
@@ -143,7 +144,7 @@ Future<void> main(List<String> args) async {
     await LinuxProfileKeyring.enable(a, first, pass);
     for (final (device, secret) in [
       (second, pass),
-      (first, pass + 'changed'),
+      (first, '${pass}changed'),
     ]) {
       var denied = false;
       try {
