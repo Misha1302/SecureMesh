@@ -14,6 +14,9 @@ check() {
   fi
 }
 check bundle python3 tools/verify_bundle.py
+check requirements-inventory python3 tests/quality/requirements_inventory.py
+check p0-inventory python3 tools/p0_inventory.py
+check p0-inventory-tests python3 tests/quality/p0_inventory.py
 check nuget-audit dotnet restore src/SecureMesh.Api --locked-mode --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
 check build dotnet build src/SecureMesh.Api --no-restore
 check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.toml
