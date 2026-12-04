@@ -225,6 +225,24 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                             assert not a.call('roster_retire_recovery_control',**ahead)['retired']
                             a.call('roster_retire_recovery_control',**(verdict_control|dict(digest='bad')),reject=True)
                 if delayed:
+                    # A second recipient snapshot sees the signed Remove before the
+                    # Add journal entry, independently of any server revoke list.
+                    def snapshot(device, filename):
+                        peer=copy.copy(device)
+                        peer.path=Path(device.path).with_name(filename)
+                        shutil.copyfile(device.path,peer.path)
+                        return peer
+                    early_peer=snapshot(b,'before-add-peer.db')
+                    early_owner=snapshot(a,'before-add-owner.db')
+                    for row in sync(at)[1:]:
+                        ingest(early_owner,row)
+                    ahead=early_owner.call('roster_stage_recovery',group=group)['transition']
+                    for peer in (unapproved,legacy):
+                        peer.call('roster_authorize_recovery',transition=ahead,reject=True)
+                    early_peer.call('roster_authorize_recovery',transition=ahead|dict(signature=base64.b64encode(bytes(64)).decode()),reject=True)
+                    assert early_peer.call('roster_authorize_recovery',transition=ahead)==dict(approved=False,quarantined=True)
+                    assert early_peer.call('cursor',group=group)['seq']==1
+                    assert early_peer.call('roster_state',group=group)['epoch']==1
                     peer_profile=request('/v1/users/me',token=bt)
                     for peer in (b,unapproved,legacy):
                         peer.call('profile_put',profile=peer_profile)
@@ -247,6 +265,11 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     alternate_row=add_row|dict(ciphertext=alternate['commit'],
                                             ciphertextSha256=base64.b64encode(hashlib.sha256(alternate_wire).digest()).decode())
                     ingest(b,alternate_row,rosterTransition=alternate,reject=True)
+                    ingest(early_peer,alternate_row,rosterTransition=alternate,reject=True)
+                    ingest(early_peer,add_row,rosterTransition=t)
+                    assert early_peer.call('peer_key_status',identity=c.identity,public_key=c.public)['status']=='matches'
+                    early_peer.call('stage_rekey',group=group,id=str(uuid.uuid4()),reject=True)
+                    assert ingest(early_peer,historic_row)['event']['text']=='committed before revocation'
                     crashed=subprocess.run(
                         [str(NATIVE_DIR/'securemesh-crypto'),str(b.path)],
                         input=json.dumps(dict(op='ingest',passphrase=b.password,group=group,id=rid,
@@ -349,6 +372,12 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                 assert a.call('peer_key_status',identity=c.identity,public_key=c.public)['status']=='changed'
                 if delayed:
                     assert b.call('peer_key_status',identity=c.identity,public_key=c.public)['status']=='changed'
+                    ordered=sync(bt)[-1]
+                    removed=request(f'/v1/conversations/{group}/roster/{ordered["serverSequence"]}',token=bt)['transition']
+                    assert early_peer.call('roster_authorize_recovery',transition=removed)['approved']
+                    ingest(early_peer,ordered,rosterTransition=removed)
+                    restored=early_peer.call('roster_state',group=group)
+                    assert {m['device'] for m in restored['members']}=={a.identity,b.identity} and restored['epoch']==target_epoch
                     assert [row['text'] for row in b.call('timeline',group=group)['messages']].count('committed before revocation')==1
                 assert 'before enrollment' in [row['text'] for row in a.call('timeline',group=group)['messages']]
                 if not delayed:

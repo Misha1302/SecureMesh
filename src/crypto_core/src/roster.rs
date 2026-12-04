@@ -387,6 +387,7 @@ pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
             &key,
             approver_key
         )?);
+        grant["addSequence"] = add["seq"].clone();
     }
     set_meta(db, &format!("roster-approval:{gid}"), &grant.to_string())?;
     Ok(json!({"approved":true,"group":gid,"epoch":g.epoch().as_u64(),"mls_joined":false}))
@@ -448,7 +449,10 @@ pub(super) fn validate_change(
     let mut expected = before.clone();
     match s(&grant, "action")? {
         "add" => {
-            ensure!(!quarantined(db, gid, target)?, "candidate quarantined");
+            ensure!(
+                restricted_add || !quarantined(db, gid, target)?,
+                "candidate quarantined"
+            );
             if restricted_add {
                 ensure!(
                     pinned_key(db, target)?.as_deref() == Some(key.as_slice()),
@@ -806,20 +810,42 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         |row| row.get(0),
     )?;
     let members = members(&group)?;
-    let key = members.get(target).context("recovery target missing")?;
     let signer_key = members.get(approver).context("recovery approver missing")?;
-    // The signed position must follow the current leaf's admission. A Remove
-    // from a previous admission cannot quarantine a later re-enrollment.
-    ensure!(
-        current_link_authorized(db, gid, target, approver, seq)?,
-        "recovery requires the current approved linked leaf"
-    );
+    let key = if let Some(key) = members.get(target) {
+        ensure!(
+            current_link_authorized(db, gid, target, approver, seq)?,
+            "recovery requires the current approved linked leaf"
+        );
+        key.clone()
+    } else {
+        // A signed withdrawal may overtake the exact Add we approved. It can
+        // deny use of that candidate but cannot establish membership or order.
+        let approval: Value = serde_json::from_str(&meta(db, &format!("roster-approval:{gid}"))?)?;
+        ensure!(
+            epoch > group.epoch().as_u64()
+                && approval["epoch"] == group.epoch().as_u64()
+                && approval["action"] == "add"
+                && approval["device"] == target
+                && approval["approver"] == approver
+                && approval["addDigest"].is_string()
+                && approval["addSequence"]
+                    .as_i64()
+                    .is_some_and(|floor| floor > cursor && floor < seq),
+            "recovery requires an exact pending admission"
+        );
+        let key = bytes(&approval, "key")?;
+        ensure!(
+            pinned_key(db, target)?.as_deref() == Some(key.as_slice()),
+            "candidate binding changed"
+        );
+        key
+    };
     check_change_members(db, &group, Some(target))?;
     ensure!(
         pin_status(db, approver, signer_key)? == "matches" && !quarantined(db, gid, approver)?,
         "recovery approver unavailable"
     );
-    let payload = transcript(t, key)?;
+    let payload = transcript(t, &key)?;
     ensure!(
         s(t, "digest")? == digest(payload.as_bytes()),
         "invalid recovery digest"
@@ -830,7 +856,7 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         signer_key,
         &bytes(t, "signature")?,
     )?;
-    remember_quarantine(db, gid, target, key)?;
+    remember_quarantine(db, gid, target, &key)?;
     // An authenticated observation blocks release independently of position.
     // Only the current epoch and a still-open position can hold an ingest grant.
     if epoch != group.epoch().as_u64() || seq <= cursor {
@@ -992,10 +1018,14 @@ fn stage_inner(
 }
 
 pub(super) fn revoked_add(db: &Connection, transition: &Value) -> Result<bool> {
-    Ok(transition["action"] == "add"
-        && db.query_row(
+    if transition["action"] != "add" {
+        return Ok(false);
+    }
+    let target = s(transition, "device")?;
+    Ok(quarantined(db, s(transition, "group")?, target)?
+        || db.query_row(
             "SELECT EXISTS(SELECT 1 FROM app_meta WHERE key='revoked-device:' || ?)",
-            [s(transition, "device")?],
+            [target],
             |row| row.get::<_, bool>(0),
         )?)
 }
