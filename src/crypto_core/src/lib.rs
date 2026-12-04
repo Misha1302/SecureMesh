@@ -7,6 +7,7 @@ mod conversation_media;
 mod conversation_previews;
 mod delivery_receipts;
 mod direct_ingress;
+mod direct_receipts;
 mod directory;
 mod enrollment;
 mod favorites;
@@ -437,7 +438,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "sign" => {
             let payload = bytes(req, "payload")?;
             ensure!(
-                !delivery_receipts::reserved(&payload) && !payload.starts_with(nearby::DOMAIN),
+                !delivery_receipts::reserved(&payload)
+                    && !payload.starts_with(nearby::DOMAIN)
+                    && !payload.starts_with(direct_receipts::DOMAIN),
                 "reserved signature context"
             );
             Ok(
@@ -986,6 +989,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             }
             Ok(result)
         }
+        "direct_receipt_verify" => direct_receipts::accept(db, p, req, &identity),
         "device_receipt_verify" => {
             let seq = delivery_receipts::accept(
                 db,
@@ -1201,7 +1205,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .unwrap_or(1000);
             let (mut own_before, mut incoming_before) = (0_i64, 0_i64);
             let mut entries = Vec::new();
-            let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid,EXISTS(
+            let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid,EXISTS(SELECT 1 FROM direct_confirmations d WHERE d.group_id=o.group_id AND d.id=o.id),EXISTS(
                 SELECT 1 FROM received r WHERE r.group_id=a.group_id AND r.seq=o.seq
                 AND json_extract(r.envelope,'$.id')=o.id
                 AND json_extract(r.envelope,'$.sender')=json_extract(a.event,'$.sender')
@@ -1214,16 +1218,17 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     r.get::<_, Option<i64>>(2)?,
                     r.get::<_, i64>(3)?,
                     r.get::<_, bool>(4)?,
+                    r.get::<_, bool>(5)?,
                 ))
             })?;
             for (index, row) in rows.enumerate() {
-                let (event, status, seq, rowid, confirmed) = row?;
+                let (event, status, seq, rowid, direct_confirmed, confirmed) = row?;
                 if index == limit as usize {
                     own_before = rowid;
                     break;
                 }
                 let mut event = attachments::view(serde_json::from_str(&event)?);
-                event["status"] = if status == "saved" && confirmed {
+                event["status"] = if direct_confirmed || (status == "saved" && confirmed) {
                     json!("device_confirmed")
                 } else if status == "saved" && seq.is_some_and(|s| s <= peer_seq) {
                     json!("delivered")
@@ -1290,6 +1295,8 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     "SELECT count(*) FROM outgoing o
                      WHERE o.group_id=? AND o.status='queued' AND EXISTS (
                          SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id
+                     ) AND NOT EXISTS (
+                         SELECT 1 FROM direct_confirmations d WHERE d.group_id=o.group_id AND d.id=o.id
                      )",
                     [gid],
                     |row| row.get::<_, i64>(0),
@@ -1387,6 +1394,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     profile_schema::migrate(&mut db)?;
     calls::schema(&db)?;
     delivery_receipts::schema(&db)?;
+    direct_receipts::schema(&db)?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS conversation_previews(
         group_id TEXT PRIMARY KEY,preview TEXT NOT NULL,own INTEGER NOT NULL,local_ms INTEGER NOT NULL,
         unread INTEGER NOT NULL,last_incoming TEXT)")?;

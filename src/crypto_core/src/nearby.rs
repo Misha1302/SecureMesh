@@ -239,6 +239,18 @@ fn message_block(db: &Connection, group: &str) -> Result<Option<MessageBlock>> {
 
 // Called only for a received authenticated conversation-list response. An old
 // server or malformed row supplies no replacement for the last known state.
+pub(super) fn direct_text_allowed(
+    db: &Connection,
+    gid: &str,
+    peer: &str,
+    key: &str,
+) -> Result<bool> {
+    Ok(!directory_provisioned(db)?
+        && message_block(db, gid)?.is_some_and(|state| {
+            !state.blocked && state.peer_device == peer && state.peer_key == key
+        }))
+}
+
 pub(super) fn observe_message_blocks(db: &Connection, req: &Value) -> Result<Value> {
     let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
     let rows = req["conversations"]

@@ -225,7 +225,121 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     let mut unsigned = receive(&handoff);
     unsigned.as_object_mut().unwrap().remove("proof");
     rejected(&bob, &unsigned);
-    assert_eq!(cmd(&bob, receive(&handoff)), json!({"received":true}));
+
+    // A deferred constraint lets ingress and signing finish, then fails the
+    // real SQLCipher COMMIT. The bridge must return no receipt, and a fresh
+    // handshake must be able to retry the same MLS ciphertext.
+    let injector = rusqlite::Connection::open(dir.join("bob")).unwrap();
+    injector
+        .pragma_update(None, "key", "nearby-disposable-passphrase")
+        .unwrap();
+    injector.execute_batch(
+        "CREATE TABLE receipt_test_parent(id INTEGER PRIMARY KEY);
+         CREATE TABLE receipt_test_child(id INTEGER REFERENCES receipt_test_parent(id) DEFERRABLE INITIALLY DEFERRED);
+         CREATE TRIGGER receipt_test_abort AFTER INSERT ON direct_pending BEGIN
+             INSERT INTO receipt_test_child VALUES(1);
+         END;"
+    ).unwrap();
+    rejected(&bob, &receive(&handoff));
+    assert_eq!(
+        cmd(&bob, json!({"op":"history","group":"first"}))["events"],
+        json!([])
+    );
+    injector.execute_batch(
+        "DROP TRIGGER receipt_test_abort; DROP TABLE receipt_test_child; DROP TABLE receipt_test_parent;"
+    ).unwrap();
+    drop(injector);
+    let handoff = cmd(&alice, exchange(&id));
+    let incoming = cmd(&bob, receive(&handoff));
+    assert_eq!(incoming["received"], true);
+    let receipt = &incoming["deviceReceipt"];
+    let receipt_req = json!({"op":"direct_receipt_verify","group":"first","deviceReceipt":receipt});
+    let receipt_command =
+        |value| json!({"op":"direct_receipt_verify","group":"first","deviceReceipt":value});
+    let mut forged = STANDARD.decode(receipt.as_str().unwrap()).unwrap();
+    let final_byte = forged.last_mut().unwrap();
+    *final_byte ^= 1;
+    rejected(&alice, &receipt_command(json!(STANDARD.encode(forged))));
+    let mut swapped = STANDARD.decode(receipt.as_str().unwrap()).unwrap();
+    swapped[9..9 + id.len()].copy_from_slice(second_id.as_bytes());
+    rejected(&alice, &receipt_command(json!(STANDARD.encode(swapped))));
+    let editor = rusqlite::Connection::open(dir.join("alice")).unwrap();
+    editor
+        .pragma_update(None, "key", "nearby-disposable-passphrase")
+        .unwrap();
+    let mut changed = queued.clone();
+    changed["ciphertext"] = second["ciphertext"].clone();
+    for envelope in [&changed, &queued] {
+        assert_eq!(
+            editor
+                .execute(
+                    "UPDATE outgoing SET envelope=? WHERE group_id='first' AND id=?",
+                    rusqlite::params![envelope.to_string(), id]
+                )
+                .unwrap(),
+            1
+        );
+        if envelope == &changed {
+            rejected(&alice, &receipt_req);
+        }
+    }
+    drop(editor);
+    let mut expected = receipt_req.clone();
+    expected["id"] = json!(second_id);
+    rejected(&alice, &expected);
+    rejected(&bob, &receipt_req);
+    let mut other_group = receipt_req.clone();
+    other_group["group"] = json!("second");
+    let mut other_policy = snapshot(&b, 0, false);
+    other_policy["id"] = json!("second");
+    observe(&alice, other_policy);
+    let mut other_packet = cmd(
+        &alice,
+        json!({"op":"queue","group":"second","id":id,"text":"same ID in another chat"}),
+    );
+    rejected(&alice, &other_group);
+    other_packet["op"] = json!("ingest");
+    other_packet["sender"] = json!("alice");
+    other_packet["seq"] = json!(1);
+    cmd(&alice, other_packet);
+    rejected(
+        &bob,
+        &json!({"op":"sign","payload":STANDARD.encode(b"SecureMesh/direct-device-receipt/v1\0arbitrary")}),
+    );
+    let another_alice = open("alice");
+    observe(&alice, snapshot(&b, 3, true));
+    rejected(&alice, &receipt_req);
+    observe(&alice, snapshot(&b, 4, false));
+    let (a1, a2) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| cmd(&alice, receipt_req.clone()));
+        let parallel = cmd(&another_alice, receipt_req.clone());
+        (first.join().unwrap(), parallel)
+    });
+    assert_eq!(a1["accepted"], true);
+    assert_eq!(a2["accepted"], true);
+    assert_ne!(a1["alreadyConfirmed"], a2["alreadyConfirmed"]);
+    let timeline = |client: &NativeClient, limit| {
+        cmd(
+            client,
+            json!({"op":"timeline","group":"first","limit":limit}),
+        )
+    };
+    let whole = timeline(&another_alice, 2);
+    assert_eq!(whole["queuedCount"], 1);
+    let paged = timeline(&another_alice, 1);
+    assert_eq!(paged["queuedCount"], 1);
+    assert_eq!(paged["messages"][0]["id"], second_id);
+    let confirmed = whole["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == id)
+        .unwrap();
+    assert_eq!(confirmed["status"], "device_confirmed");
+    assert!(confirmed["seq"].is_null());
+    let pending = cmd(&alice, json!({"op":"outbox"}));
+    assert!(pending["messages"].as_array().unwrap().contains(&queued));
+    drop(another_alice);
     rejected(&bob, &receive(&handoff));
     let cursor = json!({"op":"cursor","group":"first"});
     assert_eq!(cmd(&bob, cursor.clone())["seq"], 0);
@@ -234,7 +348,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     rejected(&bob, &receive(&handoff));
     assert_eq!(
         cmd(&bob, receive(&fresh_handoff)),
-        json!({"duplicate":true})
+        json!({"duplicate":true,"deviceReceipt":receipt})
     );
     let mut journal = queued.clone();
     journal["op"] = json!("ingest");
@@ -253,7 +367,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     let replay = exchange(&id);
     assert_eq!(
         cmd(&bob, receive(&cmd(&alice, replay))),
-        json!({"duplicate":true})
+        json!({"duplicate":true,"deviceReceipt":receipt})
     );
     assert_eq!(
         cmd(&bob, json!({"op":"history","group":"first"}))["events"]
@@ -280,11 +394,20 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     server_first["sender"] = json!("alice");
     server_first["seq"] = json!(2);
     assert_eq!(cmd(&bob, server_first)["event"]["text"], "second");
-    assert_eq!(cmd(&bob, receive(&handoff)), json!({"duplicate":true}));
-    cmd(
-        &alice,
-        json!({"op":"saved","group":"first","id":second_id,"seq":2}),
-    );
+    let journal_first = cmd(&bob, receive(&handoff));
+    assert_eq!(journal_first["duplicate"], true);
+    // A server save racing the direct proof may win first. The exact saved
+    // envelope remains eligible, and verification never rewrites its seq.
+    let saved = json!({"op":"saved","group":"first","id":second_id,"seq":2});
+    let verify_second = receipt_command(journal_first["deviceReceipt"].clone());
+    let concurrent = open("alice");
+    std::thread::scope(|scope| {
+        let verify = scope.spawn(|| cmd(&concurrent, verify_second));
+        assert_eq!(cmd(&alice, saved)["saved"], true);
+        assert_eq!(verify.join().unwrap()["accepted"], true);
+    });
+    assert_eq!(cmd(&alice, receipt_req.clone())["alreadyConfirmed"], true);
+    assert_eq!(timeline(&alice, 2)["queuedCount"], 0);
 
     let ingest = |client: &NativeClient, packet: &Value, seq| {
         let mut frame = packet.clone();
@@ -303,7 +426,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     let proof = exchange(&id);
     let handoff = cmd(&alice, proof);
     assert_eq!(handoff["envelope"], original);
-    cmd(&bob, receive(&handoff));
+    let late = cmd(&bob, receive(&handoff))["deviceReceipt"].clone();
     let other_id = Uuid::new_v4().to_string();
     cmd(
         &alice,
@@ -318,6 +441,13 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     );
     ingest(&alice, &update, 3);
     ingest(&bob, &update, 3);
+    rejected(&alice, &receipt_req);
+    rejected(&alice, &receipt_command(late));
+    assert!(timeline(&alice, 10)["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| { entry["id"] == queued["id"] && entry["status"] == "device_confirmed" }));
     let mut stale = original.clone();
     stale["op"] = json!("ingest");
     stale["sender"] = json!("alice");
@@ -339,7 +469,12 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     let proof = exchange(&other_id);
     let handoff = cmd(&alice, proof);
     assert_eq!(&handoff["envelope"], other);
-    assert_eq!(cmd(&bob, receive(&handoff)), json!({"duplicate":true}));
+    let updated = cmd(&bob, receive(&handoff));
+    assert_eq!(updated["duplicate"], true);
+    assert_eq!(
+        cmd(&alice, receipt_command(updated["deviceReceipt"].clone()))["accepted"],
+        true
+    );
     assert_eq!(ingest(&bob, &refreshed, 4)["event"]["duplicate"], true);
     assert_eq!(
         cmd(&bob, json!({"op":"history","group":"first"}))["events"]
@@ -470,7 +605,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     rejected(&alice, &finish);
     let merged = cmd(
         &alice,
-        json!({"op":"commit_saved","group":"second","id":id,"seq":1}),
+        json!({"op":"commit_saved","group":"second","id":id,"seq":2}),
     );
     assert!(merged["epoch"].as_u64().unwrap() > update["epoch"].as_u64().unwrap());
     rejected(&alice, &finish);

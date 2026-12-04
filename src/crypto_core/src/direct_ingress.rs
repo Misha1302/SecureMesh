@@ -124,7 +124,16 @@ pub(super) fn receive(
                 params![metadata.to_string(), group, id],
             )?;
         }
-        return Ok(json!({"duplicate":true}));
+        let text: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM incoming WHERE group_id=? AND id=?
+             AND json_extract(event,'$.sender')=? AND json_type(event,'$.text')='text'
+             AND json_type(event,'$.attachment') IS NULL)",
+            params![group, id, peer],
+            |row| row.get(0),
+        )?;
+        ensure!(text, "expected stored text");
+        let receipt = direct_receipts::issue(db, provider, group, peer, epoch, id, &raw)?;
+        return Ok(json!({"duplicate":true,"deviceReceipt":receipt}));
     }
     let event = execute(
         db,
@@ -143,5 +152,6 @@ pub(super) fn receive(
         "INSERT INTO direct_pending(group_id,id,envelope) VALUES(?,?,?)",
         params![group, id, metadata.to_string()],
     )?;
-    Ok(json!({"received":true}))
+    let receipt = direct_receipts::issue(db, provider, group, peer, epoch, id, &raw)?;
+    Ok(json!({"received":true,"deviceReceipt":receipt}))
 }
