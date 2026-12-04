@@ -75,8 +75,7 @@ pub(super) fn reset(db: &Connection, gid: &str) -> Result<()> {
 }
 
 pub(super) fn schema(db: &Connection) -> Result<()> {
-    db.execute_batch("PRAGMA temp_store=MEMORY;
-        CREATE TEMP TABLE call_sessions(g TEXT PRIMARY KEY, call TEXT, peer TEXT, caller TEXT, epoch INTEGER, phase TEXT, until INTEGER, n INTEGER, video INTEGER);
+    db.execute_batch("CREATE TEMP TABLE call_sessions(g TEXT PRIMARY KEY, call TEXT, peer TEXT, caller TEXT, epoch INTEGER, phase TEXT, until INTEGER, n INTEGER, video INTEGER);
         CREATE TEMP TABLE call_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,g TEXT, call TEXT, event TEXT, until INTEGER);
         CREATE TABLE IF NOT EXISTS call_signal_ids(g TEXT,id TEXT,call TEXT,outbound INTEGER,digest BLOB,until INTEGER,PRIMARY KEY(g,id));
         CREATE INDEX IF NOT EXISTS call_signal_session ON call_signal_ids(g,call,outbound,until);

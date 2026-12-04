@@ -328,3 +328,29 @@ fn label_survives_reopen_in_vault_and_stale_import_cannot_replace_user_edit() {
     drop(client);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn live_open_rejects_stronger_profile_before_running_schema_migrations() {
+    let path = std::env::temp_dir().join(format!("{}.db", Uuid::new_v4()));
+    let pass = "fixture-protected-policy";
+    let db = Connection::open(&path).unwrap();
+    db.pragma_update(None, "key", pass).unwrap();
+    db.execute_batch("CREATE TABLE app_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        .unwrap();
+    db.execute(
+        "INSERT INTO app_meta VALUES('local_profile',?)",
+        [r#"{"securityProfile":"maximum"}"#],
+    )
+    .unwrap();
+    drop(db);
+    let before = std::fs::read(&path).unwrap();
+    let open =
+        |password: &str| NativeClient::open(path.to_str().unwrap().into(), password.into()).err();
+    assert_eq!(open(pass).as_deref(), Some("PROFILE_POLICY_UNAVAILABLE"));
+    assert_eq!(
+        open("fixture-wrong-password").as_deref(),
+        Some("STORE_UNLOCK_FAILED")
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    std::fs::remove_file(path).unwrap();
+}

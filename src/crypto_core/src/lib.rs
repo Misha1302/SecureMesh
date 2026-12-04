@@ -1248,10 +1248,51 @@ pub fn validate_keypackage(input: &str) -> Result<String> {
     )?)?)
 }
 
+#[derive(Debug)]
+struct UnsupportedProfileMode;
+
+impl std::fmt::Display for UnsupportedProfileMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsupported local security profile")
+    }
+}
+
+// Older stores and unfinished onboarding can lack the profile record. Once a
+// record exists the reader must understand its mode before enabling WAL or
+// applying even an otherwise compatible migration.
+fn check_stored_mode(db: &Connection) -> Result<()> {
+    let kind: Option<String> = db
+        .query_row(
+            "SELECT type FROM sqlite_schema WHERE name='app_meta'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match kind.as_deref() {
+        None => return Ok(()),
+        Some("table") => (),
+        _ => bail!("invalid local metadata"),
+    }
+    let raw: Option<String> = db
+        .query_row(
+            "SELECT value FROM app_meta WHERE key='local_profile'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(raw) = raw {
+        supports_local_profile(&serde_json::from_str(&raw)?)
+            .then_some(())
+            .context(UnsupportedProfileMode)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     ensure!(pass.len() >= 16, "passphrase too short");
     let mut db = Connection::open(path)?;
     db.pragma_update(None, "key", pass)?;
+    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
     // Refuse a build where encryption support was accidentally omitted.
     let cipher: String = db.query_row("PRAGMA cipher_version", [], |r| r.get(0))?;
     ensure!(!cipher.is_empty(), "SQLCipher required");
@@ -1260,6 +1301,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
         application_id != profile_archive::TEXT_ARCHIVE_ID,
         "recovery archive must be opened read-only"
     );
+    check_stored_mode(&db)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.pragma_update(None, "synchronous", "FULL")?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
