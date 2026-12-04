@@ -36,8 +36,12 @@ Future<dynamic> meshHttp(
     if (beforeWrite != null) await beforeWrite();
     if (guard != null) {
       if (data == null) throw StateError('MISSING_GUARDED_BODY');
-      final body = jsonEncode(data);
-      guard(() => request.write(body));
+      final body = utf8.encode(jsonEncode(data));
+      request.contentLength = body.length;
+      request.bufferOutput = false;
+      // Hand off a complete fixed-length body to the ready request. Closing
+      // the request and waiting for the response happen outside the guard.
+      guard(() => request.add(body));
     } else if (data != null) {
       request.write(jsonEncode(data));
     }
