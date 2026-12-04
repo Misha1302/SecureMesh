@@ -57,6 +57,7 @@ import 'linked_roster.dart';
 import 'display_name.dart';
 import 'device_tile.dart';
 import 'other_sessions.dart';
+import 'nearby_support.dart';
 import 'settings_hierarchy.dart';
 import 'profile_photo.dart';
 import 'transport.dart';
@@ -4011,6 +4012,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           if (appearanceSaveFailed) saveError,
         ],
         SettingsSection.advanced => [
+          if (Platform.isAndroid) NearbySupport(russian: ru),
           OfficialHelp(russian: ru),
           if (delivery?.diagnostics.lastFailure case final events?
               when events.isNotEmpty)

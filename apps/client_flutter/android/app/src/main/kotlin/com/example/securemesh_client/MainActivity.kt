@@ -2,6 +2,7 @@ package com.example.securemesh_client
 
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.IntentFilter
 import android.content.Intent
@@ -45,6 +46,17 @@ class MainActivity : FlutterActivity() {
             registerReceiver(screenOff, screenFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(screenOff, screenFilter)
+        }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/nearby-support").setMethodCallHandler { call, result ->
+            if (call.method != "hardware") {
+                result.notImplemented()
+            } else {
+                result.success(mapOf(
+                    "ble" to packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE),
+                    "wifiDirect" to packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
+                    "wifiAware" to packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE),
+                ))
+            }
         }
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/passkeys").setMethodCallHandler(passkeys::handle)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/profile-archive").setMethodCallHandler(archivePicker::handle)
@@ -132,6 +144,7 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
         passkeys.cancel()
+        MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/nearby-support").setMethodCallHandler(null)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/passkeys").setMethodCallHandler(null)
         unregisterReceiver(screenOff)
         vaultEvents = null
