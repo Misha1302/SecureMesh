@@ -169,6 +169,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   final pass = TextEditingController();
   bool showUnlockPassword = false;
   ProfileFileInfo? selectedProfile;
+  String unlockedLabel = '';
+  bool labelCleanupPending = false;
   final composer = TextEditingController();
   final composerFocus = FocusNode();
   ConversationDrafts? drafts;
@@ -322,6 +324,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   LinuxDirectoryHandoff? directoryHandoff;
 
   void releaseLocalStore() {
+    unlockedLabel = '';
+    labelCleanupPending = false;
     directoryHandoff?.close();
     directoryHandoff = null;
     directCall?.dispose();
@@ -524,6 +528,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           await opening.execute(request: jsonEncode({'op': 'dispatch_policy'})),
         ) as Map<String, dynamic>;
       }
+      final labelStore = opening;
+      var cleanupPending = false;
+      try {
+        final directory = await localProfileDirectory();
+        await cleanLegacyLabelScratch(directory);
+        await migrateLegacyProfileLabel(File(selectedPath), directory, (value) async {
+          await labelStore.execute(request: jsonEncode({'op': 'profile_label_import', 'label': value}));
+        });
+      } catch (_) {
+        // Preserve the original for retry. A cosmetic preference cannot block sign-in.
+        cleanupPending = true;
+      }
+      final storedLabel = jsonDecode(await labelStore.execute(request: '{"op":"profile_label"}')) as Map;
       if (biometric == BiometricAction.enable) {
         // The encrypted profile was successfully opened with the manually entered secret.
         if (DesktopProfileKeyring.supported) {
@@ -550,6 +567,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           when directoryPolicy?['required'] == true) {
         directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
       }
+      unlockedLabel = storedLabel['label'] as String;
+      labelCleanupPending = cleanupPending;
       profile = saved;
       final unlocked = opening;
       store = unlocked;
@@ -753,10 +772,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       );
     } else {
       final value = path.text;
-      final info = await inspectProfile(
-        File(value),
-        await localProfileDirectory(),
-      );
+      final info = await inspectProfile(File(value));
       if (mounted && path.text == value) setState(() => selectedProfile = info);
     }
   }
@@ -771,10 +787,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ],
       );
       if (!mounted || file == null) return;
-      final info = await inspectProfile(
-        File(file.path),
-        await localProfileDirectory(),
-      );
+      final info = await inspectProfile(File(file.path));
       if (!mounted) return;
       if (info == null) throw const FormatException('Invalid profile');
       setState(() {
@@ -799,22 +812,28 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 
   Future<void> editProfileLabel(BuildContext pageContext) async {
-    final info = selectedProfile;
-    if (info == null) return;
-    var name = info.alias ?? '';
-    final value = await showDialog<String>(
+    final owner = store;
+    if (owner == null) return;
+    var name = unlockedLabel;
+    final value = await showGeneralDialog<String>(
       context: pageContext,
-      builder: (ctx) => AlertDialog(
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(pageContext).modalBarrierDismissLabel,
+      transitionDuration: Duration.zero,
+      pageBuilder: (ctx, _, _) => AlertDialog(
         title: Text(tr('Метка на этом устройстве', 'Label on this device')),
         content: TextFormField(
           initialValue: name,
+          enableIMEPersonalizedLearning: false,
+          autocorrect: false,
+          enableSuggestions: false,
           maxLength: 48,
           onChanged: (v) => name = v,
           decoration: InputDecoration(
             helperMaxLines: 3,
             helperText: tr(
-              'Метка видна до ввода пароля. Пример: «Рабочий».',
-              'The label is visible before unlocking. For example, “Work”.',
+              'Метка хранится в профиле и видна после разблокировки.',
+              'This label is saved in your profile and shown after unlocking.',
             ),
           ),
         ),
@@ -830,16 +849,16 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (value == null || !mounted || path.text != info.file.path) return;
+    if (value == null || !mounted || !identical(store, owner)) return;
     try {
-      final dir = await localProfileDirectory();
-      await setProfileLabel(info.file, dir, value);
-      final updated = await inspectProfile(info.file, dir);
-      if (mounted && path.text == info.file.path) {
-        setState(() => selectedProfile = updated);
+      final label = value.trim();
+      if (!validProfileLabel(label)) {
+        throw const FormatException('Invalid profile label');
       }
+      await crypto('profile_label_set', {'label': label});
+      if (mounted && identical(store, owner)) setState(() => unlockedLabel = label);
     } catch (_) {
-      if (mounted) {
+      if (mounted && identical(store, owner)) {
         setState(
           () => error = tr(
             'Не удалось сохранить метку.',
@@ -2290,23 +2309,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 title: Text(
-                  tr('Файл и метка профиля', 'Profile file and label'),
+                  tr('Файл профиля', 'Profile file'),
                 ),
                 children: [
                   ProfileArchiveAction(
                     russian: ru,
                     events: archiveEvents.stream,
                   ),
-                  if (selectedProfile != null)
-                    TextButton.icon(
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: loading || choosing
-                          ? null
-                          : () => editProfileLabel(context),
-                      label: Text(
-                        tr('Изменить местную метку', 'Edit local label'),
-                      ),
-                    ),
                   if (Platform.isLinux ||
                       Platform.isWindows ||
                       Platform.isMacOS)
@@ -3600,7 +3609,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         }
       }
       try {
-        await setProfileLabel(File(file), await localProfileDirectory(), '');
+        await removeLegacyProfileLabel(File(file), await localProfileDirectory());
       } catch (_) {
         localCleanupFailed = true;
       }
@@ -3977,6 +3986,17 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
         ],
         SettingsSection.storage => [
+          ListTile(
+            title: Text(tr('Метка на этом устройстве', 'Label on this device')),
+            subtitle: unlockedLabel.isEmpty ? null : Text(unlockedLabel),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => editProfileLabel(context),
+          ),
+          if (labelCleanupPending)
+            ListTile(title: Text(tr(
+              'Прежняя метка всё ещё хранится вне защищённого профиля.',
+              'The previous label is still stored outside your protected profile.',
+            ))),
           if (Platform.isLinux)
             SwitchListTile(
               title: Text(
