@@ -1,0 +1,27 @@
+V3-13 — device revocation and authenticated peer notice
+Implementation b8ebe9b558eee5f567bb5113fa23828240446912. Linux x86_64, two disposable accounts, three independent SQLCipher/OpenMLS profiles, real loopback HTTPS API, PostgreSQL, Flutter Linux test engine (390 × 844).
+
+Reproduce with the integration PostgreSQL and SMTP fixture running, native debug library built and Flutter on PATH:
+SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" SECUREMESH_NOTICE_CAPTURE_DIR="$PWD/reports/evidence/roster-picker-20261204" .local/venv/bin/python -u tests/integration/linked_device.py --flutter-roster --flutter-notice
+Exit 0. Application code and test inputs match the implementation revision. The test drives owner add/remove through the Flutter picker. The peer processes the genuine MLS commit through the shared native ingest operation after local roster authorization. The peer unlocks its profile in ClientApp, sees the notice in the conversation, locks and reopens the profile, acknowledges it, and sees it disappear. Replaying a prior commit and acknowledging the wrong epoch leave the expected state intact. An injected pre-commit crash leaves no partial alert. The revoked device's old token gets HTTP 401 on sync, and its MLS profile cannot decrypt the subsequent message which the remaining peer successfully reads. Older messages already decrypted remain readable.
+
+Screenshot peer-notice.png SHA-256 829157af9b3f6b6891163258e4e9d94ad8f6b197b1b1d163cad7472c7f87e640. Screenshot captured directly from the peer's unlocked chat, before acknowledgement. Visible chat identifiers and messages belong to the synthetic fixture.
+Local checks: Flutter analyze --no-pub exit 0. cargo test --locked --lib on the crypto_core manifest: 9 passed. Cargo fmt --check exit 0.
+Scope: new verified transitions processed after upgrading. The screenshot records the persistent in-chat notice; the fixture pre-authorizes the peer transition through native operations. Physical handset and OS push delivery are separate platform checks.
+
+Combined run:
+Test API ready after 14.1s; prior probes: {'ConnectionRefusedError': 49}
+00:00 +0: loading /home/micodiy/SecureMesh-cycle/apps/client_flutter/integration/linked_roster_hosted_test.dart
+00:00 +0: (setUpAll)
+00:00 +0: choose an enrolled or revoked device from the real account chat menu
+00:05 +1: (tearDownAll)
+00:06 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh-cycle/apps/client_flutter/integration/linked_roster_hosted_test.dart
+00:00 +0: (setUpAll)
+00:00 +0: choose an enrolled or revoked device from the real account chat menu
+00:08 +1: (tearDownAll)
+00:08 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh-cycle/apps/client_flutter/integration/peer_revocation_notice_hosted_test.dart
+00:00 +0: a peer reopens the chat and acknowledges the verified device removal (variant: TargetPlatform.linux)
+00:07 +1: All tests passed!
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
