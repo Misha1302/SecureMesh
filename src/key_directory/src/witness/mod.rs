@@ -235,8 +235,21 @@ impl Policy {
         head: Checkpoint,
         observations: &[Observation],
     ) -> Result<Vec<u8>> {
-        self.verify_freshness_at(head, unix_time_seconds()?, observations)?;
-        Observation::encode_set(observations)
+        let now = unix_time_seconds()?;
+        let original_error = match self.verify_freshness_at(head, now, observations) {
+            Ok(_) => return Observation::encode_set(observations),
+            Err(error) => error,
+        };
+        // One lagging or faulty witness must not veto an independent quorum.
+        // On the wire only transmit a set that passes the strict client verifier.
+        if let [a, b, c, d] = observations {
+            for quorum in [[*a, *b, *c], [*a, *b, *d], [*a, *c, *d], [*b, *c, *d]] {
+                if self.verify_freshness_at(head, now, &quorum).is_ok() {
+                    return Observation::encode_set(&quorum);
+                }
+            }
+        }
+        Err(original_error)
     }
 
     pub(crate) fn verify_freshness_at(

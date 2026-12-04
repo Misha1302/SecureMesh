@@ -89,27 +89,26 @@ fn signing_key() -> Result<SigningKey> {
     ))
 }
 
+fn observation(file: &str) -> Result<Observation> {
+    let [slot, epoch, root, time, signature] = fields(file)?;
+    let head = Checkpoint {
+        epoch: epoch.parse()?,
+        root: bytes(&root)?,
+    };
+    Ok(Observation::from_signature(
+        slot.parse()?,
+        head,
+        time.parse()?,
+        bytes(&signature)?,
+    ))
+}
+
 fn observations(files: &[String]) -> Result<Vec<Observation>> {
     ensure!(
         (3..=4).contains(&files.len()),
         "expected three or four observation files"
     );
-    files
-        .iter()
-        .map(|file| {
-            let [slot, epoch, root, time, signature] = fields(file)?;
-            let head = Checkpoint {
-                epoch: epoch.parse()?,
-                root: bytes(&root)?,
-            };
-            Ok(Observation::from_signature(
-                slot.parse()?,
-                head,
-                time.parse()?,
-                bytes(&signature)?,
-            ))
-        })
-        .collect()
+    files.iter().map(|file| observation(file)).collect()
 }
 
 fn print_receipt(receipt: FreshnessReceipt) {
@@ -174,7 +173,14 @@ async fn main() -> Result<()> {
             );
         }
         [op, cfg, head, files @ ..] if op == "bundle-observations" => {
-            io::stdout().lock().write_all(&config(cfg)?.0.bundle_current(checkpoint(head)?, &observations(files)?)?)?;
+            ensure!((3..=4).contains(&files.len()), "expected three or four observation files");
+            // A missing or malformed operator file is equivalent to an absent vote.
+            let evidence: Vec<_> = files.iter().filter_map(|file| observation(file).ok()).collect();
+            let bundle = config(cfg)?.0.bundle_current(checkpoint(head)?, &evidence)?;
+            if usize::from(bundle[0]) < files.len() {
+                eprintln!("one supplied observation was excluded; inspect witness files, clocks, heads and signatures");
+            }
+            io::stdout().lock().write_all(&bundle)?;
         }
         [op, cfg, profile, owner, files @ ..] if op == "accept-freshness" => {
             let (policy, vrf) = config(cfg)?;
