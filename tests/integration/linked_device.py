@@ -192,6 +192,8 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                             check=a.call('roster_retire_recovery_control',**optimistic)
                             assert not check['retired']
                         else:
+                            a.call('roster_retire_recovery_control',
+                                   **(verdict_control|dict(serverSequence=verdict_control['head'])),reject=True)
                             ahead=verdict_control|dict(head=verdict_control['head']+1)
                             assert not a.call('roster_retire_recovery_control',**ahead)['retired']
                             a.call('roster_retire_recovery_control',**(verdict_control|dict(digest='bad')),reject=True)

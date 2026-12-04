@@ -130,10 +130,12 @@ public static class Roster
         await using (var command = Sql.Cmd(connection, """
             SELECT 1 FROM conversation_links l JOIN devices d ON d.id=l.device_id
             JOIN members m ON m.conversation_id=l.conversation_id
+            JOIN devices owner ON owner.id=m.device_id AND owner.user_id=d.user_id
             JOIN roster_changes r ON r.conversation_id=l.conversation_id AND r.seq=l.join_seq
               AND r.device_id=d.id AND r.committer=m.device_id AND r.transition->>'action'='add'
             WHERE l.conversation_id=$1 AND d.id=$2 AND m.device_id=$3 AND d.user_id=$4 AND d.revoked
-            FOR SHARE OF d
+              AND owner.trusted AND NOT owner.revoked
+            FOR SHARE OF owner,d
             """, group, device, actor.DeviceId, actor.UserId))
             if (await command.ExecuteScalarAsync() is null || epoch > currentEpoch)
                 throw new ApiError(404, "CONTROL_STATUS_UNAVAILABLE");

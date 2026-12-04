@@ -409,7 +409,7 @@ pub(super) fn retire_recovery_control(
     let target = recovery_target(db, gid, identity)?.context("recovery target unavailable")?;
     check_recovery_owner(db, identity)?;
     ensure!(
-        req["committed"] == false,
+        req["committed"] == false && req["serverSequence"].is_null(),
         "terminal absent control required"
     );
     let binding = control_binding(db, gid, id, &target)?;
