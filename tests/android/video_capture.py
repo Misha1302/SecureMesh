@@ -152,6 +152,18 @@ def speaker_reference(root):
     return system_playback_sample(clip, root / 'speaker-control.pcm')
 
 
+def diagnose_speaker_monitor(root):
+    # Run after both app and guest sampling. Only a synthetic host reference
+    # enters this fresh capture; its verdict cannot qualify Android playback.
+    output = root / 'host-speaker-control.pcm'
+    with speaker_monitor(output):
+        run('paplay', '--device=mesh_speaker', str(root / 'speaker-control.wav'))
+    pcm = output.read_bytes()
+    count = tone_windows(pcm, (997,))[997]
+    return {'samples': len(pcm) // 2, 'peakS16': max(map(abs, mono_pcm(pcm)), default=0),
+            'windows997Hz': count, 'status': 'PASS' if count >= 2 else 'INSUFFICIENT_EVIDENCE'}
+
+
 def system_playback_sample(clip, sample):
     # Both files are synthetic fixtures on our disposable, calibrated emulator.
     remote = '/data/local/tmp/securemesh-observer-' + clip.name
@@ -175,7 +187,8 @@ def assess_speaker(sample, reference, evidence, duration):
                     speakerControlObservedHz=observed,
                     speakerControlPeakS16=max(map(abs, mono_pcm(reference)), default=0),
                     speakerControlWindows=controls,
-                    speakerSamples=len(sample) // 2)
+                    speakerSamples=len(sample) // 2,
+                    speakerPeakS16=max(map(abs, mono_pcm(sample)), default=0))
     if not observed or len(sample) // 2 < int(duration * 8000):
         evidence['speakerTone'] = 'INSUFFICIENT_EVIDENCE'
         return
@@ -388,6 +401,12 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     evidence.update(speakerObserver='INSUFFICIENT_EVIDENCE', speakerTone='INSUFFICIENT_EVIDENCE')
     reference = speaker_reference(root)
     assess_speaker(sample, reference, evidence, duration)
+    if evidence['speakerObserver'] != 'PASS':
+        save()
+        try:
+            evidence['hostSpeakerMonitor'] = diagnose_speaker_monitor(root)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            evidence['hostSpeakerMonitor'] = {'status': 'INSUFFICIENT_EVIDENCE', 'error': type(error).__name__}
     if evidence['speakerTone'] == 'FAIL':
         # Compare exactly the freshly captured, recipient-decrypted MP4 before
         # fixture teardown. A reference-player result never changes the app verdict.
