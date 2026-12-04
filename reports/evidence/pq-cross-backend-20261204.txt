@@ -1,0 +1,33 @@
+PQ-03 / PQ-04 component trial, Fedora 43 x86_64, rustc 1.94.1. Source 305aa8600eb659b4fe30957b07f1f06c96c4d49a.
+Only the optional pq-interop-lab feature exposes the direct hpke-rs dependency. Existing Cargo.lock package versions and registry checksums retained. The sorted normal/build/feature graph from cargo tree was identical before and after the change (1,032 unique lines; same checkout path). Production MLS suite policy unchanged.
+
+hpke-rs 0.8.1 supplied the common HPKE state machine. RustCrypto 0.8.0 and libcrux 0.8.1 each generated an independent key pair, took both sender and receiver roles, authenticated the same context and rejected a different AAD or wrong receiver key. The X-Wing KEM backends use RustCrypto x-wing and libcrux-kem respectively. This tests KEM/AEAD interoperability between backends of one HPKE stack. It does not exchange MLS credentials with a separate MLS implementation, test service identity or establish independent mathematical protection. ML-KEM-1024 without X25519 remains a pure-lattice experiment. No production trust or suite changes.
+
+First ML-KEM-1024 experiment without the upstream draft-ietf-hpke-pq feature failed at libcrux key generation with CryptoError("Unknown KEM algorithm"). Enabling this upstream feature only in the optional trial allowed the bidirectional exchange. No fallback to a different primitive.
+
+cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml --test pq_interop_lab --features pq-interop-lab -- --nocapture -> 0
+Cargo.lock SHA-256 f5cfe23a560f3942cf3715a8b8b0c1d21244bfa7b4b082646811d908d33944f2
+PQ test executable SHA-256 a6d489259a032fc6ce3c16549ae43a7aab1c3739b612ef8ee73f105c953badd9
+running 4 tests
+test scheduled_hybrid_wire_delivery ... ignored, requires two ports of a disposable shaped TCP route
+test link_trial::burst_schedule_and_receiving_bounds ... ok
+HPKE KEM=0x647a KDF=0x0002 AEAD=0x0002 encapsulation bytes=1120 ciphertext bytes=30 both directions
+HPKE KEM=0x647a KDF=0x0002 AEAD=0x0003 encapsulation bytes=1120 ciphertext bytes=30 both directions
+HPKE KEM=0x0042 KDF=0x0002 AEAD=0x0002 encapsulation bytes=1568 ciphertext bytes=30 both directions
+test pq_hpke_opens_between_rustcrypto_and_libcrux_in_both_roles ... ok
+MLS wire bytes {"add_commit":759,"device_public_key_bytes":32,"keypackage":304,"reference_bytes":32,"suite_id":1,"update_commit":535,"welcome":863}
+MLS wire bytes {"add_commit":5532,"device_public_key_bytes":32,"keypackage":2674,"reference_bytes":48,"suite_id":78,"update_commit":4043,"welcome":5619}
+MLS wire bytes {"add_commit":17520,"device_public_key_bytes":1312,"keypackage":8667,"reference_bytes":48,"suite_id":82,"update_commit":10036,"welcome":15249}
+test classical_and_draft_hybrid_bootstrap_delivery_and_epoch_update ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 6.35s
+
+Separate RustCrypto X-Wing known-answer trial: copied the Cargo registry source of x-wing 0.1.1 into a fresh private build directory and used its published Cargo.lock. Its KAT loops over three author-provided vectors and compares generated public key, secret key, encapsulation and shared secret bytes, including independent decapsulation. The distribution is pinned in the SecureMesh lockfile (crate checksum 01576e56599d01d75c5efcd5b30fa5de29e776f5a225e43fbf8c92c7302d4c8b). This standalone upstream run uses the crate's own transitive pins.
+cargo +1.94.1 test --locked --manifest-path .local/x-wing-known-answer/Cargo.toml --test kats -- --nocapture -> 0
+Upstream vector file SHA-256 a8726596f4c7629590f727b1bbeb483f6932292fbf5fd85c9cbb803190014f00
+Upstream Cargo.lock SHA-256 db5ede3c05c8f953b7b2af77cc79f234698c04c0391cc384b4f66148d7a9d041
+KAT test executable SHA-256 dc2c7ed0c3dbbc79382b3ab3ad64eadb2a8b63fc2619e5b23fb7f16844ca8dc2
+running 1 test
+test rfc_test_vectors ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
