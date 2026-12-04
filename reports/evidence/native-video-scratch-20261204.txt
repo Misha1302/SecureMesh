@@ -1,0 +1,30 @@
+NET-13.1 / NET-T17 / SEC-02 / SEC-04 / V3-24: focused native widget and cache tests
+2026-12-04; source f653d62e5cd7bd32ee51485a156020b498f133fe
+Host: Fedora 43, Linux 7.3.6-100.fc43.x86_64 x86_64
+Flutter ab2912035e160d9cad6306df307576da6128ebdb; Dart 3.14.0
+Flutter test kernel cache SHA-256 a9f41c9c1681f59d65647186529bed6177bee09389bcb4bdda100b8767badf5e
+Camera fixture test/fixtures/camera-clip.mp4 SHA-256 08991ebb37b81ee68d4c7290357217b46618ba3a2be32662a4b2a93c3ec8011e
+
+A startup temp-directory failure on a37edb2356bfadab0582447b1c8b7fb6d72f0ffd kept the failed future. The early regression against this base exited 1: the interruption fixture still existed after retry (expected false, actual true).
+Observed after correction: cached-directory recovery removes an interrupted clip; playback reads the known private bytes; decoder rejection removes its entire clip directory with the error screen still open. After OS-cache eviction a second preview opens and then removes its directory on teardown before the delayed decoder reply. Canceling a recording removes its directory before platform startup responds; the recorder subsequently stops. Existing accepted send, rejected/retaken clip and camera permission scenarios run in the same suite.
+
+Commands from apps/client_flutter, both exit 0:
+flutter test --no-pub --concurrency=1 test/video_scratch_test.dart test/video_message_test.dart --reporter expanded
+dart analyze lib/video_message.dart test/video_scratch_test.dart test/video_message_test.dart
+
+Boundary: real host filesystem and normal Flutter widget code, synthetic media and substituted OS path/camera/decoder events. This tests the cache directory entry. Crash recovery is seeded with interrupted state. Physical lock, hardware codecs, open native handles, OS backup and physical erasure require separate qualification. NET-T17 stays NOT_RUN.
+
+Test stdout (checkout prefix removed; original stdout SHA-256 8150139ec2ff29b20c3ce6fe6391e1f162ed1a66f559e06dad27ca09f1898cf9):
+00:00 +0: loading apps/client_flutter/test/video_scratch_test.dart
+00:00 +0: apps/client_flutter/test/video_scratch_test.dart: a failed cache lookup retries cleanup; rejected plaintext is removed while the error is visible
+00:07 +1: loading apps/client_flutter/test/video_message_test.dart
+00:25 +1: apps/client_flutter/test/video_message_test.dart: plays a bounded self-contained H.264/AAC camera clip
+00:25 +2: apps/client_flutter/test/video_message_test.dart: refuses playlists, oversized files, truncated boxes and external track data
+00:25 +3: apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +4: apps/client_flutter/test/video_message_test.dart: inline video closes only the bubble and leaves its chat visible
+00:59 +5: apps/client_flutter/test/video_message_test.dart: camera denial closes without sending or blocking the chat
+01:00 +6: All tests passed!
+
+Analyzer stdout:
+Analyzing video_message.dart, video_scratch_test.dart, video_message_test.dart...
+No issues found!
