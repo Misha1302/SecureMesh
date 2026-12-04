@@ -359,6 +359,7 @@ const SyncResponse$json = {
       '5': 4,
       '10': 'peerProcessedSequence'
     },
+    {'1': 'device_proof', '3': 6, '4': 1, '5': 12, '10': 'deviceProof'},
   ],
 };
 
@@ -368,7 +369,8 @@ final $typed_data.Uint8List syncResponseDescriptor = $convert.base64Decode(
     'JGCghtZXNzYWdlcxgCIAMoCzIqLnNlY3VyZW1lc2gudHJhbnNwb3J0LnYxLkVuY3J5cHRlZEVu'
     'dmVsb3BlUghtZXNzYWdlcxIfCgtuZXh0X2N1cnNvchgDIAEoDFIKbmV4dEN1cnNvchIZCghoYX'
     'NfbW9yZRgEIAEoCFIHaGFzTW9yZRI2ChdwZWVyX3Byb2Nlc3NlZF9zZXF1ZW5jZRgFIAEoBFIV'
-    'cGVlclByb2Nlc3NlZFNlcXVlbmNl');
+    'cGVlclByb2Nlc3NlZFNlcXVlbmNlEiEKDGRldmljZV9wcm9vZhgGIAEoDFILZGV2aWNlUHJvb2'
+    'Y=');
 
 @$core.Deprecated('Use processedAckDescriptor instead')
 const ProcessedAck$json = {
@@ -382,6 +384,7 @@ const ProcessedAck$json = {
       '5': 4,
       '10': 'highestContiguousPersistedSequence'
     },
+    {'1': 'device_proof', '3': 3, '4': 1, '5': 12, '10': 'deviceProof'},
   ],
 };
 
@@ -389,7 +392,8 @@ const ProcessedAck$json = {
 final $typed_data.Uint8List processedAckDescriptor = $convert.base64Decode(
     'CgxQcm9jZXNzZWRBY2sSJwoPY29udmVyc2F0aW9uX2lkGAEgASgMUg5jb252ZXJzYXRpb25JZB'
     'JRCiVoaWdoZXN0X2NvbnRpZ3VvdXNfcGVyc2lzdGVkX3NlcXVlbmNlGAIgASgEUiJoaWdoZXN0'
-    'Q29udGlndW91c1BlcnNpc3RlZFNlcXVlbmNl');
+    'Q29udGlndW91c1BlcnNpc3RlZFNlcXVlbmNlEiEKDGRldmljZV9wcm9vZhgDIAEoDFILZGV2aW'
+    'NlUHJvb2Y=');
 
 @$core.Deprecated('Use errorDescriptor instead')
 const Error$json = {

@@ -538,6 +538,8 @@ class MeshTransport {
           'nextCursor': utf8.decode(page.nextCursor),
           'hasMore': page.hasMore,
           'peerProcessedSequence': page.peerProcessedSequence.toInt(),
+          if (page.deviceProof.isNotEmpty)
+            'deviceProof': base64Encode(page.deviceProof),
           'messages': page.messages
               .map(
                 (m) => {
@@ -589,13 +591,14 @@ class MeshTransport {
     return result;
   }
 
-  Future<void> ack(String group, int sequence) async {
+  Future<void> ack(String group, int sequence, {String? deviceProof}) async {
     await _perform(
       wire.Frame(
         kind: wire.FrameKind.PROCESSED_ACK,
         processedAck: wire.ProcessedAck(
           conversationId: uuidBytes(group),
           highestContiguousPersistedSequence: Int64(sequence),
+          deviceProof: deviceProof == null ? null : base64Decode(deviceProof),
         ),
       ),
       (response) {
@@ -608,7 +611,11 @@ class MeshTransport {
         return null;
       },
       '/v1/acks',
-      data: {'conversationId': group, 'sequence': sequence},
+      data: {
+        'conversationId': group,
+        'sequence': sequence,
+        'deviceProof': ?deviceProof,
+      },
     );
   }
 }

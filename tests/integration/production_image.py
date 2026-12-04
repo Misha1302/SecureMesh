@@ -84,7 +84,8 @@ chown -R 1654:1654 /fixture
         if previous:
             after = sql(ledger).splitlines()
             assert after == before + ["202612020001_DeviceBoundRefresh","202612020002_AccountPasskeys",
-                                     "202612020003_AccountNotices","202612020004_PasskeyBootstrap"]
+                                     "202612020003_AccountNotices","202612020004_PasskeyBootstrap",
+                                     "202612040001_DeviceReceipt"]
             assert sql("SELECT display_name FROM users WHERE username='upgrade_fixture'") == "Upgrade fixture"
         port = int(docker("port",api,"8080/tcp").rsplit(":",1)[1])
         def request(path, headers):
@@ -115,7 +116,7 @@ chown -R 1654:1654 /fixture
             start(previous)
             assert sql(ledger).splitlines() == after
             assert sql("SELECT display_name FROM users WHERE username='upgrade_fixture'") == "Upgrade fixture"
-            print("PASS previous binary ready on the upgraded schema; synthetic account and 37 migration IDs retained")
+            print("PASS previous binary ready on the upgraded schema; synthetic account and 38 migration IDs retained")
         print(f"PASS {image}: read-only nonroot API, runtime-only database and mail secrets, migration, native MLS KeyPackage generated and validated, proxy/auth, healthcheck")
 
 

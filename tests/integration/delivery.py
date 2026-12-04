@@ -278,6 +278,7 @@ def main():
         m=page['messages'][0]
         ingest=dict(group=group,id=m['clientMessageId'],sender=m['senderDeviceId'],seq=m['serverSequence'],epoch=m['mlsEpoch'],kind=m['envelopeKind'],ciphertext=m['ciphertext'],cursor=page['nextCursor'])
         db.call('ingest',reject=True,**ingest,crash_before_commit=True)
+        assert 'deliveryReceipt' not in db.call('cursor',group=group,receiptAfter=0)
         assert db.call('cursor',group=group)['seq']==0
         db.call('ingest',**ingest)
         assert db.call('ingest',**ingest)['duplicate']
@@ -297,6 +298,19 @@ def main():
         da.call('peer_processed',group=group,seq=delivered)
         da.call('peer_processed',group=group,seq=1)
         assert next(m for m in da.call('timeline',group=group)['messages'] if m['id']==first['id'])['status']=='delivered'
+        # Legacy cursors persist across reconnects; only the MLS peer can confirm exact ciphertexts.
+        proof=db.call('cursor',group=group,receiptAfter=0)['deliveryReceipt']['proof']
+        original=base64.b64decode(proof,validate=True)
+        changed=base64.b64encode(original[:-1]+bytes([original[-1]^1])).decode()
+        assert not da.call('device_receipt_verify',group=group,deviceProof=changed)['accepted']
+        assert not db.call('device_receipt_verify',group=group,deviceProof=proof)['accepted']
+        ack=dict(conversationId=group,sequence=2,deviceProof=proof)
+        request('/v1/acks',ack,token=at,expected=400)
+        for _ in range(2):
+            request('/v1/acks',ack,token=bt,expected=204)
+            relayed=request('/v1/sync?conversationId='+group,token=at)['deviceProof']
+            assert da.call('device_receipt_verify',group=group,deviceProof=relayed)['accepted']
+        assert next(m for m in da.call('timeline',group=group)['messages'] if m['id']==first['id'])['status']=='device_confirmed'
         assert da.call('cursor',group=group)['seq']==db.call('cursor',group=group)['seq']==2
         assert len(da.call('history',group=group)['events'])==len(db.call('history',group=group)['events'])==1
         replay=request('/v1/sync?'+urllib.parse.urlencode(dict(conversationId=group,limit=1)),token=bt)
@@ -323,6 +337,6 @@ def main():
         sql="SELECT count(*),count(DISTINCT seq),(SELECT count(*) FROM outbox o JOIN messages m ON m.id=o.message_id WHERE m.conversation_id='"+group+"') FROM messages WHERE conversation_id='"+group+"'"
         check=local_services.postgres('psql','-U','securemesh','-d',database,'-Atc',sql,text=True,capture_output=True)
         assert check.stdout.strip()=='3|3|3',check.stdout
-        print('PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.')
+        print('PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; signed HTTP receipts survive restart/retry; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.')
 
 if __name__=='__main__': main()

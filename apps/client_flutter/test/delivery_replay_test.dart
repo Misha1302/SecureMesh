@@ -35,7 +35,8 @@ class ReplayRelay implements MeshTransport {
   }
 
   @override
-  Future<void> ack(String group, int sequence) async => receipts.add(sequence);
+  Future<void> ack(String group, int sequence, {String? deviceProof}) async =>
+      receipts.add(sequence);
 
   @override
   Future<Map<String, dynamic>> send(

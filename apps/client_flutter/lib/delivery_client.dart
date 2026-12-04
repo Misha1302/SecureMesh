@@ -61,6 +61,8 @@ class NativeDelivery {
   Future<void>? _receipt;
   final Map<String, int> _peerProcessed = {};
   final Map<String, int> _acknowledged = {};
+  final Map<String, String> _verifiedProof = {};
+  final Map<String, int> _signedThrough = {};
   final Map<String, Future<void>> _sends = {};
   Future<void>? _pull;
   String? _lastListedGroup;
@@ -410,28 +412,50 @@ class NativeDelivery {
         await crypto('peer_processed', {'group': group, 'seq': processed});
         _peerProcessed[group] = processed;
       }
+      final proof = page['deviceProof'];
+      if (proof is String &&
+          proof.length == 120 &&
+          proof != _verifiedProof[group]) {
+        final result = await crypto('device_receipt_verify', {
+          'group': group,
+          'deviceProof': proof,
+        });
+        if (result['accepted'] == true) _verifiedProof[group] = proof;
+      }
       _received += messages.length;
       if (page['hasMore'] != true) {
         _syncedGeneration[group] = receivedGeneration;
         break;
       }
     }
-    if (_closed || _replayCursor.containsKey(group)) return;
-    final seq = (await crypto('cursor', {'group': group}))['seq'] as int;
-    _scheduleReceipt(group, seq);
+    if (_closed || _receipt != null || _replayCursor.containsKey(group)) return;
+    final stored = await crypto('cursor', {
+      'group': group,
+      'receiptAfter': _signedThrough[group] ?? 0,
+    });
+    final sequence = stored['seq'] as int;
+    final receipt = stored['deliveryReceipt'] as Map?;
+    if (stored.containsKey('deliveryReceipt') && receipt == null) {
+      // This roster or admission floor cannot issue a contiguous direct-chat proof.
+      _signedThrough[group] = sequence;
+    }
+    _scheduleReceipt(group, sequence, receipt?['proof'] as String?);
   }
 
-  void _scheduleReceipt(String group, int seq) {
-    if (_closed || _receipt != null || seq <= (_acknowledged[group] ?? 0)) {
+  void _scheduleReceipt(String group, int seq, String? proof) {
+    if (_closed ||
+        _receipt != null ||
+        (seq <= (_acknowledged[group] ?? 0) && proof == null)) {
       return;
     }
     // Receipt loss does not invalidate an already committed local inbox. Keep
     // one pending receipt, expose failure and retry the latest durable cursor.
     _receipt = transport
-        .ack(group, seq)
+        .ack(group, seq, deviceProof: proof)
         .then((_) {
           diagnostics.record(DeliveryEvent.receiptConfirmed);
           _acknowledged[group] = seq;
+          if (proof != null) _signedThrough[group] = seq;
           receiptError = null;
         })
         .catchError((Object error) {

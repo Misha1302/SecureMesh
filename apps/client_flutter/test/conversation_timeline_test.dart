@@ -455,6 +455,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(copied, message(1, own: true)['text']);
       expect(retries, 1);
+      await render('device_confirmed');
+      expect(
+        find.bySemanticsLabel(RegExp('Received on the other device')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.done_all), findsOneWidget);
       await render('saved');
       expect(
         find.bySemanticsLabel(RegExp('Accepted by server')),

@@ -248,34 +248,39 @@ Future<void> main(List<String> args) async {
         'LOGICAL_DUP_OR_LOSS',
       );
     }
-    // Each device now has a persisted peer ACK. The production delivery cycle
-    // must relay it to the sender's store even when the sync page is empty.
-    for (var index = 0; index < stores.length; index++) {
-      final pump = NativeDelivery(
-        transport: transports[index],
-        crypto: (op, [args = const {}]) => crypto(stores[index], op, args),
-      );
-      try {
-        final elapsed = Stopwatch()..start();
-        while (true) {
-          await pump.tick(group);
+    // A server cursor alone cannot confirm delivery. Both production clients
+    // must publish and verify a peer proof, including on an empty sync page.
+    final pumps = [
+      for (var index = 0; index < stores.length; index++)
+        NativeDelivery(
+          transport: transports[index],
+          crypto: (op, [args = const {}]) => crypto(stores[index], op, args),
+        ),
+    ];
+    try {
+      final elapsed = Stopwatch()..start();
+      while (true) {
+        await Future.wait([for (final pump in pumps) pump.tick(group)]);
+        var allConfirmed = true;
+        for (final store in stores) {
           final timeline =
-              (await crypto(stores[index], 'timeline', {
-                    'group': group,
-                  }))['messages']
+              (await crypto(store, 'timeline', {'group': group}))['messages']
                   as List;
           final authored = timeline.where((event) => event['own'] == true);
-          if (authored.isNotEmpty &&
-              authored.every((event) => event['status'] == 'delivered')) {
-            break;
-          }
-          require(
-            elapsed.elapsed < const Duration(seconds: 4),
-            'PEER_DELIVERY_RECEIPT_MISSING',
-          );
+          allConfirmed &=
+              authored.isNotEmpty &&
+              authored.every((event) => event['status'] == 'device_confirmed');
         }
-        require(transports[index].mode == 'wss', 'RECEIPT_NOT_OVER_WSS');
-      } finally {
+        if (allConfirmed) break;
+        require(
+          elapsed.elapsed < const Duration(seconds: 6),
+          'PEER_DEVICE_PROOF_MISSING',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      require(transports.every((t) => t.mode == 'wss'), 'RECEIPT_NOT_OVER_WSS');
+    } finally {
+      for (final pump in pumps) {
         pump.close();
       }
     }
@@ -287,7 +292,7 @@ Future<void> main(List<String> args) async {
     }
     await Future<void>.delayed(const Duration(seconds: 7));
     stdout.writeln(
-      'PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once. Not a GUI or GPRS timing run.',
+      'PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once with authenticated peer-device delivery. Not a GUI or GPRS timing run.',
     );
   } finally {
     mode.writeAsStringSync('pass');

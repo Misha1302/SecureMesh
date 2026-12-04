@@ -100,7 +100,7 @@ class FaultProxy:
 
 def main():
     d.BASE='https://127.0.0.1:5097'
-    with d.Server(),tempfile.TemporaryDirectory(prefix='securemesh-native-transport-',dir=d.ROOT/'.local') as tmp:
+    with d.local_services.database() as database,d.Server(database=database),tempfile.TemporaryDirectory(prefix='securemesh-native-transport-',dir=d.ROOT/'.local') as tmp:
         try:
             with d.Server(legacy_bootstrap=False):
                 raise AssertionError('Second fixture attached to an existing API')

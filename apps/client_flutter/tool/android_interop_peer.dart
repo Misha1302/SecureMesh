@@ -61,7 +61,7 @@ Future<void> main() async {
             (m) =>
                 m['id'] == replyId &&
                 m['own'] == true &&
-                m['status'] == 'delivered',
+                m['status'] == 'device_confirmed',
           )) {
         stdout.writeln(
           'PASS: Linux decrypted the Android message and received a peer receipt for its reply.',

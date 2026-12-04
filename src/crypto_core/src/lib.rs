@@ -5,6 +5,7 @@ mod attachments;
 mod calls;
 mod conversation_media;
 mod conversation_previews;
+mod delivery_receipts;
 mod directory;
 mod enrollment;
 mod favorites;
@@ -361,9 +362,16 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     }
     match op {
         "identity" => Ok(json!({"identity":identity,"public_key":B64.encode(public)})),
-        "sign" => Ok(
-            json!({"signature":B64.encode(signer.sign(&bytes(req,"payload")?).map_err(|_|anyhow!("signature failed"))?)}),
-        ),
+        "sign" => {
+            let payload = bytes(req, "payload")?;
+            ensure!(
+                !delivery_receipts::reserved(&payload),
+                "reserved signature context"
+            );
+            Ok(
+                json!({"signature":B64.encode(signer.sign(&payload).map_err(|_|anyhow!("signature failed"))?)}),
+            )
+        }
         "peer_key_status" => {
             let key = bytes(req, "public_key")?;
             ensure!(key.len() == 32, "bad key");
@@ -860,6 +868,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 "INSERT INTO received VALUES(?,?,?)",
                 params![gid, seq, canonical],
             )?;
+            delivery_receipts::record(db, gid, seq, &digest)?;
             save_delivery_cursor(db, gid, seq, req["cursor"].as_str().unwrap_or(""))?;
             Ok(json!({"event":result,"seq":seq}))
         }
@@ -877,10 +886,20 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 )
                 .optional()?;
             let (seq, cursor, has_received, verified) = value.unwrap_or_default();
-            Ok(
-                json!({"seq":seq,"cursor":cursor,"hasReceived":has_received,"cursorVerified":verified}),
-            )
+            let mut result = json!({"seq":seq,"cursor":cursor,"hasReceived":has_received,"cursorVerified":verified});
+            if has_received
+                && req["receiptAfter"]
+                    .as_i64()
+                    .is_some_and(|after| seq > after)
+            {
+                result["deliveryReceipt"] =
+                    delivery_receipts::issue(db, p, &signer, s(req, "group")?, &identity, seq)?;
+            }
+            Ok(result)
         }
+        "device_receipt_verify" => Ok(
+            json!({"accepted":delivery_receipts::accept(db,p,s(req,"group")?,&identity,s(req,"deviceProof")?)?}),
+        ),
         "dispatch_current" => {
             // The ordinary transport currently supplies no signed directory
             // evidence. Recheck even if this envelope was selected before
@@ -1038,23 +1057,29 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .unwrap_or(1000);
             let (mut own_before, mut incoming_before) = (0_i64, 0_i64);
             let mut entries = Vec::new();
-            let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
+            let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid,EXISTS(
+                SELECT 1 FROM device_confirmations c JOIN received r ON r.group_id=c.group_id AND r.seq=o.seq
+                WHERE c.group_id=a.group_id AND c.seq>=o.seq AND json_extract(r.envelope,'$.id')=o.id
+                AND json_extract(r.envelope,'$.sender')=json_extract(a.event,'$.sender')) FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<i64>>(2)?,
                     r.get::<_, i64>(3)?,
+                    r.get::<_, bool>(4)?,
                 ))
             })?;
             for (index, row) in rows.enumerate() {
-                let (event, status, seq, rowid) = row?;
+                let (event, status, seq, rowid, confirmed) = row?;
                 if index == limit as usize {
                     own_before = rowid;
                     break;
                 }
                 let mut event = attachments::view(serde_json::from_str(&event)?);
-                event["status"] = if status == "saved" && seq.is_some_and(|s| s <= peer_seq) {
+                event["status"] = if status == "saved" && confirmed {
+                    json!("device_confirmed")
+                } else if status == "saved" && seq.is_some_and(|s| s <= peer_seq) {
                     json!("delivered")
                 } else {
                     json!(status)
@@ -1144,6 +1169,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     profile_schema::migrate(&mut db)?;
     calls::schema(&db)?;
+    delivery_receipts::schema(&db)?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS conversation_previews(
         group_id TEXT PRIMARY KEY,preview TEXT NOT NULL,own INTEGER NOT NULL,local_ms INTEGER NOT NULL,
         unread INTEGER NOT NULL,last_incoming TEXT)")?;

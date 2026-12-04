@@ -1286,6 +1286,10 @@ class _EmojiRepliesState extends State<_EmojiReplies> {
         ),
       ),
       'saved' => (Icons.check, tr('Принято сервером', 'Accepted by server')),
+      'device_confirmed' => (
+        Icons.done_all,
+        tr('Получено другим устройством чата', 'Received on the other device'),
+      ),
       'delivered' => (
         // The legacy name is derived from a server-supplied cursor. Only a
         // durable server acknowledgement is established for this message.

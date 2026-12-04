@@ -9,11 +9,11 @@ public sealed record ConversationRequest(Guid Id, Guid[] DeviceIds, long Initial
 public sealed record SendRequest(Guid ConversationId, Guid ClientMessageId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext);
 public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, Guid ConversationId, Guid ClientMessageId, bool Durable = true);
 public sealed record Message(Guid ConversationId, Guid ClientMessageId, Guid SenderDeviceId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext, long ServerSequence, Guid ServerMessageId, byte[] CiphertextSha256);
-public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence)
+public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence, byte[]? DeviceProof)
 {
     public bool PeerProcessedFromStart => true;
 }
-public sealed record ProcessedAckRequest(Guid ConversationId, long Sequence);
+public sealed record ProcessedAckRequest(Guid ConversationId, long Sequence, byte[]? DeviceProof = null);
 
 public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protection)
 {
@@ -115,14 +115,20 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         // This scalar represents a contiguous prefix. A linked device only sees
         // messages after its join sequence and cannot acknowledge the full prefix.
         await using var receipt = Sql.Cmd(c, """
-            SELECT COALESCE(max(cur.seq), 0) FROM cursors cur
+            SELECT COALESCE(max(cur.seq), 0),
+                (array_agg(cur.device_proof ORDER BY cur.seq DESC) FILTER (WHERE cur.device_proof IS NOT NULL))[1]
+            FROM cursors cur
             JOIN conversation_devices m ON m.conversation_id=cur.conversation_id AND m.device_id=cur.device_id
             JOIN devices d ON d.id=m.device_id
             WHERE cur.conversation_id=$1 AND m.join_seq=0 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
             """, conversation, actor.UserId);
-        var peerProcessed = (long)(await receipt.ExecuteScalarAsync(ct))!;
+        await using var proofRow = await receipt.ExecuteReaderAsync(ct);
+        await proofRow.ReadAsync(ct);
+        var peerProcessed = proofRow.GetInt64(0);
+        var deviceProof = proofRow.IsDBNull(1) ? null : (byte[])proofRow[1];
+        await proofRow.CloseAsync();
         await tx.CommitAsync(ct);
-        return new Page(conversation,messages,next,more,peerProcessed);
+        return new Page(conversation,messages,next,more,peerProcessed,deviceProof);
     }
     public async Task Ack(Actor actor,ProcessedAckRequest input,CancellationToken ct=default)
     {
@@ -131,7 +137,18 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         await Sql.DeliveryFloor(c,input.ConversationId,actor.DeviceId);
         await using(var cmd=Sql.Cmd(c,"SELECT next_seq FROM conversations WHERE id=$1",input.ConversationId))
         {var max=(long)(await cmd.ExecuteScalarAsync(ct))!; if(input.Sequence<0 || input.Sequence>max) throw new ApiError(400,"INVALID_RECEIPT");}
-        await using(var cmd=Sql.Cmd(c,"INSERT INTO cursors VALUES($1,$2,$3) ON CONFLICT(conversation_id,device_id) DO UPDATE SET seq=greatest(cursors.seq,excluded.seq)",input.ConversationId,actor.DeviceId,input.Sequence)) await cmd.ExecuteNonQueryAsync(ct);
+        var proof = input.DeviceProof;
+        if (proof is not null && (proof.Length != 89 || proof[0] != 1 ||
+            new Guid(proof.AsSpan(1, 16), bigEndian: true) != actor.DeviceId ||
+            System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(proof.AsSpan(17, 8)) != input.Sequence))
+            throw new ApiError(400,"INVALID_DEVICE_RECEIPT");
+        await using(var cmd=Sql.Cmd(c,"""
+            INSERT INTO cursors(conversation_id,device_id,seq,device_proof) VALUES($1,$2,$3,$4::bytea)
+            ON CONFLICT(conversation_id,device_id) DO UPDATE SET seq=greatest(cursors.seq,excluded.seq),
+            device_proof=CASE WHEN excluded.seq>=cursors.seq AND excluded.device_proof IS NOT NULL
+                              THEN excluded.device_proof ELSE cursors.device_proof END
+            """,input.ConversationId,actor.DeviceId,input.Sequence,(object?)proof ?? DBNull.Value))
+            await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
     }
     public static void MapDelivery(WebApplication app)
