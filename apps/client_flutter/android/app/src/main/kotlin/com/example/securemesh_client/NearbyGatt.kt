@@ -21,6 +21,13 @@ internal class NearbyGatt(
     private val failed: () -> Unit,
 ) {
     private val valueId = UUID.fromString("5b574fa0-f252-4be8-8ee3-383a6c5877af")
+    private val framedId = UUID.fromString("21314db1-9c46-4c25-a90d-aa300403c4db")
+    private val diagnosticIds = setOf(valueId, framedId)
+    private var selectedId: UUID? = null
+    private var fragments: NearbyFrames? = null
+    private var outgoing: ByteArray? = null
+    private var sent = 0
+    private var challengeId: UUID? = null
     private val random = SecureRandom()
     private var server: BluetoothGattServer? = null
     private var client: BluetoothGatt? = null
@@ -33,6 +40,8 @@ internal class NearbyGatt(
     // It authenticates neither a person nor a device.
     private fun response(bytes: ByteArray) =
         MessageDigest.getInstance("SHA-256").digest(bytes).copyOf(16)
+
+    private fun longResponse(bytes: ByteArray) = MessageDigest.getInstance("SHA-512").digest(bytes)
 
     private fun dispatch(action: () -> Unit) {
         handler.post {
@@ -54,13 +63,16 @@ internal class NearbyGatt(
             } else if (peer == device) {
                 peer = null
                 challenge = null
+                fragments = null
             }
         }
 
         override fun onCharacteristicReadRequest(device: BluetoothDevice, id: Int,
             offset: Int, characteristic: BluetoothGattCharacteristic) = dispatch {
-            if (peer == device && characteristic.uuid == valueId && offset == 0) {
+            if (peer == device && characteristic.uuid in diagnosticIds && offset == 0) {
                 val bytes = ByteArray(16).also(random::nextBytes)
+                challengeId = characteristic.uuid
+                fragments = if (characteristic.uuid == framedId) NearbyFrames(64) else null
                 challenge = if (server?.sendResponse(device, id, BluetoothGatt.GATT_SUCCESS, 0, bytes) == true)
                     bytes else null
             } else server?.sendResponse(device, id, BluetoothGatt.GATT_FAILURE, 0, null)
@@ -70,14 +82,27 @@ internal class NearbyGatt(
             characteristic: BluetoothGattCharacteristic, preparedWrite: Boolean,
             responseNeeded: Boolean, offset: Int, value: ByteArray) = dispatch {
             val nonce = challenge
-            val valid = peer == device && characteristic.uuid == valueId && !preparedWrite &&
-                responseNeeded && offset == 0 && value.size == 16 && nonce != null &&
+            val framed = fragments
+            var complete = false
+            val valid = if (peer != device || nonce == null || characteristic.uuid != challengeId ||
+                preparedWrite || !responseNeeded || offset != 0) false
+            else if (characteristic.uuid == framedId) {
+                if (framed == null || !framed.append(value)) false
+                else {
+                    complete = framed.complete()
+                    !complete || framed.result().contentEquals(longResponse(nonce))
+                }
+            } else {
+                complete = true
                 response(nonce).contentEquals(value)
-            if (peer == device) challenge = null
-            if (responseNeeded) {
-                val status = if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE
-                if (server?.sendResponse(device, id, status, 0, null) == true && valid) exchanged()
             }
+            val status = if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE
+            val acknowledged = responseNeeded && server?.sendResponse(device, id, status, 0, null) == true
+            if (peer == device && (!valid || !acknowledged || complete)) {
+                challenge = null
+                fragments = null
+            }
+            if (acknowledged && valid && complete) exchanged()
         }
 
         override fun onExecuteWrite(device: BluetoothDevice, id: Int, execute: Boolean) = dispatch {
@@ -90,7 +115,7 @@ internal class NearbyGatt(
         val endpoint = manager.openGattServer(context, peripheral) ?: return failed()
         server = endpoint
         val service = BluetoothGattService(serviceId, BluetoothGattService.SERVICE_TYPE_PRIMARY)
-        service.addCharacteristic(BluetoothGattCharacteristic(valueId,
+        for (id in listOf(valueId, framedId)) service.addCharacteristic(BluetoothGattCharacteristic(id,
             BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_WRITE,
             BluetoothGattCharacteristic.PERMISSION_READ or BluetoothGattCharacteristic.PERMISSION_WRITE))
         if (!endpoint.addService(service)) failed()
@@ -107,7 +132,9 @@ internal class NearbyGatt(
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = dispatch {
             if (client == gatt) {
-                val characteristic = gatt.getService(serviceId)?.getCharacteristic(valueId)
+                val service = gatt.getService(serviceId)
+                val characteristic = service?.getCharacteristic(framedId) ?: service?.getCharacteristic(valueId)
+                selectedId = characteristic?.uuid
                 if (status != BluetoothGatt.GATT_SUCCESS || characteristic == null ||
                     !gatt.readCharacteristic(characteristic)) closeClient()
             }
@@ -123,9 +150,17 @@ internal class NearbyGatt(
         private fun read(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, bytes: ByteArray,
             status: Int) = dispatch {
             if (client != gatt) return@dispatch
-            if (status != BluetoothGatt.GATT_SUCCESS || c.uuid != valueId || bytes.size != 16)
+            if (status != BluetoothGatt.GATT_SUCCESS || c.uuid != selectedId || outgoing != null || bytes.size != 16)
                 return@dispatch closeClient()
-            val reply = response(bytes)
+            outgoing = if (c.uuid == framedId) longResponse(bytes) else response(bytes)
+            sent = 0
+            writeNext(gatt, c)
+        }
+
+        private fun writeNext(gatt: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            val payload = outgoing ?: return closeClient()
+            val reply = if (c.uuid == framedId) NearbyFrames.fragment(payload, sent) else payload
+            sent += if (c.uuid == framedId) reply.size - 1 else reply.size
             val writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 gatt.writeCharacteristic(c, reply, writeType) == BluetoothStatusCodes.SUCCESS
@@ -140,8 +175,14 @@ internal class NearbyGatt(
         override fun onCharacteristicWrite(gatt: BluetoothGatt, c: BluetoothGattCharacteristic,
             status: Int) = dispatch {
             if (client == gatt) {
-                if (status == BluetoothGatt.GATT_SUCCESS && c.uuid == valueId) exchanged()
-                closeClient()
+                val payload = outgoing
+                if (status != BluetoothGatt.GATT_SUCCESS || payload == null ||
+                    c.uuid != selectedId) return@dispatch closeClient()
+                if (sent < payload.size) writeNext(gatt, c)
+                else {
+                    exchanged()
+                    closeClient()
+                }
             }
         }
     }
@@ -155,6 +196,9 @@ internal class NearbyGatt(
     private fun closeClient() {
         val old = client ?: return
         client = null
+        outgoing = null
+        selectedId = null
+        sent = 0
         try { old.disconnect() } finally { old.close() }
     }
 
@@ -166,6 +210,7 @@ internal class NearbyGatt(
         runCatching { endpoint?.close() }
         server = null
         peer = null
+        fragments = null
         challenge = null
     }
 }
