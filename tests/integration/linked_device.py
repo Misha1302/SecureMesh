@@ -33,6 +33,21 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
         return client.call('ingest',group=group,id=row['clientMessageId'],sender=row['senderDeviceId'],
                            seq=row['serverSequence'],epoch=row['mlsEpoch'],kind=row['envelopeKind'],
                            ciphertext=row['ciphertext'],digest=row['ciphertextSha256'],**options)
+    def run_native(participants,epoch,**options):
+        fixture=Path(a.path).with_name('automatic-remove.json')
+        fixture.touch(mode=0o600)
+        fixture.write_text(json.dumps(dict(group=group,epoch=epoch,endpoint=d.BASE,
+            cert=str(d.ROOT/'.local/tls.pem'),library=str(NATIVE_DIR/'libsecuremesh_crypto.so'),
+            devices=[dict(id=device.identity,path=str(device.path),password=device.password,
+                          session=request('/v1/users/me',token=token)|dict(accessToken=token))
+                     for device,token in participants],**options)))
+        process=subprocess.run([d.ROOT/'.local/flutter/bin/dart','run','tool/roster_recovery_trial.dart',fixture],
+                               cwd=d.ROOT/'apps/client_flutter',text=True,capture_output=True,timeout=120)
+        if options.get('loseRecoveryAck') or options.get('loseAddAck'):
+            assert process.returncode == -signal.SIGKILL, process.stdout[-1000:]+process.stderr[-1200:]
+            return
+        assert process.returncode==0, process.stdout[-2500:]+process.stderr[-2500:]
+        return json.loads(process.stdout.splitlines()[-1])
     def stored_proof(client, after=0):
         return client.call('cursor',group=group,receiptAfter=after).get('deliveryReceipt')
 
@@ -97,8 +112,14 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
             delayed=revoke_pending=='approved-delayed'
             absent_control=revoke_pending in ('controls-absent','rekey-absent')
             controls=revoke_pending=='controls-accepted' or absent_control
-            automatic=revoke_pending in ('automatic','contention','remove-lost-ack','detached-notice') or controls or delayed
-            if revoke_pending == 'committed' or automatic:
+            automatic=revoke_pending in ('automatic','contention','remove-lost-ack','add-lost-ack','detached-notice') or controls or delayed
+            if revoke_pending=='add-lost-ack':
+                session=request('/v1/users/me',token=at)|dict(accessToken=at,endpoint=d.BASE)
+                a.call('profile_put',profile=session)
+                run_native(((a,at),),2,loseAddAck=True)
+                assert a.call('roster_pending',group=group)['transition']['id']==rid
+                assert sum(row['clientMessageId']==rid for row in sync(at))==1
+            elif revoke_pending == 'committed' or automatic:
                 assert post(endpoint,t,at)['durable']  # Response intentionally never reaches local MLS.
             if automatic:
                 old_call=None
@@ -276,26 +297,11 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                     assert stale['recovery'] and stale['epoch']==2 and stale['seq']==3
                     # An unsigned change to the recovery marker cannot turn this into a manual Remove.
                     post(endpoint,stale|dict(recovery=False),at,403)
-                root=Path(a.path).parent
-                fixture=root/'automatic-remove.json'
                 target_epoch=3 if delayed or absent_control else 4
-                fixture_data=dict(group=group,epoch=target_epoch,denyStatus=delayed or revoke_pending=='automatic',
-                    endpoint=d.BASE,cert=str(d.ROOT/'.local/tls.pem'),
-                    library=str(NATIVE_DIR/'libsecuremesh_crypto.so'),
-                    devices=[dict(id=device.identity,path=str(device.path),password=device.password,
-                                  session=request('/v1/users/me',token=token)|dict(accessToken=token))
-                             for device,token in ((a,at),(b,bt))])
-                fixture.touch(mode=0o600)
-                dart=d.ROOT/'.local/flutter/bin/dart'
                 def run_recovery(**overrides):
-                    fixture.write_text(json.dumps(fixture_data|overrides))
-                    process=subprocess.run([dart,'run','tool/roster_recovery_trial.dart',fixture],
-                                           cwd=d.ROOT/'apps/client_flutter',text=True,capture_output=True,timeout=120)
-                    if overrides.get('loseRecoveryAck'):
-                        assert process.returncode == -signal.SIGKILL, process.stdout[-1000:]+process.stderr[-1200:]
-                        return
-                    assert process.returncode==0, process.stdout[-2500:]+process.stderr[-2500:]
-                    return json.loads(process.stdout.splitlines()[-1])
+                    return run_native(((a,at),(b,bt)),target_epoch,
+                        denyStatus=delayed or revoke_pending in ('automatic','add-lost-ack'),
+                        forbidAddRetry=revoke_pending=='add-lost-ack',**overrides)
                 if absent_control:
                     assert run_recovery(interruptControlLookup=True)=={'controlLookupInterrupted':True}
                     pending_controls=a.call('roster_stage_recovery',group=group)['controls']
@@ -327,6 +333,9 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                             assert send_statuses['code']=='MLS_EPOCH_CONFLICT'
                     else:
                         assert sum(row['clientMessageId']==rekey['id'] for row in sync(at))==1
+                elif revoke_pending=='add-lost-ack':
+                    assert result['addPosts']==0 and len(set(result['recoveryPosts']))==1,result
+                    assert sum(row['clientMessageId']==rid for row in sync(at))==1
                 elif revoke_pending=='detached-notice':
                     assert result['conflicts']==0 and set(result['recoveryPosts'])=={notice['id']},result
                     assert sum(row['clientMessageId']==notice['id'] for row in sync(bt))==1
@@ -564,7 +573,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 if __name__=='__main__':
     import delivery as d
     from process_spike import NATIVE_DIR
-    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','rekey-absent','approved-delayed','remove-lost-ack','detached-notice')
+    modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','rekey-absent','approved-delayed','remove-lost-ack','add-lost-ack','detached-notice')
     revoked_mode=next((mode for mode in modes if f'--reconcile-{mode}' in sys.argv),None)
     recovery_port=int(os.environ.get('SECUREMESH_TEST_ROSTER_PORT', '35219'))
     d.BASE=(f'https://127.0.0.1:{recovery_port}' if revoked_mode else

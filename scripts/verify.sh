@@ -74,6 +74,7 @@ if [[ -x .local/flutter/bin/flutter ]]; then
   check automatic-roster-accepted-control .local/venv/bin/python tests/integration/linked_device.py --reconcile-controls-accepted
   check automatic-roster-absent-control .local/venv/bin/python tests/integration/linked_device.py --reconcile-rekey-absent
   check detached-roster-revocation .local/venv/bin/python tests/integration/linked_device.py --reconcile-detached-notice
+  check automatic-roster-add-ack-loss .local/venv/bin/python tests/integration/linked_device.py --reconcile-add-lost-ack
   check automatic-roster-remove-ack-loss .local/venv/bin/python tests/integration/linked_device.py --reconcile-remove-lost-ack
   check automatic-roster-contention .local/venv/bin/python tests/integration/linked_device.py --reconcile-contention
   check native-peer-revocation env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --flutter-notice

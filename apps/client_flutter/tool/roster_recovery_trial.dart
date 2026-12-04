@@ -26,6 +26,7 @@ Future<void> main(List<String> args) async {
   final handoffs = <NativeWriteHandoff>[];
   final commands = <CryptoCommand>[];
   final recoveryPosts = <String>[];
+  var addPosts = 0;
   var statusLookups = 0;
   var controlLookups = 0;
   var conflicts = 0;
@@ -130,6 +131,12 @@ Future<void> main(List<String> args) async {
           transport: transport,
           recoverRevokedRoster: true,
           rosterRequest: (transition) async {
+            if (transition['action'] == 'add') {
+              addPosts++;
+              if (fixture['forbidAddRetry'] == true) {
+                throw StateError('Unexpected Add retry');
+              }
+            }
             if (transition['recovery'] == true) {
               recoveryPosts.add(transition['id'] as String);
             }
@@ -142,10 +149,13 @@ Future<void> main(List<String> args) async {
                 data: transition,
                 guard: (write) => handoff.run(transition, write),
               );
-              if (fixture['loseRecoveryAck'] == true &&
+              if (((fixture['loseRecoveryAck'] == true &&
+                          transition['recovery'] == true) ||
+                      (fixture['loseAddAck'] == true &&
+                          transition['action'] == 'add')) &&
                   ack is Map &&
                   ack['durable'] == true) {
-                // Crash before persisting the durable Remove acknowledgement.
+                // Crash before persisting the durable roster acknowledgement.
                 Process.killPid(pid, ProcessSignal.sigkill);
                 await Future<void>.delayed(const Duration(seconds: 1));
                 throw StateError('Expected SIGKILL');
@@ -180,6 +190,7 @@ Future<void> main(List<String> args) async {
         stdout.writeln(
           jsonEncode({
             'recoveryPosts': recoveryPosts,
+            'addPosts': addPosts,
             'statusLookups': statusLookups,
             'controlLookups': controlLookups,
             'conflicts': conflicts,
