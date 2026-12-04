@@ -81,3 +81,18 @@ OpenMLS/SQLCipher profiles: linked_device.py --reconcile-approved-delayed and
 An absent verdict with a non-null sequence was rejected. The legitimate
 repair still completed, and the removed device could not decrypt the future
 ciphertext. This verifies IP journal authority only.
+
+38a0887 adds a real SIGKILL of the sender immediately after its HTTPS Remove
+receives a durable ACK and before NativeDelivery passes it to Rust. The
+database contained one matching control row. On restart the fixture denied
+every further POST of that control. Read-only sync settled the original local
+reservation. The remaining profiles converged, authenticated the removal
+and exchanged a new MLS ciphertext which the evicted profile could not read.
+Command: linked_device.py --reconcile-remove-lost-ack [exit 0].
+The runner uses the selected 9da89d9 OpenMLS/SQLCipher FFI and CLI. An
+earlier exception-only fixture allowed a surviving peer to consume the
+negative-test callback before restart; its counter was process-local. A
+subsequent attempt timed out. The final test kills the actual process.
+9da89d9 Linux runs also passed automatic, contention, approved-delayed,
+controls-accepted, controls-absent (genuine prior native call record),
+and rekey-absent (current executable only).
