@@ -225,6 +225,8 @@ def main():
     parser.add_argument('--android-serial', help='serial of the dedicated securemesh-netem AVD')
     parser.add_argument('--count', type=int)
     parser.add_argument('--seeds', default='7,19,41')
+    parser.add_argument('--output-dir', type=Path, default=ROOT/'reports/evidence',
+                        help='Directory for this series of network qualification receipts')
     args = parser.parse_args()
     if bool(args.android_apk) != bool(args.android_serial) or (args.android_apk and args.profile not in ('gprs','severe')):
         parser.error('Android requires --android-apk, --android-serial and a GPRS or severe profile')
@@ -261,6 +263,8 @@ def main():
     suite_lock = (ROOT / '.local/netem-suite.lock').open('w')
     try:fcntl.flock(suite_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:raise RuntimeError('SECUREMESH_NETEM_SUITE_ALREADY_RUNNING') from None
+    output_dir = args.output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
     d.BASE='https://127.0.0.1:5090'
     bind_trial_api(docker)
     try:
@@ -270,7 +274,7 @@ def main():
             with trial_database(args.ack_media) as (test_db, postgres, owned), d.Server(test_db, legacy_bootstrap=False) as server, tempfile.TemporaryDirectory(prefix='securemesh-native-netem-',dir=ROOT/'.local') as tmp:
                 root=Path(tmp);a,b=[d.account(root) for _ in range(2)];a['device'].pin(b['device']);b['device'].pin(a['device']);group=establish(a,b)
                 platform_prefix = 'android-' if args.android_apk else ''
-                output=ROOT/f'reports/evidence/{platform_prefix}native-netem-{profile}-{seed}-{args.count}.json'
+                output=output_dir/f'{platform_prefix}native-netem-{profile}-{seed}-{args.count}.json'
                 if output.exists():
                     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%f')
                     output.rename(output.with_name(output.stem+'.previous-'+stamp+'.json'))
