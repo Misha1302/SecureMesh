@@ -1209,8 +1209,8 @@ class _AccountHubState extends State<AccountHub> {
         const SizedBox(height: 12),
         Text(
           tr(
-            'Пароль открыл только аккаунт. Подтвердите устройство с уже доверенного устройства. Перенос старой истории и восстановление в этой альфе ещё недоступны.',
-            'Your password unlocked only the account. Approve this device from an existing trusted device. History transfer and recovery are not available in this alpha yet.',
+            'Пароль открыл только аккаунт. Подтвердите устройство с уже доверенного устройства. Сохранённую копию переписки можно открыть отдельно с её ключом.',
+            'Your password unlocked only the account. Approve this device from an existing trusted device. A saved chat backup can be opened separately with its recovery key.',
           ),
         ),
         const SizedBox(height: 16),

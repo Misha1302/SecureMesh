@@ -99,8 +99,8 @@ void main() {
         (w) =>
             w is TextField &&
             [
-              'Store passphrase',
-              'Пароль хранилища',
+              'Backup key or store passphrase',
+              'Ключ копии или пароль хранилища',
             ].contains(w.decoration?.labelText),
       );
       await waitFor(t, label('Open read-only', 'Открыть для чтения'));

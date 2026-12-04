@@ -1134,6 +1134,11 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     // Refuse a build where encryption support was accidentally omitted.
     let cipher: String = db.query_row("PRAGMA cipher_version", [], |r| r.get(0))?;
     ensure!(!cipher.is_empty(), "SQLCipher required");
+    let application_id: i32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    ensure!(
+        application_id != profile_archive::TEXT_ARCHIVE_ID,
+        "recovery archive must be opened read-only"
+    );
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.pragma_update(None, "synchronous", "FULL")?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;

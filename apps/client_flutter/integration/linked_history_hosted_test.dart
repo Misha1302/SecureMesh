@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/history_transfer.dart';
 import 'package:securemesh_client/local_client.dart';
+import 'package:securemesh_client/profile_archive.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 
 void main() {
@@ -32,12 +33,14 @@ void main() {
     'exchange files through the linked history screen using real enrolled profiles',
     (tester) async {
       const picker = MethodChannel('plugins.flutter.io/file_selector');
-      String selection = '';
+      String selection = '', savedPath = '';
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(picker, (
         call,
       ) async {
         if (call.method == 'getSavePath') {
-          return "${fixture['root']}/${call.arguments['suggestedName']}";
+          savedPath = "${fixture['root']}/${call.arguments['suggestedName']}";
+          return savedPath;
         }
         expect(call.method, 'openFile');
         return [selection];
@@ -101,6 +104,38 @@ void main() {
       expect(find.text('Earlier messages'), findsOneWidget);
       expect(find.text('Create request'), findsNothing);
       expect(find.text('before enrollment'), findsOneWidget);
+      await show(0);
+      await click('Back up with a separate key', 'Save the recovery key');
+      final key = tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .map((text) => text.data)
+          .whereType<String>()
+          .singleWhere((text) => text.length == 43);
+      await tester.tap(find.text('I saved the key'));
+      await waitFor(
+        () => find.textContaining('Backup saved.').evaluate().isNotEmpty,
+      );
+      selection = savedPath;
+
+      // The offline reader receives no source profile, account session or device.
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ProfileArchiveAction(russian: false, events: Stream.empty()),
+          ),
+        ),
+      );
+      await click('View saved history', 'Choose .db file');
+      await click('Choose .db file', 'Open read-only');
+      await tester.enterText(find.byType(TextField), key);
+      await click(
+        'Open read-only',
+        'History at the time of copying · read-only',
+      );
+      final conversation = find.byIcon(Icons.chat_bubble_outline);
+      await tester.tap(conversation);
+      await waitFor(() => find.text('before enrollment').evaluate().isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 }

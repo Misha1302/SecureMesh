@@ -4,6 +4,9 @@ use anyhow::ensure;
 use rusqlite::OpenFlags;
 use serde_json::json;
 
+// SQLite application ID for a standalone SecureMesh history document ("SMHR").
+pub(super) const TEXT_ARCHIVE_ID: i32 = 0x534d4852;
+
 pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     let pass = s(request, "passphrase")?;
     ensure!(pass.len() >= 16, "passphrase too short");
@@ -27,6 +30,24 @@ pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     );
     if request.get("cursor").is_some() {
         return Ok(history_page::read(&snapshot, request)?.to_string());
+    }
+    if let Some(version) = profile.get("textRecoveryVersion") {
+        ensure!(version == 1, "unsupported recovery archive");
+        // Verify even data pages that are outside the first visible history
+        // page before claiming that this standalone backup opened successfully.
+        let mut check = snapshot.prepare("PRAGMA cipher_integrity_check")?;
+        ensure!(
+            check.query([])?.next()?.is_none(),
+            "damaged recovery archive"
+        );
+        let page_size: i64 = snapshot
+            .query_row("PRAGMA cipher_page_size", [], |r| r.get::<_, String>(0))?
+            .parse()?;
+        let pages: i64 = snapshot.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+        ensure!(
+            pages.checked_mul(page_size) == Some(i64::try_from(std::fs::metadata(path)?.len())?),
+            "incomplete recovery archive"
+        );
     }
     let mut chats = Vec::new();
     let mut query = snapshot.prepare(

@@ -66,7 +66,12 @@ fn admission_seq(db: &Connection, group: &str) -> Result<i64> {
     Ok(floor)
 }
 
-fn text_rows(db: &Connection, group: &str, floor: i64) -> Result<Vec<u8>> {
+fn visit_text(
+    db: &Connection,
+    group: &str,
+    floor: i64,
+    mut visit: impl FnMut(Text) -> Result<()>,
+) -> Result<usize> {
     // A newer client may store a separate deletion or retention event that
     // targets an older, otherwise ordinary message. Its scope is unknown here.
     let unknown: bool = db.query_row(
@@ -87,7 +92,7 @@ fn text_rows(db: &Connection, group: &str, floor: i64) -> Result<Vec<u8>> {
          WHERE r.group_id=? AND r.seq<? AND json_extract(r.envelope,'$.kind')=1 ORDER BY r.seq",
     )?;
     let mut rows = statement.query(params![group, floor])?;
-    let mut data = vec![b'['];
+    let mut count = 0;
     while let Some(row) = rows.next()? {
         let v: Value = serde_json::from_str(&row.get::<_, String>(2)?)?;
         // Unknown retention, view-once, attachment, or mutation fields are excluded.
@@ -111,15 +116,94 @@ fn text_rows(db: &Connection, group: &str, floor: i64) -> Result<Vec<u8>> {
             text: s(&v, "text")?.to_owned(),
             time: v["localTimeMs"].as_i64().unwrap_or(0),
         };
+        visit(text)?;
+        count += 1;
+    }
+    ensure!(count > 0, "no eligible text");
+    Ok(count)
+}
+
+fn text_rows(db: &Connection, group: &str, floor: i64) -> Result<Vec<u8>> {
+    let mut data = vec![b'['];
+    visit_text(db, group, floor, |text| {
         if data.len() > 1 {
             data.push(b',');
         }
         serde_json::to_writer(&mut data, &text)?;
         ensure!(data.len() < LIMIT, "history exceeds transfer limit");
-    }
-    ensure!(data.len() > 1, "no eligible text");
+        Ok(())
+    })?;
     data.push(b']');
     Ok(data)
+}
+
+/// Make a standalone document for the existing read-only archive viewer. Only
+/// the display projection crosses into the new database. Its unique recovery
+/// key cannot open the source database or authorize an MLS device.
+fn write_recovery_archive(
+    path: &str,
+    key: &str,
+    profile: &Value,
+    group: &str,
+    identity: &str,
+    source: &Connection,
+) -> Result<usize> {
+    // The caller supplies an app-private temporary directory. Never replace a
+    // file (in particular, a live database) if it already exists.
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    drop(options.open(path)?);
+    let mut archive =
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    archive.pragma_update(None, "key", key)?;
+    let cipher: String = archive.query_row("PRAGMA cipher_version", [], |row| row.get(0))?;
+    ensure!(!cipher.is_empty(), "SQLCipher required");
+    // Bound the file to the native mobile document export limit (4 MiB).
+    archive.execute_batch(
+        "PRAGMA cipher_page_size=4096; PRAGMA max_page_count=1024;
+        PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA temp_store=MEMORY;",
+    )?;
+    let tx = archive.transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE app_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE authored(group_id TEXT,id TEXT,event TEXT);
+        CREATE TABLE incoming(group_id TEXT,id TEXT,event TEXT);",
+    )?;
+    let name = profile["verifiedChats"][group]["name"]
+        .as_str()
+        .or_else(|| {
+            (profile["group"] == group)
+                .then(|| profile["peerName"].as_str())
+                .flatten()
+        });
+    tx.pragma_update(None, "application_id", profile_archive::TEXT_ARCHIVE_ID)?;
+    let display = json!({"username":profile["username"].as_str(), "group":group,
+        "peerName":name, "securityProfile":"standard", "textRecoveryVersion":1});
+    set_meta(&tx, "local_profile", &display.to_string())?;
+    let count = visit_text(source, group, i64::MAX, |text| {
+        let sql = if text.sender == identity {
+            "INSERT INTO authored VALUES(?,?,?)"
+        } else {
+            "INSERT INTO incoming VALUES(?,?,?)"
+        };
+        tx.execute(
+            sql,
+            params![
+                group,
+                text.id,
+                json!({"text":text.text,"localTimeMs":text.time}).to_string()
+            ],
+        )?;
+        Ok(())
+    })?;
+    tx.commit()?;
+    archive.close().map_err(|(_, e)| e)?;
+    Ok(count)
 }
 
 fn insert_records(
@@ -185,6 +269,14 @@ pub(super) fn execute(
             .is_some_and(|ids| ids.iter().any(|v| v == id))
     };
     match s(req, "op")? {
+        "history_transfer_backup" => {
+            ensure!(active(identity), "inactive device");
+            let key = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .encode(p.rand().random_array::<32>()?);
+            let count =
+                write_recovery_archive(s(req, "path")?, &key, &profile, group, identity, db)?;
+            Ok(json!({"recoveryKey":key,"count":count}))
+        }
         "history_transfer_list" => {
             let after = req["after"].as_i64().unwrap_or(0);
             let mut query=db.prepare("SELECT seq,sender,source,body,local_ms FROM restored_history WHERE group_id=? AND seq>? ORDER BY seq LIMIT 51")?;

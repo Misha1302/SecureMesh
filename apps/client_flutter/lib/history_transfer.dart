@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -32,7 +33,10 @@ class _LinkedHistoryState extends State<LinkedHistory> {
     perform(() => load());
   }
 
-  Future<void> perform(Future<void> Function() body) async {
+  Future<void> perform(
+    Future<void> Function() body, {
+    bool makingBackup = false,
+  }) async {
     if (mounted) {
       setState(() {
         busy = true;
@@ -43,10 +47,15 @@ class _LinkedHistoryState extends State<LinkedHistory> {
       await body();
     } catch (_) {
       if (mounted) {
-        notice = widget.tr(
-          'Не удалось завершить действие. Проверьте соединение и файл. Оба устройства должны оставаться доверенными.',
-          'Could not finish. Check your connection and file. Both devices must still be trusted.',
-        );
+        notice = makingBackup
+            ? widget.tr(
+                'Не удалось сохранить копию. Проверьте соединение и свободное место. Нужны синхронизированные обычные сообщения, которые можно сохранить в файл до 4 МиБ.',
+                'Could not save this copy. Check your connection and free space. You need synced plain text messages that fit in a backup up to 4 MiB.',
+              )
+            : widget.tr(
+                'Не удалось завершить действие. Проверьте соединение и файл. Оба устройства должны оставаться доверенными.',
+                'Could not finish. Check your connection and file. Both devices must still be trusted.',
+              );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -100,6 +109,67 @@ class _LinkedHistoryState extends State<LinkedHistory> {
     if (saved && mounted) notice = tr('Файл сохранён.', 'File saved.');
   }
 
+  Future<void> backup() async {
+    final tr = widget.tr;
+    final scratch = await Directory.systemTemp.createTemp(
+      'securemesh-history-',
+    );
+    try {
+      final file = File('${scratch.path}/recovery.db');
+      final result = await widget.run('backup', {'path': file.path});
+      if (!mounted) return;
+      final key = result['recoveryKey'] as String;
+      final count = result['count'] as int;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            tr('Сохраните ключ восстановления', 'Save the recovery key'),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(
+                    'Сохраните ключ отдельно от файла. Любой, у кого есть оба, сможет прочитать сообщения. Для каждой копии создаётся новый ключ.',
+                    'Keep this key separately from the file. Anyone with both can read the messages. Each copy has its own key.',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SelectableText(key),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Отмена', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Я сохранил ключ', 'I saved the key')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      final saved = await exportAttachment(
+        'SecureMesh-${DateTime.now().toUtc().millisecondsSinceEpoch}.db',
+        await file.readAsBytes(),
+      );
+      if (mounted && saved) {
+        notice = tr(
+          'Копия сохранена. Текстовых сообщений: $count.',
+          'Backup saved. Text messages: $count.',
+        );
+      }
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tr = widget.tr;
@@ -144,6 +214,24 @@ class _LinkedHistoryState extends State<LinkedHistory> {
               ),
             ),
             action('import', 'Восстановить из файла', 'Restore from file'),
+            const Divider(),
+            Text(
+              tr(
+                'На случай потери всех устройств сохраните копию синхронизированных обычных текстовых сообщений этого чата. Вложения, ответы, ранее перенесённая история и ожидающие отправки сообщения в неё не входят. Открыть копию для чтения можно на экране «Как вернуть доступ».',
+                'If you lose all devices, you can still read a saved copy of this chat’s synced plain text messages. Attachments, replies, previously transferred history and pending messages are excluded. Open the copy from Regain access.',
+              ),
+            ),
+            OutlinedButton(
+              onPressed: busy
+                  ? null
+                  : () => perform(backup, makingBackup: true),
+              child: Text(
+                tr(
+                  'Сохранить копию с отдельным ключом',
+                  'Back up with a separate key',
+                ),
+              ),
+            ),
           ],
           if (notice != null) Semantics(liveRegion: true, child: Text(notice!)),
           if (busy) const LinearProgressIndicator(),

@@ -744,8 +744,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                                       'This device’s keys are saved. Connect to the server to finish signing in. History from other devices is not transferred.',
                                     )
                                   : tr(
-                                      'Устройство создаст свои ключи. Для подключения нужно подтверждение. Перенос старой истории и восстановление в этой альфе ещё недоступны.',
-                                      'This device creates its own keys and needs approval. History transfer and recovery are not available in this alpha yet.',
+                                      'Устройство создаст свои ключи. Для подключения нужно подтверждение. Сохранённую копию переписки можно открыть отдельно с её ключом.',
+                                      'This device creates its own keys and needs approval. A saved chat backup can be opened separately with its recovery key.',
                                     )
                             : tr(
                                 'Телефон не нужен. Приватные ключи остаются на ваших устройствах.',
