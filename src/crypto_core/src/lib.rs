@@ -440,7 +440,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             ensure!(
                 !delivery_receipts::reserved(&payload)
                     && !payload.starts_with(nearby::DOMAIN)
-                    && !payload.starts_with(direct_receipts::DOMAIN),
+                    && !payload.starts_with(direct_receipts::DOMAIN)
+                    && !payload.starts_with(b"SecureMesh/roster-")
+                    && !payload.starts_with(b"SecureMesh/enrollment-")
+                    && !payload.starts_with(b"SecureMesh/linked-history/"),
                 "reserved signature context"
             );
             Ok(

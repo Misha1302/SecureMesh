@@ -432,6 +432,15 @@ fn durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart() {
         &owner,
         &json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
     );
+    for domain in [
+        "SecureMesh/roster-transition/v2",
+        "SecureMesh/roster-recovery-remove/v1",
+        "SecureMesh/enrollment-grant/v1",
+        "SecureMesh/linked-history/v1",
+    ] {
+        let request = json!({"op":"sign","payload":B64.encode(format!("{domain}\nfixture"))});
+        assert!(owner.execute(request.to_string()).is_err());
+    }
     let t = call(&owner, &stage);
     drop(owner);
     let echo = json!({"op":"ingest","id":t["id"],"group":group,"sender":actor,"seq":1,"kind":3,"epoch":0,"ciphertext":t["commit"]});
