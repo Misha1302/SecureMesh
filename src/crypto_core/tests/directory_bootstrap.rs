@@ -269,6 +269,14 @@ fn one_device_key_cannot_pin_two_device_ids_including_legacy_records() {
 }
 
 fn add_fixture(owner: &NativeClient, candidate: &NativeClient) -> (String, String, String, Value) {
+    add_fixture_with_observer(owner, candidate, None)
+}
+
+fn add_fixture_with_observer(
+    owner: &NativeClient,
+    candidate: &NativeClient,
+    observer: Option<&NativeClient>,
+) -> (String, String, String, Value) {
     let uid = || Uuid::new_v4().to_string();
     let a = call(owner, &json!({"op":"init","identity":uid()}));
     let b = call(candidate, &json!({"op":"init","identity":uid()}));
@@ -282,6 +290,29 @@ fn add_fixture(owner: &NativeClient, candidate: &NativeClient) -> (String, Strin
     let group = uid();
     let account = uid();
     call(owner, &json!({"op":"create","group":group}));
+    let epoch = if let Some(observer) = observer {
+        let c = call(observer, &json!({"op":"init","identity":uid()}));
+        call(
+            owner,
+            &json!({"op":"pin","identity":c["identity"],"public_key":c["public_key"],"confirmed":true}),
+        );
+        call(
+            observer,
+            &json!({"op":"pin","identity":owner_id,"public_key":a["public_key"],"confirmed":true}),
+        );
+        let package = call(observer, &json!({"op":"keypackage"}));
+        let add = call(
+            owner,
+            &json!({"op":"add","group":group,"keypackage":package["keypackage"]}),
+        );
+        call(
+            observer,
+            &json!({"op":"join","group":group,"welcome":add["welcome"]}),
+        );
+        add["epoch"].as_u64().unwrap()
+    } else {
+        0
+    };
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -302,12 +333,15 @@ fn add_fixture(owner: &NativeClient, candidate: &NativeClient) -> (String, Strin
     approval["activation_signature"] = call(candidate, &approval)["activation_signature"].clone();
     approval["op"] = json!("roster_approve");
     approval["group"] = json!(group);
-    approval["epoch"] = json!(0);
+    approval["epoch"] = json!(epoch);
     approval["device"] = json!(target);
     approval["action"] = json!("add");
     call(owner, &approval);
+    if let Some(observer) = observer {
+        call(observer, &approval);
+    }
 
-    let stage = json!({"op":"roster_stage","group":group,"id":uid(),"epoch":0,"device":target,"action":"add",
+    let stage = json!({"op":"roster_stage","group":group,"id":uid(),"epoch":epoch,"device":target,"action":"add",
                        "keypackage":call(candidate,&json!({"op":"keypackage"}))["keypackage"]});
     (owner_id, target, group, stage)
 }
@@ -798,5 +832,180 @@ fn multiple_revoked_leaves_allow_only_removal_and_hold_private_writes() {
     assert_eq!(roster["epoch"], 5);
     assert_eq!(roster["members"].as_array().unwrap().len(), 2);
     drop(owner);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn signed_recovery_quarantines_only_its_group_before_ordered_ingest() {
+    use securemesh_crypto::api::with_standard_dispatch;
+
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "group-recovery-quarantine".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("owner");
+    let candidate = open("candidate");
+    let mut observer = open("observer");
+    let (actor, target, group, stage) =
+        add_fixture_with_observer(&owner, &candidate, Some(&observer));
+    for client in [&owner, &observer] {
+        let identity = call(client, &json!({"op":"identity"}));
+        call(
+            client,
+            &json!({"op":"profile_put","profile":{
+                "deviceId":identity["identity"],"trustState":"DEVICE_TRUSTED"
+            }}),
+        );
+    }
+    let packet = |t: &Value| {
+        json!({"op":"ingest","group":group,"id":t["id"],
+        "seq":t["seq"],"epoch":t["epoch"],"sender":t["committer"],"kind":3,
+        "ciphertext":t["commit"],"rosterTransition":t})
+    };
+    let add = call(&owner, &stage);
+    call(&owner, &packet(&add));
+    call(&observer, &packet(&add));
+    let mut manual = json!({"op":"roster_approve","group":group,"id":Uuid::new_v4().to_string(),"epoch":2,
+        "approver":actor,"device":target,"action":"remove","confirmed":true});
+    call(&owner, &manual);
+    manual["op"] = json!("roster_stage");
+    let manual = call(&owner, &manual);
+    let authorize = |t: &Value| json!({"op":"roster_authorize_recovery","transition":t});
+    assert!(observer.execute(authorize(&manual).to_string()).is_err());
+    let mut fake_recovery = manual.clone();
+    fake_recovery["recovery"] = json!(true);
+    assert!(observer
+        .execute(authorize(&fake_recovery).to_string())
+        .is_err());
+    call(
+        &owner,
+        &json!({"op":"roster_rejected","group":group,"id":manual["id"],
+        "digest":manual["digest"],"epoch_conflict_confirmed":true}),
+    );
+
+    let other = Uuid::new_v4().to_string();
+    call(&observer, &json!({"op":"create","group":other}));
+    let package = || call(&candidate, &json!({"op":"keypackage"}))["keypackage"].clone();
+    call(
+        &observer,
+        &json!({"op":"add","group":other,"keypackage":package()}),
+    );
+    let queued = call(
+        &observer,
+        &json!({"op":"queue","group":group,
+        "id":Uuid::new_v4().to_string(),"text":"keep local while quarantined"}),
+    );
+    let policy = call(&observer, &json!({"op":"dispatch_policy"}));
+    let token = policy["handle"].as_str().unwrap();
+    with_standard_dispatch(token, &queued, || Ok(())).unwrap();
+
+    let mut history = call(
+        &owner,
+        &json!({"op":"queue","group":group,
+        "id":Uuid::new_v4().to_string(),"text":"ordered history before removal"}),
+    );
+    history["op"] = json!("ingest");
+    history["seq"] = json!(2);
+    history["sender"] = json!(actor);
+    call(&owner, &history);
+    call(
+        &owner,
+        &json!({"op":"record_device_revocation_intent","actor":actor,"devices":[target]}),
+    );
+    call(
+        &owner,
+        &json!({"op":"remember_device_revocations","actor":actor,"devices":[target]}),
+    );
+    let recovery =
+        call(&owner, &json!({"op":"roster_stage_recovery","group":group}))["transition"].clone();
+    assert_eq!(recovery["seq"], 3);
+    let mut tampered = recovery.clone();
+    tampered["group"] = json!(other);
+    assert!(observer.execute(authorize(&tampered).to_string()).is_err());
+    tampered = recovery.clone();
+    tampered["seq"] = json!(4);
+    assert!(observer.execute(authorize(&tampered).to_string()).is_err());
+    with_standard_dispatch(token, &queued, || Ok(())).unwrap();
+
+    call(&observer, &authorize(&recovery));
+    assert_eq!(
+        call(&observer, &json!({"op":"cursor","group":group}))["seq"],
+        1
+    );
+    assert_eq!(
+        call(
+            &observer,
+            &json!({"op":"roster_state","group":group,"forRemoval":true})
+        )["epoch"],
+        2
+    );
+    assert!(observer.execute(packet(&recovery).to_string()).is_err());
+    let blocked = |token| {
+        assert!(
+            with_standard_dispatch(token, &queued, || -> anyhow::Result<()> {
+                panic!("quarantined member reached enqueue")
+            })
+            .is_err()
+        );
+    };
+    blocked(token);
+    drop(observer);
+    observer = open("observer");
+    call(&observer, &authorize(&recovery));
+    let policy = call(&observer, &json!({"op":"dispatch_policy"}));
+    let token = policy["handle"].as_str().unwrap();
+    blocked(token);
+    let other_message = call(
+        &observer,
+        &json!({"op":"queue","group":other,
+        "id":Uuid::new_v4().to_string(),"text":"same key in a different group"}),
+    );
+    with_standard_dispatch(token, &other_message, || Ok(())).unwrap();
+    let outbox = call(
+        &observer,
+        &json!({"op":"outbox","dispatch":true,"protectedHandoff":true}),
+    );
+    assert_eq!(outbox["messages"], json!([other_message]));
+    assert_eq!(outbox["heldGroups"], json!([group]));
+    assert_eq!(
+        call(&observer, &history)["event"]["text"],
+        "ordered history before removal"
+    );
+    let observer_id = call(&observer, &json!({"op":"identity"}))["identity"].clone();
+    let mut local = json!({"op":"roster_approve","group":group,"id":Uuid::new_v4().to_string(),
+        "epoch":2,"approver":observer_id,"device":target,"action":"remove","confirmed":true});
+    call(&observer, &local);
+    local["op"] = json!("roster_stage");
+    let local = call(&observer, &local);
+    let pending = json!({"op":"roster_pending","group":group});
+    assert_eq!(call(&observer, &pending)["transition"], local);
+    let mut recovery_packet = packet(&recovery);
+    recovery_packet["op"] = json!("process");
+    assert!(observer.execute(recovery_packet.to_string()).is_err());
+    recovery_packet["op"] = json!("ingest");
+    recovery_packet["id"] = json!(Uuid::new_v4().to_string());
+    assert!(observer.execute(recovery_packet.to_string()).is_err());
+    assert_eq!(call(&observer, &pending)["transition"], local);
+    assert_eq!(call(&observer, &packet(&recovery))["event"]["epoch"], 3);
+    assert!(call(&observer, &pending)["transition"].is_null());
+    call(&observer, &authorize(&recovery));
+    assert!(observer
+        .execute(json!({"op":"add","group":group,"keypackage":package()}).to_string())
+        .is_err());
+    let remaining = call(
+        &observer,
+        &json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"after removal"}),
+    );
+    with_standard_dispatch(token, &remaining, || Ok(())).unwrap();
+    assert_eq!(
+        call(&observer, &json!({"op":"history","group":group}))["events"][0]["text"],
+        "ordered history before removal"
+    );
+    drop((owner, observer, candidate));
     fs::remove_dir_all(dir).unwrap();
 }

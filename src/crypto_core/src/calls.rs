@@ -88,7 +88,7 @@ fn canonical_uuid(value: &str) -> bool {
 }
 
 fn direct(db: &Connection, group: &MlsGroup, local: &str, remote: &str) -> Result<bool> {
-    if remote == local || !group.is_active() {
+    if remote == local || !group.is_active() || roster::group_quarantined(db, group)? {
         return Ok(false);
     }
     let mut members = group.members();

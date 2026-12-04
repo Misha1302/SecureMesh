@@ -71,13 +71,7 @@ fn check_initial_group(
             && members.contains_key(recipient),
         "invalid initial group"
     );
-    for (device, key) in &members {
-        ensure!(
-            pin_status(db, device, key)? == "matches",
-            "KEY_CHANGED_REJECTED"
-        );
-    }
-    Ok(())
+    roster::check_change_members(db, group, None)
 }
 
 fn prepared_group(db: &Connection, p: &Provider, identity: &str, prepared: &Value) -> Result<()> {

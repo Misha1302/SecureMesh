@@ -36,18 +36,24 @@ pub(super) fn refresh(
     let mut held = std::collections::BTreeSet::new();
     let mut reordered = false;
     for mut envelope in std::mem::take(envelopes) {
+        let gid = s(&envelope, "group")?.to_owned();
+        let entry = groups.entry(gid.clone());
+        let (group, span, quarantined) = match entry {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let group = load_group(p, &gid)?;
+                let quarantined = roster::group_quarantined(db, &group)?;
+                e.insert((group, span(db, &gid)?, quarantined))
+            }
+        };
+        if *quarantined {
+            held.insert(gid);
+            continue;
+        }
         if envelope["kind"] != 1 {
             envelopes.push(envelope);
             continue;
         }
-        let gid = s(&envelope, "group")?.to_owned();
-        let entry = groups.entry(gid.clone());
-        let (group, span) = match entry {
-            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) => {
-                e.insert((load_group(p, &gid)?, span(db, &gid)?))
-            }
-        };
         let epoch = envelope["epoch"].as_u64().context("missing epoch")?;
         let current = group.epoch().as_u64();
         if group.is_active() && epoch == current {

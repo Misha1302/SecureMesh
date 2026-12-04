@@ -35,6 +35,89 @@ fn recorded_key(db: &Connection, device: &str) -> Result<Vec<u8>> {
     )?)
 }
 
+fn quarantine_slot(group: &str, device: &str) -> String {
+    format!("roster-quarantined:{group}:{device}")
+}
+
+pub(super) fn quarantined(db: &Connection, group: &str, device: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM app_meta WHERE key=?)",
+        [quarantine_slot(group, device)],
+        |row| row.get(0),
+    )?)
+}
+
+pub(super) fn group_quarantined(db: &Connection, group: &MlsGroup) -> Result<bool> {
+    let gid = std::str::from_utf8(group.group_id().as_slice())?;
+    for member in group.members() {
+        let credential = BasicCredential::try_from(member.credential)?;
+        if quarantined(db, gid, std::str::from_utf8(credential.identity())?)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn recovery_slot(group: &str, id: &str) -> String {
+    format!("roster-recovery:{group}:{id}")
+}
+
+fn recovery_grant(db: &Connection, group: &str, id: &str) -> Result<Option<Value>> {
+    let raw: Option<String> = db
+        .query_row(
+            "SELECT value FROM app_meta WHERE key=?",
+            [recovery_slot(group, id)],
+            |row| row.get(0),
+        )
+        .optional()?;
+    raw.map(|raw| serde_json::from_str(&raw).map_err(Into::into))
+        .transpose()
+}
+
+fn matches_recovery_envelope(grant: &Value, packet: &Value) -> bool {
+    grant["recoveryId"] == packet["id"]
+        && grant["recoverySeq"] == packet["seq"]
+        && grant["epoch"] == packet["epoch"]
+        && grant["approver"] == packet["sender"]
+        && grant
+            .get("recoveryCommit")
+            .unwrap_or(&grant["signedTransition"]["commit"])
+            == &packet["ciphertext"]
+}
+
+// Only the ordered ingest transaction may supersede a local reservation.
+// The caller still verifies the actual MLS membership change before commit.
+pub(super) fn release_reservation_for_recovery(
+    db: &Connection,
+    p: &Provider,
+    group: &mut MlsGroup,
+    packet: &Value,
+    journal: bool,
+) -> Result<()> {
+    let gid = s(packet, "group")?;
+    if !reserved(db, gid)? {
+        return Ok(());
+    }
+    let id = s(packet, "id")?;
+    ensure!(
+        journal
+            && recovery_grant(db, gid, id)?
+                .is_some_and(|grant| matches_recovery_envelope(&grant, packet))
+            && group.is_active(),
+        "resolve outstanding roster transition"
+    );
+    group.clear_pending_commit(p.storage())?;
+    ensure!(
+        db.execute(
+            "UPDATE roster_transitions SET status='rejected'
+             WHERE group_id=? AND id<>? AND status='pending'",
+            params![gid, id],
+        )? == 1,
+        "conflicting roster reservation changed"
+    );
+    Ok(())
+}
+
 // The local removal picker and durable ACK reconciliation consume existing state.
 // Neither path signs a transition or authorizes transmission.
 pub(super) fn check_recorded_members(db: &Connection, group: &MlsGroup) -> Result<()> {
@@ -49,6 +132,7 @@ pub(super) fn check_change_members(
     group: &MlsGroup,
     removed: Option<&str>,
 ) -> Result<()> {
+    let gid = std::str::from_utf8(group.group_id().as_slice())?;
     for (device, key) in members(group)? {
         if removed == Some(device.as_str()) {
             // The removed leaf receives no Welcome. Verify its stored device/key pair.
@@ -62,7 +146,7 @@ pub(super) fn check_change_members(
             );
         } else {
             ensure!(
-                pin_status(db, &device, &key)? == "matches",
+                pin_status(db, &device, &key)? == "matches" && !quarantined(db, gid, &device)?,
                 "KEY_CHANGED_REJECTED"
             );
         }
@@ -79,7 +163,9 @@ fn check_retry_members(db: &Connection, group: &MlsGroup, transition: &Value) ->
     let target = s(transition, "device")?;
     let removing = s(transition, "action")? == "remove";
     ensure!(
-        group.is_active() && target != s(transition, "committer")?,
+        group.is_active()
+            && target != s(transition, "committer")?
+            && !quarantined(db, s(transition, "group")?, s(transition, "committer")?)?,
         "invalid transition"
     );
     check_change_members(db, group, removing.then_some(target))?;
@@ -88,7 +174,8 @@ fn check_retry_members(db: &Connection, group: &MlsGroup, transition: &Value) ->
     } else {
         let key = recorded_key(db, target)?;
         ensure!(
-            pin_status(db, target, &key)? == "matches",
+            pin_status(db, target, &key)? == "matches"
+                && !quarantined(db, s(transition, "group")?, target)?,
             "candidate unavailable"
         );
         key
@@ -186,13 +273,16 @@ pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
         .context("approver is not a group member")?;
     ensure!(target != approver, "self change");
     ensure!(
-        pin_status(db, approver, approver_key)? == "matches",
+        pin_status(db, approver, approver_key)? == "matches" && !quarantined(db, gid, approver)?,
         "approver unavailable"
     );
     check_change_members(db, &g, (action == "remove").then_some(target))?;
     let (key, expires) = match action {
         "add" => {
-            ensure!(!current.contains_key(target), "device already in group");
+            ensure!(
+                !current.contains_key(target) && !quarantined(db, gid, target)?,
+                "candidate unavailable"
+            );
             let (key, expires) = enrollment::verify_roster_certificate(p, req, approver_key)?;
             enrollment::execute_pin(db, target, &key)?;
             (key, expires)
@@ -234,15 +324,25 @@ pub(super) fn validate_change(
     let committer = s(packet, "sender")?;
     let transition = &packet["rosterTransition"];
     let restricted_add = journal && revoked_add(db, transition)?;
+    let recovery = if journal {
+        recovery_grant(db, gid, s(packet, "id")?)?
+    } else {
+        None
+    };
     if before == after {
-        ensure!(!restricted_add, "expected restricted Add membership change");
+        ensure!(
+            !restricted_add && recovery.is_none(),
+            "expected authorized membership change"
+        );
         return Ok(None);
     }
     let slot = format!("roster-approval:{gid}");
-    let serialized = meta(db, &slot).context("group roster approval required")?;
-    let grant: Value = serde_json::from_str(&serialized)?;
+    let grant: Value = match &recovery {
+        Some(grant) => grant.clone(),
+        None => serde_json::from_str(&meta(db, &slot).context("group roster approval required")?)?,
+    };
     ensure!(
-        grant["expires"].as_u64().unwrap_or(0) > now()?
+        (recovery.is_some() || grant["expires"].as_u64().unwrap_or(0) > now()?)
             && grant["epoch"].as_u64() == Some(epoch)
             && s(&grant, "approver")? == committer,
         "wrong roster approval epoch or committer"
@@ -252,11 +352,9 @@ pub(super) fn validate_change(
         pin_status(db, committer, committer_key)? == "matches",
         "committer unavailable"
     );
-    if let Some(id) = grant.get("recoveryId") {
+    if grant.get("recoveryId").is_some() {
         ensure!(
-            id == &packet["id"]
-                && grant["recoverySeq"] == packet["seq"]
-                && grant["recoveryCommit"] == packet["ciphertext"],
+            journal && matches_recovery_envelope(&grant, packet),
             "recovery envelope mismatch"
         );
     }
@@ -269,6 +367,7 @@ pub(super) fn validate_change(
     let mut expected = before.clone();
     match s(&grant, "action")? {
         "add" => {
+            ensure!(!quarantined(db, gid, target)?, "candidate quarantined");
             if restricted_add {
                 ensure!(
                     pinned_key(db, target)?.as_deref() == Some(key.as_slice()),
@@ -326,7 +425,9 @@ pub(super) fn validate_change(
             ON CONFLICT(group_id) DO UPDATE SET source_epoch=excluded.source_epoch,removals=removals+1
             WHERE excluded.source_epoch>source_epoch",params![gid,i64::try_from(epoch)?])?;
     }
-    db.execute("DELETE FROM app_meta WHERE key=?", [slot])?;
+    if recovery.is_none() {
+        db.execute("DELETE FROM app_meta WHERE key=?", [slot])?;
+    }
     Ok((grant["action"] == "add").then(|| target.to_owned()))
 }
 
@@ -585,6 +686,32 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     let gid = s(t, "group")?;
     let approver = s(t, "committer")?;
     let target = s(t, "device")?;
+    let id = s(t, "id")?;
+    let signed: Value = [
+        "group",
+        "id",
+        "committer",
+        "device",
+        "action",
+        "epoch",
+        "seq",
+        "commit",
+        "welcome",
+        "recovery",
+        "digest",
+        "signature",
+    ]
+    .into_iter()
+    .map(|field| (field.to_owned(), t[field].clone()))
+    .collect::<serde_json::Map<_, _>>()
+    .into();
+    if let Some(prior) = recovery_grant(db, gid, id)? {
+        ensure!(
+            prior["signedTransition"] == signed,
+            "recovery transition changed"
+        );
+        return Ok(json!({"approved":true}));
+    }
     let group = load_group(p, gid)?;
     let epoch = group.epoch().as_u64();
     let own = meta(db, "identity")?;
@@ -592,6 +719,7 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         t["recovery"] == true
             && t["action"] == "remove"
             && own != target
+            && target != approver
             && group.is_active()
             && t["epoch"].as_u64() == Some(epoch),
         "invalid recovery scope"
@@ -606,6 +734,10 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
     )?;
     ensure!(known, "recovery requires a previously approved linked leaf");
     check_change_members(db, &group, Some(target))?;
+    ensure!(
+        pin_status(db, approver, signer_key)? == "matches" && !quarantined(db, gid, approver)?,
+        "recovery approver unavailable"
+    );
     let payload = transcript(t, key)?;
     ensure!(
         s(t, "digest")? == digest(payload.as_bytes()),
@@ -618,9 +750,12 @@ pub(super) fn authorize_recovery(db: &Connection, p: &Provider, req: &Value) -> 
         &bytes(t, "signature")?,
     )?;
     let grant = json!({"epoch":epoch,"approver":approver,"device":target,"key":B64.encode(key),
-        "action":"remove","expires":now()? + 300,"recoveryId":t["id"],"recoverySeq":t["seq"],
-        "recoveryCommit":t["commit"]});
-    set_meta(db, &format!("roster-approval:{gid}"), &grant.to_string())?;
+        "action":"remove","recoveryId":t["id"],"recoverySeq":t["seq"],"signedTransition":signed});
+    set_meta(db, &recovery_slot(gid, id), &grant.to_string())?;
+    db.execute(
+        "INSERT INTO app_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING",
+        params![quarantine_slot(gid, target), B64.encode(key)],
+    )?;
     Ok(json!({"approved":true}))
 }
 
@@ -715,10 +850,11 @@ fn stage_inner(
         "current explicit approval required"
     );
     check_change_members(db, &group, (action == "remove").then_some(target))?;
+    ensure!(!quarantined(db, gid, identity)?, "committer quarantined");
     let key = bytes(&grant, "key")?;
     let (commit, welcome) = if action == "add" {
         ensure!(
-            pin_status(db, target, &key)? == "matches",
+            pin_status(db, target, &key)? == "matches" && !quarantined(db, gid, target)?,
             "KEY_CHANGED_REJECTED"
         );
         let package = suite_policy::keypackage(&kp, p.crypto())?;
@@ -983,6 +1119,7 @@ pub(super) fn join(
     ensure!(
         s(transition, "action")? == "add"
             && s(transition, "device")? == identity
+            && !quarantined(db, gid, identity)?
             && req["confirmed"].as_bool() == Some(true),
         "expected confirmed enrollment"
     );
@@ -1028,7 +1165,7 @@ pub(super) fn join(
             group.is_active() && meta(db, &marker)? == hash,
             "group already exists"
         );
-        check_group(db, &group)?;
+        check_change_members(db, &group, None)?;
         return Ok(json!({"already_joined":true}));
     }
     let result = execute(

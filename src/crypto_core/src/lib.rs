@@ -694,6 +694,10 @@ fn execute_with_journal(
             let gid = s(req, "group")?;
             roster::require_journal_removal(db, gid)?;
             let mut g = load_group(p, gid)?;
+            ensure!(
+                !roster::group_quarantined(db, &g)?,
+                "journal Remove required"
+            );
             let target = s(req, "identity")?.as_bytes();
             let member = g
                 .members()
@@ -714,6 +718,11 @@ fn execute_with_journal(
             let gid = s(req, "group")?;
             let id = s(req, "id")?;
             uuid::Uuid::parse_str(id)?;
+            let mut group = load_group(p, gid)?;
+            ensure!(
+                !roster::group_quarantined(db, &group)?,
+                "group member quarantined"
+            );
             ensure!(
                 !roster::has_id(db, gid, id)?,
                 "id reserved for a roster change"
@@ -728,7 +737,6 @@ fn execute_with_journal(
             if let Some(old) = old {
                 return Ok(serde_json::from_str(&old)?);
             }
-            let mut group = load_group(p, gid)?;
             check_group(db, &group)?;
             let epoch = group.epoch().as_u64();
             let update = group.self_update(p, &signer, LeafNodeParameters::default())?;
@@ -842,6 +850,10 @@ fn execute_with_journal(
             }
             ensure!(!roster::reserved(db, gid)?, "roster transition pending");
             let mut g = load_group(p, gid)?;
+            ensure!(
+                !roster::group_quarantined(db, &g)?,
+                "group member quarantined"
+            );
             check_group(db, &g)?;
             let text = match &attachment {
                 Some(info) => match info["caption"].as_str() {
@@ -926,10 +938,7 @@ fn execute_with_journal(
                         req["kind"].is_null() || req["kind"].as_i64() == Some(3),
                         "wrong envelope kind"
                     );
-                    ensure!(
-                        !roster::reserved(db, gid)?,
-                        "resolve outstanding roster transition"
-                    );
+                    roster::release_reservation_for_recovery(db, p, &mut g, req, journal)?;
                     let authenticated_delivery = req["sender"].is_string();
                     let before = authenticated_delivery
                         .then(|| roster::members(&g))

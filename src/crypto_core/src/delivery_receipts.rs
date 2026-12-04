@@ -213,7 +213,7 @@ pub(super) fn issue(
         return Ok(Value::Null);
     };
     let group = load_group(p, gid)?;
-    if !group.is_active() {
+    if !group.is_active() || roster::group_quarantined(db, &group)? {
         return Ok(Value::Null);
     }
     check_group(db, &group)?;
