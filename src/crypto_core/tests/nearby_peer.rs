@@ -157,6 +157,13 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     rejected(&alice, &prepare("absent"));
     let exchange = |id: &str| {
         let challenge = cmd(&alice, prepare(id));
+        assert_eq!(
+            STANDARD
+                .decode(challenge["request"].as_str().unwrap())
+                .unwrap()
+                .len(),
+            96
+        );
         rejected(&bob, &respond(&challenge));
         let answer = cmd(
             &bob,
@@ -192,6 +199,10 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     rejected(&alice, &prepare(&id)); // Peer still pauses this chat.
     observe(&alice, "observe", false);
     rejected(&alice, &interrupted);
+    let receive = |handoff: &Value| {
+        json!({"op":"nearby_receive_text","group":"first",
+            "envelope":handoff["envelope"],"proof":handoff["proof"]})
+    };
     let ordinary = request("first", &cmd(&bob, hello_cmd.clone()));
     let answer = cmd(&bob, respond(&ordinary));
     rejected(
@@ -199,19 +210,35 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         &json!({"op":"nearby_verify_text","group":"first","response":answer["response"]}),
     );
     let finish = exchange(&id);
-    assert_eq!(cmd(&alice, finish.clone()), json!({"envelope":queued}));
+    let handoff = cmd(&alice, finish.clone());
+    assert_eq!(handoff["envelope"], queued);
     rejected(&alice, &finish);
-    let receive = json!({"op":"nearby_receive_text","group":"first","envelope":queued});
-    let mut mismatch = receive.clone();
+    let second_id = Uuid::new_v4().to_string();
+    let second = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":second_id,"text":"second"}),
+    );
+    let mut mismatch = receive(&handoff);
     mismatch["envelope"]["id"] = json!(Uuid::new_v4().to_string());
     rejected(&bob, &mismatch);
-    assert_eq!(cmd(&bob, receive.clone()), json!({"received":true}));
-    rejected(&bob, &receive);
+    mismatch["envelope"] = second.clone();
+    // Both envelopes are valid MLS text from Alice in this epoch. Only the
+    // selected one carries her signature for Bob's current challenge.
+    rejected(&bob, &mismatch);
+    let mut unsigned = receive(&handoff);
+    unsigned.as_object_mut().unwrap().remove("proof");
+    rejected(&bob, &unsigned);
+    assert_eq!(cmd(&bob, receive(&handoff)), json!({"received":true}));
+    rejected(&bob, &receive(&handoff));
     let cursor = json!({"op":"cursor","group":"first"});
     assert_eq!(cmd(&bob, cursor.clone())["seq"], 0);
     let replay = exchange(&id);
-    cmd(&alice, replay);
-    assert_eq!(cmd(&bob, receive.clone()), json!({"duplicate":true}));
+    let fresh_handoff = cmd(&alice, replay);
+    rejected(&bob, &receive(&handoff));
+    assert_eq!(
+        cmd(&bob, receive(&fresh_handoff)),
+        json!({"duplicate":true})
+    );
     let mut journal = queued.clone();
     journal["op"] = json!("ingest");
     journal["sender"] = json!("alice");
@@ -227,8 +254,10 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     assert_eq!(cmd(&bob, journal)["duplicate"], true);
     assert_eq!(cmd(&bob, cursor)["seq"], 1);
     let replay = exchange(&id);
-    cmd(&alice, replay);
-    assert_eq!(cmd(&bob, receive), json!({"duplicate":true}));
+    assert_eq!(
+        cmd(&bob, receive(&cmd(&alice, replay))),
+        json!({"duplicate":true})
+    );
     assert_eq!(
         cmd(&bob, json!({"op":"history","group":"first"}))["events"]
             .as_array()
@@ -245,26 +274,16 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     rejected(&alice, &prepare(&id));
 
     // The opposite arrival order also consumes MLS only once.
-    let second_id = Uuid::new_v4().to_string();
-    let second = cmd(
-        &alice,
-        json!({"op":"queue","group":"first","id":second_id,"text":"second"}),
-    );
     let proof = exchange(&second_id);
-    let envelope = cmd(&alice, proof)["envelope"].clone();
+    let handoff = cmd(&alice, proof);
+    let envelope = handoff["envelope"].clone();
     assert_eq!(envelope, second);
     let mut server_first = second;
     server_first["op"] = json!("ingest");
     server_first["sender"] = json!("alice");
     server_first["seq"] = json!(2);
     assert_eq!(cmd(&bob, server_first)["event"]["text"], "second");
-    assert_eq!(
-        cmd(
-            &bob,
-            json!({"op":"nearby_receive_text","group":"first","envelope":envelope})
-        ),
-        json!({"duplicate":true})
-    );
+    assert_eq!(cmd(&bob, receive(&handoff)), json!({"duplicate":true}));
     cmd(
         &alice,
         json!({"op":"saved","group":"first","id":second_id,"seq":2}),
@@ -285,22 +304,16 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         json!({"op":"queue","group":"first","id":id,"text":"before key update"}),
     );
     let proof = exchange(&id);
-    cmd(&alice, proof);
-    cmd(
-        &bob,
-        json!({"op":"nearby_receive_text","group":"first","envelope":original}),
-    );
+    let handoff = cmd(&alice, proof);
+    assert_eq!(handoff["envelope"], original);
+    cmd(&bob, receive(&handoff));
     let other_id = Uuid::new_v4().to_string();
-    let other = cmd(
+    cmd(
         &alice,
         json!({"op":"queue","group":"first","id":other_id,"text":"also offline"}),
     );
     let proof = exchange(&other_id);
-    cmd(&alice, proof);
-    cmd(
-        &bob,
-        json!({"op":"nearby_receive_text","group":"first","envelope":other}),
-    );
+    cmd(&bob, receive(&cmd(&alice, proof)));
     let update_id = Uuid::new_v4().to_string();
     let update = cmd(
         &alice,
@@ -327,14 +340,9 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     rejected(&bob, &conflict);
     assert_eq!(cmd(&bob, json!({"op":"cursor","group":"first"}))["seq"], 3);
     let proof = exchange(&other_id);
-    cmd(&alice, proof);
-    assert_eq!(
-        cmd(
-            &bob,
-            json!({"op":"nearby_receive_text","group":"first","envelope":other})
-        ),
-        json!({"duplicate":true})
-    );
+    let handoff = cmd(&alice, proof);
+    assert_eq!(&handoff["envelope"], other);
+    assert_eq!(cmd(&bob, receive(&handoff)), json!({"duplicate":true}));
     assert_eq!(ingest(&bob, &refreshed, 4)["event"]["duplicate"], true);
     assert_eq!(
         cmd(&bob, json!({"op":"history","group":"first"}))["events"]

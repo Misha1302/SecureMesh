@@ -11,7 +11,10 @@ type Nonce = [u8; 32];
 
 enum Pending {
     Listening(Nonce),
-    Receiving,
+    Receiving {
+        hello: Nonce,
+        nonce: Nonce,
+    },
     Waiting {
         hello: Nonce,
         nonce: Nonce,
@@ -45,6 +48,17 @@ struct Binding<'a, 'b> {
 }
 
 impl Binding<'_, '_> {
+    fn peer_context(&self, initiator: bool, hello: &Nonce, nonce: &Nonce) -> Vec<u8> {
+        let local = self.local.public();
+        let peer = self.peer.as_slice();
+        let (first, second) = if initiator {
+            (local, peer)
+        } else {
+            (peer, local)
+        };
+        [first, second, hello, nonce].concat()
+    }
+
     fn transcript(
         &self,
         initiator: bool,
@@ -53,14 +67,8 @@ impl Binding<'_, '_> {
         hello: &Nonce,
         nonce: &Nonce,
     ) -> Result<Vec<u8>> {
-        let local = self.local.public();
-        let peer = self.peer.as_slice();
-        let (first, second) = if initiator {
-            (local, peer)
-        } else {
-            (peer, local)
-        };
-        let context = [&[u8::from(response)][..], first, second, hello, nonce].concat();
+        let mut context = vec![u8::from(response)];
+        context.extend(self.peer_context(initiator, hello, nonce));
         // OpenMLS scopes exported secrets to the group and current epoch.
         let secret = self.group.export_secret(
             self.provider.crypto(),
@@ -69,6 +77,30 @@ impl Binding<'_, '_> {
             } else {
                 "SecureMesh nearby peer v1"
             },
+            &context,
+            32,
+        )?;
+        Ok([DOMAIN, secret.as_slice()].concat())
+    }
+
+    fn text_transcript(
+        &self,
+        initiator: bool,
+        hello: &Nonce,
+        nonce: &Nonce,
+        envelope: &Value,
+    ) -> Result<Vec<u8>> {
+        let id = s(envelope, "id")?;
+        uuid::Uuid::parse_str(id)?;
+        let ciphertext = suite_policy::CIPHERTEXT.decode(envelope)?;
+        let mut context = self.peer_context(initiator, hello, nonce);
+        context.extend(id.as_bytes());
+        context.extend(Sha256::digest(&ciphertext));
+        // The exporter binds the group and current epoch. The only permitted
+        // envelope kind on this path is an application text message.
+        let secret = self.group.export_secret(
+            self.provider.crypto(),
+            "SecureMesh nearby text envelope v1",
             &context,
             32,
         )?;
@@ -325,19 +357,26 @@ impl Session {
                     &nonce,
                 )?)?;
                 if text_transfer {
-                    self.0 = attempt(Pending::Receiving);
+                    self.0 = attempt(Pending::Receiving {
+                        hello: *hello,
+                        nonce,
+                    });
                 } else {
                     self.cancel();
                 }
                 Ok(json!({"response":B64.encode(signature)}))
             }
             "nearby_receive_text" => {
-                ensure!(
-                    matches!(self.pending(gid, epoch)?, Pending::Receiving),
-                    "unexpected role"
-                );
+                let Pending::Receiving { hello, nonce } = self.pending(gid, epoch)? else {
+                    bail!("unexpected role");
+                };
+                let envelope = &req["envelope"];
+                binding.verify(
+                    &binding.text_transcript(false, hello, nonce, envelope)?,
+                    &frame::<64>(req, "proof")?,
+                )?;
                 let result =
-                    direct_ingress::receive(db, &provider, gid, &peer_id, epoch, &req["envelope"])?;
+                    direct_ingress::receive(db, &provider, gid, &peer_id, epoch, envelope)?;
                 self.cancel();
                 Ok(result)
             }
@@ -359,7 +398,9 @@ impl Session {
                     ("nearby_verify_text", Some(selected)) => {
                         let current = queued_text(db, gid, s(selected, "id")?)?;
                         ensure!(&current == selected, "queued envelope changed");
-                        json!({"envelope":current})
+                        let proof = binding
+                            .sign(&binding.text_transcript(true, hello, nonce, &current)?)?;
+                        json!({"envelope":current,"proof":B64.encode(proof)})
                     }
                     _ => bail!("unexpected nearby operation"),
                 };
