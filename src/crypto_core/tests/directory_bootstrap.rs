@@ -482,6 +482,31 @@ fn durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart() {
     call(&fault, &echo);
     assert_eq!(call(&fault, &trust)["status"], "changed");
     drop(fault);
+    // A deferred constraint instead fails COMMIT itself. The same unlocked
+    // connection must release the transaction before processing the next command.
+    fs::copy(dir.join("template"), dir.join("deferred")).unwrap();
+    let control = rusqlite::Connection::open(dir.join("deferred")).unwrap();
+    control
+        .pragma_update(None, "key", "roster-event-order-fixture")
+        .unwrap();
+    control.execute_batch("CREATE TABLE fk_parent(id INTEGER PRIMARY KEY);
+        CREATE TABLE fk_child(id INTEGER REFERENCES fk_parent(id) DEFERRABLE INITIALLY DEFERRED);
+        CREATE TRIGGER fail_commit AFTER INSERT ON received BEGIN INSERT INTO fk_child VALUES(1); END;").unwrap();
+    let live = open("deferred");
+    call(&live, &revoke);
+    assert!(live.execute(echo.to_string()).is_err());
+    assert_eq!(call(&live, &cursor)["seq"], 0);
+    assert_eq!(
+        call(
+            &live,
+            &json!({"op":"roster_state","group":group,"forRemoval":true})
+        )["epoch"],
+        0
+    );
+    control.execute_batch("DROP TRIGGER fail_commit").unwrap();
+    call(&live, &echo);
+    assert_eq!(call(&live, &trust)["status"], "changed");
+    drop((live, control));
     #[derive(Copy, Clone)]
     enum Event {
         Ack,

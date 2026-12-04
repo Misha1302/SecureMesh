@@ -1476,7 +1476,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
 }
 
 pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
-    if matches!(
+    let behavior = if matches!(
         req["op"].as_str(),
         Some(
             "search_history"
@@ -1488,25 +1488,20 @@ pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
                 | "favorites_list"
         )
     ) {
-        db.execute_batch("BEGIN DEFERRED")?;
+        rusqlite::TransactionBehavior::Deferred
     } else {
-        db.execute_batch("BEGIN IMMEDIATE")?;
-    }
+        rusqlite::TransactionBehavior::Immediate
+    };
+    let tx = rusqlite::Transaction::new_unchecked(db, behavior)?;
     let p = Provider {
         crypto: RustCrypto::default(),
-        storage: SqliteStorageProvider::new(db),
+        storage: SqliteStorageProvider::new(&tx),
     };
-    let result = match execute(db, &p, req) {
-        Ok(value) => value,
-        Err(error) => {
-            db.execute_batch("ROLLBACK")?;
-            return Err(error);
-        }
-    };
+    let result = execute(&tx, &p, req)?;
     if req["crash_before_commit"].as_bool() == Some(true) {
         std::process::abort();
     }
-    db.execute_batch("COMMIT")?;
+    tx.commit()?;
     Ok(serde_json::to_string(&result)?)
 }
 
