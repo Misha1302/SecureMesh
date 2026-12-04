@@ -228,6 +228,78 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         json!({"op":"saved","group":"first","id":second_id,"seq":2}),
     );
 
+    let ingest = |client: &NativeClient, packet: &Value, seq| {
+        let mut frame = packet.clone();
+        frame["op"] = json!("ingest");
+        frame["sender"] = json!("alice");
+        frame["seq"] = json!(seq);
+        cmd(client, frame)
+    };
+    ingest(&alice, &queued, 1);
+    ingest(&alice, &envelope, 2);
+    let id = Uuid::new_v4().to_string();
+    let original = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":id,"text":"before key update"}),
+    );
+    let proof = exchange(&id);
+    cmd(&alice, proof);
+    cmd(
+        &bob,
+        json!({"op":"nearby_receive_text","group":"first","envelope":original}),
+    );
+    let other_id = Uuid::new_v4().to_string();
+    let other = cmd(
+        &alice,
+        json!({"op":"queue","group":"first","id":other_id,"text":"also offline"}),
+    );
+    let proof = exchange(&other_id);
+    cmd(&alice, proof);
+    cmd(
+        &bob,
+        json!({"op":"nearby_receive_text","group":"first","envelope":other}),
+    );
+    let update_id = Uuid::new_v4().to_string();
+    let update = cmd(
+        &alice,
+        json!({"op":"stage_rekey","group":"first","id":update_id}),
+    );
+    ingest(&alice, &update, 3);
+    ingest(&bob, &update, 3);
+    let batch = cmd(&alice, json!({"op":"outbox","dispatch":true}));
+    let refreshed = batch["messages"][0].clone();
+    let other = &batch["messages"][1];
+    assert_eq!(other["id"], other_id);
+    assert_eq!(refreshed["id"], id);
+    assert_ne!(refreshed["ciphertext"], original["ciphertext"]);
+    let mut conflict = other.clone();
+    conflict["id"] = json!(id);
+    conflict["op"] = json!("ingest");
+    conflict["sender"] = json!("alice");
+    conflict["seq"] = json!(4);
+    rejected(&bob, &conflict);
+    assert_eq!(cmd(&bob, json!({"op":"cursor","group":"first"}))["seq"], 3);
+    let proof = exchange(&other_id);
+    cmd(&alice, proof);
+    assert_eq!(
+        cmd(
+            &bob,
+            json!({"op":"nearby_receive_text","group":"first","envelope":other})
+        ),
+        json!({"duplicate":true})
+    );
+    assert_eq!(ingest(&bob, &refreshed, 4)["event"]["duplicate"], true);
+    assert_eq!(
+        cmd(&bob, json!({"op":"history","group":"first"}))["events"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    ingest(&alice, &refreshed, 4);
+    assert_eq!(ingest(&bob, other, 5)["event"]["duplicate"], true);
+    ingest(&alice, other, 5);
+
     let pending = request("first", &cmd(&bob, hello_cmd.clone()));
     cmd(&bob, json!({"op":"lock"}));
     rejected(&bob, &respond(&pending));

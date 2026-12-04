@@ -3,7 +3,7 @@
 use super::*;
 use std::collections::HashMap;
 
-fn span(db: &Connection, gid: &str) -> Result<Option<(u64, u64)>> {
+pub(super) fn span(db: &Connection, gid: &str) -> Result<Option<(u64, u64)>> {
     let raw: Option<String> = db
         .query_row(
             "SELECT value FROM app_meta WHERE key=?",

@@ -318,6 +318,26 @@ fn save_delivery_cursor(db: &Connection, group: &str, seq: i64, cursor: &str) ->
     Ok(())
 }
 
+fn open_mls_message(
+    p: &Provider,
+    g: &mut MlsGroup,
+    req: &Value,
+) -> Result<(ProcessedMessage, String)> {
+    let raw = suite_policy::CIPHERTEXT.decode(req)?;
+    let msg = MlsMessageIn::tls_deserialize_exact(&raw)?.try_into_protocol_message()?;
+    if let Some(epoch) = req["epoch"].as_u64() {
+        ensure!(msg.epoch().as_u64() == epoch, "MLS envelope epoch mismatch");
+    }
+    let processed = g.process_message(p, msg)?;
+    let sender = BasicCredential::try_from(processed.credential().clone())?;
+    let sender_id = std::str::from_utf8(sender.identity())?.to_string();
+    // The native delivery path supplies both sender and kind from the envelope.
+    if let Some(expected) = req["sender"].as_str() {
+        ensure!(expected == sender_id, "sender mismatch");
+    }
+    Ok((processed, sender_id))
+}
+
 fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let op = s(req, "op")?;
     if op == "init" {
@@ -724,18 +744,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "process" => {
             let gid = s(req, "group")?;
             let mut g = load_group(p, gid)?;
-            let raw = suite_policy::CIPHERTEXT.decode(req)?;
-            let msg = MlsMessageIn::tls_deserialize_exact(&raw)?.try_into_protocol_message()?;
-            if let Some(epoch) = req["epoch"].as_u64() {
-                ensure!(msg.epoch().as_u64() == epoch, "MLS envelope epoch mismatch");
-            }
-            let processed = g.process_message(p, msg)?;
-            let sender = BasicCredential::try_from(processed.credential().clone())?;
-            let sender_id = std::str::from_utf8(sender.identity())?.to_string();
-            // The native delivery path supplies both sender and kind from the envelope.
-            if let Some(expected) = req["sender"].as_str() {
-                ensure!(expected == sender_id, "sender mismatch");
-            }
+            let (processed, sender_id) = open_mls_message(p, &mut g, req)?;
             let sender_leaf = processed.sender().clone();
             match processed.into_content() {
                 ProcessedMessageContent::ApplicationMessage(app) => {
@@ -888,7 +897,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 }
                 save_outgoing(db, p, gid, s(req, "id")?, seq, false)?;
                 json!({"own":true})
-            } else if direct_ingress::reconcile(db, gid, &envelope)? {
+            } else if direct_ingress::reconcile(db, p, req, &envelope)? {
                 // Already decrypted locally. Only the server path advances its cursor.
                 json!({"duplicate":true,"id":s(req,"id")?})
             } else {
