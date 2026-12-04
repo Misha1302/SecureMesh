@@ -38,6 +38,7 @@ check session-inactivity .local/venv/bin/python tests/integration/session_inacti
 check epochs .local/venv/bin/python tests/integration/epochs.py
 check device-enrollment .local/venv/bin/python tests/integration/enrollment.py
 check linked-device .local/venv/bin/python tests/integration/linked_device.py
+check roster-contention .local/venv/bin/python tests/integration/roster_contention.py
 check enrollment-quota .local/venv/bin/python tests/integration/enrollment_quota.py
 check migrations .local/venv/bin/python tests/integration/migrations.py
 check account-removal .local/venv/bin/python tests/integration/account_removal.py

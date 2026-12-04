@@ -46,7 +46,8 @@ def request(path,data=None,token=None,method=None,expected=200,max_bytes=None):
         with urllib.request.urlopen(req,context=TLS,timeout=10) as r:
             status=r.status; raw=r.read()
     except urllib.error.HTTPError as e: status=e.code; raw=e.read()
-    assert status==expected, f'{path}: expected {expected}, got {status}: {raw[:300]!r}'
+    allowed = expected if isinstance(expected, tuple) else (expected,)
+    assert status in allowed, f'{path}: expected {expected}, got {status}: {raw[:300]!r}'
     if max_bytes is not None:
         assert len(raw) <= max_bytes, f"{path}: {len(raw)} bytes exceeds {max_bytes}"
     return json.loads(raw) if raw else None
