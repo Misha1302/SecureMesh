@@ -24,7 +24,7 @@ On 4 December 2026 two separate Android 35 Google APIs x86_64 emulators ran the 
 
 ### Reproduction
 
-Use two disposable API 35 emulators on the same virtual Bluetooth simulator. Install the same debug app on both with Nearby devices permission still undecided. Unlock a separate test profile on each and choose English. Open Settings → Advanced → Nearby connections. Keep both apps in the foreground with “Start Bluetooth check” visible. Turn off Wi-Fi and mobile data on each guest, ensure mobile data is disabled in Settings and turn on Bluetooth. The script checks the OS network and Bluetooth state. Run the isolated trials one at a time so the other app remains silent. With `adb` on PATH, substitute the serials from `adb devices`.
+Use two disposable API 35 emulators on the same virtual Bluetooth simulator. Install the same debug app on both with Nearby devices permission still undecided. Unlock a separate test profile on each and choose English. Open Settings → Advanced → Nearby connections. Keep both apps in the foreground with “Start Bluetooth check” visible. Turn off Wi-Fi and mobile data on each guest, ensure mobile data is disabled in Settings and turn on Bluetooth. The script checks the OS network and Bluetooth state. Run the isolated trials one at a time so the other app remains silent. For this discovery-only build, use the test runner at `33b934a`. With `adb` on PATH, substitute the serials from `adb devices`.
 
 ```sh
 python3 tests/android/nearby_probe.py emulator-5580
@@ -34,3 +34,29 @@ python3 tests/android/nearby_probe.py emulator-5580 --background
 ```
 
 All four invocations completed successfully. The system screenshot of the protected app contained only the status and navigation bars. The UI assertions use the installed app’s Android accessibility tree. Physical radio range, identity verification, GATT data transfer, encrypted message delivery, recipient acknowledgements and scheduled background exchange remain open under NET-T01.
+
+## Foreground diagnostic GATT transfer
+
+On 4 December 2026 the same two independent API 35 Android guests ran the foreground probe from commit `80158af`. The updated x86_64 debug APK had SHA-256 `2d1c9616369ef707b320c719b4ed6f80077df155200fdbd6f23868ac50f718bf`. The test read the installed Flutter screen and the Android Bluetooth service on each emulator. Wi-Fi and mobile data were disabled and neither guest had an active default network. ADB remained available for observing and driving the UI.
+
+| Setup | Observed outcome |
+|---|---|
+| Updated client, second app idle | The updated client completed the check with “No compatible signal detected.” |
+| Updated client and previous advertisement-only APK (`bc6a947…60cee6`) probing together | Each client reported a compatible signal with an unverified sender. Neither reported a completed data exchange. Android recorded one new completed scan per client. |
+| Both clients updated, overlapping ten-second sessions | Both screens reported “Test data exchanged in both directions. The peer’s identity is unverified.” The test required a new completed Android scan per client. |
+| Stop the updated probe manually | The app reported “Check stopped.” Android recorded the matching scan stop and removed the app from the registered Bluetooth roles. |
+| Reverse the order of starting the updated clients | Both reported another successful exchange. The Android counters advanced on both guests, excluding a stale result from the prior run. |
+| Press HOME during an updated probe | The test observed an active scan and a registered GATT server before HOME. Android then removed the app’s Bluetooth registrations and recorded the scan stop before the eight-second test deadline, ahead of the ten-second session timeout. |
+| Reset Nearby permission on the second emulator and run its isolated trial | Android denial displayed the permission guidance. Grant on retry completed with no peer. A subsequent probe stopped on request. |
+
+To reproduce, use the app and emulator preparation above with Nearby permission granted on both guests. For the compatibility check keep the previous APK on the second guest. Upgrade that guest to the updated APK and return to the same settings screen before running the remaining commands.
+
+```sh
+python3 tests/android/nearby_probe.py emulator-5580 --advertise-only-peer emulator-5582
+# Upgrade the second guest and reopen Nearby connections here.
+python3 tests/android/nearby_probe.py emulator-5580 --peer emulator-5582
+python3 tests/android/nearby_probe.py emulator-5582 --peer emulator-5580
+python3 tests/android/nearby_probe.py emulator-5580 --background
+```
+
+The foreground protocol reads a fresh 16-byte challenge and writes back the first 16 bytes of its SHA-256 digest. These public diagnostic values carry no chat data. NET-T01 still requires authenticated encrypted message delivery between physical devices, receipt handling and radio performance evidence.

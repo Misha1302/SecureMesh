@@ -1,4 +1,4 @@
-"""Exercise foreground Bluetooth discovery in the installed app on disposable API 31+ emulators."""
+"""Exercise foreground Bluetooth discovery and diagnostic data exchange in the installed app on disposable API 31+ emulators."""
 import argparse
 import os
 import re
@@ -12,6 +12,7 @@ START = 'Start Bluetooth check'
 DENIED = 'Allow Nearby devices to run the check.'
 EMPTY = 'No compatible signal detected.'
 FOUND = 'Compatible Bluetooth signal detected. The sender is unverified.'
+EXCHANGED = 'Test data exchanged in both directions. The peer’s identity is unverified.'
 
 
 def select(serial):
@@ -75,14 +76,17 @@ def isolated(serial):
     print(f'{serial}: permission denial, grant, isolated timeout and manual stop passed.')
 
 
-def pair(first, second):
+def pair(first, second, *, advertise_only=False):
     if first == second:
         raise ValueError('Select two distinct emulators')
     starts = []
+    prior_scans = {}
     for serial in (first, second):
         select(serial)
         offline_bluetooth()
         assert granted(), 'Run the isolated trial on both emulators first'
+        if adb('shell', 'getprop', 'ro.build.version.sdk').strip() == '35':
+            prior_scans[serial] = scan_counts(adb('shell', 'dumpsys', 'bluetooth_manager'))
         x1, y1, x2, y2 = bounds(text_node(START))
         starts.append((serial, (x1 + x2) // 2, (y1 + y2) // 2))
     start = time.monotonic()
@@ -91,10 +95,21 @@ def pair(first, second):
     assert time.monotonic() - start < 5, 'The two 10-second sessions must overlap'
     for serial in (first, second):
         select(serial)
-        text_node(FOUND, timeout=40)
+        text_node(FOUND if advertise_only else EXCHANGED, timeout=40)
         text_node(START)
+        if serial in prior_scans:
+            expected = tuple(count + 1 for count in prior_scans[serial])
+            assert scan_counts(adb('shell', 'dumpsys', 'bluetooth_manager')) == expected, 'Expected one new completed scan'
         offline_bluetooth()
-    print('Both installed clients observed the compatible Bluetooth service during overlapping probes.')
+    if advertise_only:
+        print('Compatible advertisements detected on both clients without a reported data exchange.')
+    else:
+        print('Both installed clients confirmed bidirectional diagnostic data exchange over Bluetooth.')
+
+
+def scan_counts(dump):
+    counts = re.search(re.escape(PACKAGE) + r'(?: \(Registered\))?\s+LE scans \(started/stopped\)\s*:\s*(\d+) / (\d+)', dump)
+    return tuple(map(int, counts.groups())) if counts else (0, 0)
 
 
 def background(serial):
@@ -102,26 +117,27 @@ def background(serial):
     assert adb('shell', 'getprop', 'ro.build.version.sdk').strip() == '35', 'Battery accounting fixture uses API 35'
     offline_bluetooth()
 
-    def scan_counts():
+    def radio_state():
         dump = adb('shell', 'dumpsys', 'bluetooth_manager')
-        counts = re.search(re.escape(PACKAGE) + r'(?: \(Registered\))?\s+LE scans \(started/stopped\)\s*:\s*(\d+) / (\d+)', dump)
-        assert counts, 'Android did not record app scan accounting'
-        return tuple(map(int, counts.groups()))
+        registered = dump.split('Registered App\n', 1)[1].split('GATT Scanner Map', 1)[0]
+        servers = registered.split('Server:', 1)[1]
+        return scan_counts(dump), PACKAGE in servers, PACKAGE in registered
 
-    started, stopped = scan_counts()
+    (started, stopped), has_server, is_registered = radio_state()
+    assert not has_server and not is_registered
     assert started == stopped
     tap(text_node(START))
     deadline = time.monotonic() + 8
-    while scan_counts() != (started + 1, stopped):
+    while radio_state() != ((started + 1, stopped), True, True):
         assert time.monotonic() < deadline, 'Foreground scan was not observed'
         time.sleep(.15)
     adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
-    while scan_counts() != (started + 1, stopped + 1):
+    while radio_state() != ((started + 1, stopped + 1), False, False):
         assert time.monotonic() < deadline, 'Background scan did not stop before its 10-second expiration'
         time.sleep(.15)
     assert time.monotonic() < deadline
     offline_bluetooth()
-    print(f'{serial}: Android ended the foreground scan on HOME before its natural timeout.')
+    print(f'{serial}: Android stopped the scan and unregistered the app’s GATT server on HOME before timeout.')
 
 
 if __name__ == '__main__':
@@ -130,9 +146,12 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--background', action='store_true', help='Verify Android 35 scan cleanup on HOME after a normal trial')
     mode.add_argument('--peer', help='Second emulator prepared the same way, with the isolated trial completed on both')
+    mode.add_argument('--advertise-only-peer', help='Second emulator running the earlier discovery-only build')
     args = parser.parse_args()
     if args.background:
         background(args.serial)
+    elif args.advertise_only_peer:
+        pair(args.serial, args.advertise_only_peer, advertise_only=True)
     elif args.peer:
         pair(args.serial, args.peer)
     else:
