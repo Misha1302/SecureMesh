@@ -393,6 +393,20 @@ fn standard_dispatch_current(
 }
 
 pub(crate) fn check_standard_handoff(db: &Connection, attempt: &Value) -> Result<()> {
+    let identity = meta(db, "identity")?;
+    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+    let enrollment_current = match profile.get("requiresEnrollment") {
+        None | Some(Value::Bool(false)) => true,
+        Some(Value::Bool(true)) => profile["enrollmentVerified"] == true,
+        _ => false,
+    };
+    ensure!(
+        supports_local_profile(&profile)
+            && profile["deviceId"] == identity
+            && profile["trustState"] == "DEVICE_TRUSTED"
+            && enrollment_current,
+        "trusted Standard handoff owner required"
+    );
     let p = Provider {
         crypto: RustCrypto::default(),
         storage: SqliteStorageProvider::new(db),

@@ -1,10 +1,15 @@
 use openmls::prelude::SenderRatchetConfiguration;
-use securemesh_crypto::api::{with_standard_dispatch, NativeClient};
+use securemesh_crypto::api::{
+    securemesh_standard_handoff_v1, with_standard_dispatch, HandoffBuffer, NativeClient,
+};
 use serde_json::{json, Value};
 use std::{
     fs,
     path::PathBuf,
-    sync::{mpsc, Arc},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc,
+    },
     time::Duration,
 };
 use uuid::Uuid;
@@ -80,6 +85,75 @@ fn two_member_profile() -> (PathBuf, String, Arc<NativeClient>, NativeClient, St
         json!({"op":"join","group":group,"welcome":welcome["welcome"]}),
     );
     (dir, path.to_string_lossy().into_owned(), a, b, group)
+}
+
+#[test]
+fn standard_handoff_checks_current_owner_before_entering_ffi_callback() {
+    static ENQUEUES: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn enqueue() -> i32 {
+        ENQUEUES.fetch_add(1, Ordering::Relaxed);
+        1
+    }
+
+    fn buffer(value: &str) -> HandoffBuffer {
+        HandoffBuffer {
+            data: value.as_ptr(),
+            len: value.len(),
+        }
+    }
+
+    let (dir, path, sender, peer, group) = two_member_profile();
+    let owner = call(&sender, json!({"op":"identity"}))["identity"].clone();
+    let other = call(&peer, json!({"op":"identity"}))["identity"].clone();
+    let attempt = call(
+        &sender,
+        json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"local text"}),
+    );
+    let wire = attempt.to_string();
+    let write = |token: &Value| unsafe {
+        securemesh_standard_handoff_v1(
+            buffer(token["handle"].as_str().unwrap()),
+            buffer(&wire),
+            Some(enqueue),
+        )
+    };
+    let token = call(&sender, json!({"op":"dispatch_policy"}));
+    assert_eq!(write(&token), 0);
+
+    let legacy = json!({"deviceId":owner,"trustState":"DEVICE_TRUSTED"});
+    let mut enrolled = legacy.clone();
+    enrolled["securityProfile"] = json!("standard");
+    enrolled["requiresEnrollment"] = json!(true);
+    enrolled["enrollmentVerified"] = json!(true);
+    let writer =
+        NativeClient::open(path.clone(), "dispatch snapshot test passphrase".into()).unwrap();
+    for profile in [&legacy, &enrolled] {
+        call(&writer, json!({"op":"profile_put","profile":profile}));
+        assert_eq!(write(&token), 1);
+    }
+
+    for (field, value) in [
+        ("deviceId", other),
+        ("trustState", json!("DEVICE_PENDING_TRUST")),
+        ("securityProfile", json!("unknown")),
+        ("requiresEnrollment", Value::Null),
+        ("enrollmentVerified", json!(false)),
+    ] {
+        let mut blocked = enrolled.clone();
+        blocked[field] = value;
+        call(&writer, json!({"op":"profile_put","profile":blocked}));
+        assert_eq!(write(&token), 0, "unauthorized owner field {field}");
+    }
+    assert_eq!(ENQUEUES.load(Ordering::Relaxed), 2);
+
+    drop((writer, sender));
+    let reopened = NativeClient::open(path, "dispatch snapshot test passphrase".into()).unwrap();
+    assert_eq!(write(&call(&reopened, json!({"op":"dispatch_policy"}))), 0);
+    assert_eq!(ENQUEUES.load(Ordering::Relaxed), 2);
+    let outbox = call(&reopened, json!({"op":"outbox"}));
+    assert_eq!(outbox["messages"], json!([attempt]));
+    drop((reopened, peer));
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
