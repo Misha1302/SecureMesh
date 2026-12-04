@@ -7,7 +7,7 @@
 | ID | Приоритет | Следующее инженерное действие | Статус |
 |---|---|---|---|
 | NET-01 | P0 | Общий transport-neutral ingress/outbox, один ciphertext/ID, MLS epochs/trust, дедупликация и сверка server cursor. | NOT_RUN |
-| NET-02 | P0 | BLE PoC и штатный автоматический обмен между доверенными Android/iOS без IP; кроссплатформенные физические тесты. | NOT_RUN |
+| NET-02 | P0 | Связать проверку ключа собеседника в Rust с BLE на Android, передавать кадры при минимальном ATT MTU, затем подключить зашифрованную очередь и подписанное подтверждение получателя. Проверить автоматический обмен на Android/iOS в физических испытаниях. | NOT_RUN |
 | NET-03 | P0 | Wi-Fi Direct на Android, Apple P2P Wi-Fi/Wi-Fi Aware при поддержке, BLE fallback; автоматическое использование повторных встреч. | NOT_RUN |
 | NET-04 | P0 | Транзитивная DTN A⇝B через 0, 1, 2 или больше согласившихся relay; автоматический store–carry–forward одного MLS ciphertext/ID без ключей у посредников, bounded routing, TTL/epoch policy, ACK по независимому маршруту; NET-T03/NET-T07 на нескольких независимых устройствах. | NOT_RUN |
 | NET-05 | P0 | Фоновое обнаружение, передача и приём без действий пользователя после первоначальных разрешений; screen-lock, OS lifecycle, key-store-safe spool. | NOT_RUN |
