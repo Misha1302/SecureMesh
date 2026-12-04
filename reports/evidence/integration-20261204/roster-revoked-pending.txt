@@ -37,3 +37,35 @@ account and the revoked session, immutable retries and a usable outbox.
 This is scoped to the current native linked-device flow. Durable server
 status uses the authenticated API storage contract. Independent proof of
 current account trust against a dishonest service remains a separate gate.
+
+4 December, follow-up on Linux, Rust/OpenMLS and separate SQLCipher stores.
+991412e reconciles the owner's contiguous authenticated journal echo with its
+saved reservation using group, ID, signed sequence, epoch, sender and SHA-256
+of the exact commit. The resulting epoch and journal cursor commit together.
+All 24 permutations of ACK, echo, observed revocation and database reopen
+converged. A conflicting echo was rejected, including after an earlier valid
+one. An injected journal INSERT failure after MLS merge preserved the old
+epoch, cursor and pending reservation across reopen. Retrying advanced once.
+The test failed before the echo change. These event schedules exercise core
+journal operations; they do not simulate independent radio authorization.
+
+1a7f1f2 tested two revoked leaves in a four-leaf group. Removing the first
+left dispatch blocked. After the second Remove, new text could dispatch
+in epoch five. Every Remove had an empty Welcome. Both remaining identities
+were still required to have unique recorded key bindings.
+
+10e3a9b released simultaneous TLS Add requests from two original account
+devices after separate enrollment of each candidate. PostgreSQL durably
+accepted one and reported a position conflict for the other. The owner
+recovered from its journal without its ACK. The losing device consumed the
+winning commit after its local approval. Both independently verified the same
+roster and epoch, ignored replays and exchanged a new MLS text. Each device
+read its own authenticated sync feed. Command:
+  .local/venv/bin/python -u tests/integration/roster_contention.py  [exit 0]
+
+eba00d8 denied a cached call invitation after a second handle persisted the
+recipient's revocation. The next local session read ended the native signaling
+session and discarded old descriptions. A delayed control did not stall the
+inbox cursor. No active media hardware was involved. Commands:
+  cargo test --manifest-path src/crypto_core/Cargo.toml --offline --locked --test directory_bootstrap --test dispatch_snapshot --test nearby_peer -j1  [6+8+1 passed]
+  cargo test --manifest-path src/crypto_core/Cargo.toml --offline --locked --test call_signals --test directory_bootstrap -j1  [4+6 passed]
