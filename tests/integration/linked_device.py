@@ -525,6 +525,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 
 if __name__=='__main__':
     import delivery as d
+    from process_spike import NATIVE_DIR
     modes = ('committed','unsaved','automatic','contention','controls-accepted','controls-absent','approved-delayed')
     revoked_mode=next((mode for mode in modes if f'--reconcile-{mode}' in sys.argv),None)
     recovery_port=int(os.environ.get('SECUREMESH_TEST_ROSTER_PORT', '35219'))
@@ -544,7 +545,7 @@ if __name__=='__main__':
             subprocess.run([os.environ.get('SECUREMESH_TEST_FLUTTER','flutter'),'test','--no-pub',
                             'integration/linked_roster_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',
                            env={**os.environ,'SECUREMESH_ROSTER_FIXTURE':json.dumps(fixture),
-                                'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so')},check=True)
+                                'SECUREMESH_CRYPTO_LIB':str(NATIVE_DIR/'libsecuremesh_crypto.so')},check=True)
         def change_in_ui(group, adding, token):
             if adding:
                 d.request('/v1/devices/me/name',{'name':'Fixture phone'},method='PUT',token=ct,expected=204)
@@ -561,7 +562,7 @@ if __name__=='__main__':
                             'integration/peer_revocation_notice_hosted_test.dart'],cwd=d.ROOT/'apps/client_flutter',
                            env={**os.environ,'SECUREMESH_PROFILE':str(device.path),'SECUREMESH_NOTICE_PASSWORD':device.password,
                                 'SECUREMESH_CERT_FILE':str(d.ROOT/'.local/tls.pem'),
-                                'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),
+                                'SECUREMESH_CRYPTO_LIB':str(NATIVE_DIR/'libsecuremesh_crypto.so'),
                                 'DBUS_SESSION_BUS_ADDRESS':'unix:path='+str(Path(tmp)/'no-session-bus')},check=True)
         def renew_sessions():
             return [d.login(owner['username'],owner['password'],device)['accessToken']
@@ -569,4 +570,4 @@ if __name__=='__main__':
         run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
             renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None,
             show_peer_notice=show_peer_notice if '--flutter-notice' in sys.argv else None,
-            revoke_pending=revoked_mode,guard_staged=guard_staged)
+            revoke_pending=revoked_mode,guard_staged=guard_staged if '--flutter-guard' in sys.argv else None)
