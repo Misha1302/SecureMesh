@@ -51,7 +51,7 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
         let hello = json!({"op":"nearby_hello","group":"first"});
         rejected(client, &hello);
         let contact = json!({"device":remote["identity"],"key":remote["public_key"]});
-        let mut profile = json!({"deviceId":local["identity"],"verifiedChats":{"first":contact,"second":contact}});
+        let mut profile = json!({"deviceId":local["identity"],"trustState":"DEVICE_TRUSTED","verifiedChats":{"first":contact,"second":contact}});
         profile["verifiedChats"]["first"]["key"] = local["public_key"].clone();
         cmd(client, json!({"op":"profile_put","profile":profile}));
         rejected(client, &hello);
@@ -98,6 +98,33 @@ fn live_peer_signs_only_current_one_time_challenge_in_selected_group() {
     );
     assert_eq!(cmd(&alice, verify(&response)), json!({"verified":true}));
     rejected(&alice, &verify(&response));
+
+    for (client, field, value, responder) in [
+        (&bob, "trustState", json!("DEVICE_PENDING_TRUST"), true),
+        (&alice, "trustState", json!("DEVICE_REVOKED"), false),
+        (&bob, "requiresEnrollment", json!(true), true),
+        (&alice, "requiresEnrollment", json!(true), false),
+    ] {
+        let hello = cmd(&bob, hello_cmd.clone());
+        let next = respond(&request("first", &hello));
+        let finish = if responder {
+            next
+        } else {
+            verify(&cmd(&bob, next))
+        };
+        let saved = cmd(client, json!({"op":"profile"}));
+        let mut restricted = saved.clone();
+        restricted[field] = value;
+        cmd(client, json!({"op":"profile_put","profile":restricted}));
+        rejected(client, &finish);
+        rejected(client, &hello_cmd);
+        rejected(
+            client,
+            &json!({"op":"nearby_request","group":"first","hello":hello["hello"]}),
+        );
+        cmd(client, json!({"op":"profile_put","profile":saved}));
+        rejected(client, &finish);
+    }
 
     let pending = request("first", &cmd(&bob, hello_cmd.clone()));
     cmd(&bob, json!({"op":"lock"}));

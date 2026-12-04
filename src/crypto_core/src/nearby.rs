@@ -98,6 +98,17 @@ impl Session {
     }
 
     pub(super) fn exchange(&mut self, db: &Connection, req: &Value) -> Result<Value> {
+        let identity = meta(db, "identity")?;
+        let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+        if profile["deviceId"].as_str() != Some(identity.as_str())
+            || profile["trustState"] != "DEVICE_TRUSTED"
+            || !profile
+                .get("requiresEnrollment")
+                .is_none_or(|value| value == false)
+        {
+            self.cancel();
+            bail!("trusted enrolled device required");
+        }
         let provider = Provider {
             crypto: RustCrypto::default(),
             storage: SqliteStorageProvider::new(db),
@@ -115,16 +126,12 @@ impl Session {
         check_group(db, &group)?;
         let mut members = roster::members(&group)?;
         ensure!(members.len() == 2, "two devices required");
-        let identity = meta(db, "identity")?;
         let own = members.remove(&identity).context("local identity absent")?;
         let (peer_id, peer) = members.into_iter().next().context("peer absent")?;
         // A two-leaf group alone need not represent the user's verified DM.
-        let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
         let chat = &profile["verifiedChats"][gid];
         ensure!(
-            profile["deviceId"].as_str() == Some(identity.as_str())
-                && chat["device"].as_str() == Some(peer_id.as_str())
-                && bytes(chat, "key")? == peer,
+            chat["device"].as_str() == Some(peer_id.as_str()) && bytes(chat, "key")? == peer,
             "verified conversation required"
         );
         ensure!(
