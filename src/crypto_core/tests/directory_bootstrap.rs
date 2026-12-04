@@ -156,14 +156,52 @@ fn one_device_key_cannot_pin_two_device_ids_including_legacy_records() {
         &client,
         &json!({"op":"queue","id":Uuid::new_v4().to_string(),"group":"existing","text":"old pending message"}),
     );
+    let profile = json!({"deviceId":"fixture-owner","endpoint":"https://example.test","refreshToken":"a".repeat(64)});
+    call(&client, &json!({"op":"profile_put","profile":profile}));
+    let refresh = json!({"op":"refresh_prepare","endpoint":"https://example.test"});
+    let pending = call(&client, &refresh);
     drop(client);
 
     // Prior releases could persist the same public key under two names.
     let old = rusqlite::Connection::open(&path).unwrap();
     old.pragma_update(None, "key", pass).unwrap();
+    old.execute_batch("DROP TRIGGER IF EXISTS pins_no_new_alias")
+        .unwrap();
     old.execute("INSERT INTO pins SELECT 'fixture-other',public_key FROM pins WHERE identity='fixture-owner'",[]).unwrap();
     drop(old);
     let reopened = open();
+    assert!(reopened.execute(refresh.to_string()).is_err());
+    assert!(reopened
+        .execute(json!({"op":"refresh_status"}).to_string())
+        .is_err());
+    let previous_writer = rusqlite::Connection::open(&path).unwrap();
+    previous_writer.pragma_update(None, "key", pass).unwrap();
+    let insert =
+        "INSERT OR IGNORE INTO pins SELECT ?1,public_key FROM pins WHERE identity='fixture-owner'";
+    assert!(previous_writer.execute(insert, ["third-owner"]).is_err());
+    assert_eq!(
+        previous_writer.execute(insert, ["fixture-owner"]).unwrap(),
+        0
+    );
+    previous_writer
+        .execute("DELETE FROM app_meta WHERE key='refresh_pending'", [])
+        .unwrap();
+    assert!(reopened.execute(refresh.to_string()).is_err());
+    // An ambiguous signer cannot issue a new proof but can retire an already-accepted rotation.
+    previous_writer
+        .execute(
+            "INSERT INTO app_meta(key,value) VALUES('refresh_pending',?1)",
+            [json!({"endpoint":"https://example.test","request":pending["request"]}).to_string()],
+        )
+        .unwrap();
+    call(
+        &reopened,
+        &json!({"op":"refresh_complete","response":{"deviceId":"fixture-owner",
+        "requestId":pending["request"]["requestId"],"refreshToken":"b".repeat(64),"accessToken":"c".repeat(64),
+        "expiresIn":300,"trustState":"DEVICE_TRUSTED","refreshBinding":"device-signature-v1"}}),
+    );
+    assert!(call(&reopened, &json!({"op":"refresh_status"}))["pending"].is_null());
+    drop(previous_writer);
     assert_eq!(status(&reopened, "fixture-owner"), "changed");
     assert_eq!(status(&reopened, "fixture-other"), "changed");
     assert!(reopened.execute(json!({"op":"queue","id":Uuid::new_v4().to_string(),"group":"existing","text":"fixture"}).to_string()).is_err());
@@ -181,5 +219,134 @@ fn one_device_key_cannot_pin_two_device_ids_including_legacy_records() {
     attempt["op"] = json!("dispatch_current");
     assert!(reopened.execute(attempt.to_string()).is_err());
     drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let pass = "roster-key-ownership-fixture";
+    let open =
+        |name| NativeClient::open(dir.join(name).display().to_string(), pass.into()).unwrap();
+    let owner = open("owner");
+    let candidate = open("candidate");
+    let uid = || Uuid::new_v4().to_string();
+    let a = call(&owner, &json!({"op":"init","identity":uid()}));
+    let b = call(&candidate, &json!({"op":"init","identity":uid()}));
+    let owner_id = a["identity"].as_str().unwrap();
+    let target = b["identity"].as_str().unwrap();
+    let sign_key = b["public_key"].as_str().unwrap();
+    call(
+        &candidate,
+        &json!({"op":"pin","identity":owner_id,"public_key":a["public_key"],"confirmed":true}),
+    );
+    let group = uid();
+    let account = uid();
+    call(&owner, &json!({"op":"create","group":group}));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let payload = B64.encode(format!(
+        "SecureMesh/enrollment-request/v1\n{account}\n{target}\n{sign_key}\n{}\n{}\n{now}\n{}",
+        uid(),
+        "01".repeat(32),
+        now + 300
+    ));
+    let mut approval = json!({"op":"enrollment_proof","payload":payload,"account":account});
+    approval["candidate_signature"] = call(&candidate, &approval)["signature"].clone();
+    approval["op"] = json!("enrollment_approve");
+    approval["confirmed"] = json!(true);
+    approval["grant_signature"] = call(&owner, &approval)["signature"].clone();
+    approval["op"] = json!("enrollment_accept");
+    approval["approver"] = json!(owner_id);
+    approval["activation_signature"] = call(&candidate, &approval)["activation_signature"].clone();
+    approval["op"] = json!("roster_approve");
+    approval["group"] = json!(group);
+    approval["epoch"] = json!(0);
+    approval["device"] = json!(target);
+    approval["action"] = json!("add");
+    call(&owner, &approval);
+
+    let stage = json!({"op":"roster_stage","group":group,"id":uid(),"epoch":0,"device":target,"action":"add",
+                       "keypackage":call(&candidate,&json!({"op":"keypackage"}))["keypackage"]});
+    let pending = json!({"op":"roster_pending","group":group});
+    let legacy = rusqlite::Connection::open(dir.join("owner")).unwrap();
+    legacy.pragma_update(None, "key", pass).unwrap();
+    let alias = || {
+        legacy
+            .execute_batch("DROP TRIGGER IF EXISTS pins_no_new_alias")
+            .unwrap();
+        legacy
+            .execute(
+                "INSERT INTO pins SELECT 'old-alias',public_key FROM pins WHERE identity=?1",
+                [target],
+            )
+            .unwrap();
+        drop(open("owner")); // migrate this populated previous schema
+    };
+    alias();
+    assert!(owner.execute(stage.to_string()).is_err());
+    legacy
+        .execute("DELETE FROM pins WHERE identity='old-alias'", [])
+        .unwrap();
+    let transition = call(&owner, &stage);
+    assert_eq!(call(&owner, &pending)["transition"], transition);
+    alias();
+    assert!(owner.execute(stage.to_string()).is_err());
+    assert!(owner.execute(pending.to_string()).is_err());
+    let saved = json!({"op":"roster_saved","group":group,"id":stage["id"],"digest":transition["digest"],"seq":1,"durable":true});
+    assert_eq!(call(&owner, &saved)["epoch"], 1);
+    assert_eq!(call(&owner, &saved)["already_saved"], true);
+    let welcome = json!({"op":"roster_join","transition":transition,"expected_members":[owner_id,target],"confirmed":true});
+    call(&candidate, &welcome);
+    assert_eq!(call(&candidate, &welcome)["already_joined"], true);
+    let message = call(
+        &candidate,
+        &json!({"op":"queue","group":group,"id":uid(),"text":"ambiguous incoming device"}),
+    );
+    let mut incoming = message;
+    incoming["op"] = json!("process");
+    incoming["sender"] = json!(target);
+    assert!(owner.execute(incoming.to_string()).is_err());
+
+    let candidate_db = rusqlite::Connection::open(dir.join("candidate")).unwrap();
+    candidate_db.pragma_update(None, "key", pass).unwrap();
+    candidate_db
+        .execute_batch("DROP TRIGGER pins_no_new_alias")
+        .unwrap();
+    candidate_db
+        .execute(
+            "INSERT INTO pins SELECT 'old-local-alias',public_key FROM pins WHERE identity=?1",
+            [target],
+        )
+        .unwrap();
+    drop(open("candidate"));
+    assert!(candidate.execute(welcome.to_string()).is_err());
+
+    let roster = json!({"op":"roster_state","group":group});
+    assert!(owner.execute(roster.to_string()).is_err());
+    let selection = call(
+        &owner,
+        &json!({"op":"roster_state","group":group,"forRemoval":true}),
+    );
+    assert_eq!(selection["members"].as_array().unwrap().len(), 2);
+    let mut remove = json!({"op":"roster_approve","group":group,"id":uid(),"epoch":1,"approver":owner_id,
+                            "device":target,"action":"remove","confirmed":true});
+    call(&owner, &remove);
+    remove["op"] = json!("roster_stage");
+    let removal = call(&owner, &remove);
+    assert_eq!(removal["welcome"], "");
+    assert_eq!(call(&owner, &pending)["transition"], removal);
+    call(
+        &owner,
+        &json!({"op":"roster_saved","group":group,"id":remove["id"],"digest":removal["digest"],"seq":1,"durable":true}),
+    );
+    assert_eq!(
+        call(&owner, &roster)["members"].as_array().unwrap().len(),
+        1
+    );
+    drop((owner, candidate, legacy));
     fs::remove_dir_all(dir).unwrap();
 }

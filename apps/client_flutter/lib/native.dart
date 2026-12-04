@@ -1416,7 +1416,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final certificate = Map<String, dynamic>.from(
       change['certificate'] as Map? ?? {},
     );
-    final local = await crypto('roster_state', {'group': group});
+    final local = await crypto('roster_state', {
+      'group': group,
+      if (t['action'] == 'remove') 'forRemoval': true,
+    });
     String? key;
     if (t['action'] == 'add') {
       final parts = utf8
