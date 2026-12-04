@@ -29,6 +29,7 @@ check smoke python3 tests/integration/smoke.py
 check delivery .local/venv/bin/python tests/integration/delivery.py
 check envelope-budget .local/venv/bin/python tests/integration/envelope_budget.py
 check credential-versions .local/venv/bin/python tests/integration/credential_versions.py
+check account-usernames .local/venv/bin/python tests/integration/account_usernames.py
 check session-inactivity .local/venv/bin/python tests/integration/session_inactivity.py
 check epochs .local/venv/bin/python tests/integration/epochs.py
 check device-enrollment .local/venv/bin/python tests/integration/enrollment.py
