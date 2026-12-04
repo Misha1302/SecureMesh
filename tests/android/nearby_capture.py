@@ -21,6 +21,8 @@ def att_packets(stream):
         if len(packet) < 10 or packet[0] != 2:
             continue
         handle, acl_size, l2_size, cid = struct.unpack_from("<HHHH", packet, 1)
+        if (handle >> 12) & 3 == 1:  # ACL continuation has no L2CAP header
+            continue
         if cid == 4 and len(packet) == 5 + acl_size == 9 + l2_size:
             yield handle & 0x0fff, flags & 1, packet[9:]
 
