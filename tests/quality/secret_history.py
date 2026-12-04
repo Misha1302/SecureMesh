@@ -1,6 +1,7 @@
 """Check the reachable commit history with pinned, redacted Gitleaks results."""
 import argparse
 from collections import defaultdict
+from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import tempfile
 
 VERSION = "8.30.1"
+REVIEWED_THROUGH = "bd04a37894733afd513e1ead6b9977582cdf429a"
 # Reviewed through bd04a37. Scope and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
 REVIEWED_COUNT = 372
 REVIEWED_FINGERPRINTS_SHA256 = "5ffe21849abb6ce8bd8411895adb78d89d2c17d7b59a0c3e14a8899f49f1ebb2"
@@ -36,27 +38,56 @@ def historical_findings(repo, findings, base, head):
     merge = git(repo, "rev-parse", "HEAD")
     if git(repo, "show", "-s", "--format=%P", merge).split() != [base, head]:
         raise SystemExit("PR checkout differs from the event's merge parents")
-    # Only the disposable CI merge may repeat results from real history. For
-    # a genuine integration change, keep every fingerprint for review.
+    # Apply the event-specific checks before classifying a disposable CI merge.
     if (git(repo, "rev-parse", merge + "^{tree}") != git(repo, "rev-parse", head + "^{tree}")
             or git(repo, "merge-base", base, head) != base):
         return findings
 
+    return without_merge_copies(repo, findings, {merge: [head]})
+
+
+def without_merge_copies(repo, findings, candidates):
     def location(row):
         return tuple(row[k] for k in ("File", "RuleID", "StartLine", "EndLine", "StartColumn", "EndColumn"))
+
+    @lru_cache(maxsize=None)
+    def blob(commit, path):
+        return git(repo, "rev-parse", "--verify", commit + ":" + path)
+
+    @lru_cache(maxsize=None)
+    def ancestor(commit, parent):
+        result = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", commit, parent])
+        if result.returncode not in (0, 1):
+            raise SystemExit("Could not establish finding ancestry")
+        return result.returncode == 0
+
     prior = defaultdict(list)
     for row in findings:
-        if row["Commit"] != merge:
-            prior[location(row)].append(row)
+        prior[location(row)].append(row)
     retained = []
     for row in findings:
-        if row["Commit"] == merge:
-            blob = git(repo, "rev-parse", "--verify", merge + ":" + row["File"])
-            if any(git(repo, "rev-parse", "--verify", old["Commit"] + ":" + old["File"]) == blob
-                   for old in prior[location(row)]):
+        commit = row["Commit"]
+        if commit in candidates:
+            # A matching source must be in the history of the identical parent.
+            # Strict ancestry also prevents two merge copies from proving each other.
+            if any(ancestor(old["Commit"], parent) and
+                   blob(commit, row["File"]) == blob(old["Commit"], old["File"])
+                   for parent in candidates[commit] for old in prior[location(row)]):
                 continue
         retained.append(row)
     return retained
+
+
+def unchanged_tree_merges(repo, since, exclude=None):
+    merges = {}
+    for line in git(repo, "rev-list", "--merges", "--parents", since + "..HEAD").splitlines():
+        commit, *parents = line.split()
+        if commit != exclude:
+            tree = git(repo, "rev-parse", commit + "^{tree}")
+            identical = [p for p in parents if git(repo, "rev-parse", p + "^{tree}") == tree]
+            if identical:
+                merges[commit] = identical
+    return merges
 
 
 def main():
@@ -83,24 +114,60 @@ def main():
         marker.write_text("test_token = " + "gh" + "p_" + sha256(b"synthetic fixture only").hexdigest()[:36] + "\n")
         git(control, "add", "fixture.txt")
         identity = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm"]
-        git(control, *identity, "Add synthetic marker")
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+        git(control, *identity, "commit", "-qm", "Add synthetic marker")
         flagged_commit = git(control, "rev-parse", "HEAD")
         git(control, "rm", "-q", "fixture.txt")
-        git(control, *identity, "Remove synthetic marker")
+        git(control, *identity, "commit", "-qm", "Remove synthetic marker")
         findings = scan(program, control, config, ignore, private / "control.json")
         if not any(row["RuleID"] == "github-pat" and row["Commit"] == flagged_commit
                    and row["File"] == "fixture.txt" for row in findings):
             raise SystemExit("Historical positive control was not detected")
 
+        # Reproduce -m on a real, unchanged-tree merge. The second parent removed
+        # the marker. Both original introductions must survive normalization.
+        removed = git(control, "rev-parse", "HEAD")
+        git(control, "checkout", "-q", "--detach", flagged_commit)
+        extra = control / "other.txt"
+        extra.write_text("test_token = " + "gh" + "p_" + sha256(b"second synthetic marker").hexdigest()[:36] + "\n")
+        git(control, "add", extra.name)
+        git(control, *identity, "commit", "-qm", "Add independent synthetic marker")
+        side = git(control, "rev-parse", "HEAD")
+        git(control, *identity, "merge", "-q", "--no-ff", "-s", "ours", "-m", "Unchanged tree", removed)
+        merge = git(control, "rev-parse", "HEAD")
+        # A merge resolution can introduce a marker of its own. Its tree differs
+        # from both parents, so the scanner must retain that exact merge finding.
+        git(control, "checkout", "-q", "--detach", removed)
+        git(control, *identity, "commit", "--allow-empty", "-qm", "Another branch")
+        other = git(control, "rev-parse", "HEAD")
+        git(control, "checkout", "-q", "--detach", merge)
+        git(control, *identity, "merge", "--no-commit", "-q", "-s", "ours", other)
+        resolution = control / "resolution.txt"
+        resolution.write_bytes(extra.read_bytes())
+        git(control, "add", resolution.name)
+        git(control, *identity, "commit", "-qm", "Resolve with synthetic marker")
+        changed = git(control, "rev-parse", "HEAD")
+        findings = scan(program, control, config, ignore, private / "merge-control.json")
+        merges = unchanged_tree_merges(control, flagged_commit)
+        retained = without_merge_copies(control, findings, merges)
+        actual = {(r["Commit"], r["File"]) for r in retained if r["RuleID"] == "github-pat"}
+        required = {(flagged_commit, marker.name), (side, extra.name), (changed, resolution.name)}
+        if (not required <= actual or len(findings) <= len(retained) or merge not in merges
+                or any(commit == merge for commit, _ in actual)):
+            raise SystemExit("Unchanged-tree control lost an original finding or retained its copy")
+
         findings = scan(program, repo, config, ignore, private / "candidate.json")
         historical = historical_findings(repo, findings, *args.pr_merge_parents) if args.pr_merge_parents else findings
-        fingerprints = sorted(row["Fingerprint"] for row in historical)
+        head = git(repo, "rev-parse", "HEAD")
+        merges = unchanged_tree_merges(repo, REVIEWED_THROUGH, head if args.pr_merge_parents else None)
+        reviewed = without_merge_copies(repo, historical, merges)
+        fingerprints = sorted(row["Fingerprint"] for row in reviewed)
         digest = sha256("\n".join(fingerprints).encode()).hexdigest()
         if len(fingerprints) != REVIEWED_COUNT or digest != REVIEWED_FINGERPRINTS_SHA256:
             raise SystemExit(f"Review required: {len(fingerprints)} findings; fingerprint digest {digest}")
         print(f"Gitleaks {VERSION} at {git(repo, 'rev-parse', 'HEAD')}: removed marker detected, "
-              f"{len(fingerprints)} reviewed historical findings, {len(findings) - len(historical)} verified CI merge copies, no additional matches.")
+              f"{len(fingerprints)} reviewed historical findings, {len(findings) - len(historical)} verified CI merge copies, "
+              f"{len(historical) - len(reviewed)} verified unchanged-tree merge copies, no additional matches.")
 
 
 if __name__ == "__main__":
