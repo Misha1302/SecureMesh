@@ -461,7 +461,14 @@ pub(super) fn has_id(db: &Connection, gid: &str, id: &str) -> Result<bool> {
     )?)
 }
 
-pub(super) fn check_echo(db: &Connection, req: &Value, digest: &[u8], seq: i64) -> Result<()> {
+// This entry point consumes only a contiguous row from authenticated journal sync.
+pub(super) fn reconcile_journal_echo(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    digest: &[u8],
+    seq: i64,
+) -> Result<()> {
     let (raw, status, ack_seq): (String, String, Option<i64>) = db.query_row(
         "SELECT transition,status,seq FROM roster_transitions WHERE group_id=? AND id=?",
         params![s(req, "group")?, s(req, "id")?],
@@ -469,14 +476,28 @@ pub(super) fn check_echo(db: &Connection, req: &Value, digest: &[u8], seq: i64) 
     )?;
     let transition: Value = serde_json::from_str(&raw)?;
     ensure!(
-        status == "saved"
-            && ack_seq == Some(seq)
+        transition["seq"].as_i64() == Some(seq)
             && req["kind"].as_i64() == Some(3)
             && req["epoch"] == transition["epoch"]
             && req["sender"] == transition["committer"]
             && Sha256::digest(bytes(&transition, "commit")?).as_slice() == digest,
         "roster echo mismatch"
     );
+    if status == "pending" {
+        // Merge our persisted commit and consume the journal position in the
+        // caller's SQLCipher transaction. No Welcome or application data leaves it.
+        resolve(
+            db,
+            p,
+            &json!({"op":"roster_saved","group":transition["group"],
+                "id":transition["id"],"seq":seq,"digest":transition["digest"],"durable":true}),
+        )?;
+    } else {
+        ensure!(
+            status == "saved" && ack_seq == Some(seq),
+            "unexpected roster status"
+        );
+    }
     Ok(())
 }
 

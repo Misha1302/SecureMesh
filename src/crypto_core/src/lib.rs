@@ -897,7 +897,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             );
             let own_sender = s(req, "sender")? == identity;
             let result = if own_sender && roster::has_id(db, gid, s(req, "id")?)? {
-                roster::check_echo(db, req, &digest, seq)?;
+                roster::reconcile_journal_echo(db, p, req, &digest, seq)?;
                 json!({"own":true})
             } else if own_sender {
                 let own: String = db.query_row(

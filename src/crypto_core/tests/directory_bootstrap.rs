@@ -222,28 +222,20 @@ fn one_device_key_cannot_pin_two_device_ids_including_legacy_records() {
     fs::remove_dir_all(dir).unwrap();
 }
 
-#[test]
-fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
-    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
-    fs::create_dir(&dir).unwrap();
-    let pass = "roster-key-ownership-fixture";
-    let open =
-        |name| NativeClient::open(dir.join(name).display().to_string(), pass.into()).unwrap();
-    let owner = open("owner");
-    let candidate = open("candidate");
+fn add_fixture(owner: &NativeClient, candidate: &NativeClient) -> (String, String, String, Value) {
     let uid = || Uuid::new_v4().to_string();
-    let a = call(&owner, &json!({"op":"init","identity":uid()}));
-    let b = call(&candidate, &json!({"op":"init","identity":uid()}));
-    let owner_id = a["identity"].as_str().unwrap();
-    let target = b["identity"].as_str().unwrap();
+    let a = call(owner, &json!({"op":"init","identity":uid()}));
+    let b = call(candidate, &json!({"op":"init","identity":uid()}));
+    let owner_id = a["identity"].as_str().unwrap().to_owned();
+    let target = b["identity"].as_str().unwrap().to_owned();
     let sign_key = b["public_key"].as_str().unwrap();
     call(
-        &candidate,
+        candidate,
         &json!({"op":"pin","identity":owner_id,"public_key":a["public_key"],"confirmed":true}),
     );
     let group = uid();
     let account = uid();
-    call(&owner, &json!({"op":"create","group":group}));
+    call(owner, &json!({"op":"create","group":group}));
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -255,22 +247,36 @@ fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
         now + 300
     ));
     let mut approval = json!({"op":"enrollment_proof","payload":payload,"account":account});
-    approval["candidate_signature"] = call(&candidate, &approval)["signature"].clone();
+    approval["candidate_signature"] = call(candidate, &approval)["signature"].clone();
     approval["op"] = json!("enrollment_approve");
     approval["confirmed"] = json!(true);
-    approval["grant_signature"] = call(&owner, &approval)["signature"].clone();
+    approval["grant_signature"] = call(owner, &approval)["signature"].clone();
     approval["op"] = json!("enrollment_accept");
     approval["approver"] = json!(owner_id);
-    approval["activation_signature"] = call(&candidate, &approval)["activation_signature"].clone();
+    approval["activation_signature"] = call(candidate, &approval)["activation_signature"].clone();
     approval["op"] = json!("roster_approve");
     approval["group"] = json!(group);
     approval["epoch"] = json!(0);
     approval["device"] = json!(target);
     approval["action"] = json!("add");
-    call(&owner, &approval);
+    call(owner, &approval);
 
     let stage = json!({"op":"roster_stage","group":group,"id":uid(),"epoch":0,"device":target,"action":"add",
-                       "keypackage":call(&candidate,&json!({"op":"keypackage"}))["keypackage"]});
+                       "keypackage":call(candidate,&json!({"op":"keypackage"}))["keypackage"]});
+    (owner_id, target, group, stage)
+}
+
+#[test]
+fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let pass = "roster-key-ownership-fixture";
+    let open =
+        |name| NativeClient::open(dir.join(name).display().to_string(), pass.into()).unwrap();
+    let owner = open("owner");
+    let candidate = open("candidate");
+    let uid = || Uuid::new_v4().to_string();
+    let (owner_id, target, group, stage) = add_fixture(&owner, &candidate);
     let pending = json!({"op":"roster_pending","group":group});
     let legacy = rusqlite::Connection::open(dir.join("owner")).unwrap();
     legacy.pragma_update(None, "key", pass).unwrap();
@@ -281,7 +287,7 @@ fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
         legacy
             .execute(
                 "INSERT INTO pins SELECT 'old-alias',public_key FROM pins WHERE identity=?1",
-                [target],
+                [&target],
             )
             .unwrap();
         drop(open("owner")); // migrate this populated previous schema
@@ -319,7 +325,7 @@ fn legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal() {
     candidate_db
         .execute(
             "INSERT INTO pins SELECT 'old-local-alias',public_key FROM pins WHERE identity=?1",
-            [target],
+            [&target],
         )
         .unwrap();
     drop(open("candidate"));
@@ -388,5 +394,122 @@ fn observed_device_revocations_survive_restart_and_reject_repin() {
     assert_eq!(call(&reopened, &status)["status"], "changed");
     assert!(reopened.execute(pin.to_string()).is_err());
     drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name: &str| {
+        NativeClient::open(
+            dir.join(name).display().to_string(),
+            "roster-event-order-fixture".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("template");
+    let candidate = open("candidate");
+    let (actor, target, group, stage) = add_fixture(&owner, &candidate);
+    call(
+        &owner,
+        &json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    let t = call(&owner, &stage);
+    drop(owner);
+    let echo = json!({"op":"ingest","id":t["id"],"group":group,"sender":actor,"seq":1,"kind":3,"epoch":0,"ciphertext":t["commit"]});
+    let ack = json!({"op":"roster_saved","id":t["id"],"group":group,"digest":t["digest"],"seq":1,"durable":true});
+    let revoke = json!({"op":"remember_device_revocations","actor":actor,"devices":[target]});
+    let key = call(&candidate, &json!({"op":"identity"}))["public_key"].clone();
+    let trust = json!({"op":"peer_key_status","identity":target,"public_key":key});
+    let cursor = json!({"op":"cursor","group":group});
+    // Abort the journal insert after OpenMLS has merged the pending commit.
+    // Reopen before retry to check both stores rolled back together.
+    fs::copy(dir.join("template"), dir.join("fault")).unwrap();
+    let fail = rusqlite::Connection::open(dir.join("fault")).unwrap();
+    fail.pragma_update(None, "key", "roster-event-order-fixture")
+        .unwrap();
+    fail.execute_batch(
+        "CREATE TRIGGER fail_received BEFORE INSERT ON received
+                         BEGIN SELECT RAISE(ABORT,'injected journal write failure'); END;",
+    )
+    .unwrap();
+    let fault = open("fault");
+    call(&fault, &revoke);
+    assert!(fault.execute(echo.to_string()).is_err());
+    drop(fault);
+    fail.execute_batch("DROP TRIGGER fail_received").unwrap();
+    drop(fail);
+    let fault = open("fault");
+    assert_eq!(call(&fault, &cursor)["seq"], 0);
+    assert_eq!(
+        call(
+            &fault,
+            &json!({"op":"roster_state","group":group,"forRemoval":true})
+        )["epoch"],
+        0
+    );
+    assert_eq!(
+        call(&fault, &json!({"op":"roster_pending","group":group}))["reconciliation"]["id"],
+        t["id"]
+    );
+    call(&fault, &echo);
+    assert_eq!(call(&fault, &trust)["status"], "changed");
+    drop(fault);
+    // Exhaust the finite input domain: all 4! delivery schedules.
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                if a == b || b == c || a == c {
+                    continue;
+                }
+                let schedule = [a, b, c, 6 - a - b - c];
+                let name = format!("case-{a}{b}{c}");
+                fs::copy(dir.join("template"), dir.join(&name)).unwrap();
+                let mut client = open(&name);
+                let mut revoked = false;
+                let mut delivered = false;
+                let mut settled = false;
+                for action in schedule {
+                    match action {
+                        0 => {
+                            call(&client, &ack);
+                            settled = true;
+                        }
+                        1 => {
+                            let mut corrupt = echo.clone();
+                            corrupt["ciphertext"] = json!(B64.encode(b"wrong commit"));
+                            assert!(client.execute(corrupt.to_string()).is_err());
+                            call(&client, &echo);
+                            delivered = true;
+                            settled = true;
+                        }
+                        2 => {
+                            call(&client, &revoke);
+                            revoked = true;
+                        }
+                        _ => {
+                            drop(client);
+                            client = open(&name);
+                        }
+                    }
+                    assert_eq!(call(&client, &cursor)["seq"], i64::from(delivered));
+                    assert_eq!(
+                        call(&client, &trust)["status"],
+                        if revoked { "changed" } else { "matches" }
+                    );
+                    let state = call(
+                        &client,
+                        &json!({"op":"roster_state","group":group,"forRemoval":true}),
+                    );
+                    assert_eq!(state["epoch"], u64::from(settled));
+                }
+                assert_eq!(call(&client, &echo)["duplicate"], true);
+                assert_eq!(call(&client, &ack)["already_saved"], true);
+                assert!(client.execute(stage.to_string()).is_err());
+            }
+        }
+    }
+    drop(candidate);
     fs::remove_dir_all(dir).unwrap();
 }
