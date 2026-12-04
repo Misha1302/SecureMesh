@@ -56,6 +56,11 @@ jobs:
         run: |
           bash scripts/bootstrap.sh --services-only
           .local/venv/bin/python tests/integration/conversation_message_blocks.py
+      - name: Exercise roster recovery and concurrent changes
+        run: |
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap --test dispatch_snapshot --test call_signals
+          .local/venv/bin/python tests/integration/roster_contention.py
+          .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved
       - name: Preserve the same executables for all six measurements
         run: |
           tar -czf "$RUNNER_TEMP/netem-runtime.tgz" src/SecureMesh.Api/bin/Debug/net10.0 \

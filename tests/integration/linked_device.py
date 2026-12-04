@@ -13,6 +13,7 @@ from pathlib import Path
 def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None, revoke_pending=None):
     import delivery as d
     from delivery import Stream, wire
+    from process_spike import NATIVE_DIR
 
     a,b,c=devices
     at,bt,ct=tokens
@@ -139,7 +140,7 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
                 fixture=root/'automatic-remove.json'
                 fixture.write_text(json.dumps(dict(group=group,epoch=4,denyStatus=revoke_pending=='automatic',
                     endpoint=d.BASE,cert=str(d.ROOT/'.local/tls.pem'),
-                    library=str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),
+                    library=str(NATIVE_DIR/'libsecuremesh_crypto.so'),
                     devices=[dict(id=device.identity,path=str(device.path),password=device.password,
                                   session=request('/v1/users/me',token=token)|dict(accessToken=token))
                              for device,token in ((a,at),(b,bt))])))
@@ -381,7 +382,8 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
 if __name__=='__main__':
     import delivery as d
     revoked_mode=next((mode for mode in ('committed','unsaved','automatic','contention') if f'--reconcile-{mode}' in sys.argv),None)
-    d.BASE=('https://127.0.0.1:35219' if revoked_mode else
+    recovery_port=int(os.environ.get('SECUREMESH_TEST_ROSTER_PORT', '35219'))
+    d.BASE=(f'https://127.0.0.1:{recovery_port}' if revoked_mode else
             'https://127.0.0.1:35150' if '--flutter-notice' in sys.argv else
             'https://127.0.0.1:35149' if '--flutter-roster' in sys.argv else 'https://127.0.0.1:5123')
     with d.local_services.database() as db,d.Server(database=db),tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:

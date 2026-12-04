@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real OpenMLS + SQLCipher. Each call is a fresh OS process and DB connection."""
+import os
 import base64
 import json
 import secrets
@@ -11,7 +12,8 @@ import resource
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BIN = ROOT / 'src/crypto_core/target/debug/securemesh-crypto'
+NATIVE_DIR = Path(os.environ.get('SECUREMESH_TEST_NATIVE_DIR', ROOT / 'src/crypto_core/target/debug')).resolve()
+BIN = NATIVE_DIR / 'securemesh-crypto'
 resource.setrlimit(resource.RLIMIT_CORE,(0,0))
 
 class Device:
