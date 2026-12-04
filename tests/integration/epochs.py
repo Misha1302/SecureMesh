@@ -120,6 +120,9 @@ def main():
                 assert da.call('dispatch_current', **message)['current']
                 ack = d.request('/v1/messages', d.envelope(message, group), token=at)
                 da.call('saved', group=group, id=message['id'], seq=ack['serverSequence'])
+        # A stale outbox selection may survive until after a concurrent ACK.
+        assert da.call('dispatch_current', **message) == {'current': False, 'alreadySaved': True}
+        da.call('dispatch_current', reject=True, **(message | {'ciphertext': ''}))
         assert preparation_windows > 0
         assert not da.call('outbox')['messages']
         d.sync(db, bt, group, limit=1)

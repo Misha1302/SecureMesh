@@ -15,6 +15,10 @@ class _GroupNeedsSync implements Exception {
   const _GroupNeedsSync();
 }
 
+class _AlreadySaved implements Exception {
+  const _AlreadySaved();
+}
+
 class DeliveryProgress {
   DeliveryProgress(
     this.sent,
@@ -227,6 +231,9 @@ class NativeDelivery {
                   }
                   if (directoryWrite == null) {
                     final verdict = await crypto('dispatch_current', message);
+                    if (verdict['current'] == false && verdict['alreadySaved'] == true) {
+                      throw const _AlreadySaved();
+                    }
                     if (_closed || verdict['current'] != true) {
                       throw StateError('DELIVERY_NOT_AVAILABLE');
                     }
@@ -264,7 +271,7 @@ class NativeDelivery {
               _sent++;
             }()
             .catchError((Object error, StackTrace stack) {
-              if (error is _GroupNeedsSync) return;
+              if (error is _GroupNeedsSync || error is _AlreadySaved) return;
               _rememberError(DeliveryEvent.sendFailed, error, stack);
             })
             .whenComplete(() {

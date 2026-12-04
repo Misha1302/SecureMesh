@@ -933,10 +933,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 "outdated send attempt"
             );
             check_group(db, &group)?;
-            let raw: String = db.query_row(
-                "SELECT envelope FROM outgoing WHERE group_id=? AND id=? AND status='queued'",
+            let (raw, status): (String, String) = db.query_row(
+                "SELECT envelope,status FROM outgoing WHERE group_id=? AND id=?",
                 params![group_id, s(req, "id")?],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
             let queued: Value = serde_json::from_str(&raw)?;
             ensure!(
@@ -945,6 +945,12 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     && queued["ciphertext"] == req["ciphertext"],
                 "queued envelope changed"
             );
+            // Sync or a previous ACK may have settled this exact envelope
+            // after candidate selection and before the socket write.
+            if status == "saved" {
+                return Ok(json!({"current":false,"alreadySaved":true}));
+            }
+            ensure!(status == "queued", "outbox entry is not dispatchable");
             Ok(json!({"current":true}))
         }
         "outbox_pending" => {

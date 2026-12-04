@@ -102,6 +102,29 @@ class Inbox {
 }
 
 void main() {
+  test('an exact envelope settled before the write is never sent again', () async {
+    final relay = ReplayRelay();
+    final inbox = Inbox('', 0, hasReceived: false);
+    var settled = false;
+    final client = NativeDelivery(
+      transport: relay,
+      crypto: (op, [args = const {}]) async {
+        if (op == 'dispatch_current') {
+          inbox.queued = false;
+          settled = true;
+          return {'current': false, 'alreadySaved': true};
+        }
+        return inbox.crypto(op, args);
+      },
+    );
+    addTearDown(client.close);
+    for (var i = 0; i < 5; i++) {
+      await client.tick('g');
+    }
+    expect(settled, isTrue);
+    expect(relay.sends, 0);
+  });
+
   test(
     'an incomplete concurrent page defers a valid write in the same generation',
     () async {
