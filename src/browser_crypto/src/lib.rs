@@ -461,6 +461,51 @@ fn join(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<Value
     Ok(json!({"epoch":group.epoch().as_u64()}))
 }
 
+// Keep the request shape used by cached clients, but limit the identity key to
+// the account proofs actually emitted by account.js and verified by the API.
+fn account_proof_payload(profile: &Profile, req: &Value) -> Result<Vec<u8>> {
+    let payload = bytes(req, "payload", 2048)?;
+    let statement = std::str::from_utf8(&payload)?;
+    if let Some(fields) = statement.strip_prefix("SecureMesh/device/v1\n") {
+        let mut fields = fields.split('\n');
+        let challenge = fields.next().context("missing challenge")?;
+        let device = fields.next().context("missing device")?;
+        let username = fields.next().context("missing username")?;
+        let nonce = fields.next().context("missing nonce")?;
+        let id = uuid::Uuid::parse_str(challenge)?;
+        ensure!(
+            !id.is_nil() && id.to_string() == challenge && device == profile.identity,
+            "device challenge mismatch"
+        );
+        ensure!(
+            (3..=32).contains(&username.len())
+                && username
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
+            "invalid username"
+        );
+        ensure!(
+            fields.next().is_none()
+                && nonce.len() == 64
+                && nonce
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)),
+            "invalid device nonce"
+        );
+    } else {
+        let challenge = statement
+            .strip_prefix("securemesh/passkey/login/1/")
+            .or_else(|| statement.strip_prefix("securemesh/passkey/enroll/1/"))
+            .context("unsupported account proof")?;
+        let decoded = B64.decode(challenge)?;
+        ensure!(
+            (16..=1024).contains(&decoded.len()) && B64.encode(&decoded) == challenge,
+            "invalid passkey challenge"
+        );
+    }
+    Ok(payload)
+}
+
 fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<Value> {
     let op = field(req, "op")?;
     let signer = SignatureKeyPair::read(
@@ -477,7 +522,7 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
         "sign" => {
             check_pin(profile, &profile.identity, &profile.public)?;
             let signature = signer
-                .sign(&bytes(req, "payload", 16384)?)
+                .sign(&account_proof_payload(profile, req)?)
                 .map_err(|_| anyhow!("signature failed"))?;
             Ok(json!({"signature":B64.encode(signature)}))
         }
