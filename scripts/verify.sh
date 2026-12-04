@@ -69,6 +69,7 @@ fi
 if [[ -x .local/flutter/bin/flutter ]]; then
   check linux-keyring-migration bash tests/integration/linux_keyring_migration.sh
   check automatic-roster-remove .local/venv/bin/python tests/integration/linked_device.py --reconcile-automatic
+  check automatic-roster-approved-delayed .local/venv/bin/python tests/integration/linked_device.py --reconcile-approved-delayed
   check automatic-roster-contention .local/venv/bin/python tests/integration/linked_device.py --reconcile-contention
   check native-peer-revocation env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --flutter-notice
   check native-linked-history env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_history_transfer.py --flutter

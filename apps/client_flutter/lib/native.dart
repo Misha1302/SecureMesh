@@ -1516,6 +1516,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       'epoch': t['epoch'],
       'action': t['action'],
       'approver': t['committer'],
+      if (t['action'] == 'add') 'transition': t,
       ...certificate,
       'confirmed': true,
     });

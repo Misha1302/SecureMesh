@@ -341,6 +341,15 @@ fn open_mls_message(
 }
 
 fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
+    execute_with_journal(db, p, req, false)
+}
+
+fn execute_with_journal(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    journal: bool,
+) -> Result<Value> {
     let op = s(req, "op")?;
     if op == "init" {
         ensure!(
@@ -420,6 +429,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     }
     if op == "roster_approve" {
         return roster::approve(db, p, req);
+    }
+    if op == "roster_is_revoked_add" {
+        return Ok(json!({"revoked":roster::revoked_add(db, &req["transition"])?}));
     }
     if matches!(op, "call_queue" | "call_events") {
         return calls::execute(db, p, req, &identity, &signer);
@@ -596,7 +608,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             Ok(json!({"epoch":g.epoch().as_u64()}))
         }
         "remove" => {
-            let mut g = load_group(p, s(req, "group")?)?;
+            let gid = s(req, "group")?;
+            roster::require_journal_removal(db, gid)?;
+            let mut g = load_group(p, gid)?;
             let target = s(req, "identity")?.as_bytes();
             let member = g
                 .members()
@@ -791,6 +805,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "process" => {
             let gid = s(req, "group")?;
             let mut g = load_group(p, gid)?;
+            if !journal {
+                roster::check_change_members(db, &g, None)?;
+            }
             let (processed, sender_id) = open_mls_message(p, &mut g, req)?;
             let sender_leaf = processed.sender().clone();
             match processed.into_content() {
@@ -838,6 +855,12 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     g.merge_staged_commit(p, *commit)?;
                     calls::reset(db, gid)?;
                     check_group(db, &g)?;
+                    if journal && roster::revoked_add(db, &req["rosterTransition"])? {
+                        ensure!(g.is_active(), "restricted Add cannot evict this device");
+                    }
+                    if !journal {
+                        roster::check_change_members(db, &g, None)?;
+                    }
                     let mut unchanged_members = false;
                     let mut admitted_device = None;
                     if let Some(before) = before {
@@ -847,7 +870,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                             let after = roster::members(&g)?;
                             unchanged_members = before == after;
                             admitted_device = roster::validate_change(
-                                db, gid, old_epoch, &sender_id, &before, &after, req,
+                                db, p, old_epoch, &before, &after, req, journal,
                             )?;
                         }
                     }
@@ -956,7 +979,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 );
                 let mut process = req.clone();
                 process["op"] = json!("process");
-                let event = execute(db, p, &process)?;
+                // Only this contiguous, digest-checked ingest path can enable
+                // the restricted journal authorization in process.
+                let event = execute_with_journal(db, p, &process, true)?;
                 if req["kind"].as_i64() == Some(3) {
                     if let Some(device) = event["admittedDevice"].as_str() {
                         delivery_receipts::link(db, gid, device, s(req, "sender")?, seq, &digest)?;

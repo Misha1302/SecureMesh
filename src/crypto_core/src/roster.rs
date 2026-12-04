@@ -136,21 +136,36 @@ pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
         ),
         _ => bail!("unknown roster action"),
     };
-    let grant = json!({"epoch":g.epoch().as_u64(),"approver":approver,"device":target,"key":B64.encode(key),"action":action,"expires":expires});
+    let mut grant = json!({"epoch":g.epoch().as_u64(),"approver":approver,"device":target,"key":B64.encode(&key),"action":action,"expires":expires});
+    if let Some(add) = req.get("transition").filter(|_| action == "add") {
+        grant["addDigest"] = json!(verify_approved_add(
+            p,
+            &grant,
+            gid,
+            add,
+            &key,
+            approver_key
+        )?);
+    }
     set_meta(db, &format!("roster-approval:{gid}"), &grant.to_string())?;
     Ok(json!({"approved":true,"group":gid,"epoch":g.epoch().as_u64(),"mls_joined":false}))
 }
 
 pub(super) fn validate_change(
     db: &Connection,
-    gid: &str,
+    p: &Provider,
     epoch: u64,
-    committer: &str,
     before: &Members,
     after: &Members,
     packet: &Value,
+    journal: bool,
 ) -> Result<Option<String>> {
+    let gid = s(packet, "group")?;
+    let committer = s(packet, "sender")?;
+    let transition = &packet["rosterTransition"];
+    let restricted_add = journal && revoked_add(db, transition)?;
     if before == after {
+        ensure!(!restricted_add, "expected restricted Add membership change");
         return Ok(None);
     }
     let slot = format!("roster-approval:{gid}");
@@ -177,13 +192,40 @@ pub(super) fn validate_change(
     }
     let target = s(&grant, "device")?;
     let key = bytes(&grant, "key")?;
+    ensure!(
+        !restricted_add || grant["action"] == "add",
+        "Add approval required"
+    );
     let mut expected = before.clone();
     match s(&grant, "action")? {
         "add" => {
-            ensure!(
-                pin_status(db, target, &key)? == "matches",
-                "candidate unavailable"
-            );
+            if restricted_add {
+                ensure!(
+                    pinned_key(db, target)?.as_deref() == Some(key.as_slice()),
+                    "candidate binding changed"
+                );
+            } else {
+                ensure!(
+                    pin_status(db, target, &key)? == "matches",
+                    "candidate unavailable"
+                );
+            }
+            if restricted_add || grant.get("addDigest").is_some() {
+                ensure!(
+                    journal
+                        && grant["action"] == "add"
+                        && transition["id"] == packet["id"]
+                        && transition["seq"] == packet["seq"]
+                        && transition["commit"] == packet["ciphertext"],
+                    "approved Add journal mismatch"
+                );
+                let approved =
+                    verify_approved_add(p, &grant, gid, transition, &key, committer_key)?;
+                ensure!(
+                    grant["addDigest"] == approved,
+                    "Add was not previously approved"
+                );
+            }
             ensure!(
                 expected.insert(target.to_owned(), key).is_none(),
                 "target present"
@@ -196,7 +238,17 @@ pub(super) fn validate_change(
         _ => bail!("unknown roster change"),
     }
     ensure!(&expected == after, "unexpected roster transition");
+    let restricted_slot = format!("roster-restricted-add:{gid}");
+    if restricted_add {
+        set_meta(db, &restricted_slot, target)?;
+    }
     if grant["action"] == "remove" {
+        if journal {
+            db.execute(
+                "DELETE FROM app_meta WHERE key=? AND value=?",
+                params![restricted_slot, target],
+            )?;
+        }
         delivery_receipts::unlink(db, gid, target)?;
         // Only the signed MLS commit, matching this device's own grant, creates
         // a peer alert. Ratchet, membership, cursor and notice commit together.
@@ -206,6 +258,44 @@ pub(super) fn validate_change(
     }
     db.execute("DELETE FROM app_meta WHERE key=?", [slot])?;
     Ok((grant["action"] == "add").then(|| target.to_owned()))
+}
+
+pub(super) fn require_journal_removal(db: &Connection, gid: &str) -> Result<()> {
+    let restricted: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM app_meta WHERE key=?)",
+        [format!("roster-restricted-add:{gid}")],
+        |row| row.get(0),
+    )?;
+    ensure!(!restricted, "restricted Add requires journal Remove");
+    Ok(())
+}
+
+fn verify_approved_add(
+    p: &Provider,
+    grant: &Value,
+    gid: &str,
+    transition: &Value,
+    key: &[u8],
+    committer_key: &[u8],
+) -> Result<String> {
+    ensure!(
+        transition["group"] == gid
+            && transition["action"] == "add"
+            && transition["device"] == grant["device"]
+            && transition["epoch"] == grant["epoch"]
+            && transition["committer"] == grant["approver"],
+        "approved Add coordinates changed"
+    );
+    let payload = transcript(transition, key)?;
+    let hash = digest(payload.as_bytes());
+    ensure!(transition["digest"] == hash, "invalid Add digest");
+    p.crypto().verify_signature(
+        SignatureScheme::ED25519,
+        payload.as_bytes(),
+        committer_key,
+        &bytes(transition, "signature")?,
+    )?;
+    Ok(hash)
 }
 
 pub(super) fn pending_removal_notice(db: &Connection, gid: &str) -> Result<Option<Value>> {
@@ -612,7 +702,7 @@ fn stage_inner(
     Ok(result)
 }
 
-fn revoked_add(db: &Connection, transition: &Value) -> Result<bool> {
+pub(super) fn revoked_add(db: &Connection, transition: &Value) -> Result<bool> {
     Ok(transition["action"] == "add"
         && db.query_row(
             "SELECT EXISTS(SELECT 1 FROM app_meta WHERE key='revoked-device:' || ?)",

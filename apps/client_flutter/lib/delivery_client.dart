@@ -456,6 +456,7 @@ class NativeDelivery {
       for (var i = 0; i < messages.length; i++) {
         if (_closed) return;
         final message = messages[i] as Map;
+        Map? rosterTransition;
         if ((onRosterChange != null || recoverRevokedRoster) &&
             message['envelopeKind'] == 3 &&
             (message['serverSequence'] as int) > savedSequence &&
@@ -471,17 +472,25 @@ class NativeDelivery {
           if (_closed) return;
           if (change != null) {
             final t = change['transition'] as Map;
-            if (t['id'] != message['clientMessageId'] ||
+            if (t['group'] != group ||
+                t['id'] != message['clientMessageId'] ||
                 t['seq'] != message['serverSequence'] ||
                 t['epoch'] != message['mlsEpoch'] ||
                 t['committer'] != message['senderDeviceId'] ||
                 t['commit'] != message['ciphertext']) {
               throw StateError('ROSTER_ENVELOPE_MISMATCH');
             }
+            rosterTransition = t;
             if (recoverRevokedRoster && t['recovery'] == true) {
               await crypto('roster_authorize_recovery', {'transition': t});
             } else if (onRosterChange != null) {
-              await onRosterChange!(group, change);
+              final revokedAdd =
+                  t['action'] == 'add' &&
+                  (await crypto('roster_is_revoked_add', {
+                        'transition': t,
+                      }))['revoked'] ==
+                      true;
+              if (!revokedAdd) await onRosterChange!(group, change);
             }
           }
         }
@@ -495,6 +504,7 @@ class NativeDelivery {
           'kind': message['envelopeKind'],
           'ciphertext': message['ciphertext'],
           'digest': message['ciphertextSha256'],
+          'rosterTransition': ?rosterTransition,
           'cursor': i == messages.length - 1 && !behindCheckpoint
               ? page['nextCursor']
               : '',
