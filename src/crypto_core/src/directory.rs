@@ -59,7 +59,6 @@ fn check_initial_group(
     sender: &str,
     recipient: &str,
 ) -> Result<()> {
-    check_group(db, group)?;
     let members = roster::members(group)?;
     ensure!(
         group.is_active()
@@ -69,7 +68,38 @@ fn check_initial_group(
             && members.contains_key(recipient),
         "invalid initial group"
     );
+    for (device, key) in &members {
+        ensure!(
+            pin_status(db, device, key)? == "matches",
+            "KEY_CHANGED_REJECTED"
+        );
+    }
     Ok(())
+}
+
+fn prepared_group(db: &Connection, p: &Provider, identity: &str, prepared: &Value) -> Result<()> {
+    let binding = &prepared["binding"];
+    ensure!(s(binding, "sender")? == identity, "sender mismatch");
+    check_initial_group(
+        db,
+        &load_group(p, s(binding, "group")?)?,
+        identity,
+        s(binding, "recipient")?,
+    )
+}
+
+pub(crate) fn validate_prepared(
+    db: &Connection,
+    p: &Provider,
+    identity: &str,
+    prepared: &Value,
+) -> Result<()> {
+    let saved: Value = serde_json::from_str(&meta(
+        db,
+        &format!("bootstrap:{}", s(prepared, "invitationId")?),
+    )?)?;
+    ensure!(&saved == prepared, "bootstrap input changed");
+    prepared_group(db, p, identity, prepared)
 }
 
 fn consent(db: &Connection, req: &Value, identity: &str) -> Result<Value> {
@@ -92,7 +122,7 @@ fn consent(db: &Connection, req: &Value, identity: &str) -> Result<Value> {
                             && name.bytes().all(|b| b.is_ascii_lowercase()
                                 || b.is_ascii_digit()
                                 || b == b'_')))
-                    && pinned_key(db, sender)?.as_deref() == Some(key.as_slice()),
+                    && pin_status(db, sender, &key)? == "matches",
                 "explicit consent for pinned sender required"
             );
             db.execute("INSERT INTO directory_consents(invitation,sender,sender_key,recipient,username) VALUES(?,?,?,?,?) ON CONFLICT(invitation) DO NOTHING",
@@ -148,6 +178,10 @@ pub(super) fn execute(
         )?;
         return Ok(package);
     }
+    if s(req, "op")? == "directory_validate_prepared" {
+        validate_prepared(db, p, identity, &req["request"])?;
+        return Ok(json!({"current":true}));
+    }
     if s(req, "op")? == "directory_pending" {
         let key = format!("bootstrap:{}", s(req, "invitation")?);
         let saved = db
@@ -158,10 +192,7 @@ pub(super) fn execute(
         return Ok(match saved {
             Some(saved) => {
                 let request: Value = serde_json::from_str(&saved)?;
-                ensure!(
-                    pinned_key(db, s(&request["binding"], "recipient")?)?.is_some(),
-                    "recipient key unavailable"
-                );
+                prepared_group(db, p, identity, &request)?;
                 json!({"prepared":true,"request":request})
             }
             None => json!({"prepared":false}),
@@ -183,10 +214,7 @@ pub(super) fn execute(
                     && old["binding"]["recipient"] == req["recipient"],
                 "bootstrap input changed"
             );
-            ensure!(
-                pinned_key(db, s(req, "recipient")?)?.is_some(),
-                "recipient key unavailable"
-            );
+            prepared_group(db, p, identity, &old)?;
             return Ok(old);
         }
         let kp = suite_policy::keypackage(&suite_policy::KEY_PACKAGE.decode(req)?, p.crypto())?;
@@ -233,6 +261,10 @@ pub(super) fn execute(
             ensure!(s(req, "recipient")? == identity, "recipient mismatch");
             let sender = s(req, "sender")?;
             let key = pinned_key(db, sender)?.context("sender key unavailable")?;
+            ensure!(
+                pin_status(db, sender, &key)? == "matches",
+                "KEY_CHANGED_REJECTED"
+            );
             p.crypto().verify_signature(
                 SignatureScheme::ED25519,
                 &data,

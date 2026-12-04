@@ -122,6 +122,42 @@ fn directory_checks_package_and_persists_the_accepted_context() {
     unrecorded["op"] = json!("directory_join");
     unrecorded["signature"] = older["signature"].clone();
     assert!(recipient.execute(unrecorded.to_string()).is_err());
+    let cached = json!({"op":"directory_pending","invitation":join["invitation"]});
+    let retry = json!({"op":"directory_prepare","invitation":join["invitation"],"lease":join["lease"],
+        "recipient":b["identity"],"reference":reference,"keypackage":kp});
+    let inspect = |request: &Value| json!({"op":"directory_validate_prepared", "request":request});
+    assert_eq!(call(&sender, &cached)["request"], prepared);
+    assert_eq!(call(&sender, &retry), prepared);
+    assert_eq!(call(&sender, &inspect(&prepared))["current"], true);
+    let mut altered = prepared.clone();
+    altered["welcome"] = older["welcome"].clone();
+    assert!(sender.execute(inspect(&altered).to_string()).is_err());
+    for (client, own, peer) in [(&sender, &a, &b), (&recipient, &b, &a)] {
+        call(
+            client,
+            &json!({"op":"profile_put","profile":{"deviceId":own["identity"],"trustState":"DEVICE_TRUSTED"}}),
+        );
+        call(
+            client,
+            &json!({"op":"remember_device_revocations","actor":own["identity"],"devices":[peer["identity"]]}),
+        );
+    }
+    drop((sender, recipient));
+    let sender = open("sender");
+    let recipient = open("recipient");
+    for attempt in [
+        cached,
+        retry.clone(),
+        inspect(&prepared),
+        prepared["binding"].clone(),
+    ] {
+        assert!(sender.execute(attempt.to_string()).is_err());
+    }
+    let mut fresh = retry;
+    fresh["invitation"] = json!(Uuid::new_v4().to_string());
+    assert!(sender.execute(fresh.to_string()).is_err());
+    assert!(recipient.execute(approval.to_string()).is_err());
+    assert!(recipient.execute(join.to_string()).is_err());
     drop((sender, recipient));
     fs::remove_dir_all(dir).unwrap();
 }
