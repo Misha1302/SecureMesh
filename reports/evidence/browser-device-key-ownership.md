@@ -60,3 +60,25 @@ a new output directory. Set PLAYWRIGHT_BROWSERS_PATH if Chromium is
 installed outside the default cache. Install on iPhone, independent audit,
 global directory uniqueness and offline courier authentication require their
 respective acceptance runs.
+
+## Native store regression
+
+Fedora 43 x86_64, rustc 1.94.1. The source and native binary are identified above.
+The targeted regression first exited 101 when the same key under a second device
+returned `unknown`. After the fix, the test opened an encrypted legacy database
+containing ambiguous pins and checked that a previously queued envelope remained
+in the outbox while dispatch was refused. New signatures and KeyPackages were
+also refused for an ambiguous local signing key.
+
+`cargo test --locked --manifest-path src/crypto_core/Cargo.toml` exited 0
+(41 passed, one pre-existing ignored). Full local log SHA-256
+`79e0f7a814057f3ff6000b2a963f904ab6b23db7838facc4177a874f7ff24d7c`.
+`make crypto` exited 0 on the freshly compiled binary. Its complete output
+(SHA-256 `3aa4fc4ebbf43bfe28e40d72508ba4e39a14c502f4078a4e9061de87faff1e4d`) was:
+
+```text
+python3 tests/crypto/process_spike.py
+PASS: independent keys; Welcome; two-process Unicode message; add/remove/rekey; revoked member denied; replay rejected; pinned key substitution rejected; SQLCipher wrong key denied; durable immutable outbox; process abort rollback; restart decrypt.
+python3 tests/crypto/device_roster.py
+PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
+```
