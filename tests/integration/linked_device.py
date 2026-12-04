@@ -1,4 +1,5 @@
 """Three independent MLS stores using the real HTTPS roster, sync, and revocation routes."""
+import base64
 import json
 import os
 import subprocess
@@ -9,6 +10,8 @@ from pathlib import Path
 
 
 def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_sessions=None, change_in_ui=None, show_peer_notice=None):
+    from delivery import Stream, wire
+
     a,b,c=devices
     at,bt,ct=tokens
     group=str(uuid.uuid4())
@@ -23,6 +26,19 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
         return client.call('ingest',group=group,id=row['clientMessageId'],sender=row['senderDeviceId'],
                            seq=row['serverSequence'],epoch=row['mlsEpoch'],kind=row['envelopeKind'],
                            ciphertext=row['ciphertext'],digest=row['ciphertextSha256'],**options)
+    def stored_proof(client, after=0):
+        return client.call('cursor',group=group,receiptAfter=after).get('deliveryReceipt')
+
+    def status(client, message):
+        return next(row['status'] for row in client.call('timeline',group=group)['messages']
+                    if row['id']==message['id'])
+
+    def verify(client, receipt):
+        return client.call('device_receipt_verify',group=group,deviceProof=receipt)['accepted']
+
+    def sync_proof(token, known=0):
+        return request(f'/v1/sync?conversationId={group}&knownDeviceSequence={known}',token=token).get('deviceProof')
+
     a.pin(b);b.pin(a);c.pin(a);c.pin(b)
     a.call('create',group=group)
     initial=a.call('add',group=group,keypackage=b.call('keypackage')['keypackage'])
@@ -30,6 +46,8 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
     post('/v1/conversations',dict(id=group,deviceIds=[a.identity,b.identity],initialEpoch=1),at,201)
     first=b.call('queue',group=group,id=str(uuid.uuid4()),text='before enrollment')
     send(first,bt);ingest(a,sync(at)[0]);ingest(b,sync(bt)[0])
+    old_prefix=stored_proof(a)['proof']
+    assert base64.b64decode(old_prefix)[0]==1
     e=post('/v1/devices/enrollment',{},ct)
     path='/v1/devices/enrollment/'+e['id']
     proof=dict(account=request('/v1/users/me',token=ct)['userId'],payload=e['payload'])
@@ -67,6 +85,8 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
     assert request('/v1/conversations',token=ct)[0]['peerDevice']==b.identity
     welcome=request('/v1/roster/welcomes',token=ct)[0]
     c.call('roster_join',transition=welcome,confirmed=True,expected_members=[x.identity for x in devices])
+    assert stored_proof(c) is None and stored_proof(a,1) is None and stored_proof(b,1) is None
+    assert not verify(b,old_prefix) and not verify(c,old_prefix)
     post('/v1/acks',dict(conversationId=group,sequence=2),ct,204)
     assert request('/v1/roster/welcomes',token=ct)==[]
     if on_joined:
@@ -75,10 +95,29 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
     send(future);ingest(a,sync(at)[-1]);ingest(b,sync(bt)[-1])
     messages=sync(ct)
     assert [x['serverSequence'] for x in messages]==[3]
+    ingest(c,messages[0],reject=True,crash_before_commit=True)
+    assert stored_proof(c) is None
     assert ingest(c,messages[0])['event']['text']=='new device future only'
+    signed_cursor=stored_proof(c)
+    assert signed_cursor is not None, 'Durable post-Welcome cursor lacks a signed receipt'
+    first_suffix=signed_cursor['proof']
+    raw=base64.b64decode(first_suffix,validate=True)
+    assert raw[0]==2 and raw[1:17]==uuid.UUID(c.identity).bytes
+    assert not verify(a,first_suffix)  # Its cryptographically bound sibling.
+    assert not verify(c,first_suffix)
+    assert not verify(b,base64.b64encode(raw[:-1]+bytes([raw[-1]^1])).decode())
+    assert verify(b,first_suffix)
+    assert status(b,first)!='device_confirmed'
+    assert status(a,future)!='device_confirmed'
     # From B's perspective only the original device of account A can ratify
     # delivery of B's pre-join message. C belongs to A but only saw sequence 3.
-    post('/v1/acks',dict(conversationId=group,sequence=3),ct,204)
+    signed_ack=dict(conversationId=group,sequence=3,deviceProof=first_suffix)
+    post('/v1/acks',signed_ack,at,400)
+    post('/v1/acks',signed_ack|dict(sequence=2),ct,400)
+    post('/v1/acks',signed_ack,ct,204)
+    post('/v1/acks',signed_ack,ct,204)
+    assert sync_proof(at) is None
+    assert sync_proof(bt)==first_suffix and sync_proof(bt,3) is None
     post('/v1/acks',dict(conversationId=group,sequence=3),bt,204)
     receipt=request('/v1/sync?conversationId='+group,token=bt)
     assert receipt['peerProcessedSequence']==0, 'linked or own-device ACK covered pre-join history'
@@ -105,6 +144,31 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
             event=ingest(receiver,row)['event']
             assert event['own'] if receiver is sender else event['text']==text
             assert ingest(receiver,row)['duplicate']
+        seq=row['serverSequence']
+        receiver,receiver_token=(b,bt) if sender is c else (c,ct)
+        signed=stored_proof(receiver,seq-1)['proof']
+        ws=Stream(receiver_token,receiver)
+        try:
+            frame=wire.Frame(protocol_version=1,kind=wire.PROCESSED_ACK)
+            frame.processed_ack.conversation_id=uuid.UUID(group).bytes
+            frame.processed_ack.highest_contiguous_persisted_sequence=seq
+            frame.processed_ack.device_proof=base64.b64decode(signed)
+            assert ws.exchange(frame).kind==wire.PROCESSED_ACK
+        finally:
+            ws.close()
+        ws=Stream(token,sender)
+        try:
+            frame=wire.Frame(protocol_version=1,kind=wire.SYNC_REQUEST)
+            frame.sync_request.conversation_id=uuid.UUID(group).bytes
+            frame.sync_request.known_device_sequence=seq-1
+            reply=ws.exchange(frame)
+            assert reply.kind==wire.SYNC_RESPONSE
+            relayed=base64.b64encode(reply.sync_response.device_proof).decode()
+        finally:
+            ws.close()
+        assert relayed==signed and verify(sender,relayed)
+        assert status(sender,outgoing)=='device_confirmed'
+        assert status(b,first)!='device_confirmed'
     # Simulate a successful write whose response and sync echo have not yet
     # reached the sender when the account owner revokes the third device.
     ambiguous=a.call('queue',group=group,id=str(uuid.uuid4()),text='accepted before removal')
@@ -162,7 +226,14 @@ def run(request, devices, tokens, on_joined=None, on_revoked=None, renew_session
     last=a.call('queue',group=group,id=str(uuid.uuid4()),text='after removal')
     send(last)
     assert ingest(b,sync(bt)[-1])['event']['text']=='after removal'
+    ingest(a,sync(at)[-1])
     c.call('process',reject=True,group=group,ciphertext=last['ciphertext'])
+    assert not verify(b,first_suffix) and sync_proof(bt)!=first_suffix
+    assert status(b,outgoing)=='device_confirmed'
+    restored_prefix=stored_proof(a)['proof']
+    assert base64.b64decode(restored_prefix)[0]==1
+    assert verify(b,restored_prefix) and status(b,first)=='device_confirmed'
+    print('PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.')
     # A revoked device keeps messages it successfully decrypted before eviction.
     assert 'new device future only' in [row['text'] for row in c.call('timeline', group=group)['messages']]
     print('PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.')

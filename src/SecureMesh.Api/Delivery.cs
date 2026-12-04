@@ -117,12 +117,15 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         // This scalar represents a contiguous prefix. A linked device only sees
         // messages after its join sequence and cannot acknowledge the full prefix.
         await using var receipt = Sql.Cmd(c, """
-            SELECT COALESCE(max(cur.seq), 0),
-                (array_agg(cur.device_proof ORDER BY cur.seq DESC) FILTER (WHERE $3 AND cur.device_proof IS NOT NULL))[1]
+            SELECT COALESCE(max(cur.seq) FILTER (WHERE m.join_seq=0), 0),
+                (array_agg(cur.device_proof ORDER BY substring(cur.device_proof FROM 18 FOR 8) DESC,
+                           get_byte(cur.device_proof, 0) DESC, cur.device_id)
+                 FILTER (WHERE $3 AND cur.device_proof IS NOT NULL
+                         AND (m.join_seq=0 OR get_byte(cur.device_proof, 0)=2)))[1]
             FROM cursors cur
             JOIN conversation_devices m ON m.conversation_id=cur.conversation_id AND m.device_id=cur.device_id
             JOIN devices d ON d.id=m.device_id
-            WHERE cur.conversation_id=$1 AND m.join_seq=0 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
+            WHERE cur.conversation_id=$1 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
             """, conversation, actor.UserId, knownDeviceSequence.HasValue);
         await using var proofRow = await receipt.ExecuteReaderAsync(ct);
         await proofRow.ReadAsync(ct);
@@ -138,18 +141,21 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
     {
         await using var c=await db.OpenConnectionAsync(ct); await using var tx=await c.BeginTransactionAsync(ct);
         await Sql.LockTrustedDeliverySession(c,actor,ct);
-        await Sql.DeliveryFloor(c,input.ConversationId,actor.DeviceId);
+        var floor=await Sql.DeliveryFloor(c,input.ConversationId,actor.DeviceId);
         await using(var cmd=Sql.Cmd(c,"SELECT next_seq FROM conversations WHERE id=$1",input.ConversationId))
         {var max=(long)(await cmd.ExecuteScalarAsync(ct))!; if(input.Sequence<0 || input.Sequence>max) throw new ApiError(400,"INVALID_RECEIPT");}
         var proof = input.DeviceProof;
-        if (proof is not null && (proof.Length != 89 || proof[0] != 1 ||
+        if (proof is not null && (proof.Length != 89 || proof[0] is not (1 or 2) ||
+            (floor>0 && proof[0]!=2) || input.Sequence<=floor ||
             new Guid(proof.AsSpan(1, 16), bigEndian: true) != actor.DeviceId ||
             BinaryPrimitives.ReadInt64BigEndian(proof.AsSpan(17, 8)) != input.Sequence))
             throw new ApiError(400,"INVALID_DEVICE_RECEIPT");
         await using(var cmd=Sql.Cmd(c,"""
             INSERT INTO cursors(conversation_id,device_id,seq,device_proof) VALUES($1,$2,$3,$4::bytea)
             ON CONFLICT(conversation_id,device_id) DO UPDATE SET seq=greatest(cursors.seq,excluded.seq),
-            device_proof=CASE WHEN excluded.seq>=cursors.seq AND excluded.device_proof IS NOT NULL
+            device_proof=CASE WHEN excluded.device_proof IS NOT NULL AND
+                              (cursors.device_proof IS NULL OR
+                               substring(excluded.device_proof FROM 18 FOR 8)>=substring(cursors.device_proof FROM 18 FOR 8))
                               THEN excluded.device_proof ELSE cursors.device_proof END
             """,input.ConversationId,actor.DeviceId,input.Sequence,(object?)proof ?? DBNull.Value))
             await cmd.ExecuteNonQueryAsync(ct);

@@ -792,19 +792,20 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     calls::reset(db, gid)?;
                     check_group(db, &g)?;
                     let mut unchanged_members = false;
+                    let mut admitted_device = None;
                     if let Some(before) = before {
                         // A device removed from the group must not be able to veto its own removal.
                         // On all remaining devices, roster, cursor and consent commit atomically.
                         if g.is_active() {
                             let after = roster::members(&g)?;
                             unchanged_members = before == after;
-                            roster::validate_change(
+                            admitted_device = roster::validate_change(
                                 db, gid, old_epoch, &sender_id, &before, &after,
                             )?;
                         }
                     }
                     Ok(
-                        json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members}),
+                        json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members,"admittedDevice":admitted_device}),
                     )
                 }
                 _ => bail!("unsupported event"),
@@ -910,6 +911,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 process["op"] = json!("process");
                 let event = execute(db, p, &process)?;
                 if req["kind"].as_i64() == Some(3) {
+                    if let Some(device) = event["admittedDevice"].as_str() {
+                        delivery_receipts::link(db, gid, device, s(req, "sender")?, seq, &digest)?;
+                    }
                     if event["unchangedMembers"] == true {
                         queued_epoch::record_update(
                             db,
@@ -1176,9 +1180,11 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             let (mut own_before, mut incoming_before) = (0_i64, 0_i64);
             let mut entries = Vec::new();
             let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid,EXISTS(
-                SELECT 1 FROM device_confirmations c JOIN received r ON r.group_id=c.group_id AND r.seq=o.seq
-                WHERE c.group_id=a.group_id AND c.seq>=o.seq AND json_extract(r.envelope,'$.id')=o.id
-                AND json_extract(r.envelope,'$.sender')=json_extract(a.event,'$.sender')) FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
+                SELECT 1 FROM received r WHERE r.group_id=a.group_id AND r.seq=o.seq
+                AND json_extract(r.envelope,'$.id')=o.id
+                AND json_extract(r.envelope,'$.sender')=json_extract(a.event,'$.sender')
+                AND (EXISTS (SELECT 1 FROM device_confirmations c WHERE c.group_id=r.group_id AND c.seq>=r.seq)
+                    OR EXISTS (SELECT 1 FROM device_suffix_confirmations c WHERE c.group_id=r.group_id AND c.floor<r.seq AND c.seq>=r.seq))) FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
                     r.get::<_, String>(0)?,

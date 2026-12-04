@@ -126,9 +126,9 @@ pub(super) fn validate_change(
     committer: &str,
     before: &Members,
     after: &Members,
-) -> Result<()> {
+) -> Result<Option<String>> {
     if before == after {
-        return Ok(());
+        return Ok(None);
     }
     let slot = format!("roster-approval:{gid}");
     let serialized = meta(db, &slot).context("group roster approval required")?;
@@ -155,6 +155,7 @@ pub(super) fn validate_change(
     }
     ensure!(&expected == after, "unexpected roster transition");
     if grant["action"] == "remove" {
+        delivery_receipts::unlink(db, gid, target)?;
         // Only the signed MLS commit, matching this device's own grant, creates
         // a peer alert. Ratchet, membership, cursor and notice commit together.
         db.execute("INSERT INTO pending_device_removals VALUES(?,?,1)
@@ -162,7 +163,7 @@ pub(super) fn validate_change(
             WHERE excluded.source_epoch>source_epoch",params![gid,i64::try_from(epoch)?])?;
     }
     db.execute("DELETE FROM app_meta WHERE key=?", [slot])?;
-    Ok(())
+    Ok((grant["action"] == "add").then(|| target.to_owned()))
 }
 
 pub(super) fn pending_removal_notice(db: &Connection, gid: &str) -> Result<Option<Value>> {
@@ -374,7 +375,18 @@ pub(super) fn resolve(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
     group.merge_pending_commit(p)?;
     check_recorded_members(db, &group)?;
     if transition["action"] == "remove" {
+        delivery_receipts::unlink(db, gid, s(&transition, "device")?)?;
         hold_authored(db, gid)?;
+    } else {
+        let commit = suite_policy::COMMIT.decode(&transition)?;
+        delivery_receipts::link(
+            db,
+            gid,
+            s(&transition, "device")?,
+            s(&transition, "committer")?,
+            seq,
+            &Sha256::digest(commit),
+        )?;
     }
     db.execute(
         "UPDATE roster_transitions SET status='saved',seq=? WHERE group_id=? AND id=?",
@@ -534,6 +546,8 @@ pub(super) fn join(
         "INSERT INTO local_cursors(group_id,seq,cursor) VALUES(?,?,'')",
         params![gid, seq],
     )?;
+    let commit = suite_policy::COMMIT.decode(transition)?;
+    delivery_receipts::link(db, gid, identity, approver, seq, &Sha256::digest(commit))?;
     set_meta(db, &marker, &hash)?;
     Ok(result)
 }
