@@ -64,7 +64,7 @@ class AddendumEvidence(unittest.TestCase):
         self.assertEqual(pending([row], "full", self.root), [(row["ID"], "INSUFFICIENT_EVIDENCE")])
 
     def test_positive_and_failed_or_substituted_receipts(self):
-        for requirement in ("PQ-01", "PQ-07", "NET-T01", "NET-T08"):
+        for requirement in ("PQ-01", "PQ-07", "NET-T08"):
             self.commit_doc(self.doc | {"requirement_id": requirement})
             self.assertEqual(pending([self.row | {"ID": requirement}], "full", self.root), [])
         for change in ({"platform": ""}, {"environment": "unmeasured host"}, {"commit": "f" * 40},
@@ -85,6 +85,53 @@ class AddendumEvidence(unittest.TestCase):
         self.denied()
         (self.root / "raw.txt").unlink()
         self.denied()
+
+    def test_physical_ble_evidence(self):
+        self.row.update(ID="NET-T01", Stage="FULL", Environment="phone lab")
+        self.doc.update(requirement_id="NET-T01", environment="phone lab", platform="Android and iOS")
+        def record(batches):
+            trials = []
+            for index, batch in enumerate(batches):
+                path = self.root / f"result-{index}.json"
+                data = json.dumps({"schema": "securemesh.net-t01.v1", "runs": batch}).encode()
+                path.write_bytes(data)
+                artifact = {"path": path.name, "sha256": hashlib.sha256(data).hexdigest(),
+                            "role": "net-t01-runs"}
+                trials.append(self.test | {"artifacts": [artifact, self.raw]})
+            self.commit_doc(self.doc | {"tests": trials})
+
+        runs = []
+        for platforms in (("android", "android"), ("ios", "android"), ("ios", "ios")):
+            for mode in ("foreground", "background", "screen-lock"):
+                phones = [{"platform": os, "kind": "physical-phone", "ip_available": False}
+                          for os in platforms]
+                ids = ["test-a", "test-b"]  # Independent trials may reuse a fixture.
+                runs.append(dict(phones=phones, mode=mode, manual_transfer_actions=0,
+                                 transports_used=["ble"], already_trusted=True, queued_out_of_range=True,
+                                 brought_into_range=True, accepted_ids=ids, stored_ids=ids[::-1], decrypted_ids=ids))
+
+        self.commit_doc(self.doc)
+        self.denied()  # A successful generic command with a raw log proves no physical trial.
+        for batches in ([runs], [[run] for run in runs]):
+            record(batches)
+            self.assertEqual(pending([self.row], "full", self.root), [])
+        (self.root / "result-0.json").write_text("{}")
+        self.denied()
+        record([runs[:-1]])
+        self.denied()
+        first = runs[0]
+        for field, value in (("ip_available", True), ("ip_available", 0),
+                             ("platform", "linux"), ("kind", "emulator")):
+            record([[first | {"phones": [first["phones"][0], first["phones"][1] | {field: value}]}, *runs[1:]]])
+            self.denied()
+        for change in ({"mode": "unknown"}, {"transports_used": ["ble", "wifi"]},
+                       {"manual_transfer_actions": False}, {"manual_transfer_actions": 1},
+                       {"already_trusted": False}, {"queued_out_of_range": False}, {"brought_into_range": False},
+                       {"accepted_ids": []}, {"accepted_ids": [" "]}, {"stored_ids": ["test-missing"]},
+                       {"decrypted_ids": [*first["decrypted_ids"], first["decrypted_ids"][0]]}):
+            with self.subTest(change=change):
+                record([[first | change, *runs[1:]]])
+                self.denied()
 
     def test_artifacts_cannot_escape_repository(self):
         outside = self.root.parent / "elsewhere"

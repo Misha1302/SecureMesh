@@ -42,6 +42,51 @@ def unique_fields(pairs):
     return result
 
 
+def net_t01_coverage(results):
+    """Check physical BLE observations from hash-bound trial results."""
+    required = {(pair, mode)
+                for pair in (("android", "android"), ("android", "ios"), ("ios", "ios"))
+                for mode in ("foreground", "background", "screen-lock")}
+    covered = set()
+    for result in results:
+        if not isinstance(result, dict) or result.get("schema") != "securemesh.net-t01.v1":
+            return False
+        runs = result.get("runs")
+        if not isinstance(runs, list) or not runs:
+            return False
+        for run in runs:
+            if not isinstance(run, dict):
+                return False
+            phones = run.get("phones")
+            if not isinstance(phones, list) or len(phones) != 2 or not all(
+                isinstance(phone, dict) and phone.get("kind") == "physical-phone"
+                and phone.get("platform") in ("android", "ios") and phone.get("ip_available") is False
+                for phone in phones
+            ):
+                return False
+            pair = tuple(sorted(phone["platform"] for phone in phones))
+            mode = run.get("mode")
+            actions = run.get("manual_transfer_actions")
+            if (not isinstance(mode, str) or (pair, mode) not in required
+                    or run.get("transports_used") != ["ble"] or run.get("already_trusted") is not True
+                    or run.get("queued_out_of_range") is not True or run.get("brought_into_range") is not True
+                    or type(actions) is not int or actions != 0):
+                return False
+            ids = []
+            for field in ("accepted_ids", "stored_ids", "decrypted_ids"):
+                values = run.get(field)
+                if (not isinstance(values, list) or not values
+                        or not all(isinstance(value, str) and re.fullmatch(r"test-[A-Za-z0-9_-]+", value)
+                                   for value in values)
+                        or len(set(values)) != len(values)):
+                    return False
+                ids.append(set(values))
+            if ids[0] != ids[1] or ids[0] != ids[2]:
+                return False
+            covered.add((pair, mode))
+    return covered == required
+
+
 def addendum_evidence(row, root):
     """Version 1 receipt: requirement_id, commit, environment, platform,
     build {id, path, sha256} and tests [{argv, exit_code, artifacts: [{path, sha256}]}].
@@ -78,6 +123,7 @@ def addendum_evidence(row, root):
     tests = doc.get("tests")
     if not isinstance(tests, list) or not tests:
         return False
+    net_results = []
     for test in tests:
         if not isinstance(test, dict):
             return False
@@ -88,7 +134,14 @@ def addendum_evidence(row, root):
                 or not isinstance(artifacts, list) or not artifacts
                 or not all(checked_artifact(root, a, path) and a["path"] != build["path"] for a in artifacts)):
             return False
-    return True
+        if row["ID"] == "NET-T01":
+            for artifact in artifacts:
+                if artifact.get("role") == "net-t01-runs":
+                    content = checked_path(root, artifact["path"]).read_bytes()
+                    if hashlib.sha256(content).hexdigest() != artifact["sha256"]:
+                        return False
+                    net_results.append(json.loads(content, object_pairs_hook=unique_fields))
+    return row["ID"] != "NET-T01" or net_t01_coverage(net_results)
 
 
 def pending(rows, stage, root):
