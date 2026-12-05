@@ -88,6 +88,7 @@ class NativeDelivery {
   Future<void>? _pull;
   String? _lastListedGroup;
   Set<String> _heldGroups = const {};
+  int _localPendingCount = 0;
   bool _preparingOutbox = false;
   // Replay progress below the encrypted inbox watermark is only a continuation
   // for this process. A restarted client must verify the watermark again.
@@ -149,6 +150,7 @@ class NativeDelivery {
           ...listedGroups,
           if (listedGroups.isEmpty) group,
           ...waiting,
+          ..._heldGroups,
         }.toList();
         final previous = candidates.indexOf(_lastListedGroup ?? '');
         final next = candidates[(previous + 1) % candidates.length];
@@ -180,7 +182,7 @@ class NativeDelivery {
       return DeliveryProgress(
         sent,
         received,
-        remaining.length,
+        remaining.length + _localPendingCount,
         active:
             _preparingOutbox ||
             recentlyActive ||
@@ -208,6 +210,8 @@ class NativeDelivery {
         _heldGroups = (result['heldGroups'] as List? ?? const [])
             .cast<String>()
             .toSet();
+      } else {
+        _localPendingCount = result['localPendingCount'] as int? ?? 0;
       }
       return result['messages'] as List;
     } catch (error) {
