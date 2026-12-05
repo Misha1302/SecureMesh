@@ -76,7 +76,7 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         at.join("oversized-proof"),
         vec![0; securemesh_key_directory::MAX_PROOF_BYTES + 1],
     )?;
-    for (i, k) in keys.iter().take(3).enumerate() {
+    for (i, k) in keys.iter().enumerate() {
         let slot = i.to_string();
         let ledger = format!("ledger{i}");
         assert!(cli(at, &["provision", "cfg", &ledger, &slot, "old"], &[])?
@@ -93,7 +93,9 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         let short = cli(at, &args, &[0x78; 33])?;
         assert!(!short.status.success() && short.stdout.is_empty());
         assert!(!String::from_utf8_lossy(&short.stderr).contains("xxxxxxxx"));
-        assert!(!cli(at, &args, &keys[3].to_bytes())?.status.success());
+        assert!(!cli(at, &args, &keys[(i + 1) % keys.len()].to_bytes())?
+            .status
+            .success());
         assert!(!cli(
             at,
             &[
@@ -112,7 +114,7 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         let vote = cli(at, &args, &k.to_bytes())?;
         assert!(vote.status.success());
         assert_eq!(vote.stdout, cli(at, &args, &k.to_bytes())?.stdout);
-        let wrong_key = cli(at, &observe, &keys[3].to_bytes())?;
+        let wrong_key = cli(at, &observe, &keys[(i + 1) % keys.len()].to_bytes())?;
         assert!(!wrong_key.status.success() && wrong_key.stdout.is_empty());
         let observation = cli(at, &observe, &k.to_bytes())?;
         assert!(observation.status.success());
@@ -198,6 +200,114 @@ async fn operator_and_client_reopen_separate_ledgers_and_exchange_public_votes()
         "obs1",
         "obs2",
     ];
+    let bundle = |pin, last| {
+        cli(
+            at,
+            &["bundle-observations", "cfg", pin, "obs0", "obs1", last],
+            &[],
+        )
+    };
+    let encoded = bundle("next", "obs2")?;
+    assert!(encoded.status.success());
+    assert_eq!(encoded.stdout.len(), 340);
+    assert_eq!(encoded.stdout[0], 3);
+    for failure in [bundle("old", "obs2")?, bundle("next", "obs1")?] {
+        assert!(!failure.status.success() && failure.stdout.is_empty());
+    }
+    let full = cli(
+        at,
+        &[
+            "bundle-observations",
+            "cfg",
+            "next",
+            "obs0",
+            "obs1",
+            "obs2",
+            "obs3",
+        ],
+        &[],
+    )?;
+    assert!(full.status.success() && full.stderr.is_empty());
+    assert_eq!(full.stdout.len(), 453);
+    assert_eq!(full.stdout[0], 4);
+    // A witness still observing the old head cannot veto the current quorum.
+    for i in 0..4 {
+        let mut files = vec!["obs0", "obs1", "obs2"];
+        files.insert(i, "old-observation3");
+        let mut args = vec!["bundle-observations", "cfg", "next"];
+        args.extend(files);
+        let reduced = cli(at, &args, &[])?;
+        assert!(reduced.status.success());
+        assert_eq!(reduced.stdout, encoded.stdout);
+        assert!(!reduced.stderr.is_empty());
+    }
+    for absent in ["missing-file", "oversized-proof"] {
+        let reduced = cli(
+            at,
+            &[
+                "bundle-observations",
+                "cfg",
+                "next",
+                absent,
+                "obs0",
+                "obs1",
+                "obs2",
+            ],
+            &[],
+        )?;
+        assert!(reduced.status.success());
+        assert_eq!(reduced.stdout, encoded.stdout);
+        assert!(!reduced.stderr.is_empty());
+    }
+    #[cfg(unix)]
+    {
+        use std::time::{Duration, Instant};
+        assert!(Command::new("mkfifo")
+            .arg(at.join("fifo"))
+            .status()?
+            .success());
+        let mut process = Command::new(env!("CARGO_BIN_EXE_kt-witness"))
+            .current_dir(at)
+            .args([
+                "bundle-observations",
+                "cfg",
+                "next",
+                "fifo",
+                "obs0",
+                "obs1",
+                "obs2",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while process.try_wait()?.is_none() {
+            if Instant::now() >= deadline {
+                process.kill()?;
+                process.wait()?;
+                anyhow::bail!("publisher blocked on an observation FIFO without a writer");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let reduced = process.wait_with_output()?;
+        assert!(reduced.status.success());
+        assert_eq!(reduced.stdout, encoded.stdout);
+        assert!(!reduced.stderr.is_empty());
+    }
+    let short = cli(
+        at,
+        &[
+            "bundle-observations",
+            "cfg",
+            "next",
+            "obs0",
+            "obs1",
+            "old-observation0",
+            "old-observation2",
+        ],
+        &[],
+    )?;
+    assert!(!short.status.success() && short.stdout.is_empty());
     let receipt = cli(at, &accept, pw.as_bytes())?;
     assert!(receipt.status.success());
     let checked = cli(at, &check, pw.as_bytes())?;

@@ -1,0 +1,18 @@
+{
+    "head_sha": "a914a4364938c1b93865240b44c272eb4b1f2826",
+    "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/47327709066/job/145023185586",
+    "labels": [
+        "windows-2022"
+    ],
+    "name": "desktop (windows-2022, windows, windows/x64/runner/Release, securemesh_crypto.dll)",
+    "source": "GitHub Actions jobs API",
+    "steps": [
+        {
+            "completed_at": "2026-12-04T11:43:54Z",
+            "conclusion": "success",
+            "name": "Check Windows Credential Manager recovery and concurrent enrollment",
+            "started_at": "2026-12-04T11:43:35Z",
+            "status": "completed"
+        }
+    ]
+}

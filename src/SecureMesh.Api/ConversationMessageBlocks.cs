@@ -49,7 +49,13 @@ public static class ConversationMessageBlocks
         await using var c = await db.OpenConnectionAsync(ct);
         await using var tx = await c.BeginTransactionAsync(ct);
         await Sql.LockTrustedDeliverySession(c, actor, ct);
-        await using (var gate = Sql.Cmd(c, "SELECT account_removed FROM conversations WHERE id=$1 FOR UPDATE", group))
+        // Scope the row lock itself to this device. Recheck membership below in a fresh
+        // statement because it may change while this request waits for the conversation.
+        await using (var gate = Sql.Cmd(c, """
+            SELECT c.account_removed FROM conversations c
+            JOIN conversation_devices m ON m.conversation_id=c.id AND m.device_id=$2
+            WHERE c.id=$1 FOR UPDATE OF c
+            """, group, actor.DeviceId))
             if (await gate.ExecuteScalarAsync(ct) is not false)
                 throw new ApiError(404, "MESSAGE_BLOCK_UNAVAILABLE");
         await using (var eligible = Sql.Cmd(c, """

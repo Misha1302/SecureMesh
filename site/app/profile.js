@@ -10,7 +10,7 @@ import {
   exportBackup,
   maxBackupLength,
 } from "./vault.js";
-import { createAccount, apiOrigin, deviceFingerprint, passkeyCapabilities } from "./account.js";
+import { accountUsername, createAccount, apiOrigin, deviceFingerprint, passkeyCapabilities } from "./account.js";
 import { createMessenger } from "./messenger.js";
 import { privatePhotoControl } from "./private-image.js";
 import { findHistory, historyPage, matchesHistory, searchText, timelinePageSize } from "./history-search.js";
@@ -43,6 +43,7 @@ const codes = {
   INVALID_TOKEN: "Не удалось подтвердить код.",
   INVALID_RECOVERY: "Код восстановления недействителен, истёк или уже использован.",
   INVALID_EMAIL: "Укажите адрес почты для восстановления.",
+  INVALID_USERNAME: "Введите от 3 до 32 латинских букв, цифр или знаков подчёркивания.",
   INVALID_DISPLAY_NAME: "Проверьте имя профиля.",
   INVALID_CREDENTIALS: "Проверьте пароль и подтверждение почты.",
   REAUTHENTICATION_REQUIRED: "Подтвердите вход заново. Затем повторите действие с ключом.",
@@ -54,6 +55,7 @@ const codes = {
   DEVICE_ENROLLMENT_REQUIRED:
     "Это устройство ожидает независимого подтверждения.",
   format: "Формат файла или ответа не поддерживается.",
+  invitation: "Старое приглашение не привязано к аккаунту. Проверьте имя и отправьте новое приглашение.",
   denied: "Разблокируйте профиль его паролем.",
   crypto: "Криптографическая проверка не пройдена. Действие остановлено.",
 };
@@ -105,6 +107,7 @@ function attach(handle, worker) {
     received: new Map(Object.values(handle.state.messenger?.chats ?? {}).map(chat => [chat.id, chat.receivedCount ?? 0])),
     muteWrites: new Set(),
   };
+  byId("archive-view").replaceChildren();
   opened = instance;
   passkeyCapabilities().then(capabilities => {
     if (opened !== instance) return;
@@ -514,14 +517,12 @@ function lock() {
   layout();
 }
 let linkedPeer;
-const profileName = /^[a-z0-9_]{3,32}$/;
 
 function takeProfileFragment() {
   const fragment = location.hash;
   if (!fragment.startsWith("#/@")) return;
   history.replaceState(history.state, "", location.pathname + location.search);
-  const name = fragment.slice(3);
-  linkedPeer = profileName.test(name) ? name : undefined;
+  linkedPeer = accountUsername(fragment.slice(3)) ?? undefined;
 }
 
 function clearSharedLink() {
@@ -559,7 +560,7 @@ window.addEventListener("hashchange", () => {
 byId("share-profile-link").onclick = async () => {
   const current = opened;
   const name = current?.handle.state.username;
-  if (!current || byId("profile-text").hidden || !profileName.test(name ?? "")) return;
+  if (!current || byId("profile-text").hidden || !name || accountUsername(name) !== name) return;
   const link = new URL("./profile.html", location.href);
   link.hash = "/@" + name;
   const field = byId("own-profile-link");
@@ -755,6 +756,7 @@ function layout() {
   byId("login").querySelector("button").textContent = supports && state.bootstrapCredential
     ? "Создать ключ доступа и войти" : "Войти на этом устройстве";
   show("register", !stage && !state.userId);
+  show("retry-signup", !state.userId && stage === "registered");
   show("existing-account", !state.userId && (!stage || stage === "registered"));
   show("verify", !state.userId && ["registered", "verifying"].includes(stage));
   show("resend-verification", !state.userId && ["registered", "verifying"].includes(stage));
@@ -973,6 +975,16 @@ function centerSearchMatch(timeline, row) {
   chatSearch.center = false;
 }
 
+function outgoingStatus(chat, message) {
+  if (message.status !== "saved") return "В очереди";
+  const echo = chat.envelopes?.[message.seq];
+  if (message.seq <= chat.peerFromStartThrough && echo?.id === message.id &&
+      echo.serverId === message.serverId && echo.digest === message.digest) {
+    return "Сервер сообщил о доставке";
+  }
+  return "Принято сервером";
+}
+
 function renderChats() {
   const chats = opened?.handle.state.messenger?.chats ?? {};
   notifyNewMessages(opened, chats);
@@ -1101,7 +1113,7 @@ function renderChats() {
   const rows = chat.messages.slice(start, end);
   const version = JSON.stringify([
     selected, match, chatSearch?.direction,
-    rows.map(({ id, status, direction }) => [id, status, direction]),
+    rows.map(m => [m.id, m.direction, m.direction === "outgoing" ? outgoingStatus(chat, m) : m.status]),
   ]);
   const timeline = byId("timeline");
   if (opened.timelineSignature === version) {
@@ -1187,7 +1199,7 @@ function renderChats() {
     }
     if (message.direction === "outgoing") {
       row.classList.add("out");
-      footer.append(element("span", message.status === "saved" ? "Принято сервером" : "В очереди"));
+      footer.append(element("span", outgoingStatus(chat, message)));
     }
     if (footer.childNodes.length) row.append(footer);
     messages.append(row);
@@ -1331,7 +1343,8 @@ bind(byId("entry"), async () => {
     if (before !== generation) throw failure("locked");
     if (hasLocal) handle = await unlockVault(password);
     else {
-      const username = form.elements.username.value.trim();
+      const username = accountUsername(form.elements.username.value);
+      if (!username) throw failure("INVALID_USERNAME");
       const displayName = form.elements.name.value.trim();
       const segments = new Intl.Segmenter(undefined, {
         granularity: "grapheme",
@@ -1384,18 +1397,18 @@ bind(byId("entry"), async () => {
     throw err;
   }
 });
-for (const id of ["register", "existing-login", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
+for (const id of ["register", "retry-registration", "existing-login", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
   const form = byId(id);
   bind(form, async () => {
     const current = opened,
       state = current.handle.state;
-    if (id === "register") {
+    if (id === "register" || id === "retry-registration") {
       await current.account.register(
         state.username,
         form.elements.email.value,
         undefined,
         state.displayName,
-        current.supportsPasskeySignup && form.elements.withPasskey.checked,
+        id === "register" && current.supportsPasskeySignup && form.elements.withPasskey.checked,
       );
       notice("Запрос обработан. Если это ваш первый аккаунт, введите код из письма.");
     } else if (id === "existing-login") {
@@ -1415,7 +1428,7 @@ for (const id of ["register", "existing-login", "verify", "resend-verification",
       form.reset();
     } else if (id === "resend-verification") {
       await current.account.resendVerification();
-      notice("Проверьте почту. Новый код можно запрашивать раз в пять минут, до пяти раз в сутки.");
+      notice("Если регистрация ещё действует, проверьте почту. Новый код можно запросить через пять минут. Если аккаунт был удалён, зарегистрируйтесь заново.");
     } else if (id === "recovery-request") {
       await current.account.requestRecovery(form.elements.email.value);
       notice("Если адрес подтверждён, письмо с кодом восстановления отправлено.");
@@ -1609,6 +1622,7 @@ bind(byId("export"), async () => {
 bind(byId("restore"), async () => {
   const form = byId("restore"),
     file = form.elements.file.files[0],
+    archiveOwner = opened,
     secret = form.elements.secret.value,
     before = generation;
   form.reset();
@@ -1616,7 +1630,7 @@ bind(byId("restore"), async () => {
   if (hasLocal && !opened) throw failure("denied");
   if (!file || file.size > maxBackupLength) throw failure("size");
   const archive = await readBackup(secret, await file.text(), archiveValid);
-  if (before !== generation || lockIfIdle()) return;
+  if (before !== generation || opened !== archiveOwner || lockIfIdle()) return;
   renewIdleLock();
   byId("archive-view").append(element("p", "Архив для чтения"));
   for (const chat of archive.chats) {

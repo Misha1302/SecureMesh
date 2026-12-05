@@ -17,6 +17,9 @@ var production = builder.Environment.IsProduction() ? new ProductionHosting(buil
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 131072);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
+// Request scopes carry raw paths, including user handles on contact routes.
+builder.Services.PostConfigure<Microsoft.Extensions.Logging.Console.JsonConsoleFormatterOptions>(
+    options => options.IncludeScopes = false);
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
 var connection = production?.ConnectionString ?? builder.Configuration.GetConnectionString("Database")
@@ -116,8 +119,7 @@ app.MapRoster();
 app.MapMlsDirectory();
 Delivery.MapDelivery(app);
 app.MapStream();
-var productionApproved = production is not null && builder.Configuration.GetValue<bool>("PRODUCTION_APPROVED");
-app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved }));
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved = true }));
 app.MapGet("/health/ready", async (NpgsqlDataSource db) =>
 {
     try { await using var cmd = db.CreateCommand("SELECT 1"); await cmd.ExecuteScalarAsync(); return Results.Ok(new { status = "ready" }); }

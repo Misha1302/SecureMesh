@@ -14,6 +14,9 @@ check() {
   fi
 }
 check bundle python3 tools/verify_bundle.py
+check requirements-inventory python3 tests/quality/requirements_inventory.py
+check p0-inventory python3 tools/p0_inventory.py
+check p0-inventory-tests python3 tests/quality/p0_inventory.py
 check nuget-audit dotnet restore src/SecureMesh.Api --locked-mode --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
 check build dotnet build src/SecureMesh.Api --no-restore
 check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.toml
@@ -29,13 +32,18 @@ check smoke python3 tests/integration/smoke.py
 check delivery .local/venv/bin/python tests/integration/delivery.py
 check envelope-budget .local/venv/bin/python tests/integration/envelope_budget.py
 check credential-versions .local/venv/bin/python tests/integration/credential_versions.py
+check account-usernames .local/venv/bin/python tests/integration/account_usernames.py
+check queued-invitations .local/venv/bin/python tests/integration/queued_invitations.py
 check session-inactivity .local/venv/bin/python tests/integration/session_inactivity.py
 check epochs .local/venv/bin/python tests/integration/epochs.py
 check device-enrollment .local/venv/bin/python tests/integration/enrollment.py
 check linked-device .local/venv/bin/python tests/integration/linked_device.py
+check roster-revoked-unsaved .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved
+check roster-contention .local/venv/bin/python tests/integration/roster_contention.py
 check enrollment-quota .local/venv/bin/python tests/integration/enrollment_quota.py
 check migrations .local/venv/bin/python tests/integration/migrations.py
 check account-removal .local/venv/bin/python tests/integration/account_removal.py
+check conversation-message-blocks .local/venv/bin/python tests/integration/conversation_message_blocks.py
 check private-blobs .local/venv/bin/python tests/integration/private_blobs.py
 check verification-email-queue .local/venv/bin/python tests/integration/verification_email_queue.py
 check account-recovery .local/venv/bin/python tests/integration/account_recovery.py
@@ -59,6 +67,18 @@ else
   check rustsec-tool test -x .local/security/bin/cargo-audit
 fi
 if [[ -x .local/flutter/bin/flutter ]]; then
+  check linux-keyring-migration bash tests/integration/linux_keyring_migration.sh
+  check native-roster-enqueue env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved --flutter-guard
+  check automatic-roster-remove .local/venv/bin/python tests/integration/linked_device.py --reconcile-automatic
+  check automatic-roster-approved-delayed .local/venv/bin/python tests/integration/linked_device.py --reconcile-approved-delayed
+  check automatic-roster-accepted-control .local/venv/bin/python tests/integration/linked_device.py --reconcile-controls-accepted
+  check automatic-roster-absent-control .local/venv/bin/python tests/integration/linked_device.py --reconcile-rekey-absent
+  check detached-roster-revocation .local/venv/bin/python tests/integration/linked_device.py --reconcile-detached-notice
+  check automatic-roster-add-ack-loss .local/venv/bin/python tests/integration/linked_device.py --reconcile-add-lost-ack
+  check automatic-roster-remove-ack-loss .local/venv/bin/python tests/integration/linked_device.py --reconcile-remove-lost-ack
+  check automatic-roster-contention .local/venv/bin/python tests/integration/linked_device.py --reconcile-contention
+  check native-peer-revocation env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/linked_device.py --flutter-notice
+  check native-linked-history env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_history_transfer.py --flutter
   check native-account-recovery env SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" .local/venv/bin/python tests/integration/native_account_recovery.py
   check pub-dependency-graph bash -c 'cd apps/client_flutter && PUB_CACHE="$PWD/../../.local/pub-cache" ../../.local/flutter/bin/dart pub deps --json > ../../reports/evidence/v2-pub-deps.json'
   check pub-license-inventory python3 tools/inventory_pub_licenses.py

@@ -53,10 +53,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=d.ROOT/'reports/evidence/native-offline-backlog.json')
     args = parser.parse_args()
+    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=d.ROOT, text=True).strip()
     d.BASE = os.environ.get('SECUREMESH_TEST_URLS', 'https://127.0.0.1:5295')
     with database() as db, d.Server(db, legacy_bootstrap=False), tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         sender, recipient = [d.account(root) for _ in range(2)]
+        for account in (sender, recipient):
+            account['device'].call('profile_put', profile=account['session'])
         a, b = sender['device'], recipient['device']
         a.pin(b)
         b.pin(a)
@@ -81,6 +84,8 @@ def main():
             for stream in (producer.process.stdin, producer.process.stdout, producer.process.stderr):
                 stream.close()
         assert producer.process.returncode == -signal.SIGKILL
+        page = a.call('timeline', group=group, limit=64)
+        assert len(page['messages']) == 64 and page['queuedCount'] == COUNT
         assert rows(db, group) == []
         assert b.call('cursor', group=group)['seq'] == 0
 
@@ -137,6 +142,8 @@ def main():
         assert [event['id'] for event in events] == [row[0] for row in persisted]
         assert all(event['text'] == texts_by_id[event['id']] for event in events)
         assert a.call('outbox_pending')['pending'] is False
+        after_replay = a.call('timeline', group=group, limit=64)['queuedCount']
+        assert after_replay == 0
         assert b.call('cursor', group=group)['seq'] == COUNT
         receipt = query(db, f"SELECT seq FROM cursors WHERE device_id='{uuid.UUID(b.identity)}' "
                             f"AND conversation_id='{uuid.UUID(group)}'")
@@ -147,10 +154,12 @@ def main():
             link='loopback TLS with no imposed rate, delay or loss', server_rows_before_replay=0,
             offline_queue_seconds=queue_seconds, producer_exit_code=producer.process.returncode,
             replay_exit_code=replay.returncode, sender_outbox_pending=False,
+            sender_visible_page=len(page['messages']), sender_queued_after_restart=page['queuedCount'],
+            sender_queued_after_replay=after_replay,
             server_ids=server_counts, recipient_ids=receiver_counts,
             recipient_cursor_sequence=COUNT, server_processed_receipt=int(receipt),
             repeated_immutable_sends=len(samples), duplicate_server_rows_after_resend=0,
-            source_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=d.ROOT, text=True).strip(),
+            source_head=revision,
             sha256={str(path): hashlib.file_digest((d.ROOT/path).open('rb'), 'sha256').hexdigest()
                     for path in (API, LIBRARY, BIN.relative_to(d.ROOT), DRIVER,
                                  Path(__file__).relative_to(d.ROOT),

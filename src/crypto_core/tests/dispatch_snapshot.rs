@@ -1,10 +1,15 @@
 use openmls::prelude::SenderRatchetConfiguration;
-use securemesh_crypto::api::NativeClient;
+use securemesh_crypto::api::{
+    securemesh_standard_handoff_v1, with_standard_dispatch, HandoffBuffer, NativeClient,
+};
 use serde_json::{json, Value};
 use std::{
     fs,
     path::PathBuf,
-    sync::{mpsc, Arc},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc,
+    },
     time::Duration,
 };
 use uuid::Uuid;
@@ -80,6 +85,164 @@ fn two_member_profile() -> (PathBuf, String, Arc<NativeClient>, NativeClient, St
         json!({"op":"join","group":group,"welcome":welcome["welcome"]}),
     );
     (dir, path.to_string_lossy().into_owned(), a, b, group)
+}
+
+#[test]
+fn standard_handoff_checks_current_owner_before_entering_ffi_callback() {
+    static ENQUEUES: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn enqueue() -> i32 {
+        ENQUEUES.fetch_add(1, Ordering::Relaxed);
+        1
+    }
+
+    fn buffer(value: &str) -> HandoffBuffer {
+        HandoffBuffer {
+            data: value.as_ptr(),
+            len: value.len(),
+        }
+    }
+
+    let (dir, path, sender, peer, group) = two_member_profile();
+    let owner = call(&sender, json!({"op":"identity"}))["identity"].clone();
+    let other = call(&peer, json!({"op":"identity"}))["identity"].clone();
+    let attempt = call(
+        &sender,
+        json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"local text"}),
+    );
+    let wire = attempt.to_string();
+    let write = |token: &Value| unsafe {
+        securemesh_standard_handoff_v1(
+            buffer(token["handle"].as_str().unwrap()),
+            buffer(&wire),
+            Some(enqueue),
+        )
+    };
+    let token = call(&sender, json!({"op":"dispatch_policy"}));
+    assert_eq!(write(&token), 0);
+
+    let legacy = json!({"deviceId":owner,"trustState":"DEVICE_TRUSTED"});
+    let mut enrolled = legacy.clone();
+    enrolled["securityProfile"] = json!("standard");
+    enrolled["requiresEnrollment"] = json!(true);
+    enrolled["enrollmentVerified"] = json!(true);
+    let writer =
+        NativeClient::open(path.clone(), "dispatch snapshot test passphrase".into()).unwrap();
+    for profile in [&legacy, &enrolled] {
+        call(&writer, json!({"op":"profile_put","profile":profile}));
+        assert_eq!(write(&token), 1);
+    }
+
+    let competing = rusqlite::Connection::open(&path).unwrap();
+    competing
+        .pragma_update(None, "key", "dispatch snapshot test passphrase")
+        .unwrap();
+    competing.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(write(&token), -1);
+    assert_eq!(ENQUEUES.load(Ordering::Relaxed), 2);
+    competing.execute_batch("ROLLBACK").unwrap();
+    drop(competing);
+
+    for (field, value) in [
+        ("deviceId", other),
+        ("trustState", json!("DEVICE_PENDING_TRUST")),
+        ("securityProfile", json!("unknown")),
+        ("requiresEnrollment", Value::Null),
+        ("enrollmentVerified", json!(false)),
+    ] {
+        let mut blocked = enrolled.clone();
+        blocked[field] = value;
+        call(&writer, json!({"op":"profile_put","profile":blocked}));
+        assert_eq!(write(&token), 0, "unauthorized owner field {field}");
+    }
+    assert_eq!(ENQUEUES.load(Ordering::Relaxed), 2);
+
+    drop((writer, sender));
+    let reopened = NativeClient::open(path, "dispatch snapshot test passphrase".into()).unwrap();
+    assert_eq!(write(&call(&reopened, json!({"op":"dispatch_policy"}))), 0);
+    assert_eq!(ENQUEUES.load(Ordering::Relaxed), 2);
+    let outbox = call(&reopened, json!({"op":"outbox"}));
+    assert_eq!(outbox["messages"], json!([attempt]));
+    drop((reopened, peer));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn standard_handoff_orders_enqueue_and_durable_revocation_across_handles() {
+    let (dir, path, sender, peer, group) = two_member_profile();
+    let actor = call(&sender, json!({"op":"identity"}))["identity"].clone();
+    let target = call(&peer, json!({"op":"identity"}))["identity"].clone();
+    call(
+        &sender,
+        json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    let attempt = call(
+        &sender,
+        json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"local text"}),
+    );
+    let handle = call(&sender, json!({"op":"dispatch_policy"}));
+    assert_eq!(handle["required"], false);
+    let handle = handle["handle"].as_str().unwrap();
+    let mut changed = attempt.clone();
+    changed["extra"] = json!(true);
+    assert!(
+        with_standard_dispatch(handle, &changed, || -> anyhow::Result<()> {
+            panic!("different envelope reached enqueue")
+        })
+        .is_err()
+    );
+
+    let writer =
+        NativeClient::open(path.clone(), "dispatch snapshot test passphrase".into()).unwrap();
+    let (start_tx, start_rx) = mpsc::channel();
+    let (writing_tx, writing_rx) = mpsc::channel();
+    let (committed_tx, committed_rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        start_rx.recv().unwrap();
+        writing_tx.send(()).unwrap();
+        call(
+            &writer,
+            json!({"op":"remember_device_revocations","actor":actor,"devices":[target]}),
+        );
+        committed_tx.send(()).unwrap();
+    });
+
+    // Test instrumentation holds the enqueue boundary to expose the ordering.
+    // Production callbacks only enqueue on their preselected transport.
+    with_standard_dispatch(handle, &attempt, || {
+        start_tx.send(()).unwrap();
+        writing_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(
+            committed_rx.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+        Ok(())
+    })
+    .unwrap();
+    committed_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    worker.join().unwrap();
+
+    assert!(
+        with_standard_dispatch(handle, &attempt, || -> anyhow::Result<()> {
+            panic!("committed revocation did not stop the stale queued attempt")
+        })
+        .is_err()
+    );
+    drop(sender);
+    let reopened = NativeClient::open(path, "dispatch snapshot test passphrase".into()).unwrap();
+    let reopened_policy = call(&reopened, json!({"op":"dispatch_policy"}));
+    let reopened_handle = reopened_policy["handle"].as_str().unwrap();
+    assert!(
+        with_standard_dispatch(reopened_handle, &attempt, || -> anyhow::Result<()> {
+            panic!("reopen lost the durable revocation")
+        })
+        .is_err()
+    );
+    assert_eq!(
+        call(&reopened, json!({"op":"outbox"}))["messages"],
+        json!([attempt])
+    );
+    drop((reopened, peer));
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -383,5 +546,42 @@ fn locked_handle_rejects_commands_and_dispatch_even_after_reopen() {
         })
         .unwrap();
     drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn observed_revocation_stops_preselected_writes_and_allows_removal() {
+    let (dir, _, a, b, gid) = two_member_profile();
+    let actor = call(&a, json!({"op":"identity"}))["identity"].clone();
+    let peer = call(&b, json!({"op":"identity"}))["identity"].clone();
+    call(
+        &a,
+        json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    let id = Uuid::new_v4().to_string();
+    let mut attempt = call(
+        &a,
+        json!({"op":"queue","group":gid,"id":id,"text":"local text"}),
+    );
+    attempt["op"] = json!("dispatch_current");
+    assert_eq!(call(&a, attempt.clone())["current"], true);
+    call(
+        &a,
+        json!({"op":"remember_device_revocations","actor":actor,"devices":[peer]}),
+    );
+    assert!(a.execute(attempt.to_string()).is_err());
+    assert!(a
+        .with_queued_dispatch_snapshot(&gid, &id, |_, _| -> anyhow::Result<()> {
+            panic!("revoked recipient reached the transport");
+        })
+        .is_err());
+    call(&a, json!({"op":"remove","group":gid,"identity":peer}));
+    let kp = call(&b, json!({"op":"keypackage"}));
+    assert!(a
+        .execute(json!({"op":"add","group":gid,"keypackage":kp["keypackage"]}).to_string())
+        .is_err());
+    let state = call(&a, json!({"op":"roster_state","group":gid}));
+    assert_eq!(state["members"].as_array().unwrap().len(), 1);
+    drop((a, b));
     fs::remove_dir_all(dir).unwrap();
 }

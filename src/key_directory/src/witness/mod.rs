@@ -76,7 +76,7 @@ impl Observation {
         ))
     }
 
-    pub(crate) fn encode_set(observations: &[Self]) -> Result<Vec<u8>> {
+    pub fn encode_set(observations: &[Self]) -> Result<Vec<u8>> {
         ensure!(
             (3..=4).contains(&observations.len()),
             "invalid observation count"
@@ -169,6 +169,7 @@ pub struct Vote {
 
 #[derive(Clone)]
 pub struct Policy {
+    directory: [u8; 32],
     id: [u8; 32],
     vrf: [u8; 32],
     keys: [VerifyingKey; 4],
@@ -196,10 +197,19 @@ impl Policy {
             hash.update(raw);
         }
         Ok(Self {
+            directory,
             id: hash.finalize().into(),
             vrf,
             keys: keys.try_into().expect("four witness slots"),
         })
+    }
+
+    pub(crate) fn directory(&self) -> [u8; 32] {
+        self.directory
+    }
+
+    pub(crate) fn public_keys(&self) -> [[u8; 32]; 4] {
+        self.keys.each_ref().map(VerifyingKey::to_bytes)
     }
 
     pub(crate) fn matches_vrf(&self, vrf: &[u8; 32]) -> bool {
@@ -217,6 +227,29 @@ impl Policy {
         bytes.extend_from_slice(&checkpoint.root);
         bytes.extend_from_slice(&observed_at.to_be_bytes());
         bytes
+    }
+
+    /// Prepare a bounded bundle for publication from independently signed public files.
+    pub fn bundle_current(
+        &self,
+        head: Checkpoint,
+        observations: &[Observation],
+    ) -> Result<Vec<u8>> {
+        let now = unix_time_seconds()?;
+        let original_error = match self.verify_freshness_at(head, now, observations) {
+            Ok(_) => return Observation::encode_set(observations),
+            Err(error) => error,
+        };
+        // One lagging or faulty witness must not veto an independent quorum.
+        // On the wire only transmit a set that passes the strict client verifier.
+        if let [a, b, c, d] = observations {
+            for quorum in [[*a, *b, *c], [*a, *b, *d], [*a, *c, *d], [*b, *c, *d]] {
+                if self.verify_freshness_at(head, now, &quorum).is_ok() {
+                    return Observation::encode_set(&quorum);
+                }
+            }
+        }
+        Err(original_error)
     }
 
     pub(crate) fn verify_freshness_at(

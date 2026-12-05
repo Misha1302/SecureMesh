@@ -5,6 +5,9 @@ edition = "2021"
 publish = false
 license = "MIT"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 uuid = "=1.29.3"
 base64 = "=0.22.1"
@@ -22,6 +25,9 @@ rusqlite = { version = "=0.41.1", features = ["bundled-sqlcipher-vendored-openss
 hex = "=0.4.3"
 tokio = { version = "=1.54.1", features = ["macros", "rt-multi-thread"] }
 securemesh-crypto = { path = "../crypto_core" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
 
 [dev-dependencies]
 

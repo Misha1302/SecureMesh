@@ -1,0 +1,43 @@
+{
+  "count": 1000,
+  "epoch": 1,
+  "elapsed_seconds": 79.125241,
+  "recovery_p50_seconds": 45.204711,
+  "recovery_p95_seconds": 76.010434,
+  "recovery_p99_seconds": 78.363863,
+  "recipient_nonempty_sync_pages": 185,
+  "recipient_continued_sync_pages": 184,
+  "recipient_max_sync_page_size": 6,
+  "duplicate_transport_ingests": 0,
+  "transport_retry_failures": {},
+  "transport_modes": [
+    "wss",
+    "wss"
+  ],
+  "outcome": "pass",
+  "platform": "Linux native Dart / OpenMLS / SQLCipher",
+  "link": "loopback TLS with no imposed rate, delay or loss",
+  "server_rows_before_replay": 0,
+  "offline_queue_seconds": 13.176655821000168,
+  "producer_exit_code": -9,
+  "replay_exit_code": 0,
+  "sender_outbox_pending": false,
+  "sender_visible_page": 64,
+  "sender_queued_after_restart": 1000,
+  "sender_queued_after_replay": 0,
+  "server_ids": {
+    "missing": 0,
+    "unexpected": 0,
+    "duplicates": 0
+  },
+  "recipient_ids": {
+    "missing": 0,
+    "unexpected": 0,
+    "duplicates": 0
+  },
+  "recipient_cursor_sequence": 1000,
+  "server_processed_receipt": 1000,
+  "repeated_immutable_sends": 3,
+  "duplicate_server_rows_after_resend": 0,
+  "source_head": "fc1c1a1057b644f6480b5a232a98d9e4cedfac3b"
+}

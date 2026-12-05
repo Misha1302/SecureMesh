@@ -18,13 +18,16 @@ fn open(dir: &Path, name: &str) -> NativeClient {
     NativeClient::open(dir.join(name).to_str().unwrap().into(), PASS.into()).unwrap()
 }
 fn pair() -> (PathBuf, NativeClient, NativeClient) {
+    named_pair("a", "b")
+}
+fn named_pair(first: &str, second: &str) -> (PathBuf, NativeClient, NativeClient) {
     let dir = std::env::temp_dir().join(uuid());
     fs::create_dir(&dir).unwrap();
     let a = open(&dir, "a");
     let b = open(&dir, "b");
-    let ak = cmd(&a, json!({"op":"init","identity":"a"}));
-    let bk = cmd(&b, json!({"op":"init","identity":"b"}));
-    for (c, peer, pk) in [(&a, "b", &bk), (&b, "a", &ak)] {
+    let ak = cmd(&a, json!({"op":"init","identity":first}));
+    let bk = cmd(&b, json!({"op":"init","identity":second}));
+    for (c, peer, pk) in [(&a, second, &bk), (&b, first, &ak)] {
         cmd(
             c,
             json!({"op":"pin","identity":peer,"public_key":pk["public_key"],"confirmed":true}),
@@ -223,5 +226,36 @@ fn offer_received_after_relock_is_consumed_without_reviving_consent() {
     );
     assert_eq!(deliver(&b, &chat, "a", 3)["event"]["text"], "next");
     drop((a, b));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn observed_revocation_stops_active_call_and_old_invite_retry_across_handles() {
+    let actor = uuid();
+    let peer = uuid();
+    let (dir, a, b) = named_pair(&actor, &peer);
+    let id = uuid();
+    let invite = signal(&id, &peer, json!({"kind":"invite","media":"audio"}));
+    let packet = cmd(&a, invite.clone());
+    deliver(&b, &packet, &actor, 1);
+    let accept = cmd(&b, signal(&id, &actor, json!({"kind":"accept"})));
+    assert_eq!(deliver(&a, &accept, &peer, 1)["event"]["accepted"], true);
+    let observer = open(&dir, "a");
+    cmd(
+        &observer,
+        json!({"op":"profile_put","profile":{"deviceId":actor,"trustState":"DEVICE_TRUSTED"}}),
+    );
+    cmd(
+        &observer,
+        json!({"op":"remember_device_revocations","actor":actor,"devices":[peer]}),
+    );
+    assert!(a.execute(invite.to_string()).is_err());
+    let state = cmd(&a, json!({"op":"call_events","group":G}));
+    assert!(state["session"].is_null());
+    assert_eq!(state["events"], json!([]));
+    let delayed = cmd(&b, signal(&id, &actor, json!({"kind":"end"})));
+    assert_eq!(deliver(&a, &delayed, &peer, 2)["event"]["accepted"], false);
+    assert_eq!(cmd(&a, json!({"op":"cursor","group":G}))["seq"], 2);
+    drop((observer, a, b));
     fs::remove_dir_all(dir).unwrap();
 }

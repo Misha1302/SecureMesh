@@ -29,6 +29,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('alice'), findsOneWidget);
     expect(find.textContaining('profile photo, bio or status'), findsOneWidget);
+    for (final invalid in ['Kate', 'аlice', 'al\u200bice', 'al\u202eice']) {
+      await tester.enterText(find.byType(TextField), invalid);
+      await tester.tap(find.text('Block invitations'));
+      await tester.pumpAndSettle();
+      expect(find.text('Check the username.'), findsOneWidget);
+      expect(requests, ['GET /v1/contact-blocks']);
+    }
+    await tester.enterText(find.byType(TextField), ' @ALICE ');
     await tester.tap(find.text('Block invitations'));
     await tester.pumpAndSettle();
     expect(find.text('@alice'), findsOneWidget);

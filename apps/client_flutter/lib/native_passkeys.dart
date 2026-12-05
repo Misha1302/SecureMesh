@@ -15,10 +15,11 @@ class NativePasskeys implements RegistrationPasskeys {
   final Uri endpoint;
   final DeviceLoginRequest request;
   final void Function() checkOwner;
-  Future<({Uri rp, bool signup})?>? _association;
-  Future<({Uri rp, bool signup})?> get _rp =>
+  Future<({Uri rp, bool signup, bool removal})?>? _association;
+  Future<({Uri rp, bool signup, bool removal})?> get _rp =>
       _association ??= _checkAssociation();
   Future<bool> get signupAvailable async => (await _rp)?.signup == true;
+  Future<bool> get removalAvailable async => (await _rp)?.removal == true;
   Future<bool>? _availability;
   Future<bool> get available => _availability ??= _rp.then((rp) => rp != null);
 
@@ -27,7 +28,7 @@ class NativePasskeys implements RegistrationPasskeys {
     _availability = null;
   }
 
-  Future<({Uri rp, bool signup})?> _checkAssociation() async {
+  Future<({Uri rp, bool signup, bool removal})?> _checkAssociation() async {
     try {
       checkOwner();
       final origin = await nativePasskeyChannel.invokeMethod<String>('origin');
@@ -44,7 +45,9 @@ class NativePasskeys implements RegistrationPasskeys {
       if (configured == null && !capabilities.containsKey('rpId')) {
         // Original servers publish just the enabled flag and accept only their
         // exact HTTPS web origin. The iOS app can prove this local association.
-        return origin == endpoint.origin ? (rp: endpoint, signup: false) : null;
+        return origin == endpoint.origin
+            ? (rp: endpoint, signup: false, removal: false)
+            : null;
       }
       if (configured is! String) return null;
       final rp = Uri.tryParse(configured);
@@ -60,6 +63,7 @@ class NativePasskeys implements RegistrationPasskeys {
       final binding = (
         rp: rp,
         signup: capabilities['bootstrapOnlyRegistration'] == true,
+        removal: capabilities['accountRemoval'] == true,
       );
       if (origin.startsWith('android:apk-key-hash:')) {
         final allowed = capabilities['androidOrigins'];
@@ -74,6 +78,7 @@ class NativePasskeys implements RegistrationPasskeys {
   Future<dynamic> _ceremony({
     Map<String, dynamic>? enrollmentProfile,
     String? name,
+    String? removalRequest,
     required Map<String, dynamic> fields,
     required DeviceLoginRequest send,
     required Future<Map<String, dynamic>> Function(String payload) sign,
@@ -82,7 +87,11 @@ class NativePasskeys implements RegistrationPasskeys {
     final association = await _rp;
     if (association == null) throw ApiFailure(400, 'PASSKEY_UNAVAILABLE');
     checkOwner();
-    final purpose = enroll ? 'enroll' : 'login';
+    final purpose = enroll
+        ? 'enroll'
+        : removalRequest != null
+        ? 'remove-account'
+        : 'login';
     final start = await send('$_prefix/$purpose/options', data: fields);
     checkOwner();
     if (start is! Map ||
@@ -146,8 +155,35 @@ class NativePasskeys implements RegistrationPasskeys {
         'credential': credential,
         'proof': signature['signature'],
         if (enroll && name != null) 'name': name,
+        'requestId': ?removalRequest,
       },
     );
+  }
+
+  Future<String> confirmRemoval({
+    required Map<String, dynamic> profile,
+    required Map<String, dynamic> identity,
+    required DeviceLoginRequest authenticated,
+    required Future<Map<String, dynamic>> Function(String payload) sign,
+  }) async {
+    checkReauthenticationOwner(profile, endpoint, identity);
+    if (profile['trustState'] != 'DEVICE_TRUSTED' || !await removalAvailable) {
+      throw ApiFailure(403, 'REMOVAL_CONFIRMATION_REQUIRED');
+    }
+    final id = profile['deviceId'] as String;
+    final result = await _ceremony(
+      fields: {'requestId': id},
+      removalRequest: id,
+      send: authenticated,
+      sign: sign,
+    );
+    checkOwner();
+    if (result is! Map ||
+        result['confirmation'] is! String ||
+        (result['confirmation'] as String).isEmpty) {
+      throw const FormatException('Invalid removal confirmation');
+    }
+    return result['confirmation'] as String;
   }
 
   @override

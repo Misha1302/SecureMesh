@@ -8,7 +8,7 @@ use securemesh_key_directory::{
 use std::{
     env,
     fs::File,
-    io::{self, IsTerminal, Read},
+    io::{self, IsTerminal, Read, Write},
     path::Path,
 };
 use zeroize::Zeroizing;
@@ -26,7 +26,11 @@ fn secret(limit: usize) -> Result<Zeroizing<Vec<u8>>> {
 }
 
 fn fields<const N: usize>(path: &str) -> Result<[String; N]> {
-    let data = bounded(File::open(path)?, 1024)?;
+    read_fields(File::open(path)?)
+}
+
+fn read_fields<const N: usize>(file: File) -> Result<[String; N]> {
+    let data = bounded(file, 1024)?;
     std::str::from_utf8(&data)?
         .split_ascii_whitespace()
         .map(str::to_owned)
@@ -89,27 +93,39 @@ fn signing_key() -> Result<SigningKey> {
     ))
 }
 
+fn observation(file: &str) -> Result<Observation> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // A FIFO can block on open itself, before we can inspect its file type.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let input = options.open(file)?;
+    ensure!(
+        input.metadata()?.is_file(),
+        "expected a regular observation file"
+    );
+    let [slot, epoch, root, time, signature] = read_fields(input)?;
+    let head = Checkpoint {
+        epoch: epoch.parse()?,
+        root: bytes(&root)?,
+    };
+    Ok(Observation::from_signature(
+        slot.parse()?,
+        head,
+        time.parse()?,
+        bytes(&signature)?,
+    ))
+}
+
 fn observations(files: &[String]) -> Result<Vec<Observation>> {
     ensure!(
         (3..=4).contains(&files.len()),
         "expected three or four observation files"
     );
-    files
-        .iter()
-        .map(|file| {
-            let [slot, epoch, root, time, signature] = fields(file)?;
-            let head = Checkpoint {
-                epoch: epoch.parse()?,
-                root: bytes(&root)?,
-            };
-            Ok(Observation::from_signature(
-                slot.parse()?,
-                head,
-                time.parse()?,
-                bytes(&signature)?,
-            ))
-        })
-        .collect()
+    files.iter().map(|file| observation(file)).collect()
 }
 
 fn print_receipt(receipt: FreshnessReceipt) {
@@ -173,6 +189,16 @@ async fn main() -> Result<()> {
                 hex::encode(observation.signature())
             );
         }
+        [op, cfg, head, files @ ..] if op == "bundle-observations" => {
+            ensure!((3..=4).contains(&files.len()), "expected three or four observation files");
+            // A missing or malformed operator file is equivalent to an absent vote.
+            let evidence: Vec<_> = files.iter().filter_map(|file| observation(file).ok()).collect();
+            let bundle = config(cfg)?.0.bundle_current(checkpoint(head)?, &evidence)?;
+            if usize::from(bundle[0]) < files.len() {
+                eprintln!("one supplied observation was excluded; inspect witness files, clocks, heads and signatures");
+            }
+            io::stdout().lock().write_all(&bundle)?;
+        }
         [op, cfg, profile, owner, files @ ..] if op == "accept-freshness" => {
             let (policy, vrf) = config(cfg)?;
             let evidence = observations(files)?;
@@ -184,7 +210,7 @@ async fn main() -> Result<()> {
             let store = open_store(profile, owner, vrf)?;
             print_receipt(store.current_checkpoint_freshness(&policy)?);
         }
-        _ => bail!("usage: kt-witness provision CONFIG LEDGER SLOT PIN | vote CONFIG LEDGER SLOT PREVIOUS NEXT PROOF | enroll CONFIG PROFILE OWNER PIN | advance CONFIG PROFILE OWNER PREVIOUS NEXT PROOF VOTE1 VOTE2 VOTE3 [VOTE4] | observe CONFIG LEDGER SLOT | accept-freshness CONFIG PROFILE OWNER OBS1 OBS2 OBS3 [OBS4] | check-freshness CONFIG PROFILE OWNER"),
+        _ => bail!("usage: kt-witness provision CONFIG LEDGER SLOT PIN | vote CONFIG LEDGER SLOT PREVIOUS NEXT PROOF | enroll CONFIG PROFILE OWNER PIN | advance CONFIG PROFILE OWNER PREVIOUS NEXT PROOF VOTE1 VOTE2 VOTE3 [VOTE4] | observe CONFIG LEDGER SLOT | bundle-observations CONFIG PIN OBS1 OBS2 OBS3 [OBS4] | accept-freshness CONFIG PROFILE OWNER OBS1 OBS2 OBS3 [OBS4] | check-freshness CONFIG PROFILE OWNER"),
     }
     Ok(())
 }

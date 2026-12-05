@@ -31,3 +31,25 @@ python3 -B tests/integration/diagnostic_secrecy.py
 ```
 
 Команда завершилась с 0. Для полной AT-021 остаётся проверить каналы аварийной диагностики клиентов, дампы ОС и фактически подключённые внешние коллекторы на подписанном кандидате. Положительные и отрицательные исходы клиентской доставки с личным текстом и токенами покрываются отдельными сценариями в таблице выше.
+
+### Проверка границы JSON console на интеграционном кандидате от 4 декабря
+
+На ревизии `dd3f60e4e53785500897a792bb9e2db34f8052ea` штатный `python3 -B tests/integration/diagnostic_secrecy.py` завершился с кодом 0. Повтор с включённым `Logging__Console__FormatterOptions__IncludeScopes=true` подтвердил три ASP.NET scope в предупреждении хранилища, включая полный путь тестового запроса регистрации. Для маршрутов с параметром username такое свойство раскрывает идентификатор через путь. В штатном тесте регистрации ни один из семи маркеров в журнале не обнаружен при обеих настройках. В отчёт сохранены только агрегаты.
+
+| API и конфигурация | Событий JSON | Байт stdout/stderr API | Байт stdout/stderr PostgreSQL | HTTP | Совпадений |
+|---|---:|---|---|---|---:|
+| dd3f60e, штатный formatter | 13 | 3702 / 0 | 2348 / 2088 | 202, 503 | 0 |
+| dd3f60e, IncludeScopes=true | 14 | 4512 / 0 | 2348 / 2088 | 202, 503 | 0 |
+| 65f88ab, IncludeScopes=true | 11 | 3268 / 0 | 2348 / 2088 | 202, 503 | 0 |
+
+Регрессия требует отсутствия сырых scopes во всех JSON-событиях и одного структурированного предупреждения с типом, SQLSTATE и признаком временной ошибки. На предыдущей DLL проверка завершилась с кодом 1 по условию сырых scopes. На `65f88ab42f6bc1d2290a6304fbe12e65cba77936` закреплена политика JSON formatter. После сборки на самом коммите повтор завершился с кодом 0, все семь положительных контролей сканера прошли, сырых scopes было 0. SHA-256 Debug DLL на исходной ревизии — `3f9f94997afe59fdf3fb1d61957f8d64c967466884c65d1ab521e0b0315d612c`, на исправленной — `f360ec66b3529bf87a04285fc7ef45c9a01355192e1632ce005962957f9d721a`.
+
+Окружение: .NET SDK 10.0.115, Docker 29.10.1, закреплённый образ PostgreSQL 17 из `tests/integration/readiness_recovery.py`. Обе сборки `dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true` дали 0 ошибок и предупреждений. Для каждого запуска использовались собственный контейнер PostgreSQL и публикация только на loopback. У Docker с internal bridge хостовый probe не получил соединение. Итоговые измерения сделаны на отдельно именованном bridge с привязкой порта 127.0.0.1. После проверок контейнеры, тома теста и сети удалены. API слушал loopback, SMTP-порт был зарезервирован без слушателя. Аварийные дампы ОС, клиентские crash-сборщики и внешние коллекторы остаются за пределами этой проверки AT-021.
+
+### Linux release process, 4 December 2026
+
+The GTK release launcher sets the kernel dumpable flag to zero before creating the application. This covers the full process when SQLCipher is unlocked. Linux may pass a process image to a pipe collector even with a zero core size limit. [Linux prctl](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) · [core(5)](https://man7.org/linux/man-pages/man5/core.5.html)
+
+The control and candidate ran as UID 1000 in the same offline Ubuntu container with an isolated D-Bus service and Xvfb. Both opened a disposable profile, reacted to system lock, and reopened the same profile. The previous runner failed the new procfs-ownership check before any crash was induced. Rebuilding the changed release launcher with the existing bundle and CMake flags produced SHA-256 `74b566a3d570d67e86e4676007be0fe146186d3de46d19cacf58520dfcb79d55`. The test observed root-owned process status and termination by SIGABRT with kernel status CLD_KILLED. The test read only procfs file metadata. Set `SECUREMESH_TEST_DUMP_POLICY=1` when running `tests/gui/linux_screen_lock.py` on a release bundle. The desktop CI performs the check on a fresh packaged build. External crash SDKs, privileged collection and other OSes still require evidence.
+
+The native unlock boundary now clears its owned passphrase buffer after opening SQLCipher. The persistent CLI drops and zeroizes its initial JSON line before accepting later commands, and enforces the 256 KiB unlock-frame bound. The shared native boundary clears the owned serialized command after parsing it. The locked `zeroize` dependency already appears in the dependency graph. A disposable process trial verified successful unlock and lock, rejection of a wrong passphrase and oversized initial frame, and absence of the supplied passphrase in captured stdout/stderr. These checks cover owned Rust buffers; Dart strings, parsing internals, SQLCipher private allocations and OS swap remain outside that result.

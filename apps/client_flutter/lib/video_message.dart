@@ -87,13 +87,24 @@ bool isLocalVideo(Uint8List bytes) {
 
 class VideoScratch {
   static Future<Directory>? _root;
-  static Future<Directory> root() => _root ??= _open();
-  static Future<Directory> _open() async {
-    final dir = Directory(
-      '${(await getTemporaryDirectory()).path}/securemesh-video-v1',
-    );
-    if (await dir.exists()) await dir.delete(recursive: true);
+  static Future<Directory> root() async {
+    final dir = await (_root ??= _clearPreviousRun());
+    // Mobile OSes may evict the cache between clips in the same process.
     return dir.create();
+  }
+
+  static Future<Directory> _clearPreviousRun() async {
+    try {
+      final dir = Directory(
+        '${(await getTemporaryDirectory()).path}/securemesh-video-v1',
+      );
+      if (await dir.exists()) await dir.delete(recursive: true);
+      return dir;
+    } catch (_) {
+      // Retry crash cleanup on the next access if the OS cache was unavailable.
+      _root = null;
+      rethrow;
+    }
   }
 }
 
@@ -182,6 +193,12 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
       await action();
     } catch (_) {
       failed = true;
+      timer?.cancel();
+      try {
+        await releaseMedia();
+      } catch (_) {
+        // The operation remains failed. Retry any remaining scratch on close.
+      }
     } finally {
       if (mounted && !closed) setState(() => busy = false);
     }
@@ -284,7 +301,6 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
       camera = null;
       await preview();
     } catch (_) {
-      await releaseMedia();
       canRetake = true;
       rethrow;
     }
@@ -308,8 +324,9 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     final route = fullscreen;
     if (route?.isActive == true) route!.navigator!.removeRoute(route);
     if (!widget.inline && ModalRoute.of(context)?.isCurrent != true) return;
-    closed = true;
+    setState(() => closed = true);
     timer?.cancel();
+    unawaited(discardPreview().catchError((Object _) {}));
     if (widget.inline) {
       widget.onClose!();
     } else {
@@ -335,6 +352,8 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
       });
     }
     WidgetsBinding.instance.removeObserver(this);
+    // A parent vault lock can arrive before the recorder or decoder responds.
+    unawaited(discardPreview().catchError((Object _) {}));
     timer?.cancel();
     unawaited(
       pending
@@ -355,21 +374,37 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
     super.dispose();
   }
 
+  Future<void> removeScratch() async {
+    final scratch = folder;
+    if (scratch == null) return;
+    folder = null;
+    try {
+      if (await scratch.exists()) await scratch.delete(recursive: true);
+    } catch (_) {
+      folder ??= scratch;
+      rethrow;
+    }
+  }
+
+  Future<void> discardPreview() async {
+    final playback = player;
+    player = null;
+    // A native decoder may stall creating or disposing its player. The mobile
+    // file can be unlinked independently while the platform releases its handle.
+    if (playback != null) {
+      unawaited(playback.dispose().catchError((Object _) {}));
+    }
+    await removeScratch();
+  }
+
   Future<void> releaseMedia() async {
     try {
-      await camera?.dispose();
+      await discardPreview();
     } finally {
+      final cam = camera;
       camera = null;
-      try {
-        await player?.dispose();
-      } finally {
-        player = null;
-        final scratch = folder;
-        if (scratch != null && await scratch.exists()) {
-          await scratch.delete(recursive: true);
-        }
-        folder = null;
-      }
+      recording = false;
+      await cam?.dispose();
     }
   }
 
@@ -745,6 +780,8 @@ class _VideoMessageDialogState extends State<VideoMessageDialog>
 
   @override
   Widget build(BuildContext context) {
+    // The modal can still paint during its reverse transition after dismissal.
+    if (closed) return const SizedBox.shrink();
     final tr = widget.tr;
     final playback = player;
     final cam = camera;

@@ -63,6 +63,32 @@ def exercise(app_origin, api_port, pin, lost_reset_reply=False):
         assert old_sessions and old_sessions[-1]["trustState"] == "DEVICE_TRUSTED"
 
         if not lost_reset_reply:
+            # A conflicting address produces the same pending local state as
+            # restoring a browser profile whose server registration is gone.
+            # Ordinary resend must not create an account. Explicit signup can.
+            retry = browser.new_context().new_page()
+            retry.goto(app_origin + "/app/profile.html")
+            retry_name = "retry_" + uuid.uuid4().hex[:16]
+            retry_email = retry_name + "@securemesh.test"
+            live.create_profile(retry, retry_name, new_password)
+            retry.locator("#register [name=email]").fill(email)
+            retry.locator("#register button").click()
+            expect(retry.locator("#verify")).to_be_visible()
+            with retry.expect_response(lambda r: r.url.endswith("/auth/resend-verification")) as resend:
+                retry.locator("#resend-verification button").click()
+            assert resend.value.status == 202
+            retry.reload()
+            retry.locator("#password").fill(new_password)
+            retry.locator("#enter").click()
+            retry.locator("#retry-signup summary").click()
+            retry.locator("#retry-registration [name=email]").fill(retry_email)
+            retry.locator("#retry-registration button").click()
+            retry.locator("#verify [name=code]").fill(live.verification_token(retry_email))
+            retry.locator("#verify button").click()
+            retry.locator("#login button").click()
+            expect(retry.locator("#conversations")).to_be_visible(timeout=20_000)
+            retry.context.close()
+
             duplicate = browser.new_context().new_page()
             duplicate.goto(app_origin + "/app/profile.html")
             live.create_profile(duplicate, username, new_password)

@@ -5,12 +5,12 @@ use crate::{
     },
     Checkpoint,
 };
-use anyhow::{ensure, Result};
-use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
+use anyhow::{ensure, Context, Result};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 impl Store {
     fn persist_clock_floor(
-        tx: &Transaction<'_>,
+        tx: &Connection,
         owner: &str,
         vrf: &[u8; 32],
         now: u64,
@@ -76,26 +76,44 @@ impl Store {
         observations: &[Observation],
         now: Option<u64>,
     ) -> Result<FreshnessReceipt> {
-        ensure!(policy.matches_vrf(&self.vrf_key), "directory VRF mismatch");
-        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        Self::accept_freshness_on(
+            &self.db,
+            &self.owner,
+            &self.vrf_key,
+            policy,
+            observations,
+            now,
+        )
+    }
+
+    fn accept_freshness_on(
+        db: &Connection,
+        owner: &str,
+        vrf: &[u8; 32],
+        policy: &Policy,
+        observations: &[Observation],
+        now: Option<u64>,
+    ) -> Result<FreshnessReceipt> {
+        ensure!(policy.matches_vrf(vrf), "directory VRF mismatch");
+        let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
         let now = match now {
             Some(now) => now,
             None => unix_time_seconds()?,
         };
-        let (clock_ok, effective_now) =
-            Self::persist_clock_floor(&tx, &self.owner, &self.vrf_key, now)?;
+        let (clock_ok, effective_now) = Self::persist_clock_floor(&tx, owner, vrf, now)?;
         if !clock_ok {
             tx.commit()?;
             anyhow::bail!("local clock moved backward");
         }
-        let checkpoint =
-            match check_policy(&tx, Some(policy.fingerprint())).and_then(|_| self.checkpoint()) {
-                Ok(checkpoint) => checkpoint,
-                Err(error) => {
-                    tx.commit()?;
-                    return Err(error);
-                }
-            };
+        let checkpoint = match check_policy(&tx, Some(policy.fingerprint()))
+            .and_then(|_| Self::checkpoint_on(&tx, owner, vrf))
+        {
+            Ok(checkpoint) => checkpoint,
+            Err(error) => {
+                tx.commit()?;
+                return Err(error);
+            }
+        };
         // Check future skew against actual wall time, then age against the durable
         // high-water so a small tolerated rollback cannot revive old evidence.
         let receipt = match policy
@@ -131,7 +149,7 @@ impl Store {
             .query_row(
                 "SELECT epoch,root,policy,observed_at,valid_until,local_time
                  FROM kt_checkpoint_freshness WHERE owner=? AND vrf=?",
-                params![self.owner, self.vrf_key],
+                params![owner, vrf],
                 |row| {
                     Ok((
                         row.get(0)?,
@@ -196,8 +214,8 @@ impl Store {
              root=excluded.root,observed_at=excluded.observed_at,valid_until=excluded.valid_until,
              local_time=excluded.local_time,observations=excluded.observations",
             params![
-                self.owner,
-                self.vrf_key,
+                owner,
+                vrf,
                 policy.fingerprint(),
                 i64::try_from(checkpoint.epoch)?,
                 checkpoint.root,
@@ -209,6 +227,26 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(receipt)
+    }
+
+    /// Reuse the unlocked profile and its enrolled policy for a same-head refresh.
+    /// No server-provided pin, policy or clock participates in this decision.
+    pub(crate) fn attached_freshness(token: &str, wire: Option<&[u8]>) -> Result<bool> {
+        securemesh_crypto::api::with_directory_profile(token, |db| {
+            let (owner, vrf) = Self::enrolled_identity_on(db)?;
+            let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
+            if let Some(raw) = wire {
+                let observations = Observation::decode_set(raw)?;
+                Self::accept_freshness_on(db, &owner, &vrf, &policy, &observations, None)?;
+            } else {
+                let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+                let result =
+                    Self::current_freshness_on(&tx, &owner, &vrf, &policy, unix_time_seconds()?);
+                tx.commit()?;
+                return Ok(result.is_ok());
+            }
+            Ok(true)
+        })
     }
 
     /// Recheck the stored signed observations against the current pin and local clock.
@@ -228,97 +266,112 @@ impl Store {
             Some(now) => now,
             None => unix_time_seconds()?,
         };
-        let (clock_ok, effective_now) =
-            Self::persist_clock_floor(&tx, &self.owner, &self.vrf_key, now)?;
-        if !clock_ok {
-            tx.commit()?;
-            anyhow::bail!("local clock moved backward");
+        let result = Self::current_freshness_on(&tx, &self.owner, &self.vrf_key, policy, now);
+        tx.commit()?;
+        result
+    }
+
+    /// Verify the roster within the witness validity window. The caller holds
+    /// the native transaction through both clock samples and commits its floor.
+    pub(super) fn check_while_fresh(
+        db: &Connection,
+        owner: &str,
+        vrf: &[u8; 32],
+        policy: &Policy,
+        mut clock: impl FnMut() -> Result<u64>,
+        verify_rosters: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let start = clock()?;
+        let receipt = Self::current_freshness_on(db, owner, vrf, policy, start)?;
+        let verdict = verify_rosters();
+        let end = clock()?;
+        if end != start {
+            let (clock_ok, floor) = Self::persist_clock_floor(db, owner, vrf, end)?;
+            ensure!(
+                clock_ok && end >= start,
+                "clock moved backward during roster check"
+            );
+            ensure!(
+                floor <= receipt.valid_until_unix_secs(),
+                "checkpoint freshness expired"
+            );
         }
-        let precheck =
-            check_policy(&tx, Some(policy.fingerprint())).and_then(|_| self.checkpoint());
-        let checkpoint = match precheck {
-            Ok(checkpoint) => checkpoint,
-            Err(error) => {
-                tx.commit()?;
-                return Err(error);
-            }
-        };
-        let row: Result<Option<(i64, [u8; 32], [u8; 32], i64, i64, i64, Vec<u8>)>> = tx
+        verdict
+    }
+
+    /// The caller commits the monotonic clock observation even when validation fails.
+    pub(super) fn current_freshness_on(
+        tx: &Connection,
+        owner: &str,
+        vrf: &[u8; 32],
+        policy: &Policy,
+        now: u64,
+    ) -> Result<FreshnessReceipt> {
+        ensure!(
+            !tx.is_autocommit(),
+            "freshness check requires a transaction"
+        );
+        ensure!(policy.matches_vrf(vrf), "directory VRF mismatch");
+        let checkpoint = Self::checkpoint_on(tx, owner, vrf)?;
+        let (clock_ok, effective_now) = Self::persist_clock_floor(tx, owner, vrf, now)?;
+        ensure!(clock_ok, "local clock moved backward");
+        check_policy(tx, Some(policy.fingerprint()))?;
+        let (epoch, root, stored_policy, observed_at, valid_until, local_time, raw): (
+            i64,
+            [u8; 32],
+            [u8; 32],
+            i64,
+            i64,
+            i64,
+            Vec<u8>,
+        ) = tx
             .query_row(
                 "SELECT epoch,root,policy,observed_at,valid_until,local_time,observations
                  FROM kt_checkpoint_freshness WHERE owner=? AND vrf=?",
-                params![self.owner, self.vrf_key],
-                |row| {
+                params![owner, vrf],
+                |r| {
                     Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                        row.get(6)?,
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
                     ))
                 },
             )
-            .optional()
-            .map_err(anyhow::Error::from);
-        let row = match row {
-            Ok(Some(row)) => row,
-            Ok(None) => {
-                tx.commit()?;
-                anyhow::bail!("no accepted checkpoint freshness quorum");
-            }
-            Err(error) => {
-                tx.commit()?;
-                return Err(error);
-            }
-        };
-        let (epoch, root, stored_policy, observed_at, valid_until, local_time, raw) = row;
+            .optional()?
+            .context("no accepted checkpoint freshness quorum")?;
         let stored_checkpoint = Checkpoint {
             epoch: epoch.try_into()?,
             root,
         };
-        if stored_checkpoint != checkpoint || stored_policy != policy.fingerprint() {
-            tx.commit()?;
-            anyhow::bail!("checkpoint freshness anchor mismatch");
-        }
+        ensure!(
+            stored_checkpoint == checkpoint && stored_policy == policy.fingerprint(),
+            "checkpoint freshness anchor mismatch"
+        );
         let prior_local_time: u64 = local_time.try_into()?;
-        let observations = match Observation::decode_set(&raw) {
-            Ok(observations) => observations,
-            Err(error) => {
-                tx.commit()?;
-                return Err(error);
-            }
-        };
-        let receipt = match policy
-            .verify_freshness_at(checkpoint, now, &observations)
-            .and_then(|_| policy.verify_freshness_at(checkpoint, effective_now, &observations))
-        {
-            Ok(receipt) => receipt,
-            Err(error) => {
-                tx.commit()?;
-                return Err(error);
-            }
-        };
-        if i64::try_from(receipt.observed_at_unix_secs())? != observed_at
-            || i64::try_from(receipt.valid_until_unix_secs())? != valid_until
-        {
-            tx.commit()?;
-            anyhow::bail!("stored freshness metadata differs from witness evidence");
-        }
-        if effective_now > receipt.valid_until_unix_secs() {
-            tx.commit()?;
-            anyhow::bail!("checkpoint freshness expired");
-        }
+        let observations = Observation::decode_set(&raw)?;
+        policy.verify_freshness_at(checkpoint, now, &observations)?;
+        let receipt = policy.verify_freshness_at(checkpoint, effective_now, &observations)?;
+        ensure!(
+            i64::try_from(receipt.observed_at_unix_secs())? == observed_at
+                && i64::try_from(receipt.valid_until_unix_secs())? == valid_until,
+            "stored freshness metadata differs from witness evidence"
+        );
+        ensure!(
+            effective_now <= receipt.valid_until_unix_secs(),
+            "checkpoint freshness expired"
+        );
         tx.execute(
             "UPDATE kt_checkpoint_freshness SET local_time=? WHERE owner=? AND vrf=?",
             params![
                 i64::try_from(effective_now.max(prior_local_time))?,
-                self.owner,
-                self.vrf_key
+                owner,
+                vrf
             ],
         )?;
-        tx.commit()?;
         Ok(receipt)
     }
 }
@@ -384,6 +437,52 @@ mod tests {
             .map_err(anyhow::Error::msg)?;
         drop(native);
         Store::provision(path, PASSWORD, OWNER, vrf, checkpoint)
+    }
+
+    #[test]
+    fn roster_validation_must_finish_before_witness_evidence_expires() -> Result<()> {
+        let (policy, keys, vrf, head) = fixture();
+        let temp = tempfile::tempdir()?;
+        let mut store = provision(&temp.path().join("profile"), vrf, head)?;
+        store.enroll_witnesses(head, &policy)?;
+        let base = 10_000;
+        let signed = observations(&policy, &keys, head, [base; 3]);
+        let receipt = store.accept_checkpoint_freshness_at(&policy, &signed, Some(base))?;
+        let expiry = receipt.valid_until_unix_secs();
+        let run = |start, end| -> Result<()> {
+            let tx = Transaction::new_unchecked(&store.db, TransactionBehavior::Immediate)?;
+            let time = std::cell::Cell::new(start);
+            let result = Store::check_while_fresh(
+                &tx,
+                OWNER,
+                &vrf,
+                &policy,
+                || Ok(time.get()),
+                || {
+                    time.set(end);
+                    Ok(())
+                },
+            );
+            tx.commit()?;
+            result
+        };
+        run(base, expiry)?;
+        assert!(run(expiry, expiry - 1)
+            .unwrap_err()
+            .to_string()
+            .contains("clock moved backward"));
+        assert!(run(expiry, expiry + 1)
+            .unwrap_err()
+            .to_string()
+            .contains("freshness expired"));
+        // Expiry is durable even if the wall clock returns to the last valid second.
+        assert!(store
+            .current_checkpoint_freshness_at(&policy, Some(expiry))
+            .is_err());
+        let renewed = observations(&policy, &keys, head, [expiry + 1; 3]);
+        store.accept_checkpoint_freshness_at(&policy, &renewed, Some(expiry + 1))?;
+        run(expiry + 1, expiry + 2)?;
+        Ok(())
     }
 
     #[test]

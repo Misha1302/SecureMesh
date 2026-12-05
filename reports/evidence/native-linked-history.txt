@@ -1,0 +1,74 @@
+Revision: 50d0079c531dc2a129fb28a6b896ca75b824929e
+Scope: V3-12 / J-07 linked native devices, Standard profile, one chat, plain pre-admission text. Local development API and PostgreSQL. Independent SQLCipher and OpenMLS stores. Hosted file-dialog selection, real filesystem and Flutter Rust bridge.
+
+cargo +1.94.1 test --locked --offline --manifest-path src/crypto_core/Cargo.toml --lib
+Blocking waiting for file lock on artifact directory
+   Compiling securemesh-crypto v0.1.0 (src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.70s
+     Running unittests src/lib.rs (src/crypto_core/target/debug/deps/securemesh_crypto-a1ed80747fbad308)
+
+running 6 tests
+test history_transfer::tests::import_rejects_an_authenticated_manifest_at_or_above_admission ... ok
+test onboarding::credential_tests::ambiguous_registration_preserves_fields_but_a_conclusive_rejection_allows_correction ... ok
+test history_transfer::tests::local_copy_excludes_attachments_replies_and_unknown_retention_semantics ... ok
+test conversation_media::tests::cursor_is_scoped_and_stable_and_metadata_is_redacted ... ok
+test profile_schema::tests::encrypted_profile_uses_fixed_sqlite_and_compatible_migrations ... ok
+test onboarding::credential_tests::argon2id_v2_matches_reference_with_exact_utf8_and_spacing ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.23s
+
+cargo +1.94.1 build --locked --offline --manifest-path src/crypto_core/Cargo.toml
+Compiling securemesh-crypto v0.1.0 (src/crypto_core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.18s
+
+SECUREMESH_TEST_FLUTTER=.local/flutter/bin/flutter .local/venv/bin/python -u tests/integration/native_history_transfer.py --flutter
+Test API ready after 16.5s; prior probes: {'ConnectionRefusedError': 55, 'TimeoutError': 1}
+00:00 +0: loading apps/client_flutter/integration/linked_history_hosted_test.dart
+00:00 +0: (setUpAll)
+00:01 +0: exchange files through the linked history screen using real enrolled profiles
+00:11 +1: (tearDownAll)
+00:11 +1: All tests passed!
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+PASS linked history: two authenticated own devices, peer denied, wrong key, corruption, precommit process death, durable retry, separate timeline and live revocation.
+
+flutter analyze --no-pub lib/history_transfer.dart lib/native.dart test/conversation_header_test.dart integration/linked_history_hosted_test.dart
+Analyzing 4 items...                                            
+No issues found! (ran in 5.2s)
+
+flutter test --no-pub test/conversation_header_test.dart
+00:00 +0: loading apps/client_flutter/test/conversation_header_test.dart
+00:00 +0: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.linux)
+00:05 +1: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.windows)
+00:06 +2: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.macOS)
+00:07 +3: compact chat preserves timeline space and exposes every action (variant: TargetPlatform.android)
+00:09 +4: compact chat preserves timeline space and exposes every action (variant: TargetPlatform.iOS)
+00:10 +5: All tests passed!
+
+Open gates: user-secret backup/recovery, larger datasets, attachments, physical platform transfer dialogs, independent security audit. Production approval remains false.
+
+Recovery copy on 2026-12-04
+Product revision: 9ec77fa17dda82f2e288aaa2a4cf1aa4aa97124f
+Scope: V3-08 and V3-12, offline reading of a saved Standard-chat text backup after losing the originating device.
+
+cargo +1.100.0 test --locked --manifest-path src/crypto_core/Cargo.toml --test profile_archive
+4 passed. Source SQLCipher file removed before recovery. The matching 256-bit recovery key read the single synced message. Wrong vault password, key from another export, corrupted and incomplete file rejected. Pending text and session material excluded. Live profile open rejected without changing the saved file. Existing snapshots remained readable with their original vault passwords.
+
+cargo +1.100.0 test --locked --manifest-path src/crypto_core/Cargo.toml --lib history_
+2 passed. Linked import admission boundaries and eligibility rules for attachments, replies and retention events still enforced.
+
+python tests/integration/native_history_transfer.py --flutter
+Linux hosted Flutter, real SQLCipher/OpenMLS bridge, local HTTPS, PostgreSQL, Mailpit and three client stores. Flutter saved a new encrypted document, showed its separate key, and opened it through the account-independent archive reader. Picker selections were provided by the test. The actual filesystem export, encrypted file copy, archive reading and application widgets ran. 1 Flutter test passed; enrollment, linked transfer, pre-admission history selection, restart and revocation fixture completed.
+
+python3 tests/crypto/native_lock_ui.py
+5 passed. Real Flutter Rust bridge. Existing archive closure under OS lock, idle timeout, hidden-during-unlock and Back navigation covered.
+
+flutter analyze --no-pub lib/history_transfer.dart lib/profile_archive.dart integration/linked_history_hosted_test.dart integration/archive_lock_hosted_test.dart
+No issues found.
+
+Coverage limits: 4 MiB Standalone Standard chat archive; ordinary synced text only. Physical platform file pickers, merging restored text into a new live MLS chat, and independent audit remain open. Other concurrent changes were present during the hosted integration run.
+
+Clean worktree 9ec77fa17dda82f2e288aaa2a4cf1aa4aa97124f, pinned rustc 1.94.1 and CompilationLab 8bc9481bd1d63867081fab53b7a31eb94dfbbc1c. tests/quality/archive_trace.py passed V3-12.archive-copy-retry. The full profile_archive test binary on this revision passed all 4 tests. Machine receipt: reports/evidence/integration-20261203/archive-copy-retry-9ec77fa.json.
+
+Recovery prompt on aa760e318d9bd76ed96ae29d3e776406c768095e. tests/integration/native_history_transfer.py --flutter completed with exit 0. Vault lock while the prompt was visible, lock while hidden, and lock before the Rust result reached the widget all suppressed the recovery key and file export. A subsequent confirmed backup opened through the offline reader. The tests drive the same synchronous lock notification consumed by the application; physical OS lock and document pickers remain platform gates. Targeted Flutter analyzer reported no issues.
+
+4 December, b8f8e62. SQLCipher archive page reads verify the file marker and format version even when the caller already has a cursor. All 4 profile_archive tests passed on Linux. Unsupported version/header combinations now fail on both index and page reads. On 329b76f the pinned archive_trace.py recovery criterion also passed with rustc 1.94.1. Writable restoration into existing chats remains open.

@@ -349,7 +349,7 @@ def main():
             assert not proxy.errors, proxy.errors
             report = dict(source_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=d.ROOT, text=True).strip(),
                           source_tree_dirty=bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=d.ROOT, text=True).strip()),
-                          cases=results, production_approved=False,
+                          cases=results, production_approved=json.loads((d.ROOT / "site/product-status.json").read_text())["productionApproved"],
                           source_sha256={str(p.relative_to(d.ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [
                               d.ROOT / 'apps/client_flutter/lib/account_setup.dart',
                               d.ROOT / 'src/crypto_core/src/onboarding.rs',

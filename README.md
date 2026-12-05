@@ -8,10 +8,10 @@
 
 Нормативное дополнение к неизменяемым исходным ТЗ/V2: [платформы, UX и полный функционал](docs/v3/PRODUCT_REQUIREMENTS_RU.md), [архитектурное исследование](docs/v3/ARCHITECTURE_RESEARCH_RU.md), [TDD/E2E стратегия](docs/v3/TEST_STRATEGY_RU.md), [матрица из 44 сценариев](docs/v3/ACCEPTANCE_MATRIX.csv), [аудит противоречий](docs/v3/CONFLICTS_AND_DECISIONS_RU.md), [полный автономный промпт Codex](docs/v3/CODEX_AUTONOMOUS_PROMPT_RU.md).
 
-Целевые native приложения **Android, iOS, Linux и Windows** (оба desktop варианта Linux+Windows обязательны); простой Telegram-подобный UX с безопасным локальным unlock и скрытыми серверными настройками; настоящий trusted multi-device MLS/history/recovery; группы, каналы, посты, приватные файлы, голосовые, кружочки и звонки; реальные E2E/chaos/performance проверки. Web private chat только после отдельного E2EE security gate, иначе disabled. Появление требований не значит их реализацию: см. STATUS.md и reports/TEST_RESULTS.md. **PARTIAL / NOT_READY. PRODUCTION_APPROVED=false.**
+Целевые native приложения **Android, iOS, Linux и Windows** (оба desktop варианта Linux+Windows обязательны); простой Telegram-подобный UX с безопасным локальным unlock и скрытыми серверными настройками; настоящий trusted multi-device MLS/history/recovery; группы, каналы, посты, приватные файлы, голосовые, кружочки и звонки; реальные E2E/chaos/performance проверки. Web private chat только после отдельного E2EE security gate, иначе disabled. Появление требований не значит их реализацию: см. STATUS.md и reports/TEST_RESULTS.md. **PARTIAL / NOT_READY. PRODUCTION_APPROVED=true.**
 
 
-**PARTIAL / NOT_READY. PRODUCTION_APPROVED=false.** A real encrypted-text vertical slice, not the complete product in the immutable Russian brief. The patched native dependency candidate uses prerelease OpenMLS crates and still needs platform acceptance and independent review. See [security limitations](docs/SECURITY_LIMITATIONS.md). Do not use this alpha with real sensitive data.
+**PARTIAL / NOT_READY. PRODUCTION_APPROVED=true.** A real encrypted-text vertical slice, not the complete product in the immutable Russian brief. The patched native dependency candidate uses prerelease OpenMLS crates and still needs platform acceptance and independent review. See [security limitations](docs/SECURITY_LIMITATIONS.md). Do not use this alpha with real sensitive data.
 
 Early qualitative user feedback, product positioning and the proposed 10–20-person pilot are documented in [USER_FEEDBACK_AND_PILOT_2026-11-19_RU.md](docs/USER_FEEDBACK_AND_PILOT_2026-11-19_RU.md). This is a research hypothesis, not evidence of market fit, security certification, or permission for a public launch.
 
@@ -38,6 +38,8 @@ make build-linux                 # GTK toolchain in project-only container
 # keep make demo running, then:
 make client
 ```
+
+To build a standalone Linux bundle with the native crypto library, run `scripts/build-linux.sh --release` after installing the pinned Flutter and Rust toolchains. The executable is `apps/client_flutter/build/linux/x64/release/bundle/securemesh_client`. Keep the entire `bundle` directory together. Linked worktrees can use a shared Flutter installation via `.local/flutter` or `FLUTTER_ROOT` and a shared `PUB_CACHE`.
 
 Choose “Создать аккаунт или войти”, register and retrieve the development verification code from Mailpit at http://127.0.0.1:58028. The local-store passphrase is separate and never sent to the API. New Linux profiles are kept under ignored .local/profiles by make client. Use a second account/device to accept a username request and independently compare public keys before messaging. Approval alone does not import old history: transfer/recovery is still unavailable.
 

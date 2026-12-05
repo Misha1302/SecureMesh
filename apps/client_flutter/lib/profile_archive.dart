@@ -321,8 +321,8 @@ class _ArchivePageState extends State<_ArchivePage>
                 children: [
                   Text(
                     tr(
-                      'Выберите копию .db стандартного профиля, сделанную после закрытия SecureMesh на исходном устройстве. Если приложение было открыто, в копии могут отсутствовать последние сообщения. Проверить полноту по одной копии невозможно.',
-                      'Choose a Standard profile .db copy made after closing SecureMesh on the source device. A copy made while the app was open may lack recent messages. A single copy cannot confirm that everything is present.',
+                      'Выберите резервную копию чата (.db) и введите её отдельный ключ. Можно также открыть старую копию стандартного профиля с его паролем. Такую копию следует делать после закрытия приложения, иначе она может оказаться неполной.',
+                      'Choose a chat backup (.db) and enter its recovery key. You can also open an older Standard profile copy with its store passphrase. Make profile copies after closing the app or recent messages may be missing.',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -341,7 +341,10 @@ class _ArchivePageState extends State<_ArchivePage>
                       enableSuggestions: false,
                       onSubmitted: (_) => unlock(),
                       decoration: InputDecoration(
-                        labelText: tr('Пароль хранилища', 'Store passphrase'),
+                        labelText: tr(
+                          'Ключ копии или пароль хранилища',
+                          'Backup key or store passphrase',
+                        ),
                         suffixIcon: IconButton(
                           tooltip: reveal
                               ? tr('Скрыть пароль', 'Hide password')

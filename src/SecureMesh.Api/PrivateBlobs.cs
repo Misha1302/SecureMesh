@@ -91,6 +91,7 @@ public static partial class PrivateBlobs
                         throw new ApiError(409, "BLOB_ID_CONFLICT");
                     return Results.NoContent();
                 }
+            await Delivery.RequireWritableRoster(c, group, ct);
             await using (var stage = Sql.Cmd(c, "SELECT 1 FROM private_blob_uploads WHERE conversation_id=$1 AND blob_id=$2", group, id))
                 if (await stage.ExecuteScalarAsync(ct) is not null) throw new ApiError(409, "BLOB_ID_CONFLICT");
             await Reserve(c, actor.UserId, (int)size.Value, ct);

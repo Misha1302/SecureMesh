@@ -87,12 +87,15 @@ impl Store {
     }
 
     pub fn checkpoint(&self) -> Result<Checkpoint> {
-        let (epoch, root): (i64, [u8; 32]) = self
-            .db
+        Self::checkpoint_on(&self.db, &self.owner, &self.vrf_key)
+    }
+
+    fn checkpoint_on(db: &Connection, owner: &str, vrf: &[u8; 32]) -> Result<Checkpoint> {
+        let (epoch, root): (i64, [u8; 32]) = db
             .query_row(
                 "SELECT epoch,root FROM kt_checkpoint WHERE slot=1 AND schema_version IN (1,2)
              AND owner=? AND vrf=? AND (previous_root IS NULL OR length(previous_root)=32)",
-                params![self.owner, self.vrf_key],
+                params![owner, vrf],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .context("missing or incompatible directory pin")?;
@@ -150,8 +153,62 @@ impl Store {
             )?;
         }
         check_policy(&tx, Some(policy.fingerprint()))?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS kt_witness_config (
+                slot INTEGER PRIMARY KEY CHECK(slot=1),
+                directory BLOB NOT NULL CHECK(length(directory)=32),
+                public_keys BLOB NOT NULL CHECK(length(public_keys)=128)
+            ) STRICT;",
+        )?;
+        let keys = policy.public_keys();
+        tx.execute(
+            "INSERT INTO kt_witness_config(slot,directory,public_keys) VALUES(1,?,?)
+             ON CONFLICT(slot) DO NOTHING",
+            params![policy.directory(), keys.as_flattened()],
+        )?;
+        Self::read_enrolled_policy(&tx, &self.owner, self.vrf_key)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Reopen a separately enrolled policy. Older profiles must present the original
+    /// configuration to enroll_witnesses once before this information is available.
+    pub fn enrolled_witness_policy(&self) -> Result<Policy> {
+        Self::read_enrolled_policy(&self.db, &self.owner, self.vrf_key)
+    }
+
+    fn enrolled_identity_on(db: &Connection) -> Result<(String, [u8; 32])> {
+        Ok(db.query_row(
+            "SELECT c.owner,c.vrf FROM kt_checkpoint c JOIN app_meta a ON a.key='identity'
+             AND a.value=c.owner WHERE c.slot=1 AND c.schema_version=2",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    }
+
+    fn read_enrolled_policy(db: &Connection, owner: &str, vrf: [u8; 32]) -> Result<Policy> {
+        let (directory, keys, pin) = db
+            .query_row(
+                "SELECT w.directory,w.public_keys,c.policy FROM kt_checkpoint c
+             JOIN kt_witness_config w ON w.slot=c.slot
+             WHERE c.slot=1 AND c.schema_version=2 AND c.owner=? AND c.vrf=?",
+                params![owner, vrf],
+                |r| {
+                    Ok((
+                        r.get::<_, [u8; 32]>(0)?,
+                        r.get::<_, [u8; 128]>(1)?,
+                        r.get::<_, [u8; 32]>(2)?,
+                    ))
+                },
+            )
+            .context("missing or unreadable enrolled witness keys")?;
+        let (roster, _) = keys.as_chunks::<32>();
+        let policy = Policy::new(directory, vrf, roster.try_into()?)?;
+        ensure!(
+            policy.fingerprint() == pin,
+            "stored witness keys differ from enrolled policy"
+        );
+        Ok(policy)
     }
 
     pub async fn advance_witnessed(
@@ -198,7 +255,7 @@ impl Store {
     }
 }
 
-fn check_policy(tx: &Transaction<'_>, expected: Option<[u8; 32]>) -> Result<()> {
+fn check_policy(tx: &Connection, expected: Option<[u8; 32]>) -> Result<()> {
     let version: i64 = tx.query_row(
         "SELECT schema_version FROM kt_checkpoint WHERE slot=1",
         [],
@@ -255,7 +312,9 @@ fn record(
 
 mod names;
 mod rosters;
-pub use rosters::{DeviceKeyPackageEvidence, VerifiedKeyPackage, VerifiedPackageSet};
+pub use rosters::{
+    DeviceKeyPackageEvidence, VerifiedKeyPackage, VerifiedPackageSet, WitnessedRosterUpdate,
+};
 mod freshness;
 #[cfg(test)]
 mod tests;

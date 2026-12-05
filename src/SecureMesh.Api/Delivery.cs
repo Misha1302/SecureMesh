@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
@@ -7,14 +9,35 @@ namespace SecureMesh;
 
 public sealed record ConversationRequest(Guid Id, Guid[] DeviceIds, long InitialEpoch = 0);
 public sealed record SendRequest(Guid ConversationId, Guid ClientMessageId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext);
-public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, bool Durable = true);
+public sealed record Saved(Guid ServerMessageId, long ServerSequence, bool AlreadyCommitted, Guid ConversationId, Guid ClientMessageId, bool Durable = true);
 public sealed record Message(Guid ConversationId, Guid ClientMessageId, Guid SenderDeviceId, long MlsEpoch, int EnvelopeKind, byte[] Ciphertext, long ServerSequence, Guid ServerMessageId, byte[] CiphertextSha256);
-public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence);
-public sealed record ProcessedAckRequest(Guid ConversationId, long Sequence);
+public sealed record Page(Guid ConversationId, List<Message> Messages, string NextCursor, bool HasMore, long PeerProcessedSequence, [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] byte[]? DeviceProof)
+{
+    public bool PeerProcessedFromStart => true;
+}
+public sealed record ProcessedAckRequest(Guid ConversationId, long Sequence, byte[]? DeviceProof = null);
 
 public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protection)
 {
     private readonly IDataProtector cursorProtector=protection.CreateProtector("SecureMesh.device-conversation-cursor.v1");
+    // The caller holds the conversation row lock through commit.
+    internal static async Task RequireWritableRoster(NpgsqlConnection c, Guid group, CancellationToken ct)
+    {
+        await ConversationMessageBlocks.RequireOpen(c,group,ct);
+        // Revocation does not remove an MLS leaf. Serialize acceptance with device
+        // revocation so no new envelope can be saved for a known stale roster.
+        await using(var cmd=Sql.Cmd(c,"""
+            SELECT d.trusted, d.revoked FROM conversation_devices m JOIN devices d ON d.id=m.device_id
+            WHERE m.conversation_id=$1 ORDER BY d.id FOR SHARE OF d
+            """,group))
+        await using(var reader=await cmd.ExecuteReaderAsync(ct))
+        {
+            while(await reader.ReadAsync(ct))
+                if(!reader.GetBoolean(0) || reader.GetBoolean(1))
+                    throw new ApiError(409,"MLS_ROSTER_REKEY_REQUIRED");
+        }
+    }
+
     public async Task<Saved> Send(Actor actor, SendRequest input, CancellationToken ct=default)
     {
         if(input.ConversationId==Guid.Empty || input.ClientMessageId==Guid.Empty || input.MlsEpoch<0 || input.EnvelopeKind is <1 or >4 || input.Ciphertext.Length is <1 or >32768)
@@ -41,24 +64,12 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
             {
                 if(!CryptographicOperations.FixedTimeEquals((byte[])r[2],digest) || r.GetInt64(3)!=input.MlsEpoch || r.GetInt32(4)!=input.EnvelopeKind)
                     throw new ApiError(409,"IDEMPOTENCY_CONFLICT");
-                existing=new Saved(r.GetGuid(0),r.GetInt64(1),true);
+                existing=new Saved(r.GetGuid(0),r.GetInt64(1),true,input.ConversationId,input.ClientMessageId);
             }
         }
         if(existing is not null) {await tx.CommitAsync(ct); return existing;}
         if(removed) throw new ApiError(409,"CONVERSATION_READ_ONLY");
-        await ConversationMessageBlocks.RequireOpen(c,input.ConversationId,ct);
-        // Revocation does not remove an MLS leaf. Serialize acceptance with device
-        // revocation so no new envelope can be saved for a known stale roster.
-        await using(var cmd=Sql.Cmd(c,"""
-            SELECT d.trusted, d.revoked FROM conversation_devices m JOIN devices d ON d.id=m.device_id
-            WHERE m.conversation_id=$1 ORDER BY d.id FOR SHARE OF d
-            """,input.ConversationId))
-        await using(var reader=await cmd.ExecuteReaderAsync(ct))
-        {
-            while(await reader.ReadAsync(ct))
-                if(!reader.GetBoolean(0) || reader.GetBoolean(1))
-                    throw new ApiError(409,"MLS_ROSTER_REKEY_REQUIRED");
-        }
+        await RequireWritableRoster(c, input.ConversationId, ct);
         if(input.MlsEpoch!=epoch) throw new ApiError(409,"MLS_EPOCH_CONFLICT");
         seq=checked(seq+1);
         var id=Guid.NewGuid();
@@ -69,9 +80,9 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
             await cmd.ExecuteNonQueryAsync(ct);
         // The returned durable status cannot be constructed before the actual commit succeeds.
         await tx.CommitAsync(ct);
-        return new Saved(id,seq,false);
+        return new Saved(id,seq,false,input.ConversationId,input.ClientMessageId);
     }
-    public async Task<Page> Sync(Actor actor,Guid conversation,string? cursor,int limit,CancellationToken ct=default)
+    public async Task<Page> Sync(Actor actor,Guid conversation,string? cursor,int limit,long? knownDeviceSequence,CancellationToken ct=default)
     {
         if(limit is <1 or >100) throw new ApiError(400,"INVALID_LIMIT");
         long after=0;
@@ -103,24 +114,51 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         var last=messages.Count==0?after:messages[^1].ServerSequence;
         var next=cursorProtector.Protect($"{actor.DeviceId:D}/{conversation:D}/{last.ToString(CultureInfo.InvariantCulture)}");
         await r.CloseAsync();
+        // This scalar represents a contiguous prefix. A linked device only sees
+        // messages after its join sequence and cannot acknowledge the full prefix.
         await using var receipt = Sql.Cmd(c, """
-            SELECT COALESCE(max(cur.seq), 0) FROM cursors cur
+            SELECT COALESCE(max(cur.seq) FILTER (WHERE m.join_seq=0), 0),
+                (array_agg(cur.device_proof ORDER BY substring(cur.device_proof FROM 18 FOR 8) DESC,
+                           get_byte(cur.device_proof, 0) DESC, cur.device_id)
+                 FILTER (WHERE $3 AND cur.device_proof IS NOT NULL
+                         AND (m.join_seq=0 OR get_byte(cur.device_proof, 0)=2)))[1]
+            FROM cursors cur
             JOIN conversation_devices m ON m.conversation_id=cur.conversation_id AND m.device_id=cur.device_id
             JOIN devices d ON d.id=m.device_id
             WHERE cur.conversation_id=$1 AND d.user_id<>$2 AND d.trusted AND NOT d.revoked
-            """, conversation, actor.UserId);
-        var peerProcessed = (long)(await receipt.ExecuteScalarAsync(ct))!;
+            """, conversation, actor.UserId, knownDeviceSequence.HasValue);
+        await using var proofRow = await receipt.ExecuteReaderAsync(ct);
+        await proofRow.ReadAsync(ct);
+        var peerProcessed = proofRow.GetInt64(0);
+        var deviceProof = proofRow.IsDBNull(1) ? null : (byte[])proofRow[1];
+        if(deviceProof is not null && BinaryPrimitives.ReadInt64BigEndian(deviceProof.AsSpan(17,8))<=knownDeviceSequence)
+            deviceProof=null;
+        await proofRow.CloseAsync();
         await tx.CommitAsync(ct);
-        return new Page(conversation,messages,next,more,peerProcessed);
+        return new Page(conversation,messages,next,more,peerProcessed,deviceProof);
     }
     public async Task Ack(Actor actor,ProcessedAckRequest input,CancellationToken ct=default)
     {
         await using var c=await db.OpenConnectionAsync(ct); await using var tx=await c.BeginTransactionAsync(ct);
         await Sql.LockTrustedDeliverySession(c,actor,ct);
-        await Sql.DeliveryFloor(c,input.ConversationId,actor.DeviceId);
+        var floor=await Sql.DeliveryFloor(c,input.ConversationId,actor.DeviceId);
         await using(var cmd=Sql.Cmd(c,"SELECT next_seq FROM conversations WHERE id=$1",input.ConversationId))
         {var max=(long)(await cmd.ExecuteScalarAsync(ct))!; if(input.Sequence<0 || input.Sequence>max) throw new ApiError(400,"INVALID_RECEIPT");}
-        await using(var cmd=Sql.Cmd(c,"INSERT INTO cursors VALUES($1,$2,$3) ON CONFLICT(conversation_id,device_id) DO UPDATE SET seq=greatest(cursors.seq,excluded.seq)",input.ConversationId,actor.DeviceId,input.Sequence)) await cmd.ExecuteNonQueryAsync(ct);
+        var proof = input.DeviceProof;
+        if (proof is not null && (proof.Length != 89 || proof[0] is not (1 or 2) ||
+            (floor>0 && proof[0]!=2) || input.Sequence<=floor ||
+            new Guid(proof.AsSpan(1, 16), bigEndian: true) != actor.DeviceId ||
+            BinaryPrimitives.ReadInt64BigEndian(proof.AsSpan(17, 8)) != input.Sequence))
+            throw new ApiError(400,"INVALID_DEVICE_RECEIPT");
+        await using(var cmd=Sql.Cmd(c,"""
+            INSERT INTO cursors(conversation_id,device_id,seq,device_proof) VALUES($1,$2,$3,$4::bytea)
+            ON CONFLICT(conversation_id,device_id) DO UPDATE SET seq=greatest(cursors.seq,excluded.seq),
+            device_proof=CASE WHEN excluded.device_proof IS NOT NULL AND
+                              (cursors.device_proof IS NULL OR
+                               substring(excluded.device_proof FROM 18 FOR 8)>=substring(cursors.device_proof FROM 18 FOR 8))
+                              THEN excluded.device_proof ELSE cursors.device_proof END
+            """,input.ConversationId,actor.DeviceId,input.Sequence,(object?)proof ?? DBNull.Value))
+            await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
     }
     public static void MapDelivery(WebApplication app)
@@ -141,8 +179,8 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         });
         app.MapPost("/v1/messages",async(SendRequest input,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
             Results.Ok(await delivery.Send(await Sql.Authenticate(ctx,db),input,ctx.RequestAborted)));
-        app.MapGet("/v1/sync",async(Guid conversationId,string? cursor,int? limit,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
-            Results.Ok(await delivery.Sync(await Sql.Authenticate(ctx,db),conversationId,cursor,limit??100,ctx.RequestAborted)));
+        app.MapGet("/v1/sync",async(Guid conversationId,string? cursor,int? limit,long? knownDeviceSequence,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
+            Results.Ok(await delivery.Sync(await Sql.Authenticate(ctx,db),conversationId,cursor,limit??100,knownDeviceSequence,ctx.RequestAborted)));
         app.MapPost("/v1/acks",async(ProcessedAckRequest input,HttpContext ctx,NpgsqlDataSource db,Delivery delivery)=>
         {await delivery.Ack(await Sql.Authenticate(ctx,db),input,ctx.RequestAborted);return Results.NoContent();});
     }

@@ -716,11 +716,14 @@ class SyncRequest extends $pb.GeneratedMessage {
     $core.List<$core.int>? conversationId,
     $core.List<$core.int>? opaqueCursor,
     $core.int? limit,
+    $fixnum.Int64? knownDeviceSequence,
   }) {
     final result = SyncRequest._();
     if (conversationId != null) result.conversationId = conversationId;
     if (opaqueCursor != null) result.opaqueCursor = opaqueCursor;
     if (limit != null) result.limit = limit;
+    if (knownDeviceSequence != null)
+      result.knownDeviceSequence = knownDeviceSequence;
     return result;
   }
 
@@ -743,6 +746,9 @@ class SyncRequest extends $pb.GeneratedMessage {
     ..a<$core.List<$core.int>>(
         2, _omitFieldNames ? '' : 'opaqueCursor', $pb.PbFieldType.OY)
     ..aI(3, _omitFieldNames ? '' : 'limit', fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        4, _omitFieldNames ? '' : 'knownDeviceSequence', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -793,6 +799,15 @@ class SyncRequest extends $pb.GeneratedMessage {
   $core.bool hasLimit() => $_has(2);
   @$pb.TagNumber(3)
   void clearLimit() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get knownDeviceSequence => $_getI64(3);
+  @$pb.TagNumber(4)
+  set knownDeviceSequence($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasKnownDeviceSequence() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearKnownDeviceSequence() => $_clearField(4);
 }
 
 class SyncResponse extends $pb.GeneratedMessage {
@@ -802,6 +817,7 @@ class SyncResponse extends $pb.GeneratedMessage {
     $core.List<$core.int>? nextCursor,
     $core.bool? hasMore,
     $fixnum.Int64? peerProcessedSequence,
+    $core.List<$core.int>? deviceProof,
   }) {
     final result = SyncResponse._();
     if (conversationId != null) result.conversationId = conversationId;
@@ -810,6 +826,7 @@ class SyncResponse extends $pb.GeneratedMessage {
     if (hasMore != null) result.hasMore = hasMore;
     if (peerProcessedSequence != null)
       result.peerProcessedSequence = peerProcessedSequence;
+    if (deviceProof != null) result.deviceProof = deviceProof;
     return result;
   }
 
@@ -837,6 +854,8 @@ class SyncResponse extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         5, _omitFieldNames ? '' : 'peerProcessedSequence', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$core.List<$core.int>>(
+        6, _omitFieldNames ? '' : 'deviceProof', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -899,18 +918,29 @@ class SyncResponse extends $pb.GeneratedMessage {
   $core.bool hasPeerProcessedSequence() => $_has(4);
   @$pb.TagNumber(5)
   void clearPeerProcessedSequence() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.List<$core.int> get deviceProof => $_getN(5);
+  @$pb.TagNumber(6)
+  set deviceProof($core.List<$core.int> value) => $_setBytes(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasDeviceProof() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearDeviceProof() => $_clearField(6);
 }
 
 class ProcessedAck extends $pb.GeneratedMessage {
   factory ProcessedAck({
     $core.List<$core.int>? conversationId,
     $fixnum.Int64? highestContiguousPersistedSequence,
+    $core.List<$core.int>? deviceProof,
   }) {
     final result = ProcessedAck._();
     if (conversationId != null) result.conversationId = conversationId;
     if (highestContiguousPersistedSequence != null)
       result.highestContiguousPersistedSequence =
           highestContiguousPersistedSequence;
+    if (deviceProof != null) result.deviceProof = deviceProof;
     return result;
   }
 
@@ -935,6 +965,8 @@ class ProcessedAck extends $pb.GeneratedMessage {
         _omitFieldNames ? '' : 'highestContiguousPersistedSequence',
         $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$core.List<$core.int>>(
+        3, _omitFieldNames ? '' : 'deviceProof', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -977,6 +1009,15 @@ class ProcessedAck extends $pb.GeneratedMessage {
   $core.bool hasHighestContiguousPersistedSequence() => $_has(1);
   @$pb.TagNumber(2)
   void clearHighestContiguousPersistedSequence() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get deviceProof => $_getN(2);
+  @$pb.TagNumber(3)
+  set deviceProof($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDeviceProof() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDeviceProof() => $_clearField(3);
 }
 
 class Error extends $pb.GeneratedMessage {

@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Npgsql;
 
 namespace SecureMesh;
 
-public sealed record ChatRequestInput(Guid Id,string Username);
+public sealed record ChatRequestInput(Guid Id, string? Username = null, Guid? RecipientAccountId = null);
+public sealed record ChatRecipientInput(string Username);
 public sealed record KeyPackageInput(byte[] Payload, Guid? InvitationId = null);
 public sealed record LeaseInput(Guid InvitationId,Guid RequestId);
 public sealed record EstablishInput(Guid Id,Guid InvitationId,Guid LeaseId,byte[] Welcome,byte[] Signature);
@@ -15,14 +15,62 @@ public static class MlsDirectory
     public static void MapMlsDirectory(this WebApplication app)
     {
         app.MapContactBlocks();
+        // This public bundle contains only signatures produced by independent
+        // witnesses. Clients authenticate the quorum against their local pins.
+        app.MapGet("/v1/directory/witness-observations", async (IConfiguration config, CancellationToken ct) =>
+        {
+            var path = config["DirectoryWitnessBundle"];
+            if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path))
+                throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+            try
+            {
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                var length = input.Length;
+                if (length is not (340 or 453))
+                    throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+                var bytes = new byte[(int)length];
+                await input.ReadExactlyAsync(bytes, ct);
+                if (bytes[0] != (length - 1) / 113 || input.ReadByte() != -1)
+                    throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+                return Results.Ok(new { observations = Convert.ToBase64String(bytes) });
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                throw new ApiError(503, "WITNESS_OBSERVATIONS_UNAVAILABLE");
+            }
+        });
+        app.MapPost("/v1/chat-requests/resolve", async (ChatRecipientInput input, HttpContext ctx, NpgsqlDataSource db) =>
+        {
+            var actor = await Sql.Authenticate(ctx, db);
+            var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_CHAT_REQUEST");
+            var ct = ctx.RequestAborted;
+            await using var c = await db.OpenConnectionAsync(ct);
+            await using var tx = await c.BeginTransactionAsync(ct);
+            await Sql.LockTrustedDeliverySession(c, actor, ct);
+            await using var cmd = Sql.Cmd(c, """
+                SELECT u.id FROM users u WHERE u.username=$1 AND u.verified
+                AND NOT EXISTS (SELECT 1 FROM contact_blocks WHERE owner_id=u.id AND blocked_id=$2)
+                """, username, actor.UserId);
+            if (await cmd.ExecuteScalarAsync(ct) is not Guid recipient)
+                throw new ApiError(404, "USER_NOT_FOUND");
+            if (recipient == actor.UserId) throw new ApiError(400, "SELF_REQUEST_NOT_SUPPORTED");
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { recipientAccountId = recipient });
+        });
         app.MapPost("/v1/chat-requests",async(ChatRequestInput input,HttpContext ctx,NpgsqlDataSource db)=>
         {
             var actor=await Sql.Authenticate(ctx,db);
-            if(input.Id==Guid.Empty || !Regex.IsMatch(input.Username,"^[a-z0-9_]{3,32}$")) throw new ApiError(400,"INVALID_CHAT_REQUEST");
+            if (input.Id == Guid.Empty || input.RecipientAccountId == Guid.Empty ||
+                (input.Username is null) == (input.RecipientAccountId is null))
+                throw new ApiError(400, "INVALID_CHAT_REQUEST");
             await using var c=await db.OpenConnectionAsync();await using var tx=await c.BeginTransactionAsync();
-            Guid recipient;
-            await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE username=$1 AND verified",input.Username))
-                recipient=await cmd.ExecuteScalarAsync() is Guid id?id:throw new ApiError(404,"USER_NOT_FOUND");
+            var recipient = input.RecipientAccountId ?? Guid.Empty;
+            if (input.Username is { } handle)
+            {
+                var username = Usernames.CanonicalizeV1(handle, 400, "INVALID_CHAT_REQUEST");
+                await using var lookup = Sql.Cmd(c, "SELECT id FROM users WHERE username=$1 AND verified", username);
+                recipient = await lookup.ExecuteScalarAsync() is Guid id ? id : throw new ApiError(404, "USER_NOT_FOUND");
+            }
             if(recipient==actor.UserId) throw new ApiError(400,"SELF_REQUEST_NOT_SUPPORTED");
             // Existing pair quota/block locks must stay in canonical order; validate the session after acquiring them.
             await using(var cmd=Sql.Cmd(c,"SELECT id FROM users WHERE id=ANY($1) ORDER BY id FOR UPDATE",new Guid[]{actor.UserId,recipient}))
@@ -30,6 +78,9 @@ public static class MlsDirectory
             await Sql.LockTrustedDeliverySession(c,actor,ctx.RequestAborted);
             await using(var old=Sql.Cmd(c,"SELECT 1 FROM chat_requests WHERE id=$1 AND sender_device=$2 AND recipient_user=$3",input.Id,actor.DeviceId,recipient))
                 if(await old.ExecuteScalarAsync() is not null) return Results.Ok(new{id=input.Id});
+            await using (var verified = Sql.Cmd(c, "SELECT 1 FROM users WHERE id=$1 AND verified", recipient))
+                if (await verified.ExecuteScalarAsync(ctx.RequestAborted) is null)
+                    throw new ApiError(404, "USER_NOT_FOUND");
             await using (var blocked = Sql.Cmd(c, "SELECT 1 FROM contact_blocks WHERE owner_id=$1 AND blocked_id=$2", recipient, actor.UserId))
                 if (await blocked.ExecuteScalarAsync(ctx.RequestAborted) is not null)
                     throw new ApiError(404, "USER_NOT_FOUND");
@@ -108,7 +159,9 @@ public static class MlsDirectory
             await using var tx=await c.BeginTransactionAsync(ctx.RequestAborted);
             await Sql.LockTrustedDeliverySession(c,actor,ctx.RequestAborted);
             await using var cmd=Sql.Cmd(c,"""
-                SELECT c.id,d.id,d.public_key,u.username,u.display_name,p.version FROM conversation_devices own JOIN conversations c ON c.id=own.conversation_id
+                SELECT c.id,d.id,d.public_key,u.username,u.display_name,p.version,c.message_block_revision,
+                  EXISTS (SELECT 1 FROM conversation_message_blocks WHERE conversation_id=c.id)
+                FROM conversation_devices own JOIN conversations c ON c.id=own.conversation_id
                 JOIN members peer ON peer.conversation_id=c.id
                 JOIN devices d ON d.id=peer.device_id JOIN users u ON u.id=d.user_id
                 LEFT JOIN profile_photos p ON p.user_id=u.id AND d.trusted AND NOT d.revoked
@@ -120,7 +173,18 @@ public static class MlsDirectory
                 """,actor.DeviceId,actor.UserId);
             var rows=new List<object>();
             await using (var r=await cmd.ExecuteReaderAsync(ctx.RequestAborted))
-                while(await r.ReadAsync(ctx.RequestAborted)) rows.Add(new{id=r.GetGuid(0),peerDevice=r.GetGuid(1),peerKey=Convert.ToBase64String((byte[])r[2]),peerName=r.GetString(3),peerDisplayName=r.IsDBNull(4)?null:r.GetString(4),peerPhotoVersion=r.IsDBNull(5)?(Guid?)null:r.GetGuid(5),mode="E2EE_PRIVATE"});
+                while (await r.ReadAsync(ctx.RequestAborted))
+                    rows.Add(new
+                    {
+                        id = r.GetGuid(0),
+                        peerDevice = r.GetGuid(1),
+                        peerKey = Convert.ToBase64String((byte[])r[2]),
+                        peerName = r.GetString(3),
+                        peerDisplayName = r.IsDBNull(4) ? null : r.GetString(4),
+                        peerPhotoVersion = r.IsDBNull(5) ? (Guid?)null : r.GetGuid(5),
+                        mode = "E2EE_PRIVATE",
+                        messageBlock = new { revision = r.GetInt64(6), blocked = r.GetBoolean(7) }
+                    });
             await tx.CommitAsync(ctx.RequestAborted);
             return Results.Ok(rows);
         });

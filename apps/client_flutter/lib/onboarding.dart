@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_setup.dart';
 import 'account_recovery.dart';
 import 'account_credentials.dart';
+import 'account_username.dart';
 import 'display_name.dart';
 
 import 'dart:convert';
@@ -79,6 +80,9 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   bool passkeyOffered = false, choosePasskey = true;
   Timer? capabilityTimer;
   NativePasskeys? registrationKeys;
+  // The saved handle is part of the credential derivation on a resumed profile.
+  String get setupUsername =>
+      draft?['username'] as String? ?? accountUsername(username.text)!;
   Map? get passkeyDraft => draft?['passkeyRegistration'] as Map?;
   bool get withPasskey =>
       passkeyDraft != null ||
@@ -231,9 +235,33 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     draft = (await setup!.state())['draft'] as Map<String, dynamic>;
   }
 
+  Future<void> sendRegistration(Uri base) async {
+    await meshHttp(
+      http!,
+      base,
+      passkeyDraft == null ? '/v2/auth/register' : '/v2/auth/passkeys/register',
+      notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
+      data: {
+        'username': setupUsername,
+        'email': email.text.trim(),
+        'displayName': displayName.text.trim(),
+        if (passkeyDraft != null) 'bootstrapOnly': true,
+        if (passkeyDraft != null)
+          'credential': passkeyDraft!['credential']
+        else
+          ...await accountCredentialFields(
+            version: 2,
+            endpoint: base,
+            username: setupUsername,
+            password: password.text,
+          ),
+      },
+    );
+  }
+
   bool resendRequested = false;
 
-  Future<void> resendVerification() async {
+  Future<void> resendVerification({bool registerAgain = false}) async {
     if (busy || step != 1) return;
     setState(() {
       busy = true;
@@ -244,23 +272,27 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       final base = httpsServerOrigin(endpoint.text);
       if (base == null) throw ApiFailure(400, 'TLS_REQUIRED');
       http ??= nativeHttpClient();
-      await meshHttp(
-        http!,
-        base,
-        '/v2/auth/resend-verification',
-        data: {
-          'username': username.text.trim(),
-          if (passkeyDraft != null)
-            'credential': passkeyDraft!['credential']
-          else
-            ...await accountCredentialFields(
-              version: 2,
-              endpoint: base,
-              username: username.text.trim(),
-              password: password.text,
-            ),
-        },
-      );
+      if (registerAgain) {
+        await sendRegistration(base);
+      } else {
+        await meshHttp(
+          http!,
+          base,
+          '/v2/auth/resend-verification',
+          data: {
+            'username': setupUsername,
+            if (passkeyDraft != null)
+              'credential': passkeyDraft!['credential']
+            else
+              ...await accountCredentialFields(
+                version: 2,
+                endpoint: base,
+                username: setupUsername,
+                password: password.text,
+              ),
+          },
+        );
+      }
       if (mounted) setState(() => resendRequested = true);
     } catch (_) {
       if (mounted) {
@@ -332,7 +364,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         await prepared.prepare(
           device: identity!,
           endpoint: base,
-          username: username.text.trim(),
+          username: setupUsername,
           registeredHere: verifiedRegistrationHere,
           credentialVersion: legacy ? 1 : 2,
           passkeyRegistration: passkey
@@ -385,29 +417,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                 'displayName': displayName.text.trim(),
               });
         try {
-          await meshHttp(
-            http!,
-            base,
-            passkeyDraft == null
-                ? '/v2/auth/register'
-                : '/v2/auth/passkeys/register',
-            notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
-            data: {
-              'username': username.text.trim(),
-              'email': email.text.trim(),
-              'displayName': displayName.text.trim(),
-              if (passkeyDraft != null) 'bootstrapOnly': true,
-              if (passkeyDraft != null)
-                'credential': passkeyDraft!['credential']
-              else
-                ...await accountCredentialFields(
-                  version: 2,
-                  endpoint: base,
-                  username: username.text.trim(),
-                  password: password.text,
-                ),
-            },
-          );
+          await sendRegistration(base);
         } on ApiFailure catch (failure) {
           if (attempt?['priorUncertain'] == false &&
               failure.status == 400 &&
@@ -674,11 +684,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
             'Enter an email address, such as name@example.org.',
           );
         }
-        if (controller == username &&
-            !RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(v)) {
+        if (controller == username && accountUsername(v) == null) {
           return tr(
-            'Используйте строчные a–z, цифры и знак подчёркивания.',
-            'Use lowercase a–z, digits and underscores.',
+            'Используйте латинские буквы, цифры и знак подчёркивания.',
+            'Use Latin letters, digits and underscores.',
           );
         }
         return null;
@@ -738,8 +747,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                                       'This device’s keys are saved. Connect to the server to finish signing in. History from other devices is not transferred.',
                                     )
                                   : tr(
-                                      'Устройство создаст свои ключи. Для подключения нужно подтверждение. Перенос старой истории и восстановление в этой альфе ещё недоступны.',
-                                      'This device creates its own keys and needs approval. History transfer and recovery are not available in this alpha yet.',
+                                      'Устройство создаст свои ключи. Для подключения нужно подтверждение. Сохранённую копию переписки можно открыть отдельно с её ключом.',
+                                      'This device creates its own keys and needs approval. A saved chat backup can be opened separately with its recovery key.',
                                     )
                             : tr(
                                 'Телефон не нужен. Приватные ключи остаются на ваших устройствах.',
@@ -791,8 +800,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           username,
                           tr('Уникальный @username', 'Unique @username'),
                           help: tr(
-                            'От 3 до 32 символов: строчные латинские буквы, цифры и знак _.',
-                            'Use 3–32 lowercase letters (a–z), digits or underscores.',
+                            'От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _. Регистр не важен.',
+                            'Use 3–32 Latin letters, digits or underscores. Case does not matter.',
                           ),
                           example: 'marina_24',
                           min: 3,
@@ -1021,12 +1030,21 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           ),
                         ),
                       if (step == 1 && resendRequested)
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => resendVerification(registerAgain: true),
+                          child: Text(
+                            tr('Зарегистрироваться заново', 'Register again'),
+                          ),
+                        ),
+                      if (step == 1 && resendRequested)
                         Semantics(
                           liveRegion: true,
                           child: Text(
                             tr(
-                              'Проверьте почту. Новый код можно запрашивать раз в пять минут, до пяти раз в сутки.',
-                              'Check your email. You can request a new code once every five minutes, up to five times a day.',
+                              'Если регистрация ещё действует, проверьте почту. Новый код можно запросить через пять минут. Если аккаунт был удалён, зарегистрируйтесь заново с указанной почтой.',
+                              'If registration is still pending, check your email. You can request a new code after five minutes. If the account was deleted, register again with the email shown above.',
                             ),
                           ),
                         ),

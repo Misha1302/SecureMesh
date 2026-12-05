@@ -21,6 +21,15 @@ function require(check, code = protocolError) {
   if (!check) throw new AccountError(code);
 }
 
+// Parse the human-entered handle before lowercasing. Stored principals stay byte-exact.
+export function accountUsername(input, allowAt = false) {
+  if (typeof input !== "string") return null;
+  let name = input.replace(/^ +| +$/g, "");
+  if (allowAt && name.startsWith("@")) name = name.slice(1);
+  if (name.length < 3 || name.length > 32 || /[^A-Za-z0-9_]/.test(name)) return null;
+  return name.toLowerCase();
+}
+
 function isId(value) {
   return typeof value === "string" && value.length === 36 && uuid.test(value) &&
     value !== "00000000-0000-0000-0000-000000000000";

@@ -55,3 +55,12 @@ python3 -B .engineering/framework/scripts/init_project.py --project . --check
 ## Коммиты и pull request
 
 Описывайте одно связное изменение в коммите. В истории приняты короткие заголовки с глаголом, например `Restore the frozen brief checksum`. В PR укажите затронутый сценарий, способ проверки и оставшиеся ограничения. Для изменения интерфейса приложите снимок с синтетическими данными. Храните тестовые пароли и ключи вне Git. Статус выпуска ведите отдельно от результатов локальных тестов.
+
+## P0 coverage
+
+The [P0 inventory](reports/P0_INVENTORY.json) indexes owner requirements, related
+acceptance rows, existing code and fixtures. Follow each row to its original
+register for the recorded outcome and receipt. After changing a source, working
+register or referenced receipt, regenerate with
+`python3 tools/p0_inventory.py --write` and review the diff. Run `python3 tools/p0_inventory.py` to check the
+snapshot and `python3 tests/quality/p0_inventory.py` for the regression controls.

@@ -41,6 +41,8 @@ def present(source, markers):
 
 def check_events(output):
     events = [json.loads(line) for line in output.splitlines() if line.strip()]
+    if any(e.get("Scopes") for e in events):
+        raise AssertionError("Raw API request scopes must stay out of JSON console events")
     warnings = [e for e in events if e.get("State", {}).get("{OriginalFormat}") ==
                 "Storage operation failed ({Type}, SQLSTATE {State}, transient {Transient})."]
     if len(warnings) != 1:
@@ -66,6 +68,8 @@ def main():
         markers["database_password"] = next(s[9:] for s in connection.split(";") if s.startswith("Password="))
         dll = ROOT / "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll"
         env = dict(os.environ, ASPNETCORE_ENVIRONMENT="Development", StateDirectory=temp,
+                   # Exercise the privacy boundary even with an explicit formatter override.
+                   Logging__Console__FormatterOptions__IncludeScopes="true",
                    ConnectionStrings__Database=connection, VerificationEmail__Provider="Mailpit",
                    VerificationEmail__MailpitPort=str(smtp.getsockname()[1]))
         with (root / "out").open("xb") as out, (root / "err").open("xb") as err:
@@ -108,7 +112,7 @@ def main():
                 raise AssertionError(f"Scanner missed control for {name}")
         print(json.dumps(dict(api_events=check_events(sources["api_stdout"]), category_controls=len(markers),
                               sources={k: len(v.encode()) for k, v in sources.items()},
-                              http=[202, 503], marker_matches=0)))
+                              http=[202, 503], marker_matches=0, raw_console_scopes=0)))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 //! Local single-database AKD publisher. All records and receipts are server data.
+mod dm_roster_wire;
 mod names;
 mod records;
 pub use names::NameEvidence;
@@ -22,6 +23,13 @@ use std::{
 use zeroize::Zeroizing;
 
 type Tree<V> = Directory<WhatsAppV1Configuration, Records, V>;
+
+/// Detached AKD lookups for the two accounts of one DM at one checkpoint.
+pub struct DmRosterProofs {
+    pub checkpoint: Checkpoint,
+    pub local: Vec<u8>,
+    pub peer: Vec<u8>,
+}
 
 pub struct Writer<V> {
     path: PathBuf,
@@ -213,6 +221,33 @@ impl<V: VRFKeyStorage> Writer<V> {
         let (tree, head) = self.checked(&session).await?;
         let (proof, _) = tree.lookup(label).await?;
         Ok((head, encode_lookup(&proof)?))
+    }
+
+    pub async fn dm_roster_proofs(
+        &self,
+        expected: Checkpoint,
+        local: &str,
+        peer: &str,
+    ) -> Result<DmRosterProofs> {
+        let local = crate::contact::canonical_id(local)?;
+        let peer = crate::contact::canonical_id(peer)?;
+        ensure!(local != peer, "distinct DM accounts required");
+        let session = self.session(false)?;
+        let (tree, checkpoint) = self.checked(&session).await?;
+        ensure!(checkpoint == expected, "directory checkpoint changed");
+        let (a, _) = tree.lookup(crate::roster::label(local)).await?;
+        let (b, _) = tree.lookup(crate::roster::label(peer)).await?;
+        let local = encode_lookup(&a)?;
+        let peer = encode_lookup(&b)?;
+        ensure!(
+            local.len() <= crate::MAX_PROOF_BYTES && peer.len() <= crate::MAX_PROOF_BYTES,
+            "oversized roster evidence"
+        );
+        Ok(DmRosterProofs {
+            checkpoint,
+            local,
+            peer,
+        })
     }
 
     pub async fn consistency(&self, from: u64, to: u64) -> Result<Vec<u8>> {

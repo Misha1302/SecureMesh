@@ -1,3 +1,4 @@
+import 'account_username.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -75,8 +76,8 @@ class _ContactBlocksState extends State<_ContactBlocks> {
 
   Future<void> change(String input, {required bool block}) async {
     if (working || items == null) return;
-    final name = input.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(name)) {
+    final name = accountUsername(input, allowAt: true);
+    if (name == null) {
       setState(
         () => error = tr('Проверьте имя аккаунта.', 'Check the username.'),
       );

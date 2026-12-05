@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Npgsql;
 
 namespace SecureMesh;
@@ -36,8 +35,7 @@ internal static class ContactBlocks
     private static async Task<IResult> SetAsync(string username, HttpContext ctx, NpgsqlDataSource db, bool block)
     {
         var actor = await Sql.Authenticate(ctx, db);
-        if (!Regex.IsMatch(username, "^[a-z0-9_]{3,32}$"))
-            throw new ApiError(400, "INVALID_CONTACT_USERNAME");
+        username = Usernames.CanonicalizeV1(username, 400, "INVALID_CONTACT_USERNAME");
 
         var ct = ctx.RequestAborted;
         await using var c = await db.OpenConnectionAsync(ct);

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:ffi/ffi.dart';
 
 /// The session's Secret Service can release this credential to other authorized
 /// desktop programs. This is an explicit desktop convenience, not biometric auth.
@@ -12,6 +14,44 @@ class LinuxProfileKeyring {
   static const _gdbus = '/usr/bin/gdbus';
   static const _application = 'org.securemesh.profile.v1';
   static const _service = '/org/freedesktop/secrets';
+
+  // Secret Service replaces an item with matching attributes. Serialize the
+  // check and write across desktop processes, including independent isolates.
+  // Lock the profile directory so SQLite keeps sole control of its DB locks.
+  static final _libc = DynamicLibrary.process();
+  static final _openDir = _libc
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Utf8>),
+        Pointer<Void> Function(Pointer<Utf8>)
+      >('opendir');
+  static final _dirFd = _libc
+      .lookupFunction<Int Function(Pointer<Void>), int Function(Pointer<Void>)>(
+        'dirfd',
+      );
+  static final _closeDir = _libc
+      .lookupFunction<Int Function(Pointer<Void>), int Function(Pointer<Void>)>(
+        'closedir',
+      );
+  static final _flock = _libc
+      .lookupFunction<Int Function(Int, Int), int Function(int, int)>('flock');
+
+  static Future<void> _mutate(String path, Future<void> Function() body) async {
+    final resolved = await File(path).resolveSymbolicLinks();
+    final dir = using(
+      (arena) =>
+          _openDir(File(resolved).parent.path.toNativeUtf8(allocator: arena)),
+    );
+    if (dir == nullptr) throw StateError('keyring');
+    try {
+      const exclusiveNonblocking = 2 | 4; // Linux LOCK_EX | LOCK_NB.
+      if (_flock(_dirFd(dir), exclusiveNonblocking) != 0) {
+        throw StateError('keyring busy');
+      }
+      await body();
+    } finally {
+      _closeDir(dir); // Also releases the lock on process exit or SIGKILL.
+    }
+  }
 
   static Future<String> _id(String path) async {
     final db = File(path);
@@ -116,16 +156,28 @@ class LinuxProfileKeyring {
       throw StateError('profile');
     }
     final id = await _id(path);
-    if (await status(path) != 'available') throw StateError('keyring');
-    await _run(
-      _secretTool,
-      ['store', '--label=SecureMesh profile unlock', ..._attributes(id)],
-      input: jsonEncode({
-        'profile': id,
-        'deviceId': device,
-        'passphrase': passphrase,
-      }),
-    );
+    await _mutate(path, () async {
+      final state = await status(path);
+      if (state == 'enrolled') {
+        // An earlier attempt may have committed in Secret Service just before
+        // the application exited. Never overwrite another profile binding.
+        final current = await unlock(path);
+        if (current['deviceId'] == device &&
+            current['passphrase'] == passphrase) {
+          return;
+        }
+      }
+      if (state != 'available') throw StateError('keyring');
+      await _run(
+        _secretTool,
+        ['store', '--label=SecureMesh profile unlock', ..._attributes(id)],
+        input: jsonEncode({
+          'profile': id,
+          'deviceId': device,
+          'passphrase': passphrase,
+        }),
+      );
+    });
   }
 
   static Future<Map<String, String>> unlock(String path) async {
@@ -145,10 +197,12 @@ class LinuxProfileKeyring {
     // "clear" removes matching unlocked entries. Check both locked and unlocked
     // matches afterwards before reporting that the binding was removed.
     final id = await _id(path);
-    if (!await _hasItem(id)) return;
-    await _run(_secretTool, ['clear', ..._attributes(id)]);
-    if (await _hasItem(id)) {
-      throw StateError('keyring');
-    }
+    await _mutate(path, () async {
+      if (!await _hasItem(id)) return;
+      await _run(_secretTool, ['clear', ..._attributes(id)]);
+      if (await _hasItem(id)) {
+        throw StateError('keyring');
+      }
+    });
   }
 }

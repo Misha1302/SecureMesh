@@ -1,0 +1,36 @@
+NET-08 · Native direct-text receipt without a server sequence
+Candidate based on 3cb8191, Linux x86_64 on Fedora 43, Rust 1.94.1.
+Two independent NativeClient instances used real SQLCipher stores and OpenMLS.
+Their authenticated direct handshakes and ordered server-ingest operations
+ran through the native API. This trial used local invocations at the wire
+boundary. It did not use a physical radio or a network server.
+
+Command: cargo test -j 2 --locked --offline --manifest-path
+src/crypto_core/Cargo.toml --test nearby_peer --test history_pages --lib
+Observed exit 0. Twelve library tests, the history-page test and the live
+nearby peer test passed.
+
+- A deferred foreign-key trigger failed the actual receiver SQLCipher COMMIT.
+  The caller received no proof, the recipient history stayed empty, and a
+  fresh challenge delivered the same ciphertext successfully and signed it.
+- A modified signature, swapped message ID, valid ciphertext from a different
+  authored message substituted into the same row, and proof used in another
+  same-epoch group were rejected. A known local block denied acceptance.
+  The generic signing operation refused the direct receipt domain.
+- Two independent sender connections raced acceptance. One inserted the
+  confirmation and the other recognized it. The confirmation was durable
+  across handles, with a null sequence and an unchanged outgoing envelope.
+  Full and paged timelines both reported one remaining unconfirmed queued text.
+- A fresh challenge for the same direct text regenerated an identical proof.
+  Direct-first and journal-first receipt orders consumed successful text once.
+  A concurrent server save and direct verification both succeeded without
+  changing the journal position. Journal replay and cursor monotonicity passed.
+- A receipt from before a self-update could not confirm new state. An earlier
+  verified status remained visible. A new receipt could verify the same
+  logical text after authenticated replacement into the current epoch.
+
+Scope: active two-device, verified Standard native chat and locally current
+policy/pins. Off-server receipts remain separate from server cursor/epoch
+reconciliation. Opaque radio return transport, alternate DTN paths, handset
+energy, mixed roster support and a fresh AT-013 three-seed GPRS run remain
+unqualified. Relevant criteria NET-08, NET-T05 and NET-T07 remain open overall.

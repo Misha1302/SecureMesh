@@ -26,7 +26,7 @@ The first full GPRS seed 7 failed p95: 25.721 seconds, while delivering 400/400 
 
 The profile runs prove steady functioning-link delivery. Crash/lost-ACK/concurrency/DB-stop cases are executed separately in crypto/delivery/recovery/epoch tests. The profile driver does not yet mix all specified crashes, 60-second blackout, half-open reconnect, media competition and three network seeds in one fault schedule; AT-013 remains partial for that stronger combined criterion. Native GUI now uses WSS-first MeshTransport/NativeDelivery with tested HTTPS fallback. Its measurements are reported separately in [NATIVE_2G_REPORT.md](NATIVE_2G_REPORT.md); historical Python results do not clear a native regression. App frame statistics in these trials cover varied Unicode messages and exclude TLS record overhead. Exact 100-character TLS/network accounting, 30-minute resource/battery checks, 1000-event sync stress and real operator trials remain unverified. Media fairness cannot pass while media is absent.
 
-No production SLA or universal 2G claim. PRODUCTION_APPROVED=false.
+No production SLA or universal 2G claim.
 '''
 Path('reports/2G_REPORT.md').write_text(text)
 print('Rendered',len(rows),'completed full-size network trials; missing trials are not synthesized.')

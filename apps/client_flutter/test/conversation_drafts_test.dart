@@ -73,6 +73,14 @@ void main() {
       );
       await drafts.select('A');
       const target = (id: '123', sender: 'alice');
+      expect(drafts.copyToEmptyDraft('B', 'wrong recipient'), isFalse);
+      expect(drafts.copyToEmptyDraft('A', 'held text'), isTrue);
+      expect(drafts.copyToEmptyDraft('A', 'replacement'), isFalse);
+      expect(queued, isEmpty);
+      await drafts.select('B');
+      await drafts.select('A');
+      expect(controller.text, 'held text');
+      controller.clear();
       drafts.setReply(target);
       controller.text = 'reply text';
       await drafts.select('B');

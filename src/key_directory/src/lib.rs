@@ -96,3 +96,6 @@ pub mod writer;
 pub mod names;
 pub mod roster;
 pub mod witness;
+
+#[cfg(target_os = "linux")]
+mod linux_handoff;

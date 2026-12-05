@@ -15,10 +15,32 @@ class ApiFailure implements Exception {
   ApiFailure(this.status, [this.code = '']);
 }
 
+/// The exact local envelope was already durably accepted before this write.
+class EnvelopeAlreadySaved implements Exception {
+  const EnvelopeAlreadySaved();
+}
+
+/// No bytes were enqueued. A later pump can recheck the complete attempt.
+class ProfileWriterBusy implements Exception {
+  const ProfileWriterBusy();
+}
+
+/// A guarded enqueue was entered, so transport fallback must not replay it.
+class TransportHandoffUncertain implements Exception {
+  const TransportHandoffUncertain();
+}
+
+/// Runs the concrete socket/body write synchronously inside its authorization check.
+typedef WriteGuard = void Function(void Function() write);
+
 typedef HttpsRequest = Future<dynamic> Function(
   String route, {
   Map<String, dynamic>? data,
 });
+
+typedef RosterRequest = Future<dynamic> Function(
+  Map<String, dynamic> transition,
+);
 
 /// A bounded window permits text and sync to share a high-RTT connection.
 /// Durable outbox and cursor ownership stay with
@@ -30,6 +52,8 @@ class MeshTransport {
     required this.token,
     required this.http,
     required this.https,
+    this.guardedHttps,
+    this.refreshDirectory,
     Duration? timeout,
     Duration? upgradeTimeout,
     this.probeDelay = const Duration(seconds: 30),
@@ -45,7 +69,15 @@ class MeshTransport {
   final String device;
   final String Function() token;
   final HttpClient http;
+  final Future<bool> Function(HttpClient, Uri)? refreshDirectory;
   final HttpsRequest https;
+  final Future<dynamic> Function(
+    String route,
+    Map<String, dynamic> data,
+    Future<void> Function() beforeWrite,
+    WriteGuard? guard,
+  )?
+  guardedHttps;
   final Duration timeout, upgradeTimeout, probeDelay;
   int upgradeAttempts = 0,
       upgradeTimeouts = 0,
@@ -63,6 +95,8 @@ class MeshTransport {
   DateTime _probeAfter = DateTime.fromMillisecondsSinceEpoch(0);
   bool _closed = false;
   int _operations = 0;
+  int _recoveryGeneration = 0;
+  int get recoveryGeneration => _recoveryGeneration;
   String mode = 'disconnected';
   int sentApplicationBytes = 0, receivedApplicationBytes = 0;
   static const maxFrame = 131072;
@@ -79,6 +113,7 @@ class MeshTransport {
     _socket = null;
     _rawSocket = null;
     if (socket != null) {
+      _recoveryGeneration++;
       unawaited(socket.close(WebSocketStatus.goingAway).catchError((_) {}));
     }
     // Upgrade sockets leave HttpClient ownership. The SDK close handshake can
@@ -133,7 +168,7 @@ class MeshTransport {
     }
   }
 
-  Future<wire.Frame> _exchange(wire.Frame frame) async {
+  Future<wire.Frame> _exchange(wire.Frame frame, {WriteGuard? guard}) async {
     if (_closed) throw const SocketException('TRANSPORT_CLOSED');
     if (_pending.length >= maxInFlight) throw StateError('STREAM_BACKPRESSURE');
     final random = Random.secure();
@@ -164,11 +199,26 @@ class MeshTransport {
         throw TimeoutException('STREAM_RESPONSE_TIMEOUT');
       },
     );
+    final packet = Uint8List.fromList([...prefix, ...bytes]);
+    void write() {
+      try {
+        _socket!.add(packet);
+        sentApplicationBytes += packet.length;
+      } catch (_) {
+        if (guard != null) throw const TransportHandoffUncertain();
+        _disconnect();
+      }
+    }
+
     try {
-      sentApplicationBytes += prefix.length + bytes.length;
-      _socket!.add(Uint8List.fromList([...prefix, ...bytes]));
-    } catch (_) {
-      _disconnect();
+      if (guard == null) {
+        write();
+      } else {
+        guard(write);
+      }
+    } catch (error, stack) {
+      if (!pending.isCompleted) pending.completeError(error, stack);
+      if (error is TransportHandoffUncertain) _disconnect();
     }
     wire.Frame response;
     try {
@@ -322,6 +372,8 @@ class MeshTransport {
     dynamic Function(wire.Frame) decode,
     String route, {
     Map<String, dynamic>? data,
+    Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     if (_closed) throw const SocketException('TRANSPORT_CLOSED');
     if (_operations >= maxInFlight) throw StateError('TRANSPORT_BACKPRESSURE');
@@ -333,7 +385,13 @@ class MeshTransport {
           await _connect();
           owner = _socket;
           if (owner == null) throw const SocketException('STREAM_DISCONNECTED');
-          return decode(await _exchange(frame));
+          if (beforeWrite != null) {
+            await beforeWrite();
+            if (!identical(owner, _socket)) {
+              throw const SocketException('STREAM_CHANGED');
+            }
+          }
+          return decode(await _exchange(frame, guard: guard));
         } on ApiFailure catch (failure) {
           if (failure.status != 401) {
             if (failure.status == 502 &&
@@ -361,11 +419,23 @@ class MeshTransport {
         if (_closed) throw const SocketException('TRANSPORT_CLOSED');
         if (_socket == null) mode = 'https';
         fallbackAttempts++;
+        if (guard != null && (guardedHttps == null || beforeWrite == null)) {
+          throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+        }
+        if (beforeWrite != null) {
+          if (guardedHttps != null) {
+            return await guardedHttps!(route, data!, beforeWrite, guard);
+          }
+          await beforeWrite();
+          if (_closed) throw const SocketException('TRANSPORT_CLOSED');
+        }
         return await https(route, data: data);
       } on TimeoutException {
+        _recoveryGeneration++;
         fallbackTimeouts++;
         rethrow;
       } on IOException {
+        _recoveryGeneration++;
         if (!_closed) fallbackIoFailures++;
         rethrow;
       } finally {
@@ -376,8 +446,13 @@ class MeshTransport {
     }
   }
 
-  Future<Map<String, dynamic>> send(Map<String, dynamic> message) async {
-    final result = await _perform(
+  Future<Map<String, dynamic>> send(
+    Map<String, dynamic> message, {
+    Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
+    Future<bool> Function()? isAlreadySaved,
+  }) async {
+    Future<dynamic> attempt() => _perform(
       wire.Frame(
         kind: wire.FrameKind.SEND_ENCRYPTED,
         encrypted: wire.EncryptedEnvelope(
@@ -404,6 +479,8 @@ class MeshTransport {
         };
       },
       '/v1/messages',
+      beforeWrite: beforeWrite,
+      guard: guard,
       data: {
         'conversationId': message['group'],
         'clientMessageId': message['id'],
@@ -412,19 +489,79 @@ class MeshTransport {
         'ciphertext': message['ciphertext'],
       },
     );
-    return result as Map<String, dynamic>;
+    dynamic result;
+    var refreshed = false;
+    var writerRetries = 0;
+    while (true) {
+      try {
+        result = await attempt();
+        break;
+      } on ProfileWriterBusy {
+        // A concurrent profile operation preempted the enqueue. Give its
+        // worker time to finish, then recheck the complete attempt on the wire.
+        if (_closed || writerRetries == 4) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 4 << writerRetries));
+        writerRetries++;
+      } on StateError catch (error) {
+        final directoryDenial = error.message == 'DIRECTORY_HANDOFF_REQUIRED';
+        if ((!directoryDenial &&
+                error.message != 'STANDARD_HANDOFF_REQUIRED') ||
+            guard == null ||
+            _closed) {
+          rethrow;
+        }
+        if (isAlreadySaved != null && await isAlreadySaved()) {
+          throw const EnvelopeAlreadySaved();
+        }
+        if (!directoryDenial) rethrow;
+        final refresh = refreshDirectory;
+        if (refreshed ||
+            refresh == null ||
+            _closed ||
+            !await refresh(http, endpoint) ||
+            _closed) {
+          rethrow;
+        }
+        refreshed = true;
+      }
+    }
+    if (result is! Map<String, dynamic> ||
+        result['durable'] != true ||
+        result['serverSequence'] is! int ||
+        (result['serverSequence'] as int) <= 0 ||
+        result['alreadyCommitted'] is! bool ||
+        result['serverMessageId'] is! String) {
+      throw ApiFailure(502, 'INVALID_DURABLE_ACK');
+    }
+    try {
+      uuidBytes(result['serverMessageId'] as String);
+    } on FormatException {
+      throw ApiFailure(502, 'INVALID_DURABLE_ACK');
+    }
+    // Older HTTPS servers omit both correlation IDs. If either is supplied,
+    // require the exact pair, including on an idempotent retry.
+    if ((result.containsKey('conversationId') ||
+            result.containsKey('clientMessageId')) &&
+        (result['conversationId'] != message['group'] ||
+            result['clientMessageId'] != message['id'])) {
+      throw ApiFailure(502, 'INVALID_DURABLE_ACK');
+    }
+    return result;
   }
 
   Future<Map<String, dynamic>> sync(
     String group,
     String cursor, {
     int limit = 6,
+    int? knownDeviceSequence,
   }) async {
     final query = Uri(
       queryParameters: {
         'conversationId': group,
         'cursor': cursor,
         'limit': '$limit',
+        if (knownDeviceSequence != null)
+          'knownDeviceSequence': '$knownDeviceSequence',
       },
     ).query;
     final result = await _perform(
@@ -434,6 +571,9 @@ class MeshTransport {
           conversationId: uuidBytes(group),
           opaqueCursor: utf8.encode(cursor),
           limit: limit,
+          knownDeviceSequence: knownDeviceSequence == null
+              ? null
+              : Int64(knownDeviceSequence),
         ),
       ),
       (response) {
@@ -448,9 +588,12 @@ class MeshTransport {
           'nextCursor': utf8.decode(page.nextCursor),
           'hasMore': page.hasMore,
           'peerProcessedSequence': page.peerProcessedSequence.toInt(),
+          if (page.deviceProof.isNotEmpty)
+            'deviceProof': base64Encode(page.deviceProof),
           'messages': page.messages
               .map(
                 (m) => {
+                  'conversationId': uuidString(m.conversationId),
                   'clientMessageId': uuidString(m.clientMessageId),
                   'senderDeviceId': uuidString(m.senderDeviceId),
                   'serverMessageId': uuidString(m.serverMessageId),
@@ -466,16 +609,46 @@ class MeshTransport {
       },
       '/v1/sync?$query',
     );
-    return result as Map<String, dynamic>;
+    if (result is! Map<String, dynamic> || result['conversationId'] != group) {
+      throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+    }
+    final rows = result['messages'];
+    final next = result['nextCursor'];
+    final more = result['hasMore'];
+    final processed = result['peerProcessedSequence'];
+    if (rows is! List ||
+        rows.length > limit ||
+        next is! String ||
+        next.isEmpty ||
+        next.length > 2048 ||
+        more is! bool ||
+        (more && rows.isEmpty) ||
+        processed is! int ||
+        processed < 0) {
+      throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+    }
+    var previous = 0;
+    for (final row in rows) {
+      if (row is! Map || row['conversationId'] != group) {
+        throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+      }
+      final seq = row['serverSequence'];
+      if (seq is! int || seq <= previous) {
+        throw ApiFailure(502, 'INVALID_SYNC_RESPONSE');
+      }
+      previous = seq;
+    }
+    return result;
   }
 
-  Future<void> ack(String group, int sequence) async {
+  Future<void> ack(String group, int sequence, {String? deviceProof}) async {
     await _perform(
       wire.Frame(
         kind: wire.FrameKind.PROCESSED_ACK,
         processedAck: wire.ProcessedAck(
           conversationId: uuidBytes(group),
           highestContiguousPersistedSequence: Int64(sequence),
+          deviceProof: deviceProof == null ? null : base64Decode(deviceProof),
         ),
       ),
       (response) {
@@ -488,7 +661,11 @@ class MeshTransport {
         return null;
       },
       '/v1/acks',
-      data: {'conversationId': group, 'sequence': sequence},
+      data: {
+        'conversationId': group,
+        'sequence': sequence,
+        'deviceProof': ?deviceProof,
+      },
     );
   }
 }

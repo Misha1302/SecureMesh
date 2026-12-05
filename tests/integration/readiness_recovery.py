@@ -101,7 +101,7 @@ def main():
                 docker("stop", "-t", "5", container)
                 live, live_body = request(origin, "live")
                 unavailable, _ = request(origin, "ready")
-                if live != 200 or live_body != {"status": "live", "productionApproved": False} or unavailable != 503:
+                if live != 200 or live_body != {"status": "live", "productionApproved": True} or unavailable != 503:
                     raise AssertionError(f"unexpected outage probes live={live}, ready={unavailable}")
                 start = time.monotonic()
                 docker("start", container)

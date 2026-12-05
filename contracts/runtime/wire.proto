@@ -82,6 +82,7 @@ message SyncRequest {
   bytes conversation_id = 1;
   bytes opaque_cursor = 2;
   uint32 limit = 3;
+  optional uint64 known_device_sequence = 4; // Opt in; last locally verified peer proof.
 }
 
 message SyncResponse {
@@ -89,12 +90,14 @@ message SyncResponse {
   repeated EncryptedEnvelope messages = 2;
   bytes next_cursor = 3;
   bool has_more = 4;
-  uint64 peer_processed_sequence = 5; // Received and committed by another account.
+  uint64 peer_processed_sequence = 5; // Server-reported cursor.
+  bytes device_proof = 6; // Optional end-to-end signed inbox prefix.
 }
 
 message ProcessedAck {
   bytes conversation_id = 1;
   uint64 highest_contiguous_persisted_sequence = 2;
+  bytes device_proof = 3;
 }
 
 message Error {

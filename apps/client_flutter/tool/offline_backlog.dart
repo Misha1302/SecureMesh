@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:securemesh_client/delivery_client.dart';
 import 'package:securemesh_client/session.dart';
+import 'package:securemesh_client/native_write_handoff.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 import 'package:securemesh_client/src/rust/frb_generated.dart';
 import 'package:securemesh_client/tls_client.dart';
@@ -17,6 +18,7 @@ class ObservedTransport extends MeshTransport {
     required super.token,
     required super.http,
     required super.https,
+    required super.guardedHttps,
   });
 
   int pages = 0;
@@ -28,8 +30,14 @@ class ObservedTransport extends MeshTransport {
     String group,
     String cursor, {
     int limit = 6,
+    int? knownDeviceSequence,
   }) async {
-    final page = await super.sync(group, cursor, limit: limit);
+    final page = await super.sync(
+      group,
+      cursor,
+      limit: limit,
+      knownDeviceSequence: knownDeviceSequence,
+    );
     final size = (page['messages'] as List).length;
     if (size > 0) {
       pages++;
@@ -54,15 +62,15 @@ Future<void> main(List<String> args) async {
   final elapsedById = <String, double>{};
   final replayClock = Stopwatch();
   final stores = <NativeClient>[];
+  final handoffs = <NativeWriteHandoff>[];
   final clients = <HttpClient>[];
   final sessions = <AccountSession>[];
   final transports = <ObservedTransport>[];
   final pumps = <NativeDelivery>[];
   final failures = <String, int>{};
   var duplicateIngests = 0;
-  await RustLib.init(
-    externalLibrary: ExternalLibrary.open(fixture['library'] as String),
-  );
+  final library = ExternalLibrary.open(fixture['library'] as String);
+  await RustLib.init(externalLibrary: library);
 
   Future<Map<String, dynamic>> crypto(
     int index,
@@ -82,6 +90,11 @@ Future<void> main(List<String> args) async {
           passphrase: device['passphrase'] as String,
         ),
       );
+      final handoff = await NativeWriteHandoff.requireStandard(
+        stores.last,
+        library: library.ffiDynamicLibrary,
+      );
+      handoffs.add(handoff);
       final context = SecurityContext(withTrustedRoots: true)
         ..setTrustedCertificates(fixture['cert'] as String);
       final http = meshTlsClient(context)..maxConnectionsPerHost = 4;
@@ -104,11 +117,18 @@ Future<void> main(List<String> args) async {
         token: () => profile['accessToken'] as String,
         http: http,
         https: (route, {data}) => session.request(route, data: data),
+        guardedHttps: (route, data, check, guard) => session.request(
+          route,
+          data: data,
+          beforeWrite: check,
+          guard: guard,
+        ),
       );
       transports.add(transport);
       pumps.add(
         NativeDelivery(
           transport: transport,
+          standardWrite: handoff.run,
           crypto: (op, [arguments = const {}]) async {
             final result = await crypto(index, op, arguments);
             if (index == 1 && op == 'ingest') {
@@ -187,7 +207,13 @@ Future<void> main(List<String> args) async {
         if (page['peerProcessedSequence'] == ids.length) break;
       }
       if (replayClock.elapsed > const Duration(seconds: 180)) {
-        throw TimeoutException('BACKLOG_DEADLINE_${elapsedById.length}');
+        final positions = [
+          for (final index in [0, 1])
+            (await crypto(index, 'cursor', {'group': group}))['seq'],
+        ];
+        throw TimeoutException(
+          'BACKLOG_DEADLINE received=${elapsedById.length} cursors=$positions failures=$failures',
+        );
       }
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
@@ -232,6 +258,9 @@ Future<void> main(List<String> args) async {
     }
     for (final client in clients) {
       client.close(force: true);
+    }
+    for (final handoff in handoffs) {
+      handoff.close();
     }
     for (final store in stores) {
       store.dispose();

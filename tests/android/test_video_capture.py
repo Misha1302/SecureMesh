@@ -46,6 +46,15 @@ class VideoObservationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             verify_playback(evidence)
 
+    def test_working_host_cannot_qualify_inaudible_guest_control(self):
+        e = self.evaluate(self.black, self.control)
+        video.assess_speaker(b'\x01\x00' * 6400, bytes(12800), e, duration=.8)
+        self.assertEqual(e['speakerPeakS16'], 1)
+        self.assertEqual(e['speakerObserver'], 'INSUFFICIENT_EVIDENCE')
+        e['hostSpeakerMonitor'] = {'status': 'PASS', 'windows997Hz': 25}
+        with self.assertRaises(RuntimeError):
+            verify_playback(e)
+
     def test_blind_observer_unreadable_or_nonblack_capture_cannot_pass(self):
         for screen, control in [(self.black, self.black), (self.black, b''), (b'', self.control),
                                 (self.control, self.control)]:
@@ -61,6 +70,21 @@ class VideoObservationTests(unittest.TestCase):
             evidence[key] = 'FAIL'
             with self.assertRaises(RuntimeError):
                 verify_playback(evidence)
+
+    def test_speaker_setup_rejects_emulator_output_on_another_sink(self):
+        def read_route(*args):
+            self.assertEqual(args[:4], ('pactl', '-f', 'json', 'list'))
+            return json.dumps({
+                'sinks': [{'index': 7, 'name': 'mesh_speaker', 'driver': 'module-null-sink.c'}],
+                'sources': [{'name': 'mesh_speaker.monitor'}],
+                'sink-inputs': [{'sink': 1, 'properties': {
+                    'application.process.binary': 'qemu-system-x86_64'}}],
+            }[args[-1]])
+
+        with patch.object(video, 'run', side_effect=read_route), patch.object(video.ui, 'adb') as adb:
+            with self.assertRaisesRegex(RuntimeError, 'Expected one QEMU output'):
+                video.configure_emulator_speaker({})
+            adb.assert_not_called()
 
     def test_speaker_requires_calibrated_repeated_private_tone(self):
         def pcm(values):

@@ -2,6 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'display_name.dart';
 
+(String?, IconData) devicePlatform(Object? os) => switch (os) {
+  'android' => ('Android', Icons.android),
+  'ios' => ('iOS', Icons.phone_iphone),
+  'linux' => ('Linux', Icons.computer),
+  'windows' => ('Windows', Icons.desktop_windows),
+  'macos' => ('macOS', Icons.laptop_mac),
+  _ => (null, Icons.devices_outlined),
+};
+
 class DeviceTile extends StatelessWidget {
   const DeviceTile({
     super.key,
@@ -26,16 +35,9 @@ class DeviceTile extends StatelessWidget {
     final id = device['id'] as String;
     final revoked = device['revoked'] == true;
     final trusted = device['trustState'] == 'DEVICE_TRUSTED';
-    final (os, glyph) = switch (current && localOs != null
-        ? localOs
-        : device['clientOs']) {
-      'android' => ('Android', Icons.android),
-      'ios' => ('iOS', Icons.phone_iphone),
-      'linux' => ('Linux', Icons.computer),
-      'windows' => ('Windows', Icons.desktop_windows),
-      'macos' => ('macOS', Icons.laptop_mac),
-      _ => (null, Icons.devices_outlined),
-    };
+    final (os, glyph) = devicePlatform(
+      current && localOs != null ? localOs : device['clientOs'],
+    );
     final name = peerDisplayName(device['name']);
     final role = current
         ? tr('Это устройство', 'This device')

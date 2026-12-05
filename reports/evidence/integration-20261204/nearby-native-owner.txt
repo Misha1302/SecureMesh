@@ -1,0 +1,34 @@
+NET-02, NET-08, NET-T05 · Native Nearby owner and directory policy
+Linux x86_64, Rust 1.94.1. Source 0327c40 based on 9da89d9.
+The test uses independent NativeClient instances, encrypted SQLCipher
+profiles and authenticated OpenMLS handshakes. A second handle changes the
+sender profile while the original driver retains its in-memory state.
+
+The shared trusted-owner check is used for Nearby challenge processing,
+cached block observations, and direct receipt acceptance. A linked device
+whose required enrollment is verified can exchange and acknowledge direct
+text. An enrollment-pending handle cannot clear a cached block via a later
+unblock observation. The original owner must observe the newer state while
+trusted and enrolled before the client can use the chat for Nearby again.
+A genuine receipt is denied after another handle marks enrollment
+unverified. The same receipt verifies once the approved state is restored.
+
+All Nearby exchanges, including the diagnostic proof of key possession,
+are refused for a KT-provisioned store. The regression creates the durable
+provisioning marker after both real MLS peers have completed the exchange
+up to final proof verification. Verification, new hello and new request
+then fail with the same locally verified peer keys. Cancellation remains
+available. This fixture exercises the native Nearby gate on the marker
+used by directory provisioning. Witness and physical radio qualification
+remain outside this run.
+
+Commands
+- cargo test --manifest-path src/crypto_core/Cargo.toml --locked --offline -j 2 --test nearby_peer --test nearby_android_air --test directory_bootstrap --test dispatch_snapshot
+- cargo test --manifest-path src/crypto_core/Cargo.toml --locked --offline -j 2 --test nearby_peer --lib
+- cargo fmt --manifest-path src/crypto_core/Cargo.toml --check
+
+The extended peer regression failed against the earlier implementation.
+The targeted integration suite passed 18 tests and the library suite
+passed 12 tests. The final native peer rerun passed. The Android on-air test
+requires the connected two-guest instrumentation and remained ignored
+on this host.

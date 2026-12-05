@@ -8,7 +8,21 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# Exercises upstream draft suites in the interoperability test only.
+[features]
+pq-interop-lab = [
+    "dep:hpke-rs",
+    "openmls_rust_crypto/draft-ietf-mls-pq-ciphersuites",
+    "openmls_basic_credential/draft-ietf-mls-pq-ciphersuites",
+]
+
+[[test]]
+name = "pq_interop_lab"
+required-features = ["pq-interop-lab"]
+
 [dependencies]
+# Direct access to both already locked HPKE backends for the optional cross-provider trial.
+hpke-rs = { version = "=0.8.1", optional = true, features = ["libcrux", "rustcrypto", "experimental", "draft-ietf-hpke-pq"] }
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 anyhow = "1.0"
 base64 = "0.22"
@@ -25,6 +39,7 @@ sha2 = "0.10"
 tls_codec = "0.5"
 unicode-segmentation = "=1.13.3"
 uuid = { version = "1", features = ["v4"] }
+zeroize = "=1.9.2"
 flutter_rust_bridge = "=2.13.0"
 
 [lints.rust]

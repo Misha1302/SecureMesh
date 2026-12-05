@@ -77,6 +77,9 @@ def check(devices):
                     dict(approver=peer.identity), dict(device=uid()),
                     dict(activation_signature=proof['grant_signature'])]:
         peer.call('roster_approve', reject=True, **(approval | changed))
+    # Offline content composed for the old pair cannot be silently released
+    # to the newly invited device when the approved roster transition arrives.
+    private_draft = peer.call('queue', group=group, id=uid(), text='for the original pair')
     peer.call('roster_approve', **approval)
     for changed in [dict(sender=candidate.identity), dict(kind=1), dict(epoch=2)]:
         peer.call('ingest', reject=True, **(transition | changed))
@@ -86,6 +89,13 @@ def check(devices):
     assert peer.call('cursor', group=group)['seq'] == 1
     assert peer.call('ingest', **transition)['event']['epoch'] == 2
     assert peer.call('ingest', **transition)['duplicate']
+
+    assert not peer.call('outbox', dispatch=True)['messages']
+    held = next(m for m in peer.call('timeline',group=group)['messages'] if m['id']==private_draft['id'])
+    assert held['status']=='held' and held['text']=='for the original pair'
+    assert not peer.call('outbox_pending')['pending']
+    peer.call('queue',group=group,id=uid(),text='reply',replyTo={'id':private_draft['id'],'sender':peer.identity},reject=True)
+    peer.call('dispatch_current', reject=True, **private_draft)
 
     join=dict(transition=added,confirmed=True,expected_members=[device.identity for device in devices])
     for changed in [dict(confirmed=False),dict(expected_members=[owner.identity,candidate.identity]),
@@ -104,9 +114,16 @@ def check(devices):
     owner.call('ingest', **after, seq=3,sender=owner.identity)
     remove=dict(group=group,epoch=2,action='remove',device=candidate.identity)
     owner.call('roster_approve', **remove, approver=owner.identity,confirmed=True)
+    offline = owner.call('queue', group=group, id=uid(), text='queued before removal')
     removed=owner.call('roster_stage', **remove,id=uid())
+    assert not Device.call(owner, 'outbox', dispatch=True)['messages']
+    owner.call('dispatch_current',reject=True,**offline)
+    assert not owner.call('outbox_pending')['pending']
     assert not removed['welcome']
     assert owner.call('roster_saved',group=group,id=removed['id'],digest=removed['digest'],durable=True,seq=4)['epoch']==3
+    retained = next(m for m in Device.call(owner,'timeline',group=group)['messages'] if m['id']==offline['id'])
+    assert retained['text']=='queued before removal' and retained['status']=='held'
+    assert not owner.call('outbox',dispatch=True)['messages']
     removal = dict(group=group, epoch=2, kind=3, seq=4, id=removed['id'], ciphertext=removed['commit'],
                    sender=owner.identity)
     owner.call('ingest', **removal)

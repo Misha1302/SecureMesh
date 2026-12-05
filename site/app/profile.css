@@ -288,6 +288,8 @@ main:has(#conversations:not([hidden])) #title {
     overflow-y: auto;
   }
   #chat-search, #peer-profile { grid-column: 1 / -1; }
+  /* Keep the focused search field visible when the peer name or offline notice wraps. */
+  #chat-search:not([hidden]) { grid-row: 1; }
   #to-chats { display: inline-block; flex-shrink: 0; }
   .message-actions { flex-wrap: wrap; column-gap: .4rem; row-gap: 0; }
   #compose { flex-basis: 100%; }

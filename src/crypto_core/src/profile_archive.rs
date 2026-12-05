@@ -4,6 +4,9 @@ use anyhow::ensure;
 use rusqlite::OpenFlags;
 use serde_json::json;
 
+// SQLite application ID for a standalone SecureMesh history document ("SMHR").
+pub(super) const TEXT_ARCHIVE_ID: i32 = 0x534d4852;
+
 pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     let pass = s(request, "passphrase")?;
     ensure!(pass.len() >= 16, "passphrase too short");
@@ -19,12 +22,35 @@ pub(super) fn read(path: &str, request: &Value) -> Result<String> {
     let snapshot = db.transaction()?;
     let profile: Value = serde_json::from_str(&meta(&snapshot, "local_profile")?)?;
     ensure!(
-        profile.is_object()
-            && profile
-                .get("securityProfile")
-                .is_none_or(|mode| mode == "standard"),
+        crate::supports_local_profile(&profile),
         "unsupported archive security profile"
     );
+    let application_id: i32 = snapshot.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    let recovery = application_id == TEXT_ARCHIVE_ID;
+    let version = profile.get("textRecoveryVersion");
+    ensure!(
+        (recovery && version.is_some_and(|v| v == 1)) || (application_id == 0 && version.is_none()),
+        "unsupported recovery archive"
+    );
+    if recovery {
+        let page_size: i64 = snapshot
+            .query_row("PRAGMA cipher_page_size", [], |r| r.get::<_, String>(0))?
+            .parse()?;
+        let pages: i64 = snapshot.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+        ensure!(
+            pages.checked_mul(page_size) == Some(i64::try_from(std::fs::metadata(path)?.len())?),
+            "incomplete recovery archive"
+        );
+        if request.get("cursor").is_none() {
+            // Verify even data pages that are outside the first visible history
+            // page before claiming that this standalone backup opened successfully.
+            let mut check = snapshot.prepare("PRAGMA cipher_integrity_check")?;
+            ensure!(
+                check.query([])?.next()?.is_none(),
+                "damaged recovery archive"
+            );
+        }
+    }
     if request.get("cursor").is_some() {
         return Ok(history_page::read(&snapshot, request)?.to_string());
     }

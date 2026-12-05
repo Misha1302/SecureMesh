@@ -1,3 +1,4 @@
+import 'account_username.dart';
 import 'chat_folders.dart';
 import 'display_name.dart';
 import 'identity_comparison.dart';
@@ -20,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'local_client.dart';
 import 'linked_roster.dart';
+import 'roster_reconciliation.dart';
 import 'transport.dart';
 
 typedef LocalCrypto = Future<Map<String, dynamic>> Function(
@@ -39,6 +41,8 @@ class AccountHub extends StatefulWidget {
     this.onMute,
     required this.openChat,
     this.channelApi,
+    this.rosterRequest,
+    this.establishRequest,
     this.onDirectory,
     this.onUnreadChats,
     this.onShowContacts,
@@ -55,6 +59,8 @@ class AccountHub extends StatefulWidget {
   final VoidCallback? onShowContacts;
   final PrivateAttachments Function(String group)? mediaAttachments;
   final HttpsRequest api;
+  final RosterRequest? rosterRequest;
+  final Future<dynamic> Function(Map<String, dynamic>)? establishRequest;
   final Future<void> Function(Map<String, dynamic>) saveProfile;
   final Future<void> Function(
     Map<String, dynamic> changes,
@@ -229,12 +235,17 @@ class _AccountHubState extends State<AccountHub> {
 
   Iterable<MapEntry<dynamic, dynamic>> get offlineChats {
     final saved = account['verifiedChats'] as Map?;
-    if (saved == null || (!directoryLoaded && refreshError == null)) {
+    if (!trusted || saved == null) {
       return const [];
     }
     final live = chats.map((c) => c['id']).toSet();
     return saved.entries.where(
-      (e) => e.key is String && e.value is Map && !live.contains(e.key),
+      (e) =>
+          e.key is String &&
+          e.value is Map &&
+          e.value['device'] is String &&
+          e.value['key'] is String &&
+          !live.contains(e.key),
     );
   }
 
@@ -252,47 +263,8 @@ class _AccountHubState extends State<AccountHub> {
     );
   }
 
-  Future<void> readLocalHistory(String group, String name) async {
-    final timeline = await widget.crypto('timeline', {'group': group});
-    if (!mounted) return;
-    final rows = (timeline['messages'] as List)
-        .where((row) => row['text'] is String)
-        .toList();
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(name),
-        content: SizedBox(
-          width: 400,
-          child: rows.isEmpty
-              ? Text(
-                  tr(
-                    'На этом устройстве нет сообщений.',
-                    'No messages on this device.',
-                  ),
-                )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: rows.length,
-                  itemBuilder: (_, i) => ListTile(
-                    title: SelectableText(rows[i]['text'] as String),
-                    subtitle: Text(
-                      rows[i]['own'] == true ? tr('Вы', 'You') : name,
-                    ),
-                  ),
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Закрыть', 'Close')),
-          ),
-        ],
-      ),
-    );
-  }
-
   final Set<String> locallyBlockedAvatars = {};
+  int trustRevision = 0;
   bool directoryLoaded = false;
   bool working = false, fetching = false, trusted = false;
   bool get blocked => working || fetching;
@@ -330,6 +302,20 @@ class _AccountHubState extends State<AccountHub> {
     for (final key in oldWidget.profile.keys) {
       if (!widget.profile.containsKey(key)) account.remove(key);
     }
+    final trustChanged = const [
+      'trustState',
+      'requiresEnrollment',
+      'enrollmentVerified',
+    ].any((key) => oldWidget.profile[key] != widget.profile[key]);
+    if (trustChanged &&
+        (account['trustState'] != 'DEVICE_TRUSTED' ||
+            (account['requiresEnrollment'] == true &&
+                account['enrollmentVerified'] != true))) {
+      trustRevision++;
+      trusted = false;
+      previews = {};
+      certificate = null;
+    }
   }
 
   @override
@@ -347,6 +333,7 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> save(Map<String, dynamic> value) async {
     if (!mounted) return;
+    final revision = trustRevision;
     final changes = <String, dynamic>{
       for (final entry in value.entries)
         if (!account.containsKey(entry.key) ||
@@ -365,6 +352,7 @@ class _AccountHubState extends State<AccountHub> {
           ..removeWhere((key, _) => removed.contains(key)),
       );
     }
+    if (!mounted || revision != trustRevision) return;
     account = {...account, ...changes}
       ..removeWhere((key, _) => removed.contains(key));
   }
@@ -401,9 +389,11 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> refresh() async {
     if (fetching || working || !mounted) return;
+    final revision = trustRevision;
     setState(() => fetching = true);
     try {
       final me = await widget.api('/v1/users/me') as Map;
+      if (!mounted || trustRevision != revision) return;
       final canUse =
           me['trustState'] == 'DEVICE_TRUSTED' &&
           (account['requiresEnrollment'] != true ||
@@ -425,6 +415,7 @@ class _AccountHubState extends State<AccountHub> {
         'userId': me['userId'],
         'trustState': me['trustState'],
       });
+      if (!mounted || trustRevision != revision) return;
       if (canUse) {
         final incoming = await widget.api('/v1/chat-requests') as List;
         final pending = await widget.api('/v1/crypto/welcomes') as List;
@@ -433,7 +424,7 @@ class _AccountHubState extends State<AccountHub> {
         final summaries = widget.contactsOnly
             ? <String, ChatPreview>{}
             : await localPreviews(existing);
-        if (mounted) {
+        if (mounted && trustRevision == revision) {
           if (selectedChats.isNotEmpty) {
             final live = existing.whereType<Map>().map((c) => c['id']).toSet();
             selectedChats.retainAll(live);
@@ -504,8 +495,8 @@ class _AccountHubState extends State<AccountHub> {
           () => actionError =
               failure is ApiFailure && failure.code == 'NO_FRESH_KEYPACKAGE'
               ? tr(
-                  'Получатель ещё не опубликовал ключевой пакет. Повторите чуть позже.',
-                  'Your contact has not published a fresh key package. Retry shortly.',
+                  'Устройство собеседника ещё не готово начать защищённый чат. Попросите собеседника открыть приложение и повторите попытку.',
+                  'Your contact’s device is still getting ready for this chat. Ask them to open the app, then try again.',
                 )
               : failure is ApiFailure &&
                     failure.code == 'KEYPACKAGE_LEASE_EXPIRED'
@@ -513,15 +504,22 @@ class _AccountHubState extends State<AccountHub> {
                   'Время подключения истекло. Попросите собеседника отправить новый запрос.',
                   'The connection window expired. Ask your contact to send a new request.',
                 )
+              : failure is ApiFailure &&
+                    failure.code == 'ROSTER_POSITION_CONFLICT'
+              ? tr(
+                  'Пока вы подтверждали изменение, чат обновился. Откройте переписку и повторите изменение списка устройств.',
+                  'The chat changed during confirmation. Open the conversation, then try updating its devices again.',
+                )
               : failure is ApiFailure && failure.code == 'CONTACT_REQUEST_LIMIT'
               ? tr(
                   'Достигнут суточный лимит запросов этому пользователю.',
                   'Daily request limit for this contact reached.',
                 )
-              : tr(
-                  'Действие не завершено. Проверьте сеть и ключи, затем повторите.',
-                  'The action did not complete. Check the connection and device keys, then retry.',
-                ),
+              : rosterFailureText(failure, tr) ??
+                    tr(
+                      'Действие не завершено. Проверьте сеть и ключи, затем повторите.',
+                      'The action did not complete. Check the connection and device keys, then retry.',
+                    ),
         );
       }
     } finally {
@@ -599,11 +597,8 @@ class _AccountHubState extends State<AccountHub> {
   }
 
   Future<void> invite() async {
-    final name = username.text
-        .trim()
-        .replaceFirst(RegExp(r'^@'), '')
-        .toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,32}$').hasMatch(name)) {
+    final name = accountUsername(username.text, allowAt: true);
+    if (name == null) {
       setState(
         () => actionError = tr(
           'Имя: 3–32 латинские буквы, цифры или _.',
@@ -615,17 +610,44 @@ class _AccountHubState extends State<AccountHub> {
     final pending = Map<String, dynamic>.from(
       account['outgoingRequest'] as Map? ?? {},
     );
-    final id = pending['username'] == name
-        ? pending['id'] as String
-        : newUuid();
+    final retry = pending['username'] == name;
+    if (retry && pending['recipientAccountId'] == null) {
+      await save({...account}..remove('outgoingRequest'));
+      if (mounted) {
+        setState(
+          () => actionError = tr(
+            'Старый запрос не привязан к аккаунту. Проверьте имя и отправьте новый запрос.',
+            'The old request has no account binding. Check the username and send a new request.',
+          ),
+        );
+      }
+      return;
+    }
+    final id = retry ? pending['id'] as String : newUuid();
+    final recipient = retry
+        ? pending['recipientAccountId'] as String
+        : (await widget.api(
+                '/v1/chat-requests/resolve',
+                data: {'username': name},
+              ) as Map)['recipientAccountId']
+              as String;
+    if (!mounted) return;
     await save({
       ...account,
-      'outgoingRequest': {'username': name, 'id': id},
+      'outgoingRequest': {
+        'username': name,
+        'id': id,
+        'recipientAccountId': recipient,
+      },
     });
-    await widget.api('/v1/chat-requests', data: {'id': id, 'username': name});
+    await widget.api(
+      '/v1/chat-requests',
+      data: {'id': id, 'recipientAccountId': recipient},
+    );
     await save({...account}..remove('outgoingRequest'));
+    if (!mounted) return;
     username.clear();
-    if (mounted && composing) {
+    if (composing) {
       inboxPage?.remove();
       if (widget.contactsOnly) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -673,9 +695,13 @@ class _AccountHubState extends State<AccountHub> {
   }
 
   Future<void> create(Map request) async {
+    final establish = widget.establishRequest;
+    if (establish == null) throw StateError('ESTABLISH_HANDOFF_REQUIRED');
+    final currentTrust = trustRevision;
     final peer = request['recipientDevice'] as String,
         key = request['recipientKey'] as String;
     if (!await compare(peer, key)) return;
+    if (!mounted || trustRevision != currentTrust) return;
     final leases = Map<String, dynamic>.from(
       account['pendingLeases'] as Map? ?? {},
     );
@@ -701,7 +727,9 @@ class _AccountHubState extends State<AccountHub> {
         'keypackage': package['keypackage'],
       });
     }
-    await widget.api('/v1/conversations/establish', data: prepared);
+    if (!mounted || trustRevision != currentTrust) return;
+    await establish(prepared);
+    if (!mounted || trustRevision != currentTrust) return;
     await widget.openChat(
       prepared['id'] as String,
       peer,
@@ -954,68 +982,62 @@ class _AccountHubState extends State<AccountHub> {
 
   Future<void> manageRoster(Map chat, bool adding) async {
     final group = chat['id'] as String;
-    final state = await widget.crypto('roster_state', {'group': group});
+    final initial = await widget.crypto('roster_pending', {'group': group});
+    if (!mounted) return;
+    if (initial['reconciliation'] case final Map reservation) {
+      await reconcileRevokedRoster(
+        group: group,
+        reservation: reservation,
+        get: (path) => widget.api(path),
+        crypto: widget.crypto,
+        active: () => mounted,
+      );
+      if (!mounted) return;
+    }
+    final state = await widget.crypto('roster_state', {
+      'group': group,
+      if (!adding) 'forRemoval': true,
+    });
     final members = state['members'] as List;
     if (adding && members.length != 2) {
       throw StateError('ONLY_ONE_EXTRA_DEVICE_SUPPORTED');
     }
     final devices = await widget.api('/v1/devices') as List;
     if (!mounted) return;
-    final input = TextEditingController();
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          adding
-              ? tr('Добавить устройство в чат', 'Add device to conversation')
-              : tr(
-                  'Удалить устройство из чата',
-                  'Remove device from conversation',
-                ),
-        ),
-        content: TextField(
-          controller: input,
-          decoration: InputDecoration(
-            labelText: adding
-                ? tr(
-                    'Номер подтверждённой заявки',
-                    'Approved enrollment identifier',
-                  )
-                : tr('ID отозванного устройства', 'Revoked device ID'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Отмена', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, input.text.trim()),
-            child: Text(tr('Далее', 'Next')),
-          ),
-        ],
-      ),
-    );
-    input.dispose();
-    if (value == null || !mounted) return;
-    uuidBytes(value);
     final me = account['deviceId'] as String;
+    final selected = await chooseRosterDevice(
+      context,
+      devices: devices,
+      members: members.map((m) => m['device'] as String).toSet(),
+      own: me,
+      adding: adding,
+      tr: tr,
+    );
+    if (selected == null || !mounted) return;
+    final device = selected.device;
+    final target = device['id'] as String;
+    uuidBytes(target);
     final epoch = state['epoch'];
     final actionName = adding ? 'add' : 'remove';
     Map<String, dynamic> cert = {};
-    String target = value;
     String? key;
     if (adding) {
-      final grant = await widget.api('/v1/devices/enrollment/$value') as Map;
+      final enrollment = selected.enrollment!;
+      uuidBytes(enrollment);
+      final grant =
+          await widget.api('/v1/devices/enrollment/$enrollment') as Map;
       final parts = utf8
           .decode(base64Decode(grant['payload'] as String))
           .split('\n');
       if (parts.length != 8 ||
+          parts[1] != account['userId'] ||
+          parts[2] != target ||
+          parts[4] != enrollment ||
+          grant['id'] != enrollment ||
           grant['approverId'] != me ||
           grant['activationSignature'] is! String) {
         throw StateError('ACTIVATED_ENROLLMENT_REQUIRED');
       }
-      target = parts[2];
       key = parts[3];
       cert = {
         'account': account['userId'],
@@ -1024,10 +1046,6 @@ class _AccountHubState extends State<AccountHub> {
         'grant_signature': grant['grantSignature'],
         'activation_signature': grant['activationSignature'],
       };
-    }
-    final device = devices.where((item) => item['id'] == target).firstOrNull;
-    if (device == null || device['revoked'] == adding || target == me) {
-      throw StateError('DEVICE_NOT_ELIGIBLE');
     }
     if (!adding) {
       key =
@@ -1041,7 +1059,10 @@ class _AccountHubState extends State<AccountHub> {
         !await confirmRosterChange(
           context,
           group: group,
-          description: '$actionName $target\n$key',
+          adding: adding,
+          chatName: contactName(chat),
+          deviceName: rosterDeviceLabel(device, tr),
+          description: '$target\n${deviceFingerprint(key) ?? key}',
           tr: tr,
         )) {
       return;
@@ -1053,9 +1074,13 @@ class _AccountHubState extends State<AccountHub> {
       'approver': me,
       'action': actionName,
     };
-    final pending = (await widget.crypto('roster_pending', {
+    final pendingState = await widget.crypto('roster_pending', {
       'group': group,
-    }))['transition'];
+    });
+    if (pendingState['reconciliation'] != null) {
+      throw StateError('DIFFERENT_PENDING_TRANSITION');
+    }
+    final pending = pendingState['transition'];
     Map transition;
     if (pending is Map) {
       if (pending['device'] != target || pending['action'] != actionName) {
@@ -1081,10 +1106,24 @@ class _AccountHubState extends State<AccountHub> {
         ...Map<String, dynamic>.from(package),
       });
     }
-    final ack = await widget.api(
-      '/v1/roster/transitions',
-      data: Map<String, dynamic>.from(transition),
-    ) as Map;
+    final Map ack;
+    try {
+      final submit = widget.rosterRequest;
+      if (submit == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
+      ack = await submit(Map<String, dynamic>.from(transition)) as Map;
+    } on ApiFailure catch (failure) {
+      // The server checks its durable idempotency record before the position.
+      // An ambiguous network failure must retain the exact staged transition.
+      if (failure.status == 409 && failure.code == 'ROSTER_POSITION_CONFLICT') {
+        await widget.crypto('roster_rejected', {
+          'group': group,
+          'id': transition['id'],
+          'digest': transition['digest'],
+          'epoch_conflict_confirmed': true,
+        });
+      }
+      rethrow;
+    }
     await widget.crypto('roster_saved', {
       'group': group,
       'id': transition['id'],
@@ -1116,7 +1155,11 @@ class _AccountHubState extends State<AccountHub> {
         !await confirmRosterChange(
           context,
           group: group,
-          description: '${expected.join('\n')}\n$peer: $key',
+          adding: true,
+          chatName: contactName(chat),
+          deviceName: tr('Это устройство', 'This device'),
+          description:
+              '${expected.join('\n')}\n$peer: ${deviceFingerprint(key) ?? key}',
           tr: tr,
         )) {
       return;
@@ -1194,8 +1237,8 @@ class _AccountHubState extends State<AccountHub> {
         const SizedBox(height: 12),
         Text(
           tr(
-            'Пароль открыл только аккаунт. Подтвердите устройство с уже доверенного устройства. Перенос старой истории и восстановление в этой альфе ещё недоступны.',
-            'Your password unlocked only the account. Approve this device from an existing trusted device. History transfer and recovery are not available in this alpha yet.',
+            'Пароль открыл только аккаунт. Подтвердите устройство с уже доверенного устройства. Сохранённую копию переписки можно открыть отдельно с её ключом.',
+            'Your password unlocked only the account. Approve this device from an existing trusted device. A saved chat backup can be opened separately with its recovery key.',
           ),
         ),
         const SizedBox(height: 16),
@@ -1355,23 +1398,12 @@ class _AccountHubState extends State<AccountHub> {
               },
             ),
           for (final item in localOnly)
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(
-                item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
-              ),
-              subtitle: Text(
-                tr(
-                  'Локальная история · только чтение',
-                  'Local history · read only',
-                ),
-              ),
-              onTap: () => action(
-                () => readLocalHistory(
-                  item.key as String,
+            _LocalHistoryTile(
+              key: ValueKey(item.key),
+              name:
                   item.value['name']?.toString() ?? tr('Собеседник', 'Contact'),
-                ),
-              ),
+              tr: tr,
+              load: () => widget.crypto('timeline', {'group': item.key}),
             ),
         ],
       ],
@@ -2841,4 +2873,88 @@ class _AccountHubState extends State<AccountHub> {
       ),
     );
   }
+}
+
+class _LocalHistoryTile extends StatefulWidget {
+  const _LocalHistoryTile({
+    super.key,
+    required this.name,
+    required this.tr,
+    required this.load,
+  });
+  final String name;
+  final String Function(String, String) tr;
+  final Future<Map<String, dynamic>> Function() load;
+  @override
+  State<_LocalHistoryTile> createState() => _LocalHistoryTileState();
+}
+
+class _LocalHistoryTileState extends State<_LocalHistoryTile> {
+  Future<Map<String, dynamic>>? timeline;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    leading: const Icon(Icons.history),
+    title: Text(widget.name),
+    subtitle: Text(
+      widget.tr(
+        'Локальная история · только чтение',
+        'Local history · read only',
+      ),
+    ),
+    onExpansionChanged: (open) {
+      final result = open ? widget.load() : null;
+      setState(() {
+        timeline = result;
+      });
+    },
+    children: [
+      if (timeline != null)
+        FutureBuilder<Map<String, dynamic>>(
+          future: timeline,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const LinearProgressIndicator();
+            }
+            final messages = snapshot.data?['messages'];
+            if (snapshot.hasError || messages is! List) {
+              return Text(
+                widget.tr(
+                  'Не удалось открыть историю.',
+                  'Could not open history.',
+                ),
+              );
+            }
+            final rows = messages
+                .whereType<Map>()
+                .where((row) => row['text'] is String)
+                .toList();
+            if (rows.isEmpty) {
+              return Text(
+                widget.tr(
+                  'В этой части истории нет текстовых сообщений.',
+                  'No text messages in this part of the chat.',
+                ),
+              );
+            }
+            return ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView.builder(
+                primary: false,
+                shrinkWrap: true,
+                itemCount: rows.length,
+                itemBuilder: (_, i) => ListTile(
+                  title: SelectableText(rows[i]['text'] as String),
+                  subtitle: Text(
+                    rows[i]['own'] == true
+                        ? widget.tr('Вы', 'You')
+                        : widget.name,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+    ],
+  );
 }

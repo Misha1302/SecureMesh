@@ -88,6 +88,58 @@ def speaker_monitor(path):
             listen.wait(timeout=10)
 
 
+def configure_emulator_speaker(evidence):
+    # These are private null-sink fixtures. Never change a default host device.
+    def rows(kind):
+        return json.loads(run('pactl', '-f', 'json', 'list', kind))
+
+    def levels(device):
+        return {'mute': device['mute'],
+                'volume': [v['value'] for v in device['volume'].values()]}
+
+    def route():
+        sink, = (r for r in rows('sinks') if r['name'] == 'mesh_speaker'
+                 and r['driver'] == 'module-null-sink.c')
+        monitor, = (r for r in rows('sources') if r['name'] == 'mesh_speaker.monitor')
+        outputs = [r for r in rows('sink-inputs') if r['sink'] == sink['index']
+                   and r['properties'].get('application.process.binary') == 'qemu-system-x86_64']
+        if len(outputs) != 1:
+            raise RuntimeError(f'Expected one QEMU output on the test speaker, found {len(outputs)}')
+        stream, = outputs
+        return stream['index'], {'sink': levels(sink), 'monitor': levels(monitor),
+                                 'emulator': levels(stream)}
+
+    stream, before = route()
+    evidence['speakerHostBefore'] = before
+    for target, device in [('sink', 'mesh_speaker'), ('source', 'mesh_speaker.monitor'),
+                           ('sink-input', str(stream))]:
+        run('pactl', f'set-{target}-mute', device, '0')
+        run('pactl', f'set-{target}-volume', device, '100%')
+    current, after = route()
+    evidence['speakerHostAfter'] = after
+    if current != stream:
+        raise RuntimeError('Test speaker output switched during setup')
+
+    # Query the guest's advertised range rather than assuming a particular AVD.
+    def guest_volume():
+        reply = ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get')
+        result = re.search(r'volume is (\d+) in range \[0\.\.(\d+)\]', reply)
+        if result is None:
+            raise RuntimeError('Could not read the emulator media volume')
+        return tuple(map(int, result.groups()))
+
+    old, maximum = guest_volume()
+    evidence['speakerGuestBefore'] = old
+    if maximum <= 0:
+        raise RuntimeError('Emulator media volume is unavailable')
+    ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', str(maximum))
+    actual, _ = guest_volume()
+    evidence['speakerGuestAfter'] = actual
+    evidence['speakerGuestMaximum'] = maximum
+    # The independent reference and app tone decide the result, including when
+    # the emulator's mixer caps the requested index. Preserve actual values.
+
+
 def speaker_reference(root):
     # Exercise Android's system player and the same virtual output. A distinct
     # frequency played after the private sample cannot satisfy the private oracle.
@@ -98,6 +150,18 @@ def speaker_reference(root):
         # calibration tone at half scale before stereo conversion.
         '-af', 'volume=4', '-ac', '2', str(clip))
     return system_playback_sample(clip, root / 'speaker-control.pcm')
+
+
+def diagnose_speaker_monitor(root):
+    # Run after both app and guest sampling. Only a synthetic host reference
+    # enters this fresh capture; its verdict cannot qualify Android playback.
+    output = root / 'host-speaker-control.pcm'
+    with speaker_monitor(output):
+        run('paplay', '--device=mesh_speaker', str(root / 'speaker-control.wav'))
+    pcm = output.read_bytes()
+    count = tone_windows(pcm, (997,))[997]
+    return {'samples': len(pcm) // 2, 'peakS16': max(map(abs, mono_pcm(pcm)), default=0),
+            'windows997Hz': count, 'status': 'PASS' if count >= 2 else 'INSUFFICIENT_EVIDENCE'}
 
 
 def system_playback_sample(clip, sample):
@@ -123,7 +187,8 @@ def assess_speaker(sample, reference, evidence, duration):
                     speakerControlObservedHz=observed,
                     speakerControlPeakS16=max(map(abs, mono_pcm(reference)), default=0),
                     speakerControlWindows=controls,
-                    speakerSamples=len(sample) // 2)
+                    speakerSamples=len(sample) // 2,
+                    speakerPeakS16=max(map(abs, mono_pcm(sample)), default=0))
     if not observed or len(sample) // 2 < int(duration * 8000):
         evidence['speakerTone'] = 'INSUFFICIENT_EVIDENCE'
         return
@@ -314,7 +379,8 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     evidence['linuxDecode'] = 'PASS'
     save()
 
-    ui.adb('shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', '10')
+    configure_emulator_speaker(evidence)
+    save()
     ui.tap(ui.text_node('Play video', 'Смотреть видео'))
     play = exact('Play', 'Смотреть')
     # Monitor ONLY the Android speaker sink: input and output are isolated.
@@ -335,6 +401,12 @@ def exercise(root, report, peer, token, group, delivery, evidence, save):
     evidence.update(speakerObserver='INSUFFICIENT_EVIDENCE', speakerTone='INSUFFICIENT_EVIDENCE')
     reference = speaker_reference(root)
     assess_speaker(sample, reference, evidence, duration)
+    if evidence['speakerObserver'] != 'PASS':
+        save()
+        try:
+            evidence['hostSpeakerMonitor'] = diagnose_speaker_monitor(root)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            evidence['hostSpeakerMonitor'] = {'status': 'INSUFFICIENT_EVIDENCE', 'error': type(error).__name__}
     if evidence['speakerTone'] == 'FAIL':
         # Compare exactly the freshly captured, recipient-decrypted MP4 before
         # fixture teardown. A reference-player result never changes the app verdict.

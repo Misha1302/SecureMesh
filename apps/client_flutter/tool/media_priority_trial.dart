@@ -88,7 +88,8 @@ Future<Map<String, dynamic>> measureMediaPriority(
       return rows
               .where(
                 (row) =>
-                    ids.contains(row['id']) && row['status'] == 'delivered',
+                    ids.contains(row['id']) &&
+                    row['status'] == 'device_confirmed',
               )
               .length ==
           ids.length;

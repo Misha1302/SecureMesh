@@ -1,0 +1,7 @@
+Source revision 5efa645 (attachment enforcement 7bf71d8)
+Linux, PostgreSQL, Mailpit, native SQLCipher/OpenMLS, Dart, Rust 1.94.1
+Command: .local/venv/bin/python tests/integration/private_blobs.py
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.40s
+PASS: two separate Dart VMs used SessionBlobs, native SQLCipher FFI and HTTPS; restarted both transfers at 32768; original plaintext digest verified.
+PASS: independent SQLCipher clients; signed MLS conversation; 4 MiB file and PNG; TLS mid-chunk disconnect + server restart, resumed upload and range download across client restart, staged quota, dedup/conflict, membership, sender removal; actual pg_dump/restore and original recipient decryption; restart/crash recovery; altered ciphertext rejected; plaintext restored exactly.
+PASS AT-006 fixture: recipient text and attachment verified; logical dump, staged prefix, served encrypted object and API console checked for four client markers including the actual media key.

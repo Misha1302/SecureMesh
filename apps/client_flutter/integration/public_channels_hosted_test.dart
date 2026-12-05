@@ -66,6 +66,24 @@ void main() {
         await settle();
       }
 
+      Future<void> publishTo(String title, String audience) async {
+        await tester.ensureVisible(find.text('Publish'));
+        await tester.tap(find.text('Publish'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('Publish to “$title”?'), findsOneWidget);
+        expect(find.text(audience), findsOneWidget);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Publish'),
+          ),
+        );
+        await tester.pump();
+        await settle();
+        await tester.pumpAndSettle();
+      }
+
       Finder chip(String reaction) => find.descendant(
         of: find.byTooltip(reaction),
         matching: find.byType(ChoiceChip),
@@ -110,7 +128,10 @@ void main() {
         find.widgetWithText(TextField, 'Public post'),
         'An actual public-channel post.',
       );
-      await hit('Publish');
+      await publishTo(
+        'Bulletin $handle',
+        'All SecureMesh users and the server can read this post.',
+      );
       expect(find.text('An actual public-channel post.'), findsOneWidget);
       await tester.ensureVisible(find.byTooltip('Post actions'));
       await tester.tap(find.byTooltip('Post actions'));
@@ -187,7 +208,10 @@ void main() {
         find.widgetWithText(TextField, 'Post for subscribers'),
         'Draft for the team.',
       );
-      await hit('Publish');
+      await publishTo(
+        privateTitle,
+        'Channel subscribers and the server can read this post.',
+      );
       await editVisiblePost('Corrected for the team.');
       expect(find.text('Corrected for the team.'), findsOneWidget);
       await asUser(env['SECUREMESH_CHANNEL_READER']!);

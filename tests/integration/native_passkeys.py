@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the actual Flutter controls and API using a Chromium CTAP2 authenticator in place of mobile hardware."""
 import base64
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -55,7 +56,7 @@ def exercise():
     port = int(os.environ.get('SECUREMESH_TEST_PASSKEY_PORT', '15179'))
     d.BASE = f'https://localhost:{port}'
     with GateProxy('localhost', 0) as proxy, patch.dict(os.environ, {
-            'Passkeys__Origin': proxy.endpoint, 'VerificationEmail__Provider': 'Mailpit'}), local_services.database() as db:
+            'Passkeys__Origin': proxy.endpoint, 'EnableLabAccountRemoval': 'true', 'VerificationEmail__Provider': 'Mailpit'}), local_services.database() as db:
         with d.Server(database=db, legacy_bootstrap=False), tempfile.TemporaryDirectory(dir=d.ROOT/'.local') as tmp:
             directory = Path(tmp)
             account = d.account(directory)
@@ -112,17 +113,50 @@ def exercise():
 
             proxy.after_drop = invalidate_previous_session
             proxy.drop_after_commit.update(('/v1/auth/verify-email', '/v2/auth/passkeys/enroll/finish'))
-            run_client(dict(env, SECUREMESH_PROFILE_DIRECTORY=str(fresh), SECUREMESH_TEST_SIGNUP=name,
-                            SECUREMESH_TEST_MAILPIT_PORT=str(urlsplit(local_services.mail_api()).port),
-                            SECUREMESH_TEST_LOCAL_PASSWORD=local_key))
-            assert proxy.dropped == ['/v1/auth/verify-email', '/v2/auth/passkeys/enroll/finish']
+            grant_options = '/v2/auth/passkeys/remove-account/options'
+            remove = '/v1/users/me/removal'
+            proxy.arm(grant_options)
+            proxy.drop_after_commit.add(remove)
+            def before_confirm():
+                if not proxy.hit.wait(100):
+                    raise AssertionError('Passkey removal options not reached')
+                try:
+                    assert inspect('onboarding_state') == {'stage':'complete'}
+                    saved = inspect('profile')
+                    assert saved['username'] == name and 'passkeyRegistration' not in saved and 'credential' not in saved
+                    assert saved['deviceId'] == inspect('identity')['identity'] and saved['trustState'] == 'DEVICE_TRUSTED'
+                    assert len(d.request('/v2/auth/passkeys', token=saved['accessToken'])['passkeys']) == 1
+                    assert len(d.request('/v1/devices', token=saved['accessToken'])) == 1
+                    d.request(remove, {'requestId':saved['deviceId'],'passkeyConfirmation':'invalid'},
+                              token=saved['accessToken'], expected=403)
+                    return saved
+                finally:
+                    proxy.release.set()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                snapshot = pool.submit(before_confirm)
+                try:
+                    run_client(dict(env, SECUREMESH_PROFILE_DIRECTORY=str(fresh), SECUREMESH_TEST_SIGNUP=name,
+                                    SECUREMESH_TEST_MAILPIT_PORT=str(urlsplit(local_services.mail_api()).port),
+                                    SECUREMESH_TEST_LOCAL_PASSWORD=local_key))
+                finally:
+                    proxy.hit.set()
+                    proxy.release.set()
+                saved = snapshot.result()
+            assert proxy.dropped == ['/v1/auth/verify-email', '/v2/auth/passkeys/enroll/finish', remove]
             assert not proxy.errors
-            assert inspect('onboarding_state') == {'stage':'complete'}
-            saved = inspect('profile')
-            assert saved['username'] == name and 'passkeyRegistration' not in saved and 'credential' not in saved
-            assert saved['deviceId'] == inspect('identity')['identity'] and saved['trustState'] == 'DEVICE_TRUSTED'
-            assert len(d.request('/v2/auth/passkeys', token=saved['accessToken'])['passkeys']) == 1
-            assert len(d.request('/v1/devices', token=saved['accessToken'])) == 1
+            receipt = f"{remove}/receipt/{saved['deviceId']}"
+            assert d.request(receipt, token=saved['accessToken'])['removed']
+            d.request(receipt, token=restored['accessToken'], expected=404)
+            d.request(f"{remove}/receipt/{uuid.uuid4()}", token=saved['accessToken'], expected=404)
+            original_vault, = fresh.glob('*.db')
+            subprocess.run([os.environ.get('SECUREMESH_TEST_FLUTTER', 'flutter'), 'test', '--no-pub',
+                            'integration/account_removal_hosted_test.dart'], cwd=d.ROOT/'apps/client_flutter',
+                           env={**env, 'SECUREMESH_PROFILE':str(original_vault), 'SECUREMESH_PROFILE_DIRECTORY':str(fresh),
+                                'SECUREMESH_REMOVE_PASSPHRASE':local_key, 'SECUREMESH_TEST_REMOVAL_RECEIPT':'1'},
+                           check=True, timeout=100)
+            assert not list(fresh.glob('*.db*'))
+            d.request('/v1/users/me', token=saved['accessToken'], expected=401)
+            print('PASS explicit passkey-only account removal after user verification, lost deletion response, persisted receipt and local vault removal.')
             print('PASS native passkey-first registration, reopened journal, lost verified-email and passkey-enrollment replies, retired bootstrap 401, revoked enrollment session 401, cancelled prompt and same-device passwordless return.')
 
 

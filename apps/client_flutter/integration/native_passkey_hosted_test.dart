@@ -40,11 +40,13 @@ void main() {
         authenticator.kill();
       });
       final methods = <String>[];
+      var cancelRemoval = false;
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(nativePasskeyChannel, (call) async {
         if (call.method == 'origin') return env['SECUREMESH_API_ORIGIN'];
         methods.add(call.method);
-        if (fresh && methods.length == 1) {
+        if (cancelRemoval || (fresh && methods.length == 1)) {
+          cancelRemoval = false;
           throw PlatformException(code: 'PASSKEY_CANCELLED');
         }
         authenticator.stdin.writeln(
@@ -186,21 +188,25 @@ void main() {
         await unlock();
       }
       await waitFor(find.text('Chats'));
-      final menu = find.byTooltip('Main menu').hitTestable();
-      if (menu.evaluate().isNotEmpty) {
-        await tester.tap(menu);
-        await tester.pumpAndSettle();
+      Future<void> settings() async {
+        final menu = find.byTooltip('Main menu').hitTestable();
+        if (menu.evaluate().isNotEmpty) {
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
+        }
+        final settings = find
+            .descendant(
+              of: find.byWidgetPredicate(
+                (w) => w is NavigationRail || w is Drawer,
+              ),
+              matching: find.text('Settings'),
+            )
+            .hitTestable();
+        await waitFor(settings);
+        await tester.tap(settings);
       }
-      final settings = find
-          .descendant(
-            of: find.byWidgetPredicate(
-              (w) => w is NavigationRail || w is Drawer,
-            ),
-            matching: find.text('Settings'),
-          )
-          .hitTestable();
-      await waitFor(settings);
-      await tester.tap(settings);
+
+      await settings();
       await tap('Devices');
       if (!fresh) {
         await tap('Add a passkey');
@@ -227,6 +233,49 @@ void main() {
       await waitFor(find.text('Chats'));
       await waitFor(find.byType(AlertDialog), visible: false);
       expect(methods, ['create', 'create', if (fresh) 'get', 'get']);
+      if (fresh) {
+        await settings();
+        await tap('Advanced');
+        await tap('Delete lab account');
+        await waitFor(find.text('Confirm deletion with your passkey.'));
+        final submit = find.widgetWithText(FilledButton, 'Delete account');
+        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+        expect(
+          find.widgetWithText(TextField, 'Account password'),
+          findsNothing,
+        );
+        await tap('Confirm permanent removal');
+        cancelRemoval = true;
+        await tap('Delete account');
+        await waitFor(
+          find.byWidgetPredicate(
+            (w) =>
+                w is FilledButton &&
+                w.onPressed != null &&
+                w.child is Text &&
+                (w.child as Text).data == 'Delete account',
+          ),
+        );
+        expect(
+          find.text('Confirm deletion with your passkey.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Removal was not confirmed. Check the connection and try again.',
+          ),
+          findsNothing,
+        );
+        await tap('Delete account');
+        await waitFor(
+          find.text(
+            'Removal was not confirmed. Check the connection and try again.',
+          ),
+        );
+        // Exit this client with the committed deletion still unacknowledged.
+        // The Python fixture launches a fresh Flutter process for local cleanup.
+        expect(methods, ['create', 'create', 'get', 'get', 'get', 'get']);
+      }
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),

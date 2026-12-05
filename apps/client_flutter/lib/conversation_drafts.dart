@@ -21,6 +21,17 @@ class ConversationDrafts {
   ({String id, String sender})? _reply;
   ({String id, String sender})? get reply => _reply;
 
+  bool copyToEmptyDraft(String group, String text) {
+    if (!readyFor(group) || controller.text.isNotEmpty || _reply != null) {
+      return false;
+    }
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    return true;
+  }
+
   void setReply(({String id, String sender})? target) {
     if (!readyFor(_group) || target == _reply) return;
     _reply = target;

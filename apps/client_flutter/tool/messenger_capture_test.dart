@@ -15,6 +15,7 @@ import 'package:securemesh_client/conversation_drafts.dart';
 import 'package:securemesh_client/conversation_timeline.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/session.dart';
+import 'package:securemesh_client/transport.dart' show WriteGuard;
 import 'package:securemesh_client/src/rust/api.dart';
 
 import 'messenger_capture_camera.dart';
@@ -131,8 +132,11 @@ class FixtureSession extends Fake implements AccountSession {
     Map<String, dynamic>? data,
     String? method,
     String? notFoundCode,
+    Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
     bool retried = false,
   }) async {
+    if (beforeWrite != null) await beforeWrite();
     if (route ==
         '/v1/conversations/${groupId(0)}/profile-text/${groupId(100)}') {
       return {'bio': 'Люблю пешие прогулки и выставки.'};
@@ -534,6 +538,20 @@ void main() {
       return;
     }
     await save('conversation');
+    state.setState(() {
+      state.messages[7]['status'] = 'held';
+      state.messages[7]['group'] = groupId(0);
+    });
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(conversation[7].$2));
+    await tester.pumpAndSettle();
+    expect(find.text('Скопировать в черновик').hitTestable(), findsOneWidget);
+    expect(find.text('Повторить отправку очереди'), findsNothing);
+    expect(find.text('Ответить'), findsNothing);
+    await save('held-message');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    state.setState(() => state.messages[7]['status'] = 'delivered');
+    await tester.pumpAndSettle();
     if (env['MESH_CAPTURE_SECTIONS'] == '1') {
       await captureVideoStates(tester, save);
       await tester.longPress(find.text(conversation.last.$2));

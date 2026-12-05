@@ -75,8 +75,7 @@ pub(super) fn reset(db: &Connection, gid: &str) -> Result<()> {
 }
 
 pub(super) fn schema(db: &Connection) -> Result<()> {
-    db.execute_batch("PRAGMA temp_store=MEMORY;
-        CREATE TEMP TABLE call_sessions(g TEXT PRIMARY KEY, call TEXT, peer TEXT, caller TEXT, epoch INTEGER, phase TEXT, until INTEGER, n INTEGER, video INTEGER);
+    db.execute_batch("CREATE TEMP TABLE call_sessions(g TEXT PRIMARY KEY, call TEXT, peer TEXT, caller TEXT, epoch INTEGER, phase TEXT, until INTEGER, n INTEGER, video INTEGER);
         CREATE TEMP TABLE call_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,g TEXT, call TEXT, event TEXT, until INTEGER);
         CREATE TABLE IF NOT EXISTS call_signal_ids(g TEXT,id TEXT,call TEXT,outbound INTEGER,digest BLOB,until INTEGER,PRIMARY KEY(g,id));
         CREATE INDEX IF NOT EXISTS call_signal_session ON call_signal_ids(g,call,outbound,until);
@@ -89,7 +88,7 @@ fn canonical_uuid(value: &str) -> bool {
 }
 
 fn direct(db: &Connection, group: &MlsGroup, local: &str, remote: &str) -> Result<bool> {
-    if remote == local || !group.is_active() {
+    if remote == local || !group.is_active() || roster::group_quarantined(db, group)? {
         return Ok(false);
     }
     let mut members = group.members();
@@ -97,7 +96,7 @@ fn direct(db: &Connection, group: &MlsGroup, local: &str, remote: &str) -> Resul
     for m in &mut members {
         let cred = BasicCredential::try_from(m.credential.clone())?;
         let id = std::str::from_utf8(cred.identity())?;
-        if ids.len() == 2 || pinned_key(db, id)?.as_deref() != Some(&m.signature_key) {
+        if ids.len() == 2 || pin_status(db, id, &m.signature_key)? != "matches" {
             return Ok(false);
         }
         ids.push(id.to_string());
@@ -305,6 +304,18 @@ pub(super) fn execute(
     let gid = s(req, "group")?;
     let group = load_group(p, gid)?;
     if s(req, "op")? == "call_events" {
+        // Another handle can observe a revocation while this connection still
+        // has a live media session and buffered descriptions.
+        let peer: Option<String> = db
+            .query_row("SELECT peer FROM call_sessions WHERE g=?", [gid], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(peer) = peer {
+            if !direct(db, &group, identity, &peer)? {
+                reset(db, gid)?;
+            }
+        }
         // Only the currently unlocked session can observe received descriptions.
         let after = req["after"].as_i64().unwrap_or(0);
         let mut stmt=db.prepare("SELECT e.rowid,e.event FROM call_events e JOIN call_sessions s ON e.g=s.g AND e.call=s.call WHERE e.g=? AND s.epoch=? AND e.rowid>? ORDER BY e.rowid LIMIT 128")?;
@@ -348,6 +359,10 @@ pub(super) fn execute(
         wire.to,
         wire.signal
     ]))?);
+    ensure!(
+        direct(db, &group, identity, &wire.to)? && !roster::reserved(db, gid)?,
+        "call peer unavailable"
+    );
     let old:Option<(Vec<u8>,i64,String)>=db.query_row(
       "SELECT c.digest,c.until,o.envelope FROM call_signal_ids c JOIN outgoing o ON o.group_id=c.g AND o.id=c.id JOIN call_sessions s ON s.g=c.g AND s.call=c.call WHERE c.g=? AND c.id=? AND c.outbound=1",params![gid,id],
       |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
@@ -371,7 +386,7 @@ pub(super) fn execute(
         json!({"id":id,"group":gid,"sender":identity,"text":fallback,"type":TYPE,"control":wire});
     let mut group = group;
     let msg = group.create_message(p, signer, &serde_json::to_vec(&payload)?)?;
-    let envelope = json!({"id":id,"group":gid,"epoch":group.epoch().as_u64(),"kind":1,"ciphertext":B64.encode(msg.tls_serialize_detached()?)});
+    let envelope = json!({"id":id,"group":gid,"epoch":group.epoch().as_u64(),"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?});
     db.execute(
         "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
         params![gid, id, envelope.to_string()],

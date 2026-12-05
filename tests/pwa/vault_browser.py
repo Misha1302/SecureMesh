@@ -270,12 +270,40 @@ def run(origin, engine):
             expect(page.locator("#archive-view")).to_contain_text("offline fixture")
             page.clock.fast_forward(300_001)
             expect(page.locator("#archive-view")).to_be_empty()
+            # A pre-login import still decrypting when a new vault opens must
+            # never render its previous owner's transcript in that vault.
+            page.locator("#archives").evaluate("el => el.open = true")
+            page.locator("#restore input[type=file]").set_input_files(
+                {"name": "pending.smbackup", "mimeType": "application/octet-stream", "buffer": archive.encode()}
+            )
+            page.locator("#restore [name=secret]").fill("archive password string")
+            page.evaluate("""() => {
+              // File wrappers can be recreated between DOM accesses in WebKit.
+              // Intercept this named fixture once and preserve the real bytes.
+              const read = Blob.prototype.text;
+              Blob.prototype.text = function () {
+                if (this.name !== "pending.smbackup") return read.call(this);
+                Blob.prototype.text = read;
+                return new Promise(resolve => {
+                  window.resumeArchiveRead = () => resolve(read.call(this));
+                });
+              };
+            }""")
+            page.locator("#restore button").click()
+            page.wait_for_function("typeof window.resumeArchiveRead === 'function'")
             page.locator("#entry [name=name]").fill("Clock fixture")
-            page.locator("#entry [name=username]").fill("clock_fixture")
+            handle_input = page.locator("#entry [name=username]")
+            handle_input.fill("ClocK_fixture")
+            assert not handle_input.evaluate("el => el.checkValidity()")
+            handle_input.fill("ClOcK_FIXTURE")
+            assert handle_input.evaluate("el => el.checkValidity()")
             page.locator("#password").fill("idle lock fixture password")
             page.locator("#entry [name=remembered]").check()
             page.locator("#enter").click()
             expect(page.locator("#lock")).to_be_visible(timeout=20000)
+            page.evaluate("window.resumeArchiveRead()")
+            expect(page.locator("#restore button")).to_be_enabled()
+            expect(page.locator("#archive-view")).to_be_empty()
             page.clock.fast_forward(240_000)
             page.keyboard.press("Tab")  # Trusted input renews the window.
             page.clock.fast_forward(240_000)

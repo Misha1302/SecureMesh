@@ -3,6 +3,7 @@
 import base64
 import concurrent.futures
 import hashlib
+from contextlib import ExitStack
 import os
 import subprocess
 import tempfile
@@ -42,8 +43,12 @@ def verify(server, source, root):
     blob(route,at,'PUT',201,b'x'*32)
     partial=f'/v1/conversations/{group}/blobs/{uuid.uuid4()}'
     data=b'z'*33000
-    blob(partial+'/parts?offset=0',at,'PUT',200,data[:32768],extra={
-        'X-Blob-Length':str(len(data)),'X-Blob-SHA256':hashlib.sha256(data).hexdigest()})
+    headers={'X-Blob-Length':str(len(data)),'X-Blob-SHA256':hashlib.sha256(data).hexdigest()}
+    peer_partial=f'/v1/conversations/{group}/blobs/{uuid.uuid4()}'
+    for target, token in ((partial, at), (peer_partial, bt)):
+        blob(target+'/parts?offset=0',token,'PUT',200,data[:32768],extra=headers)
+    peer_published=f'/v1/conversations/{group}/blobs/{uuid.uuid4()}'
+    blob(peer_published,bt,'PUT',201,b'p'*32)
     remove='/v1/users/me/removal'
     args={'requestId':da.identity,'password':a['password']}
     d.request(remove,args,expected=401)
@@ -60,9 +65,25 @@ def verify(server, source, root):
     assert not d.request('/v1/users/me',token=at)['labAccountRemoval']
     server.env['EnableLabAccountRemoval']='true'
     server.restart()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        results=[pool.submit(d.request,remove,args,at,expected=204) for _ in range(2)]
-        for result in results: result.result()
+    with ExitStack() as opened:
+        owner_stream = d.Stream(at, da)
+        opened.callback(owner_stream.close)
+        peer_stream = d.Stream(bt, db)
+        opened.callback(peer_stream.close)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results=[pool.submit(d.request,remove,args,at,expected=204) for _ in range(2)]
+            for result in results: result.result()
+        sync=d.wire.Frame(protocol_version=1,kind=d.wire.SYNC_REQUEST)
+        sync.sync_request.conversation_id=uuid.UUID(group).bytes
+        sync.sync_request.limit=1
+        denied=owner_stream.exchange(sync)
+        assert denied.kind==d.wire.SERVER_ERROR and denied.server_error.code==401
+        retained=peer_stream.exchange(sync)
+        assert retained.kind==d.wire.SYNC_RESPONSE and len(retained.sync_response.messages)==1
+    assert query(f"SELECT count(*) FROM private_blob_uploads WHERE conversation_id='{group}'")=='0', 'unfinished uploads in a closed conversation still reserve quota'
+    blob(peer_partial+'/parts',bt,'GET',404)
+    blob(partial+'/parts?offset=32768',at,'PUT',401,data[32768:],extra=headers)
+    assert blob(peer_published,bt,'GET',200)==b'p'*32
     server.restart()
     d.request(remove,args,token=at,expected=204)
     d.request(remove,{**args,'requestId':str(uuid.uuid4())},token=at,expected=401)
@@ -93,7 +114,7 @@ def verify(server, source, root):
     d.request('/v1/messages',d.envelope(fresh,group),token=bt,expected=409)
     d.request('/v1/messages',d.envelope(old,group),token=at,expected=401)
     d.login(b['username'],b['password'],da,expected=403)
-    print('PASS: fresh verified password and trusted session; verified example.org synthetic account; wrong password, pending device and disabled deployment denied; concurrent idempotent removal; server restart; credentials, device grants, identity, contacts, private media, staged uploads and owned channels gone; original peer SQLCipher history and server replay intact; old conversation writes denied.')
+    print('PASS: fresh verified password and trusted session; verified example.org synthetic account; wrong password, pending device and disabled deployment denied; concurrent idempotent removal; server restart; credentials, device grants, identity, contacts, private media, staged uploads and owned channels gone; original peer SQLCipher history and server replay intact; old conversation writes denied, already-open owner socket rejected, peer replay and published media retained, unfinished reservations released.')
 
 
 def hosted_ui(root, keyring):
@@ -110,7 +131,9 @@ def hosted_ui(root, keyring):
         'SECUREMESH_REMOVE_PASSPHRASE':device.password,'SECUREMESH_REMOVE_PASSWORD':account['password'],
         'SECUREMESH_CRYPTO_LIB':str(d.ROOT/'src/crypto_core/target/debug/libsecuremesh_crypto.so'),
         'SECUREMESH_CERT_FILE':str(d.ROOT/'.local/tls.pem'),'FLUTTER_SUPPRESS_ANALYTICS':'true','DART_SUPPRESS_ANALYTICS':'true'}
-    env.update(SECUREMESH_REMOVE_KEYRING=keyring, SECUREMESH_REMOVE_DEVICE=device.identity)
+    # A fresh XDG config has no cached Flutter host detection. This isolated
+    # runner is an automated host, so avoid probing cloud instance metadata.
+    env.update(BOT='true', SECUREMESH_REMOVE_KEYRING=keyring, SECUREMESH_REMOVE_DEVICE=device.identity)
     for name in ('XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR'):
         private_dir=root/name
         private_dir.mkdir(mode=0o700)

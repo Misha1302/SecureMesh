@@ -1,0 +1,106 @@
+{
+  "profile": "edge-outage-crash-ack-media-rekey",
+  "seed": 7,
+  "messages_each_direction": 10,
+  "outcome": "incomplete",
+  "last_progress": {
+    "profile": "edge-outage-crash-ack-media-rekey",
+    "seed": 7,
+    "offered": 20,
+    "received": 11,
+    "elapsed_seconds": 90.001535,
+    "retries": 16,
+    "transports": [
+      {
+        "mode": "wss",
+        "upgrade_attempts": 2,
+        "upgrade_timeouts": 0,
+        "upgrade_io_failures": 0,
+        "hello_timeouts": 0,
+        "frame_timeouts": 1,
+        "fallback_attempts": 10,
+        "fallback_timeouts": 0,
+        "fallback_io_failures": 7
+      },
+      {
+        "mode": "https",
+        "upgrade_attempts": 2,
+        "upgrade_timeouts": 0,
+        "upgrade_io_failures": 0,
+        "hello_timeouts": 0,
+        "frame_timeouts": 1,
+        "fallback_attempts": 22,
+        "fallback_timeouts": 0,
+        "fallback_io_failures": 9
+      }
+    ]
+  },
+  "child_exit_code": 255,
+  "timed_out": false,
+  "rate_kbps_each_direction": 100,
+  "rtt_ms": 600,
+  "packet_loss_percent": 1,
+  "jitter_ms_each_direction": 0,
+  "setup": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "source_head_at_start": "11a50cae78e0c00a94303ddf1e8c521f9a0d8322",
+  "binary_sha256": {
+    "src/crypto_core/target/debug/libsecuremesh_crypto.so": "6017ca4643e1af159630e2241fecfc44039b9fd5126b6ddda1d6c8c913f88ed9",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "5a8a83d504f332275a3552909e5295fd2ba4a03aea296153520371785ca31234"
+  },
+  "source_sha256": {
+    "apps/client_flutter/lib/delivery_client.dart": "4c81f163fa8d6f57e2118e7170d9ad239c3ed7f897faca588c56d2ff6b42aba6",
+    "apps/client_flutter/lib/transport.dart": "3a7b1feaadfdd1172ebfe7f74ddb9c000e00bf98d79e8d47e7afd1eee69de059",
+    "apps/client_flutter/lib/session.dart": "c101bb6982c0206c6685f6460a4a63b849ded044e42bdf5708a30461f7b7e2bd",
+    "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+    "apps/client_flutter/tool/network_trial.dart": "5d2f38789244d273077b625077e8342e090938bc9d40735b52b4bb6e3c27cc9f",
+    "tests/chaos-2g/native_run.py": "253a28fabcf5991861074322fc2554cfbd2db8ea71c22326bcae9c6323663e07",
+    "tests/chaos-2g/ack_relay.py": "909671912f9d2368b91fe0780c3b232e866ef9f8e27491c1b0503668c410cf80",
+    "apps/client_flutter/lib/attachment_transport.dart": "f4d398c7f96f36a74c5fe93120a2771ff8bd1df3cf5abd6b5d6d190ef270152b",
+    "apps/client_flutter/tool/outage_upload.dart": "c54143a6fc0d108e3caf01b0c46fecb4139f9481dbe4cfa34f07f1dd3a2e9070"
+  },
+  "outage_network": {
+    "ambiguous_commit": {
+      "client_id": "0576d867-aa19-4f23-9829-ea72c3d17c8c",
+      "durable_ack_sequence": 7,
+      "server_partial_bytes": 65536,
+      "sealed_bytes": 196624
+    },
+    "service_fault": {
+      "api_exit_code": -9,
+      "trial_database_connection_refused": true,
+      "seconds_until_database_restored": 60.26894692101632,
+      "seconds_until_api_ready": 63.725209964002715
+    },
+    "blocked_qdiscs": {
+      "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+      "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+    },
+    "blocked_qdisc_stats_before_restore": {
+      "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 75, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 7\n Sent 0 bytes 0 pkt (dropped 22, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1007\n Sent 0 bytes 0 pkt (dropped 53, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+      "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 61, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 107\n Sent 0 bytes 0 pkt (dropped 14, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1107\n Sent 0 bytes 0 pkt (dropped 47, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+    },
+    "restored_qdiscs": {
+      "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+      "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+    },
+    "server_rows_before_restore": 7,
+    "minimum_blackout_seconds": 65.14091098899371,
+    "reconfiguration_seconds": 0.504161741991993
+  },
+  "outage_coordination_error": null,
+  "proxy_eth0_bytes": {
+    "netem-a": {
+      "rx": 216908,
+      "tx": 180770
+    },
+    "netem-b": {
+      "rx": 59350,
+      "tx": 51192
+    }
+  },
+  "netem-a_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 92231 bytes 193 pkt (dropped 1, overlimits 55 requeues 0) \n backlog 19506b 12p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 7\n Sent 67447 bytes 99 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 19506b 12p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1007\n Sent 24784 bytes 94 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+  "netem-b_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 36939 bytes 103 pkt (dropped 1, overlimits 16 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 300ms loss 1% seed 107\n Sent 17478 bytes 55 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 300ms loss 1% seed 1107\n Sent 19461 bytes 48 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+}

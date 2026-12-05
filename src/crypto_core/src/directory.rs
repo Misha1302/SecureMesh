@@ -3,12 +3,9 @@ use openmls_traits::crypto::OpenMlsCrypto;
 
 /// Public-only AS validation. It never opens a store or accepts a private key.
 pub(crate) fn validate(req: &Value) -> Result<Value> {
-    let raw = bytes(req, "keypackage")?;
-    ensure!(raw.len() <= 16384, "keypackage too large");
+    let raw = suite_policy::KEY_PACKAGE.decode(req)?;
     let crypto = RustCrypto::default();
-    let kp =
-        KeyPackageIn::tls_deserialize_exact(&raw)?.validate(&crypto, ProtocolVersion::Mls10)?;
-    ensure!(kp.ciphersuite() == SUITE, "unsupported suite");
+    let kp = suite_policy::keypackage(&raw, &crypto)?;
     let identity = BasicCredential::try_from(kp.leaf_node().credential().clone())?;
     ensure!(
         identity.identity() == s(req, "identity")?.as_bytes(),
@@ -30,18 +27,12 @@ fn transcript(req: &Value, welcome: &[u8]) -> Result<Vec<u8>> {
         );
     }
     let reference = bytes(req, "reference")?;
-    ensure!(
-        reference.len() == 32 && welcome.len() <= 32768,
-        "invalid welcome binding"
-    );
+    ensure!(reference.len() == 32, "invalid welcome binding");
     ensure!(
         s(req, "sender")? != s(req, "recipient")?,
         "distinct devices required"
     );
-    let message = MlsMessageIn::tls_deserialize_exact(welcome)?;
-    let MlsMessageBodyIn::Welcome(parsed) = message.extract() else {
-        bail!("not welcome");
-    };
+    let parsed = suite_policy::welcome(welcome)?;
     let [secret] = parsed.secrets() else {
         bail!("expected one Welcome recipient");
     };
@@ -68,17 +59,44 @@ fn check_initial_group(
     sender: &str,
     recipient: &str,
 ) -> Result<()> {
-    check_group(db, group)?;
     let members = roster::members(group)?;
     ensure!(
         group.is_active()
             && group.epoch().as_u64() == 1
+            && group.pending_commit().is_none()
+            && group.pending_proposals().next().is_none()
+            && !roster::reserved(db, std::str::from_utf8(group.group_id().as_slice())?)?
             && members.len() == 2
             && members.contains_key(sender)
             && members.contains_key(recipient),
         "invalid initial group"
     );
-    Ok(())
+    roster::check_change_members(db, group, None)
+}
+
+fn prepared_group(db: &Connection, p: &Provider, identity: &str, prepared: &Value) -> Result<()> {
+    let binding = &prepared["binding"];
+    ensure!(s(binding, "sender")? == identity, "sender mismatch");
+    check_initial_group(
+        db,
+        &load_group(p, s(binding, "group")?)?,
+        identity,
+        s(binding, "recipient")?,
+    )
+}
+
+pub(crate) fn validate_prepared(
+    db: &Connection,
+    p: &Provider,
+    identity: &str,
+    prepared: &Value,
+) -> Result<()> {
+    let saved: Value = serde_json::from_str(&meta(
+        db,
+        &format!("bootstrap:{}", s(prepared, "invitationId")?),
+    )?)?;
+    ensure!(&saved == prepared, "bootstrap input changed");
+    prepared_group(db, p, identity, prepared)
 }
 
 fn consent(db: &Connection, req: &Value, identity: &str) -> Result<Value> {
@@ -101,7 +119,7 @@ fn consent(db: &Connection, req: &Value, identity: &str) -> Result<Value> {
                             && name.bytes().all(|b| b.is_ascii_lowercase()
                                 || b.is_ascii_digit()
                                 || b == b'_')))
-                    && pinned_key(db, sender)?.as_deref() == Some(key.as_slice()),
+                    && pin_status(db, sender, &key)? == "matches",
                 "explicit consent for pinned sender required"
             );
             db.execute("INSERT INTO directory_consents(invitation,sender,sender_key,recipient,username) VALUES(?,?,?,?,?) ON CONFLICT(invitation) DO NOTHING",
@@ -137,9 +155,13 @@ pub(super) fn execute(
     }
     if s(req, "op")? == "directory_consent_package" {
         let invitation = s(req, "invitation")?;
-        let saved: Option<String> = db.query_row(
-            "SELECT keypackage FROM directory_consents WHERE invitation=? AND recipient=? AND joined_group IS NULL",
-            params![invitation,identity], |r|r.get(0))?;
+        let (saved, sender, key): (Option<String>, String, Vec<u8>) = db.query_row(
+            "SELECT keypackage,sender,sender_key FROM directory_consents WHERE invitation=? AND recipient=? AND joined_group IS NULL",
+            params![invitation,identity], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        ensure!(
+            pin_status(db, &sender, &key)? == "matches",
+            "KEY_CHANGED_REJECTED"
+        );
         if let Some(package) = saved {
             // A parallel or repeated recovery can only replace the package it observed.
             if req["replace"] != package {
@@ -153,6 +175,10 @@ pub(super) fn execute(
         )?;
         return Ok(package);
     }
+    if s(req, "op")? == "directory_validate_prepared" {
+        validate_prepared(db, p, identity, &req["request"])?;
+        return Ok(json!({"current":true}));
+    }
     if s(req, "op")? == "directory_pending" {
         let key = format!("bootstrap:{}", s(req, "invitation")?);
         let saved = db
@@ -162,7 +188,9 @@ pub(super) fn execute(
             .optional()?;
         return Ok(match saved {
             Some(saved) => {
-                json!({"prepared":true,"request":serde_json::from_str::<Value>(&saved)?})
+                let request: Value = serde_json::from_str(&saved)?;
+                prepared_group(db, p, identity, &request)?;
+                json!({"prepared":true,"request":request})
             }
             None => json!({"prepared":false}),
         });
@@ -183,10 +211,10 @@ pub(super) fn execute(
                     && old["binding"]["recipient"] == req["recipient"],
                 "bootstrap input changed"
             );
+            prepared_group(db, p, identity, &old)?;
             return Ok(old);
         }
-        let kp = KeyPackageIn::tls_deserialize_exact(&bytes(req, "keypackage")?)?
-            .validate(p.crypto(), ProtocolVersion::Mls10)?;
+        let kp = suite_policy::keypackage(&suite_policy::KEY_PACKAGE.decode(req)?, p.crypto())?;
         ensure!(
             kp.hash_ref(p.crypto())?.as_slice() == bytes(req, "reference")?,
             "package reference mismatch"
@@ -214,7 +242,7 @@ pub(super) fn execute(
         set_meta(db, &meta_key, &serde_json::to_string(&result)?)?;
         return Ok(result);
     }
-    let welcome = bytes(req, "welcome")?;
+    let welcome = suite_policy::WELCOME.decode(req)?;
     let data = transcript(req, &welcome)?;
     match s(req, "op")? {
         "directory_sign" => {
@@ -229,11 +257,11 @@ pub(super) fn execute(
         "directory_join" => {
             ensure!(s(req, "recipient")? == identity, "recipient mismatch");
             let sender = s(req, "sender")?;
-            let key: Vec<u8> = db.query_row(
-                "SELECT public_key FROM pins WHERE identity=?",
-                [sender],
-                |r| r.get(0),
-            )?;
+            let key = pinned_key(db, sender)?.context("sender key unavailable")?;
+            ensure!(
+                pin_status(db, sender, &key)? == "matches",
+                "KEY_CHANGED_REJECTED"
+            );
             p.crypto().verify_signature(
                 SignatureScheme::ED25519,
                 &data,

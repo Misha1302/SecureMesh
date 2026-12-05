@@ -1,0 +1,98 @@
+V3-13 · Recovery of a pending Add after device revocation
+Candidate based on 939b1bf. Fedora 43 Linux x86_64, Rust 1.94.1,
+.NET SDK 10.0.115, Flutter 3.50.0, PostgreSQL 17 and Mailpit.
+Real loopback TLS API, two synthetic accounts and three independent
+SQLCipher/OpenMLS profiles. Each CLI operation reopens its native store.
+
+The regression was identified in 14c240d. The revocation tombstone caused
+roster_pending to fail before the ordinary sync path. An unresolved local
+MLS Add blocked Remove even if the original server Add had already committed.
+
+Observed exit 0:
+- dotnet build src/SecureMesh.Api -m:2 -p:RestoreLockedMode=true
+- cargo build -j 2 --locked --offline --manifest-path src/crypto_core/Cargo.toml
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-committed
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-unsaved
+- .local/venv/bin/python -u tests/integration/linked_device.py --flutter-roster
+  with the real hosted Add and Remove pickers and signed-receipt regression.
+- flutter analyze --no-pub lib/roster_reconciliation.dart lib/delivery_client.dart
+  lib/account_hub.dart
+- flutter test --no-pub --concurrency=1 test/roster_reconciliation_test.dart
+  test/delivery_replay_test.dart test/linked_roster_test.dart, 16 passed.
+
+The committed case discarded the original Add response before the owner MLS
+store could merge it. After revocation, the local pending result exposed
+only ID, target, position and digest. An exact authenticated GET settled the
+reservation without retransmitting its commit or Welcome. Wrong digest or
+position was rejected. The owner consumed the existing echo and successfully
+removed the revoked leaf. The original peer decrypted a subsequent text.
+
+The uncommitted case observed the server's terminal revoked status under
+the same conversation lock as Commit. The old Add could not commit after
+revocation. An incorrect status binding could not clear the local
+reservation. The matching response cleared the pending Add without an
+epoch advance, and the original chat resumed. Both cases covered another
+account and the revoked session, immutable retries and a usable outbox.
+
+This is scoped to the current native linked-device flow. Durable server
+status uses the authenticated API storage contract. Independent proof of
+current account trust against a dishonest service remains a separate gate.
+
+4 December, follow-up on Linux, Rust/OpenMLS and separate SQLCipher stores.
+991412e reconciles the owner's contiguous authenticated journal echo with its
+saved reservation using group, ID, signed sequence, epoch, sender and SHA-256
+of the exact commit. The resulting epoch and journal cursor commit together.
+All 24 permutations of ACK, echo, observed revocation and database reopen
+converged. A conflicting echo was rejected, including after an earlier valid
+one. An injected journal INSERT failure after MLS merge preserved the old
+epoch, cursor and pending reservation across reopen. Retrying advanced once.
+The test failed before the echo change. These event schedules exercise core
+journal operations; they do not simulate independent radio authorization.
+
+1a7f1f2 tested two revoked leaves in a four-leaf group. Removing the first
+left dispatch blocked. After the second Remove, new text could dispatch
+in epoch five. Every Remove had an empty Welcome. Both remaining identities
+were still required to have unique recorded key bindings.
+
+10e3a9b released simultaneous TLS Add requests from two original account
+devices after separate enrollment of each candidate. PostgreSQL durably
+accepted one and reported a position conflict for the other. The owner
+recovered from its journal without its ACK. The losing device consumed the
+winning commit after its local approval. Both independently verified the same
+roster and epoch, ignored replays and exchanged a new MLS text. Each device
+read its own authenticated sync feed. Command:
+  .local/venv/bin/python -u tests/integration/roster_contention.py  [exit 0]
+
+eba00d8 denied a cached call invitation after a second handle persisted the
+recipient's revocation. The next local session read ended the native signaling
+session and discarded old descriptions. A delayed control did not stall the
+inbox cursor. No active media hardware was involved. Commands:
+  cargo test --manifest-path src/crypto_core/Cargo.toml --offline --locked --test directory_bootstrap --test dispatch_snapshot --test nearby_peer -j1  [6+8+1 passed]
+  cargo test --manifest-path src/crypto_core/Cargo.toml --offline --locked --test call_signals --test directory_bootstrap -j1  [4+6 passed]
+
+0189681 injected a deferred SQLite foreign-key failure at COMMIT after the MLS
+merge. On the same unlocked connection the cursor and epoch still had their
+prior values. The unmodified authenticated journal entry succeeded on retry.
+Command: cargo test --offline --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap
+
+442a055 final local integrated Linux checks with PostgreSQL/TLS and three real
+OpenMLS/SQLCipher profiles: linked_device.py --reconcile-approved-delayed and
+--reconcile-controls-absent both exited 0 (separate local API listeners).
+An absent verdict with a non-null sequence was rejected. The legitimate
+repair still completed, and the removed device could not decrypt the future
+ciphertext. This verifies IP journal authority only.
+
+38a0887 adds a real SIGKILL of the sender immediately after its HTTPS Remove
+receives a durable ACK and before NativeDelivery passes it to Rust. The
+database contained one matching control row. On restart the fixture denied
+every further POST of that control. Read-only sync settled the original local
+reservation. The remaining profiles converged, authenticated the removal
+and exchanged a new MLS ciphertext which the evicted profile could not read.
+Command: linked_device.py --reconcile-remove-lost-ack [exit 0].
+The runner uses the selected 9da89d9 OpenMLS/SQLCipher FFI and CLI. An
+earlier exception-only fixture allowed a surviving peer to consume the
+negative-test callback before restart; its counter was process-local. A
+subsequent attempt timed out. The final test kills the actual process.
+9da89d9 Linux runs also passed automatic, contention, approved-delayed,
+controls-accepted, controls-absent (genuine prior native call record),
+and rekey-absent (current executable only).

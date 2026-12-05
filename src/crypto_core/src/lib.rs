@@ -5,16 +5,30 @@ mod attachments;
 mod calls;
 mod conversation_media;
 mod conversation_previews;
+mod delivery_receipts;
+mod direct_ingress;
+mod direct_receipts;
 mod directory;
+mod directory_handoff;
+pub use directory_handoff::securemesh_establish_handoff_v1;
 mod enrollment;
 mod favorites;
 mod history_page;
 mod history_search;
+mod history_transfer;
+mod journal_bundle;
+mod local_pending;
+mod nearby;
 mod onboarding;
+#[cfg(all(test, feature = "pq-interop-lab"))]
+mod pq_store_lab;
 mod profile_archive;
+mod queued_epoch;
 mod roster;
+pub use roster::securemesh_roster_handoff_v1;
 mod server_credential;
 mod session;
+mod suite_policy;
 
 mod profile_schema {
     // OpenMLS 0.10 adds two migrations for the experimental virtual-clients
@@ -75,17 +89,28 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+use suite_policy::SUITE;
 const OUTBOX_DISPATCH_QUERY: &str = "SELECT o.rowid,o.group_id,o.id,o.envelope,c.id IS NOT NULL
     FROM outgoing o LEFT JOIN call_signal_ids c
       ON c.g=o.group_id AND c.id=o.id AND c.outbound=1
-    WHERE o.status='queued' AND (c.id IS NULL OR (c.until>unixepoch() AND EXISTS(
+    WHERE o.status='queued' AND NOT EXISTS (SELECT 1 FROM roster_transitions t
+      WHERE t.group_id=o.group_id AND t.status='pending') AND (c.id IS NULL OR (c.until>unixepoch() AND EXISTS(
       SELECT 1 FROM call_sessions s WHERE s.g=c.g AND s.call=c.call AND s.until>unixepoch())
       AND NOT EXISTS(SELECT 1 FROM outgoing earlier JOIN call_signal_ids prior
         ON prior.g=earlier.group_id AND prior.id=earlier.id
         WHERE prior.g=c.g AND prior.call=c.call AND prior.outbound=1 AND prior.until>unixepoch()
           AND earlier.status='queued' AND earlier.rowid<o.rowid)))
     ORDER BY o.rowid LIMIT 100";
+
+// A directory pin is created only by explicit provisioning. Its presence must
+// survive retries and restarts, including partially enrolled witness policies.
+fn directory_provisioned(db: &Connection) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='kt_checkpoint')",
+        [],
+        |row| row.get(0),
+    )?)
+}
 
 fn dispatch_window_allows(
     first_pending: &mut std::collections::HashMap<String, i64>,
@@ -127,6 +152,15 @@ impl<'a> OpenMlsProvider for Provider<'a> {
     }
 }
 
+// Profiles created before mode selection use Standard. A present unknown,
+// null or stronger mode requires a reader qualified for that profile.
+fn supports_local_profile(profile: &Value) -> bool {
+    profile.is_object()
+        && profile
+            .get("securityProfile")
+            .is_none_or(|mode| mode == "standard")
+}
+
 fn s<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
     v[key].as_str().ok_or_else(|| anyhow!("missing field"))
 }
@@ -154,16 +188,35 @@ fn credential(id: &str, signer: &SignatureKeyPair) -> CredentialWithKey {
     }
 }
 fn load_group(p: &Provider, id: &str) -> Result<MlsGroup> {
-    MlsGroup::load(p.storage(), &GroupId::from_slice(id.as_bytes()))?.context("missing group")
+    let group = MlsGroup::load(p.storage(), &GroupId::from_slice(id.as_bytes()))?
+        .context("missing group")?;
+    suite_policy::check(group.ciphersuite())?;
+    Ok(group)
 }
 fn pinned_key(db: &Connection, identity: &str) -> Result<Option<Vec<u8>>> {
     Ok(db
         .query_row(
-            "SELECT public_key FROM pins WHERE identity=?",
+            "SELECT p.public_key FROM pins p WHERE p.identity=? AND NOT EXISTS (
+                 SELECT 1 FROM pins other WHERE other.public_key=p.public_key AND other.identity<>p.identity)",
             [identity],
             |r| r.get(0),
         )
         .optional()?)
+}
+
+fn pin_status(db: &Connection, identity: &str, key: &[u8]) -> Result<&'static str> {
+    let (existing, claimed): (Option<Vec<u8>>, bool) = db.query_row(
+        "SELECT (SELECT public_key FROM pins WHERE identity=?1),
+                EXISTS(SELECT 1 FROM pins WHERE public_key=?2 AND identity<>?1) OR
+                EXISTS(SELECT 1 FROM app_meta WHERE key='revoked-device:' || ?1)",
+        params![identity, key],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(match (claimed, existing.as_deref()) {
+        (false, None) => "unknown",
+        (false, Some(old)) if old == key => "matches",
+        _ => "changed",
+    })
 }
 
 fn check_member(db: &Connection, cred: &Credential, key: &[u8]) -> Result<()> {
@@ -206,11 +259,23 @@ fn save_outgoing(
         // Older clients could persist the ACK before merging the pending commit.
         let pending_key = format!("pending:{gid}");
         if meta(db, &pending_key)? == id {
-            let mut group = load_group(p, gid)?;
-            group.merge_pending_commit(p)?;
-            calls::reset(db, gid)?;
-            set_meta(db, &pending_key, "")?;
-            result["epoch"] = json!(group.epoch().as_u64());
+            // A durable ACK can overtake older incoming ciphertext. Merge only
+            // when the local cursor already covers everything before this commit.
+            let cursor: i64 = db.query_row(
+                "SELECT coalesce((SELECT seq FROM local_cursors WHERE group_id=?),0)",
+                [gid],
+                |row| row.get(0),
+            )?;
+            if cursor >= seq - 1 {
+                let mut group = load_group(p, gid)?;
+                let old_epoch = group.epoch().as_u64();
+                group.merge_pending_commit(p)?;
+                calls::reset(db, gid)?;
+                set_meta(db, &pending_key, "")?;
+                // stage_rekey creates only a local self-update.
+                queued_epoch::record_update(db, gid, old_epoch, group.epoch().as_u64())?;
+                result["epoch"] = json!(group.epoch().as_u64());
+            }
         } else {
             ensure!(already_saved, "pending commit mismatch");
         }
@@ -234,7 +299,7 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
     let sender = s(&req["replyTo"], "sender")?;
     uuid::Uuid::parse_str(id)?;
     let found: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM authored WHERE group_id=?1 AND id=?2 AND json_extract(event,'$.sender')=?3
+        "SELECT EXISTS(SELECT 1 FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=?1 AND a.id=?2 AND o.status NOT IN ('held','local_pending') AND json_extract(a.event,'$.sender')=?3
          UNION ALL SELECT 1 FROM incoming WHERE group_id=?1 AND id=?2 AND json_extract(event,'$.sender')=?3)",
         params![group, id, sender], |r| r.get(0),
     )?;
@@ -242,7 +307,134 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
     Ok(Some(json!({"id":id,"sender":sender})))
 }
 
+// Keep the wire cursor readable by older clients. If an older writer later
+// moves it, the saved sequence/token pair stops matching automatically.
+fn save_delivery_cursor(db: &Connection, group: &str, seq: i64, cursor: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO local_cursors VALUES(?,?,?) ON CONFLICT(group_id)
+         DO UPDATE SET seq=excluded.seq,cursor=excluded.cursor",
+        params![group, seq, cursor],
+    )?;
+    if !cursor.is_empty() {
+        set_meta(
+            db,
+            &format!("verified-delivery-cursor:{group}"),
+            &format!("{seq}:{cursor}"),
+        )?;
+    }
+    Ok(())
+}
+
+fn open_mls_message(
+    p: &Provider,
+    g: &mut MlsGroup,
+    req: &Value,
+) -> Result<(ProcessedMessage, String)> {
+    let raw = suite_policy::CIPHERTEXT.decode(req)?;
+    let msg = MlsMessageIn::tls_deserialize_exact(&raw)?.try_into_protocol_message()?;
+    if let Some(epoch) = req["epoch"].as_u64() {
+        ensure!(msg.epoch().as_u64() == epoch, "MLS envelope epoch mismatch");
+    }
+    let processed = g.process_message(p, msg)?;
+    let sender = BasicCredential::try_from(processed.credential().clone())?;
+    let sender_id = std::str::from_utf8(sender.identity())?.to_string();
+    // The native delivery path supplies both sender and kind from the envelope.
+    if let Some(expected) = req["sender"].as_str() {
+        ensure!(expected == sender_id, "sender mismatch");
+    }
+    Ok((processed, sender_id))
+}
+
+fn standard_dispatch_current(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    exact: bool,
+) -> Result<Value> {
+    let group_id = s(req, "group")?;
+    let (raw, status): (String, String) = db.query_row(
+        "SELECT envelope,status FROM outgoing WHERE group_id=? AND id=?",
+        params![group_id, s(req, "id")?],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let queued: Value = serde_json::from_str(&raw)?;
+    ensure!(
+        queued["kind"] == req["kind"]
+            && queued["epoch"] == req["epoch"]
+            && queued["ciphertext"] == req["ciphertext"]
+            && (!exact || queued == *req),
+        "queued envelope changed"
+    );
+    // Sync or a previous ACK may have settled this exact envelope
+    // after candidate selection and before the socket write.
+    if status == "saved" {
+        return Ok(json!({"current":false,"alreadySaved":true}));
+    }
+    ensure!(status == "queued", "outbox entry is not dispatchable");
+    // The ordinary transport currently supplies no signed directory
+    // evidence. Recheck even if this envelope was selected before
+    // provisioning or by a previous connection.
+    ensure!(!directory_provisioned(db)?, "directory proof required");
+    let group = load_group(p, group_id)?;
+    ensure!(
+        group.is_active()
+            && !roster::reserved(db, group_id)?
+            && req["epoch"].as_u64() == Some(group.epoch().as_u64()),
+        "outdated send attempt"
+    );
+    roster::check_change_members(db, &group, None)?;
+    if exact {
+        let (selected, _) = selected_dispatch_row(db, group_id, s(req, "id")?)?;
+        ensure!(selected == raw, "dispatch candidate changed");
+        ensure!(
+            matches!(req["kind"].as_i64(), Some(1 | 3)),
+            "invalid envelope kind"
+        );
+    }
+    Ok(json!({"current":true}))
+}
+
+fn trusted_handoff_owner(db: &Connection) -> Result<(String, Value)> {
+    let identity = meta(db, "identity")?;
+    let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+    let enrollment_current = match profile.get("requiresEnrollment") {
+        None | Some(Value::Bool(false)) => true,
+        Some(Value::Bool(true)) => profile["enrollmentVerified"] == true,
+        _ => false,
+    };
+    ensure!(
+        supports_local_profile(&profile)
+            && profile["deviceId"] == identity
+            && profile["trustState"] == "DEVICE_TRUSTED"
+            && enrollment_current,
+        "trusted handoff owner required"
+    );
+    Ok((identity, profile))
+}
+
+pub(crate) fn check_standard_handoff(db: &Connection, attempt: &Value) -> Result<()> {
+    trusted_handoff_owner(db)?;
+    let p = Provider {
+        crypto: RustCrypto::default(),
+        storage: SqliteStorageProvider::new(db),
+    };
+    ensure!(
+        standard_dispatch_current(db, &p, attempt, true)?["current"] == true,
+        "message already settled"
+    );
+    Ok(())
+}
+
 fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
+    execute_with_journal(db, p, req, false)
+}
+
+fn execute_with_journal(
+    db: &Connection,
+    p: &Provider,
+    req: &Value,
+    journal: bool,
+) -> Result<Value> {
     let op = s(req, "op")?;
     if op == "init" {
         ensure!(
@@ -264,24 +456,58 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     let public = B64.decode(meta(db, "public")?)?;
     let signer = SignatureKeyPair::read(p.storage(), &public, SUITE.signature_algorithm())
         .context("missing signer")?;
+    if matches!(op, "sign" | "keypackage" | "create" | "refresh_prepare")
+        || op.starts_with("enrollment_")
+        || op.starts_with("directory_") && op != "directory_withdraw_consent"
+    {
+        ensure!(
+            pinned_key(db, &identity)?.as_deref() == Some(public.as_slice()),
+            "KEY_CHANGED_REJECTED"
+        );
+    }
     if op == "roster_join" {
         return roster::join(db, p, req, &identity, &public);
     }
     if op == "roster_state" {
         let group = load_group(p, s(req, "group")?)?;
         ensure!(group.is_active(), "inactive group");
-        check_group(db, &group)?;
+        if req["forRemoval"] == true {
+            roster::check_recorded_members(db, &group)?;
+        } else {
+            check_group(db, &group)?;
+        }
         let members = roster::members(&group)?
             .into_iter()
             .map(|(id, key)| json!({"device":id,"key":B64.encode(key)}))
             .collect::<Vec<_>>();
         return Ok(json!({"epoch":group.epoch().as_u64(),"members":members}));
     }
+    if op == "roster_notice_seen" {
+        let changed = db.execute(
+            "DELETE FROM pending_device_removals WHERE group_id=? AND source_epoch=?",
+            params![
+                s(req, "group")?,
+                req["sourceEpoch"]
+                    .as_i64()
+                    .context("missing notice version")?
+            ],
+        )?;
+        return Ok(json!({"acknowledged":changed==1}));
+    }
     if op == "roster_pending" {
-        return roster::pending(db, s(req, "group")?);
+        return roster::pending(db, p, s(req, "group")?);
     }
     if op == "roster_stage" {
         return roster::stage(db, p, req, &identity, &signer);
+    }
+    if op == "roster_stage_recovery" {
+        return roster::stage_recovery(db, p, req, &identity, &signer);
+    }
+    if op == "roster_retire_recovery_control" {
+        return roster::retire_recovery_control(db, p, req, &identity);
+    }
+    if op == "roster_authorize_recovery" {
+        return roster::authorize_recovery(db, p, req);
     }
     if matches!(op, "roster_saved" | "roster_rejected") {
         return roster::resolve(db, p, req);
@@ -289,8 +515,14 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     if op == "roster_approve" {
         return roster::approve(db, p, req);
     }
+    if op == "roster_is_revoked_add" {
+        return Ok(json!({"revoked":roster::revoked_add(db, &req["transition"])?}));
+    }
     if matches!(op, "call_queue" | "call_events") {
         return calls::execute(db, p, req, &identity, &signer);
+    }
+    if op.starts_with("history_transfer_") {
+        return history_transfer::execute(db, p, req, &identity, &signer);
     }
     if op.starts_with("enrollment_") {
         return enrollment::execute(db, p, req, &identity, &signer);
@@ -309,17 +541,55 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
     }
     match op {
         "identity" => Ok(json!({"identity":identity,"public_key":B64.encode(public)})),
-        "sign" => Ok(
-            json!({"signature":B64.encode(signer.sign(&bytes(req,"payload")?).map_err(|_|anyhow!("signature failed"))?)}),
-        ),
+        "sign" => {
+            let payload = bytes(req, "payload")?;
+            ensure!(
+                !delivery_receipts::reserved(&payload)
+                    && !payload.starts_with(nearby::DOMAIN)
+                    && !payload.starts_with(direct_receipts::DOMAIN)
+                    && !payload.starts_with(b"SecureMesh/roster-")
+                    && !payload.starts_with(b"SecureMesh/enrollment-")
+                    && !payload.starts_with(b"SecureMesh/linked-history/"),
+                "reserved signature context"
+            );
+            Ok(
+                json!({"signature":B64.encode(signer.sign(&payload).map_err(|_|anyhow!("signature failed"))?)}),
+            )
+        }
+        "remember_device_revocations" | "record_device_revocation_intent" => {
+            let profile: Value = serde_json::from_str(&meta(db, "local_profile")?)?;
+            ensure!(
+                profile["deviceId"] == identity
+                    && profile["trustState"] == "DEVICE_TRUSTED"
+                    && s(req, "actor")? == identity,
+                "wrong local device"
+            );
+            for target in req["devices"].as_array().context("missing devices")? {
+                let id = target.as_str().context("invalid device")?;
+                ensure!(
+                    uuid::Uuid::parse_str(id)?.to_string() == id && id != identity,
+                    "invalid target"
+                );
+                let intent = format!("revoke-intent:{id}");
+                if op == "record_device_revocation_intent" {
+                    db.execute("INSERT OR IGNORE INTO app_meta VALUES(?,'1')", [&intent])?;
+                } else {
+                    db.execute(
+                        "INSERT INTO app_meta(key,value)
+                         SELECT ?1,CASE WHEN EXISTS(SELECT 1 FROM app_meta WHERE key=?2)
+                             THEN 'owner' ELSE '1' END
+                         ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                         WHERE excluded.value='owner'",
+                        params![format!("revoked-device:{id}"), intent],
+                    )?;
+                }
+            }
+            Ok(json!({}))
+        }
         "peer_key_status" => {
             let key = bytes(req, "public_key")?;
             ensure!(key.len() == 32, "bad key");
-            let status = match pinned_key(db, s(req, "identity")?)? {
-                None => "unknown",
-                Some(existing) if existing == key => "matches",
-                Some(_) => "changed",
-            };
+            let status = pin_status(db, s(req, "identity")?, &key)?;
             Ok(json!({"status":status}))
         }
         "pin" => {
@@ -331,19 +601,17 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             let id = s(req, "identity")?;
             let key = bytes(req, "public_key")?;
             ensure!(key.len() == 32, "bad key");
-            let old = pinned_key(db, id)?;
-            ensure!(
-                old.as_ref().is_none_or(|v| v == &key),
-                "KEY_CHANGED_REJECTED"
-            );
-            db.execute("INSERT OR IGNORE INTO pins VALUES(?,?)", params![id, key])?;
+            enrollment::execute_pin(db, id, &key)?;
             Ok(json!({"verified":true}))
         }
         "keypackage" => {
             let kp = KeyPackage::builder()
+                .leaf_node_capabilities(suite_policy::capabilities())
                 .key_package_lifetime(Lifetime::new(7 * 24 * 3600))
                 .build(SUITE, p, &signer, credential(&identity, &signer))?;
-            Ok(json!({"keypackage":B64.encode(kp.key_package().tls_serialize_detached()?)}))
+            Ok(
+                json!({"keypackage":suite_policy::KEY_PACKAGE.encode(&kp.key_package().tls_serialize_detached()?)?}),
+            )
         }
         "create" => {
             let gid = s(req, "group")?;
@@ -353,6 +621,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             );
             let config = MlsGroupCreateConfig::builder()
                 .ciphersuite(SUITE)
+                .capabilities(suite_policy::capabilities())
                 .use_ratchet_tree_extension(true)
                 .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
                 .build();
@@ -367,8 +636,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         }
         "add" => {
             let mut g = load_group(p, s(req, "group")?)?;
-            let kp = KeyPackageIn::tls_deserialize_exact(&bytes(req, "keypackage")?)?
-                .validate(p.crypto(), ProtocolVersion::Mls10)?;
+            let kp = suite_policy::keypackage(&suite_policy::KEY_PACKAGE.decode(req)?, p.crypto())?;
             check_member(
                 db,
                 kp.leaf_node().credential(),
@@ -377,26 +645,26 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             let (commit, welcome, _) = g.add_members(p, &signer, &[kp])?;
             g.merge_pending_commit(p)?;
             calls::reset(db, s(req, "group")?)?;
-            check_group(db, &g)?;
+            roster::check_change_members(db, &g, None)?;
             Ok(
-                json!({"commit":B64.encode(commit.tls_serialize_detached()?),"welcome":B64.encode(welcome.tls_serialize_detached()?),"epoch":g.epoch().as_u64()}),
+                json!({"commit":suite_policy::COMMIT.encode(&commit.tls_serialize_detached()?)?,"welcome":suite_policy::WELCOME.encode(&welcome.tls_serialize_detached()?)?,"epoch":g.epoch().as_u64()}),
             )
         }
         "join" => {
             let gid = s(req, "group")?;
-            let digest = B64.encode(Sha256::digest(bytes(req, "welcome")?));
-            if MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))?.is_some() {
+            let raw = suite_policy::WELCOME.decode(req)?;
+            let digest = B64.encode(Sha256::digest(&raw));
+            if let Some(group) = MlsGroup::load(p.storage(), &GroupId::from_slice(gid.as_bytes()))?
+            {
+                suite_policy::check(group.ciphersuite())?;
                 ensure!(
                     meta(db, &format!("welcome:{gid}"))? == digest,
                     "group already exists"
                 );
+                roster::check_change_members(db, &group, None)?;
                 return Ok(json!({"already_joined":true}));
             }
-            let msg = MlsMessageIn::tls_deserialize_exact(&bytes(req, "welcome")?)?;
-            let welcome = match msg.extract() {
-                MlsMessageBodyIn::Welcome(w) => w,
-                _ => bail!("not welcome"),
-            };
+            let welcome = suite_policy::welcome(&raw)?;
             let config = MlsGroupJoinConfig::builder()
                 .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
                 .build();
@@ -405,7 +673,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 g.group_id().as_slice() == s(req, "group")?.as_bytes(),
                 "wrong group"
             );
-            check_group(db, &g)?;
+            roster::check_change_members(db, &g, None)?;
             if let Some(expected) = req["expected_members"].as_array() {
                 let actual: std::collections::BTreeSet<_> = g
                     .members()
@@ -425,7 +693,13 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             Ok(json!({"epoch":g.epoch().as_u64()}))
         }
         "remove" => {
-            let mut g = load_group(p, s(req, "group")?)?;
+            let gid = s(req, "group")?;
+            roster::require_journal_removal(db, gid)?;
+            let mut g = load_group(p, gid)?;
+            ensure!(
+                !roster::group_quarantined(db, &g)?,
+                "journal Remove required"
+            );
             let target = s(req, "identity")?.as_bytes();
             let member = g
                 .members()
@@ -439,13 +713,18 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             g.merge_pending_commit(p)?;
             calls::reset(db, s(req, "group")?)?;
             Ok(
-                json!({"commit":B64.encode(commit.tls_serialize_detached()?),"epoch":g.epoch().as_u64()}),
+                json!({"commit":suite_policy::COMMIT.encode(&commit.tls_serialize_detached()?)?,"epoch":g.epoch().as_u64()}),
             )
         }
         "stage_rekey" => {
             let gid = s(req, "group")?;
             let id = s(req, "id")?;
             uuid::Uuid::parse_str(id)?;
+            let mut group = load_group(p, gid)?;
+            ensure!(
+                !roster::group_quarantined(db, &group)?,
+                "group member quarantined"
+            );
             ensure!(
                 !roster::has_id(db, gid, id)?,
                 "id reserved for a roster change"
@@ -460,11 +739,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             if let Some(old) = old {
                 return Ok(serde_json::from_str(&old)?);
             }
-            let mut group = load_group(p, gid)?;
             check_group(db, &group)?;
             let epoch = group.epoch().as_u64();
             let update = group.self_update(p, &signer, LeafNodeParameters::default())?;
-            let envelope = json!({"group":gid,"id":id,"epoch":epoch,"kind":3,"ciphertext":B64.encode(update.commit().tls_serialize_detached()?)});
+            let envelope = json!({"group":gid,"id":id,"epoch":epoch,"kind":3,"ciphertext":suite_policy::CIPHERTEXT.encode(&update.commit().tls_serialize_detached()?)?});
             db.execute(
                 "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
                 params![gid, id, serde_json::to_string(&envelope)?],
@@ -493,10 +771,10 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             );
             let mut group = load_group(p, gid)?;
             group.clear_pending_commit(p.storage())?;
-            db.execute(
-                "UPDATE outgoing SET status='rejected' WHERE group_id=? AND id=?",
+            ensure!(db.execute(
+                "UPDATE outgoing SET status='rejected' WHERE group_id=? AND id=? AND status='queued'",
                 params![gid, id],
-            )?;
+            )? == 1, "cannot reject an accepted commit");
             set_meta(db, &format!("pending:{gid}"), "")?;
             Ok(json!({"epoch":group.epoch().as_u64()}))
         }
@@ -572,9 +850,14 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 ensure!(!call_id, "id belongs to a control signal");
                 return Ok(serde_json::from_str(&old)?);
             }
-            ensure!(!roster::reserved(db, gid)?, "roster transition pending");
             let mut g = load_group(p, gid)?;
-            check_group(db, &g)?;
+            let quarantined = local_pending::blocked(db, &g)?;
+            let park = quarantined && attachment.is_none();
+            if !park {
+                ensure!(!roster::reserved(db, gid)?, "roster transition pending");
+                ensure!(!quarantined, "group member quarantined");
+                check_group(db, &g)?;
+            }
             let text = match &attachment {
                 Some(info) => match info["caption"].as_str() {
                     Some(caption) => format!("📎 {}\n{}", s(info, "name")?, caption),
@@ -591,13 +874,18 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             if let Some(info) = &attachment {
                 payload["attachment"] = info.clone();
             }
-            let epoch = g.epoch().as_u64();
-            let msg = g.create_message(p, &signer, &serde_json::to_vec(&payload)?)?;
-            let result = json!({"id":id,"group":gid,"epoch":epoch,"kind":1,"ciphertext":B64.encode(msg.tls_serialize_detached()?)});
-            db.execute(
-                "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
-                params![gid, id, serde_json::to_string(&result)?],
-            )?;
+            let result = if park {
+                local_pending::park(db, &g, &payload)?
+            } else {
+                let epoch = g.epoch().as_u64();
+                let msg = g.create_message(p, &signer, &serde_json::to_vec(&payload)?)?;
+                let result = json!({"id":id,"group":gid,"epoch":epoch,"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&msg.tls_serialize_detached()?)?});
+                db.execute(
+                    "INSERT INTO outgoing(group_id,id,envelope,status) VALUES(?,?,?,'queued')",
+                    params![gid, id, serde_json::to_string(&result)?],
+                )?;
+                result
+            };
             if let Some(info) = &attachment {
                 attachments::hide_key(&mut payload, info);
                 db.execute(
@@ -620,20 +908,14 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
         "process" => {
             let gid = s(req, "group")?;
             let mut g = load_group(p, gid)?;
-            let raw = bytes(req, "ciphertext")?;
-            let msg = MlsMessageIn::tls_deserialize_exact(&raw)?.try_into_protocol_message()?;
-            if let Some(epoch) = req["epoch"].as_u64() {
-                ensure!(msg.epoch().as_u64() == epoch, "MLS envelope epoch mismatch");
+            if !journal {
+                roster::check_change_members(db, &g, None)?;
             }
-            let processed = g.process_message(p, msg)?;
-            let sender = BasicCredential::try_from(processed.credential().clone())?;
-            let sender_id = std::str::from_utf8(sender.identity())?.to_string();
-            // The native delivery path supplies both sender and kind from the envelope.
-            if let Some(expected) = req["sender"].as_str() {
-                ensure!(expected == sender_id, "sender mismatch");
-            }
+            let (processed, sender_id) = open_mls_message(p, &mut g, req)?;
+            let sender_leaf = processed.sender().clone();
             match processed.into_content() {
                 ProcessedMessageContent::ApplicationMessage(app) => {
+                    check_group(db, &g)?;
                     ensure!(
                         req["kind"].is_null() || req["kind"].as_i64() == Some(1),
                         "wrong envelope kind"
@@ -655,14 +937,17 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     Ok(event)
                 }
                 ProcessedMessageContent::StagedCommitMessage(commit) => {
+                    let Sender::Member(index) = sender_leaf else {
+                        bail!("commit requires a known member");
+                    };
+                    let member = g.member_at(index).context("unknown committer")?;
+                    check_member(db, &member.credential, &member.signature_key)?;
                     ensure!(
                         req["kind"].is_null() || req["kind"].as_i64() == Some(3),
                         "wrong envelope kind"
                     );
-                    ensure!(
-                        !roster::reserved(db, gid)?,
-                        "resolve outstanding roster transition"
-                    );
+                    let competing_update =
+                        roster::release_reservation_for_recovery(db, p, &mut g, req, journal)?;
                     let authenticated_delivery = req["sender"].is_string();
                     let before = authenticated_delivery
                         .then(|| roster::members(&g))
@@ -671,25 +956,38 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                     g.merge_staged_commit(p, *commit)?;
                     calls::reset(db, gid)?;
                     check_group(db, &g)?;
+                    if journal && roster::revoked_add(db, &req["rosterTransition"])? {
+                        ensure!(g.is_active(), "restricted Add cannot evict this device");
+                    }
+                    if !journal {
+                        roster::check_change_members(db, &g, None)?;
+                    }
+                    let mut unchanged_members = false;
+                    let mut recovery_remove = false;
+                    let mut admitted_device = None;
                     if let Some(before) = before {
                         // A device removed from the group must not be able to veto its own removal.
                         // On all remaining devices, roster, cursor and consent commit atomically.
                         if g.is_active() {
-                            roster::validate_change(
-                                db,
-                                gid,
-                                old_epoch,
-                                &sender_id,
-                                &before,
-                                &roster::members(&g)?,
+                            let after = roster::members(&g)?;
+                            unchanged_members = before == after;
+                            (admitted_device, recovery_remove) = roster::validate_change(
+                                db, p, old_epoch, &before, &after, req, journal,
                             )?;
                         }
                     }
-                    Ok(json!({"epoch":g.epoch().as_u64(),"active":g.is_active()}))
+                    ensure!(
+                        !competing_update || unchanged_members,
+                        "competing Commit must preserve membership"
+                    );
+                    Ok(
+                        json!({"epoch":g.epoch().as_u64(),"active":g.is_active(),"unchangedMembers":unchanged_members,"recoveryRemove":recovery_remove,"admittedDevice":admitted_device}),
+                    )
                 }
                 _ => bail!("unsupported event"),
             }
         }
+        "journal_bundle_import" => journal_bundle::import(db, p, req),
         "ingest" => {
             let gid = s(req, "group")?;
             let seq = req["seq"].as_i64().context("sequence")?;
@@ -701,7 +999,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 )
                 .optional()?;
             let last = last.unwrap_or(0);
-            let raw = bytes(req, "ciphertext")?;
+            let raw = suite_policy::CIPHERTEXT.decode(req)?;
             let digest = if raw.is_empty() {
                 bytes(req, "digest")?
             } else {
@@ -737,10 +1035,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 }
                 ensure!(old == envelope, "sequence payload changed");
                 if let Some(cursor) = req["cursor"].as_str().filter(|value| !value.is_empty()) {
-                    db.execute(
-                        "UPDATE local_cursors SET cursor=? WHERE group_id=?",
-                        params![cursor, gid],
-                    )?;
+                    if seq == last {
+                        save_delivery_cursor(db, gid, seq, cursor)?;
+                    }
                 }
                 return Ok(json!({"duplicate":true,"seq":last}));
             }
@@ -751,7 +1048,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             );
             let own_sender = s(req, "sender")? == identity;
             let result = if own_sender && roster::has_id(db, gid, s(req, "id")?)? {
-                roster::check_echo(db, req, &digest, seq)?;
+                roster::reconcile_journal_echo(db, p, req, &digest, seq)?;
                 json!({"own":true})
             } else if own_sender {
                 let own: String = db.query_row(
@@ -778,6 +1075,9 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 }
                 save_outgoing(db, p, gid, s(req, "id")?, seq, false)?;
                 json!({"own":true})
+            } else if direct_ingress::reconcile(db, p, req, &envelope)? {
+                // Already decrypted locally. Only the server path advances its cursor.
+                json!({"duplicate":true,"id":s(req,"id")?})
             } else {
                 let group = load_group(p, gid)?;
                 ensure!(
@@ -786,8 +1086,34 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 );
                 let mut process = req.clone();
                 process["op"] = json!("process");
-                let event = execute(db, p, &process)?;
-                if req["kind"].as_i64() == Some(1) {
+                // Only this contiguous, digest-checked ingest path can enable
+                // the restricted journal authorization in process.
+                let event = execute_with_journal(db, p, &process, true)?;
+                if req["kind"].as_i64() == Some(3) {
+                    if let Some(device) = event["admittedDevice"].as_str() {
+                        delivery_receipts::link(db, gid, device, s(req, "sender")?, seq, &digest)?;
+                    }
+                    if event["unchangedMembers"] == true {
+                        queued_epoch::record_update(
+                            db,
+                            gid,
+                            group.epoch().as_u64(),
+                            event["epoch"].as_u64().context("missing new epoch")?,
+                        )?;
+                    } else {
+                        // Contiguous sync has reconciled every own write accepted
+                        // before this change. Preserve remaining texts locally.
+                        roster::hold_authored(db, gid)?;
+                        if event["recoveryRemove"] == true {
+                            queued_epoch::record_recovery_remove(
+                                db,
+                                gid,
+                                group.epoch().as_u64(),
+                                event["epoch"].as_u64().context("missing recovery epoch")?,
+                            )?;
+                        }
+                    }
+                } else {
                     ensure!(s(&event, "id")? == s(req, "id")?, "message id mismatch");
                 }
                 event
@@ -796,31 +1122,87 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 "INSERT INTO received VALUES(?,?,?)",
                 params![gid, seq, canonical],
             )?;
-            db.execute("INSERT INTO local_cursors VALUES(?,?,?) ON CONFLICT(group_id) DO UPDATE SET seq=excluded.seq,cursor=excluded.cursor",params![gid,seq,req["cursor"].as_str().unwrap_or("")])?;
+            delivery_receipts::record(db, gid, seq, &digest)?;
+            save_delivery_cursor(db, gid, seq, req["cursor"].as_str().unwrap_or(""))?;
             Ok(json!({"event":result,"seq":seq}))
         }
         "cursor" => {
-            let value: Option<(i64, String)> = db
+            let value: Option<(i64, String, bool, bool)> = db
                 .query_row(
-                    "SELECT seq,cursor FROM local_cursors WHERE group_id=?",
+                    "SELECT c.seq,c.cursor,EXISTS(
+                        SELECT 1 FROM received r WHERE r.group_id=c.group_id AND r.seq=c.seq
+                     ),EXISTS(
+                        SELECT 1 FROM app_meta m WHERE m.key='verified-delivery-cursor:' || c.group_id
+                        AND m.value=c.seq || ':' || c.cursor
+                     ) FROM local_cursors c WHERE c.group_id=?",
                     [s(req, "group")?],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
-            let (seq, cursor) = value.unwrap_or((0, String::new()));
-            Ok(json!({"seq":seq,"cursor":cursor}))
+            let (seq, cursor, has_received, verified) = value.unwrap_or_default();
+            let mut result = json!({"seq":seq,"cursor":cursor,"hasReceived":has_received,"cursorVerified":verified});
+            if has_received
+                && req["receiptAfter"]
+                    .as_i64()
+                    .is_some_and(|after| seq > after)
+            {
+                result["deliveryReceipt"] =
+                    delivery_receipts::issue(db, p, &signer, s(req, "group")?, &identity, seq)?;
+            }
+            Ok(result)
+        }
+        "direct_receipt_verify" => direct_receipts::accept(db, p, req),
+        "device_receipt_verify" => {
+            let seq = delivery_receipts::accept(
+                db,
+                p,
+                s(req, "group")?,
+                &identity,
+                s(req, "deviceProof")?,
+            )?;
+            Ok(json!({"accepted":seq.is_some(),"seq":seq}))
+        }
+        "dispatch_current" => standard_dispatch_current(db, p, req, false),
+        // A denied protected write may race a durable receipt. This read-only
+        // answer cannot authorize, settle, acknowledge or modify any message.
+        "dispatch_settled" => {
+            let attempt = &req["attempt"];
+            let raw: Option<String> = db
+                .query_row(
+                    "SELECT envelope FROM outgoing WHERE group_id=? AND id=? AND status='saved' AND seq>0",
+                    params![s(attempt, "group")?, s(attempt, "id")?],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let saved = raw
+                .map(|raw| serde_json::from_str::<Value>(&raw))
+                .transpose()?;
+            Ok(json!({"alreadySaved":saved.as_ref() == Some(attempt)}))
         }
         "outbox_pending" => {
             let pending: bool = db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM outgoing WHERE status='queued')",
+                "SELECT EXISTS(SELECT 1 FROM outgoing o WHERE status='queued' AND NOT EXISTS (
+                    SELECT 1 FROM roster_transitions t WHERE t.group_id=o.group_id AND t.status='pending'))",
                 [],
                 |row| row.get(0),
             )?;
             Ok(json!({"pending": pending}))
         }
         "outbox" => {
-            let mut q = db.prepare(OUTBOX_DISPATCH_QUERY)?;
             let dispatch = req["dispatch"].as_bool().unwrap_or(false);
+            if dispatch && (req["protectedHandoff"] == true || !directory_provisioned(db)?) {
+                local_pending::prepare(db, p, &signer)?;
+            }
+            let mut q = db.prepare(OUTBOX_DISPATCH_QUERY)?;
+            // Candidate selection does not authorize network output. The
+            // protected transport verifies the locked snapshot at every write.
+            if dispatch && req["protectedHandoff"] != true && directory_provisioned(db)? {
+                let mut held = q
+                    .query_map([], |row| row.get::<_, String>(1))?
+                    .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;
+                held.extend(local_pending::groups(db)?);
+                return Ok(json!({"messages":[],"heldGroups":held,"preparing":false}));
+            }
             let mut first_pending = std::collections::HashMap::<String, i64>::new();
             let mut rows = q.query([])?;
             let mut values = Vec::new();
@@ -837,7 +1219,14 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 }
                 values.push(serde_json::from_str::<Value>(&row.get::<_, String>(3)?)?);
             }
-            Ok(json!({"messages":values}))
+            if dispatch {
+                let (mut held, reordered) = queued_epoch::refresh(db, p, &signer, &mut values)?;
+                held.extend(local_pending::groups(db)?);
+                // Yield the write transaction between bounded MLS windows.
+                let preparing = reordered && values.is_empty();
+                return Ok(json!({"messages":values,"heldGroups":held,"preparing":preparing}));
+            }
+            Ok(json!({"messages":values,"localPendingCount":local_pending::count(db)?}))
         }
         "history" => {
             let mut q = db
@@ -847,6 +1236,32 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .map(|r| Ok(attachments::view(serde_json::from_str::<Value>(&r?)?)))
                 .collect::<Result<Vec<_>>>()?;
             Ok(json!({"events":values}))
+        }
+        "observe_message_blocks" => nearby::observe_message_blocks(db, req),
+        "profile_label" => {
+            let label: Option<String> = db
+                .query_row(
+                    "SELECT value FROM app_meta WHERE key='profile_label'",
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(json!({"label": label.unwrap_or_default()}))
+        }
+        "profile_label_set" | "profile_label_import" => {
+            let label = s(req, "label")?;
+            ensure!(
+                label.len() <= 384
+                    && !label.chars().any(|c| c.is_control()
+                        || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')),
+                "invalid label"
+            );
+            if op == "profile_label_import" {
+                db.execute("INSERT INTO app_meta(key,value) VALUES('profile_label',?) ON CONFLICT(key) DO NOTHING", [label])?;
+            } else {
+                set_meta(db, "profile_label", label)?;
+            }
+            Ok(json!({"saved":true}))
         }
         "profile_put" => {
             // A verified replacement invalidates the previous rotation journal.
@@ -924,23 +1339,32 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 .unwrap_or(1000);
             let (mut own_before, mut incoming_before) = (0_i64, 0_i64);
             let mut entries = Vec::new();
-            let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
+            let mut q=db.prepare("SELECT a.event,o.status,o.seq,a.rowid,EXISTS(SELECT 1 FROM direct_confirmations d WHERE d.group_id=o.group_id AND d.id=o.id),EXISTS(
+                SELECT 1 FROM received r WHERE r.group_id=a.group_id AND r.seq=o.seq
+                AND json_extract(r.envelope,'$.id')=o.id
+                AND json_extract(r.envelope,'$.sender')=json_extract(a.event,'$.sender')
+                AND (EXISTS (SELECT 1 FROM device_confirmations c WHERE c.group_id=r.group_id AND c.seq>=r.seq)
+                    OR EXISTS (SELECT 1 FROM device_suffix_confirmations c WHERE c.group_id=r.group_id AND c.floor<r.seq AND c.seq>=r.seq))) FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<i64>>(2)?,
                     r.get::<_, i64>(3)?,
+                    r.get::<_, bool>(4)?,
+                    r.get::<_, bool>(5)?,
                 ))
             })?;
             for (index, row) in rows.enumerate() {
-                let (event, status, seq, rowid) = row?;
+                let (event, status, seq, rowid, direct_confirmed, confirmed) = row?;
                 if index == limit as usize {
                     own_before = rowid;
                     break;
                 }
                 let mut event = attachments::view(serde_json::from_str(&event)?);
-                event["status"] = if status == "saved" && seq.is_some_and(|s| s <= peer_seq) {
+                event["status"] = if direct_confirmed || (status == "saved" && confirmed) {
+                    json!("device_confirmed")
+                } else if status == "saved" && seq.is_some_and(|s| s <= peer_seq) {
                     json!("delivered")
                 } else {
                     json!(status)
@@ -952,6 +1376,7 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
             // The query limits to the newest authored rows. Keep creation order
             // among pending messages with no server sequence in the stable sort.
             entries.reverse();
+            let first_incoming = entries.len();
             let mut q=db.prepare("SELECT i.event,(SELECT min(r.seq) FROM received r WHERE r.group_id=i.group_id AND json_extract(r.envelope,'$.id')=i.id),i.rowid FROM incoming i WHERE i.group_id=? ORDER BY i.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
@@ -972,7 +1397,17 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 event["own"] = json!(false);
                 entries.push(event);
             }
-            entries.sort_by_key(|event| event["seq"].as_i64().unwrap_or(i64::MAX));
+            entries[first_incoming..].reverse();
+            entries.sort_by_key(|event| {
+                (
+                    event["seq"].as_i64().unwrap_or(i64::MAX),
+                    if event["seq"].is_null() {
+                        event["localTimeMs"].as_i64().unwrap_or_default()
+                    } else {
+                        0
+                    },
+                )
+            });
             let last_incoming: Option<String> = db
                 .query_row(
                     "SELECT last_incoming FROM conversation_previews WHERE group_id=? AND unread>0",
@@ -981,11 +1416,33 @@ fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {
                 )
                 .optional()?
                 .flatten();
+            // The chat badge covers all queued user-visible messages, even
+            // when only the newest authored rows are loaded. Control envelopes
+            // without a timeline entry are never counted as outgoing messages.
+            let queued_count = if own_before == 0 {
+                entries
+                    .iter()
+                    .filter(|event| {
+                        event["status"] == "queued" || event["status"] == "local_pending"
+                    })
+                    .count() as i64
+            } else {
+                db.query_row(
+                    "SELECT count(*) FROM outgoing o
+                     WHERE o.group_id=? AND o.status IN ('queued','local_pending') AND EXISTS (
+                         SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id
+                     ) AND NOT EXISTS (
+                         SELECT 1 FROM direct_confirmations d WHERE d.group_id=o.group_id AND d.id=o.id
+                     )",
+                    [gid],
+                    |row| row.get::<_, i64>(0),
+                )?
+            };
             let older = (own_before > 0 || incoming_before > 0).then(
                 || json!({"group":gid,"ownThrough":own_before,"incomingThrough":incoming_before}),
             );
             Ok(
-                json!({"messages":entries,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
+                json!({"messages":entries,"queuedCount":queued_count,"peerRevocation":roster::pending_removal_notice(db,gid)?,"hasRestoredHistory":db.query_row("SELECT EXISTS(SELECT 1 FROM restored_history WHERE group_id=?)", [gid], |r|r.get::<_,bool>(0))?,"unseenThrough":last_incoming,"older":older,"pinned":favorites::pinned(db,gid)?}),
             )
         }
         _ => bail!("unknown operation"),
@@ -1013,18 +1470,67 @@ pub fn validate_keypackage(input: &str) -> Result<String> {
     )?)?)
 }
 
+#[derive(Debug)]
+struct UnsupportedProfileMode;
+
+impl std::fmt::Display for UnsupportedProfileMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsupported local security profile")
+    }
+}
+
+// Older stores and unfinished onboarding can lack the profile record. Once a
+// record exists the reader must understand its mode before enabling WAL or
+// applying even an otherwise compatible migration.
+fn check_stored_mode(db: &Connection) -> Result<()> {
+    let kind: Option<String> = db
+        .query_row(
+            "SELECT type FROM sqlite_schema WHERE name='app_meta'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match kind.as_deref() {
+        None => return Ok(()),
+        Some("table") => (),
+        _ => bail!("invalid local metadata"),
+    }
+    let raw: Option<String> = db
+        .query_row(
+            "SELECT value FROM app_meta WHERE key='local_profile'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(raw) = raw {
+        supports_local_profile(&serde_json::from_str(&raw)?)
+            .then_some(())
+            .context(UnsupportedProfileMode)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     ensure!(pass.len() >= 16, "passphrase too short");
     let mut db = Connection::open(path)?;
     db.pragma_update(None, "key", pass)?;
+    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
     // Refuse a build where encryption support was accidentally omitted.
     let cipher: String = db.query_row("PRAGMA cipher_version", [], |r| r.get(0))?;
     ensure!(!cipher.is_empty(), "SQLCipher required");
+    let application_id: i32 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    ensure!(
+        application_id != profile_archive::TEXT_ARCHIVE_ID,
+        "recovery archive must be opened read-only"
+    );
+    check_stored_mode(&db)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.pragma_update(None, "synchronous", "FULL")?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     profile_schema::migrate(&mut db)?;
     calls::schema(&db)?;
+    delivery_receipts::schema(&db)?;
+    direct_receipts::schema(&db)?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS conversation_previews(
         group_id TEXT PRIMARY KEY,preview TEXT NOT NULL,own INTEGER NOT NULL,local_ms INTEGER NOT NULL,
         unread INTEGER NOT NULL,last_incoming TEXT)")?;
@@ -1034,12 +1540,23 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
         recipient TEXT NOT NULL,username TEXT NOT NULL,joined_group TEXT UNIQUE,keypackage TEXT
       );
       CREATE TABLE IF NOT EXISTS pins(identity TEXT PRIMARY KEY,public_key BLOB NOT NULL);
+      CREATE INDEX IF NOT EXISTS pins_key_identity ON pins(public_key,identity);
+      CREATE TRIGGER IF NOT EXISTS pins_no_new_alias BEFORE INSERT ON pins
+        WHEN EXISTS (SELECT 1 FROM pins WHERE public_key=NEW.public_key AND identity<>NEW.identity)
+         AND NOT EXISTS (SELECT 1 FROM pins WHERE identity=NEW.identity AND public_key=NEW.public_key)
+        BEGIN SELECT RAISE(ABORT,'device key already pinned'); END;
       CREATE TABLE IF NOT EXISTS outgoing(group_id TEXT,id TEXT,envelope TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
       CREATE INDEX IF NOT EXISTS outbox_queued ON outgoing(status) WHERE status='queued';
+      CREATE INDEX IF NOT EXISTS outbox_queued_group ON outgoing(group_id) WHERE status='queued';
+      CREATE TABLE IF NOT EXISTS local_pending_text(group_id TEXT NOT NULL,id TEXT NOT NULL,source_epoch INTEGER NOT NULL,audience TEXT NOT NULL,PRIMARY KEY(group_id,id));
+      CREATE INDEX IF NOT EXISTS local_pending_epoch ON local_pending_text(group_id,source_epoch);
+      CREATE INDEX IF NOT EXISTS outbox_local_pending ON outgoing(group_id) WHERE status='local_pending';
+      CREATE TABLE IF NOT EXISTS direct_pending(group_id TEXT NOT NULL,id TEXT NOT NULL,envelope TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS incoming(group_id TEXT,id TEXT,event TEXT NOT NULL,PRIMARY KEY(group_id,id));
       CREATE TABLE IF NOT EXISTS received(group_id TEXT,seq INTEGER,envelope TEXT NOT NULL,PRIMARY KEY(group_id,seq));
       CREATE TABLE IF NOT EXISTS local_cursors(group_id TEXT PRIMARY KEY,seq INTEGER NOT NULL,cursor TEXT NOT NULL);")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS roster_transitions(group_id TEXT NOT NULL,id TEXT NOT NULL,binding TEXT NOT NULL,transition TEXT NOT NULL,status TEXT NOT NULL,seq INTEGER,PRIMARY KEY(group_id,id));
+      CREATE TABLE IF NOT EXISTS pending_device_removals(group_id TEXT PRIMARY KEY,source_epoch INTEGER NOT NULL,removals INTEGER NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS pending_roster_per_group ON roster_transitions(group_id) WHERE status='pending';")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS peer_receipts(group_id TEXT PRIMARY KEY,seq INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS authored(group_id TEXT,id TEXT,event TEXT NOT NULL,PRIMARY KEY(group_id,id));")?;
@@ -1056,6 +1573,12 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
                       CREATE INDEX IF NOT EXISTS incoming_search_group ON incoming(group_id);",
     )?;
     history_page::create_indices(&db)?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS restored_history(
+        group_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL,
+        source TEXT NOT NULL, body TEXT NOT NULL, local_ms INTEGER NOT NULL,
+        PRIMARY KEY(group_id,seq), UNIQUE(group_id,id))",
+    )?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS message_favorites(
         position INTEGER PRIMARY KEY AUTOINCREMENT,group_id TEXT NOT NULL,own INTEGER NOT NULL,
         message_id TEXT NOT NULL,UNIQUE(group_id,own,message_id));
@@ -1068,40 +1591,38 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     if !has_reply {
         migration.execute_batch("ALTER TABLE conversation_drafts ADD COLUMN reply_ref TEXT")?;
     }
+    roster::migrate_legacy_quarantines(&migration)?;
     migration.commit()?;
     Ok(db)
 }
 
 pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
-    if matches!(
+    let behavior = if matches!(
         req["op"].as_str(),
         Some(
             "search_history"
+                | "dispatch_settled"
                 | "timeline"
+                | "history_transfer_list"
                 | "history_page"
                 | "conversation_media"
                 | "favorites_list"
         )
     ) {
-        db.execute_batch("BEGIN DEFERRED")?;
+        rusqlite::TransactionBehavior::Deferred
     } else {
-        db.execute_batch("BEGIN IMMEDIATE")?;
-    }
+        rusqlite::TransactionBehavior::Immediate
+    };
+    let tx = rusqlite::Transaction::new_unchecked(db, behavior)?;
     let p = Provider {
         crypto: RustCrypto::default(),
-        storage: SqliteStorageProvider::new(db),
+        storage: SqliteStorageProvider::new(&tx),
     };
-    let result = match execute(db, &p, req) {
-        Ok(value) => value,
-        Err(error) => {
-            db.execute_batch("ROLLBACK")?;
-            return Err(error);
-        }
-    };
+    let result = execute(&tx, &p, req)?;
     if req["crash_before_commit"].as_bool() == Some(true) {
         std::process::abort();
     }
-    db.execute_batch("COMMIT")?;
+    tx.commit()?;
     Ok(serde_json::to_string(&result)?)
 }
 
@@ -1126,28 +1647,9 @@ pub(crate) fn queued_dispatch_snapshot(
         group.is_active() && group.pending_commit().is_none(),
         "MLS group unavailable"
     );
-    check_group(db, &group)?;
-    let mut query = db.prepare(OUTBOX_DISPATCH_QUERY)?;
-    let mut rows = query.query([])?;
-    let mut first_pending = std::collections::HashMap::<String, i64>::new();
-    let mut envelope_raw = None;
-    while let Some(row) = rows.next()? {
-        let order = row.get::<_, i64>(0)?;
-        let queued_group = row.get::<_, String>(1)?;
-        let queued_id = row.get::<_, String>(2)?;
-        if !dispatch_window_allows(&mut first_pending, queued_group.clone(), order) {
-            continue;
-        }
-        if queued_group == group_id && queued_id == message_id {
-            ensure!(
-                !row.get::<_, bool>(4)?,
-                "control messages use the call path"
-            );
-            envelope_raw = Some(row.get::<_, String>(3)?);
-            break;
-        }
-    }
-    let envelope_raw = envelope_raw.context("message is outside the dispatch window")?;
+    roster::check_change_members(db, &group, None)?;
+    let (envelope_raw, call_control) = selected_dispatch_row(db, group_id, message_id)?;
+    ensure!(!call_control, "control messages use the call path");
     let envelope: Value = serde_json::from_str(&envelope_raw)?;
     ensure!(
         envelope["group"].as_str() == Some(group_id)
@@ -1184,4 +1686,22 @@ pub(crate) fn queued_dispatch_snapshot(
         envelope_epoch,
         members,
     })
+}
+
+fn selected_dispatch_row(db: &Connection, group: &str, message: &str) -> Result<(String, bool)> {
+    let mut query = db.prepare(OUTBOX_DISPATCH_QUERY)?;
+    let mut rows = query.query([])?;
+    let mut first_pending = std::collections::HashMap::<String, i64>::new();
+    while let Some(row) = rows.next()? {
+        let order = row.get::<_, i64>(0)?;
+        let queued_group = row.get::<_, String>(1)?;
+        let queued_id = row.get::<_, String>(2)?;
+        if dispatch_window_allows(&mut first_pending, queued_group.clone(), order)
+            && queued_group == group
+            && queued_id == message
+        {
+            return Ok((row.get(3)?, row.get(4)?));
+        }
+    }
+    bail!("message is outside the dispatch window")
 }

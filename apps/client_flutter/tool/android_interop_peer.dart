@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:securemesh_client/delivery_client.dart';
 import 'package:securemesh_client/http_api.dart';
 import 'package:securemesh_client/local_client.dart';
+import 'package:securemesh_client/native_write_handoff.dart';
 import 'package:securemesh_client/src/rust/api.dart';
 import 'package:securemesh_client/src/rust/frb_generated.dart';
 import 'package:securemesh_client/transport.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   final token = fixture['token'] as String;
   final group = fixture['group'] as String;
   final http = nativeHttpClient();
+  final handoff = await NativeWriteHandoff.requireStandard(store);
   final transport = MeshTransport(
     endpoint: endpoint,
     device: fixture['device'] as String,
@@ -35,8 +37,21 @@ Future<void> main() async {
     http: http,
     https: (route, {data}) =>
         meshHttp(http, endpoint, route, token: token, data: data),
+    guardedHttps: (route, data, check, guard) => meshHttp(
+      http,
+      endpoint,
+      route,
+      token: token,
+      data: data,
+      beforeWrite: check,
+      guard: guard,
+    ),
   );
-  final delivery = NativeDelivery(crypto: crypto, transport: transport);
+  final delivery = NativeDelivery(
+    crypto: crypto,
+    transport: transport,
+    standardWrite: handoff.run,
+  );
   try {
     String? replyId;
     final deadline = DateTime.now().add(const Duration(minutes: 4));
@@ -61,7 +76,7 @@ Future<void> main() async {
             (m) =>
                 m['id'] == replyId &&
                 m['own'] == true &&
-                m['status'] == 'delivered',
+                m['status'] == 'device_confirmed',
           )) {
         stdout.writeln(
           'PASS: Linux decrypted the Android message and received a peer receipt for its reply.',
@@ -76,6 +91,7 @@ Future<void> main() async {
   } finally {
     delivery.close();
     transport.close();
+    handoff.close();
     http.close(force: true);
     store.dispose();
     RustLib.dispose();

@@ -6,7 +6,9 @@ on:
       - 'apps/client_flutter/**'
       - 'tests/gui/linux_screen_lock.py'
       - 'tests/gui/profile_unlock.py'
+      - 'tests/transport/directory_handoff.sh'
       - 'src/crypto_core/**'
+      - 'src/key_directory/**'
       - '.github/workflows/desktop-bundles.yml'
 
 concurrency:
@@ -33,6 +35,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check Windows Credential Manager recovery and concurrent enrollment
+        if: runner.os == 'Windows'
+        working-directory: apps/client_flutter/windows
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'profile-credential-test'
+          cmake -S test -B $build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --target profile_credential_smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$build/credential-tests/Release/profile_credential_smoke.exe"
+          exit $LASTEXITCODE
       - uses: dtolnay/rust-toolchain@1.94.1
       - uses: subosito/flutter-action@v2
         with:
@@ -50,21 +64,20 @@ jobs:
       - name: Lock the packaged Linux profile from a private session bus
         if: runner.os == 'Linux'
         env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/cargo
+          # The CLI and packaged directory use separate Cargo roots. Their
+          # cdylib/rlib outputs share names but can carry different dependency features.
+          CARGO_TARGET_DIR: ${{ runner.temp }}/securemesh-cli-target
+          SECUREMESH_TEST_DUMP_POLICY: "1"
           SECUREMESH_CRYPTO_LIB: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
         run: |
           cargo build --locked --release --manifest-path src/crypto_core/Cargo.toml --bin securemesh-crypto
           export SECUREMESH_CRYPTO_CLI="$CARGO_TARGET_DIR/release/securemesh-crypto"
           /usr/bin/python3 tests/gui/linux_screen_lock.py apps/client_flutter/build/linux/x64/release/bundle/securemesh_client
-      - name: Save, read and forget independent Windows profile credentials
-        if: runner.os == 'Windows'
-        working-directory: apps/client_flutter
-        shell: pwsh
-        run: |
-          cmake --build build/windows/x64 --config Release --target profile_credential_smoke
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./build/windows/x64/credential-tests/Release/profile_credential_smoke.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise the packaged Linux directory verifier during WSS and HTTPS writes
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/cargo
+        run: tests/transport/directory_handoff.sh apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
       - name: Exercise packaged library through the Dart FFI bridge
         working-directory: apps/client_flutter
         shell: pwsh
@@ -105,9 +118,13 @@ jobs:
       - name: Preserve bundle permissions
         shell: bash
         working-directory: apps/client_flutter
-        run: tar -C 'build/${{ matrix.bundle }}' -czf 'securemesh-${{ matrix.target }}-x64.tar.gz' .
+        run: |
+          tar -C 'build/${{ matrix.bundle }}' -czf 'securemesh-${{ matrix.target }}-x64.tar.gz' .
+          if [[ "$RUNNER_OS" == Linux ]]; then git rev-parse HEAD > linux-checkout.txt; fi
       - uses: actions/upload-artifact@v4
         with:
           name: securemesh-${{ matrix.target }}-candidate
-          path: apps/client_flutter/securemesh-${{ matrix.target }}-x64.tar.gz
+          path: |
+            apps/client_flutter/securemesh-${{ matrix.target }}-x64.tar.gz
+            apps/client_flutter/linux-checkout.txt
           if-no-files-found: error

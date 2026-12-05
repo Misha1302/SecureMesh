@@ -36,6 +36,10 @@ jobs:
           "$RUNNER_TEMP/archive-trace/bin/python" tests/quality/archive_trace.py
           python3 tests/quality/profile_signatures.py
           python3 tests/quality/requirements_inventory.py
+      - name: Check P0 coverage against current owner sources and working receipts
+        run: |
+          python3 tools/p0_inventory.py
+          python3 tests/quality/p0_inventory.py
       - uses: actions/upload-artifact@v4
         with:
           name: archive-recovery-receipt
@@ -48,6 +52,15 @@ jobs:
           python3 tests/integration/readiness_recovery.py
       - name: Check API and PostgreSQL diagnostics on registration and storage failure
         run: python3 tests/integration/diagnostic_secrecy.py
+      - name: Check blocked and revoked attachment writes against the running API
+        run: |
+          bash scripts/bootstrap.sh --services-only
+          .local/venv/bin/python tests/integration/conversation_message_blocks.py
+      - name: Exercise roster recovery and concurrent changes
+        run: |
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap --test establish_handoff --test dispatch_snapshot --test call_signals
+          .local/venv/bin/python tests/integration/roster_contention.py
+          .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved
       - name: Preserve the same executables for all six measurements
         run: |
           tar -czf "$RUNNER_TEMP/netem-runtime.tgz" src/SecureMesh.Api/bin/Debug/net10.0 \
@@ -57,6 +70,10 @@ jobs:
           name: netem-runtime
           path: ${{ runner.temp }}/netem-runtime.tgz
           retention-days: 1
+      - name: Exercise upstream draft hybrid MLS in the isolated lab profile
+        run: |
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --test pq_interop_lab -- --nocapture
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --lib pq_store_lab
   direct-call:
     needs: binaries
     runs-on: ubuntu-24.04
@@ -70,7 +87,7 @@ jobs:
       - name: Verify bidirectional DTLS-SRTP media on loopback through MLS signaling
         run: |
           python3 -m venv "$RUNNER_TEMP/call-test"
-          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.14.0
+          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.17.2
           "$RUNNER_TEMP/call-test/bin/python" tests/integration/direct_call.py
   netem:
     needs: binaries
@@ -84,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Remove checked-in measurements before setup
-        run: rm -f reports/evidence/native-netem-{gprs,severe}-{7,19,41}-200.json
+        run: rm -f reports/evidence/native-netem-{gprs,severe}-{7,19,41}-200.json reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-open-7-10.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -115,6 +132,15 @@ jobs:
         with:
           name: native-media-priority
           path: reports/evidence/native-netem-media-gprs-7-2.json
+          if-no-files-found: error
+      - name: Recover text and a private upload after a lost durable ACK and combined EDGE and service outages
+        if: matrix.profile == 'severe' && matrix.seed == 7
+        run: .local/venv/bin/python tests/chaos-2g/native_run.py --outage --crash-services --ack-media --seeds 7
+      - if: always() && matrix.profile == 'severe' && matrix.seed == 7
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-edge-outage-crash
+          path: reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-open-7-10.json
           if-no-files-found: error
       - if: always()
         run: make down

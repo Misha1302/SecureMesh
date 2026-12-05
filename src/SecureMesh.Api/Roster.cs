@@ -1,18 +1,22 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Npgsql;
 
 namespace SecureMesh;
 
 public sealed record RosterTransition(Guid Group, Guid Id, Guid Device, Guid Committer, string Action,
-    long Epoch, long Seq, byte[] Commit, byte[] Welcome, byte[] Signature, byte[] Digest);
+    long Epoch, long Seq, byte[] Commit, byte[] Welcome, byte[] Signature, byte[] Digest,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool Recovery = false);
 
 public static class Roster
 {
     public static void MapRoster(this WebApplication app)
     {
         app.MapPost("/v1/roster/transitions", Commit);
+        app.MapGet("/v1/conversations/{group:guid}/roster-status/{id:guid}", Reconcile);
+        app.MapGet("/v1/conversations/{group:guid}/recovery-control/{id:guid}", RecoveryControl);
         app.MapPost("/v1/conversations/{group:guid}/roster-packages/{device:guid}/{id:guid}", Lease);
         app.MapGet("/v1/roster/welcomes", async (HttpContext ctx,NpgsqlDataSource db) =>
         {
@@ -53,6 +57,111 @@ public static class Roster
         });
     }
 
+    private static async Task<IResult> Reconcile(Guid group, Guid id, Guid device, long seq, string digest,
+        HttpContext ctx, NpgsqlDataSource db)
+    {
+        var actor = await Sql.Authenticate(ctx, db);
+        var supplied = new byte[32];
+        if (group == Guid.Empty || id == Guid.Empty || device == Guid.Empty || device == actor.DeviceId || seq <= 0 ||
+            digest.Length != 44 || !Convert.TryFromBase64String(digest, supplied, out var length) || length != supplied.Length)
+            throw new ApiError(400, "INVALID_ROSTER_STATUS");
+
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        // Order the lookup with Commit. Never declare a concurrently committed Add absent.
+        await using (var command = Sql.Cmd(connection, """
+            SELECT 1 FROM conversations c WHERE id=$1
+            AND COALESCE((to_jsonb(c)->>'account_removed')::boolean,false)=false FOR SHARE
+            """, group))
+            if (await command.ExecuteScalarAsync() is null)
+                throw new ApiError(404, "ROSTER_STATUS_UNAVAILABLE");
+        await using (var command = Sql.Cmd(connection, """
+            SELECT 1 FROM devices d JOIN devices s ON s.user_id=d.user_id
+            JOIN members m ON m.device_id=s.id AND m.conversation_id=$1
+            WHERE s.id=$2 AND d.id=$3 AND s.trusted AND NOT s.revoked AND d.revoked
+            FOR SHARE OF s,d
+            """, group, actor.DeviceId, device))
+            if (await command.ExecuteScalarAsync() is null)
+                throw new ApiError(404, "ROSTER_STATUS_UNAVAILABLE");
+
+        var durable = false;
+        await using (var command = Sql.Cmd(connection, """
+            SELECT seq,digest,committer,device_id,transition->>'action' FROM roster_changes
+            WHERE conversation_id=$1 AND id=$2
+            """, group, id))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                if (reader.GetInt64(0) != seq || !CryptographicOperations.FixedTimeEquals((byte[])reader[1], supplied) ||
+                    reader.GetGuid(2) != actor.DeviceId || reader.GetGuid(3) != device || reader.GetString(4) != "add")
+                    throw new ApiError(409, "IDEMPOTENCY_CONFLICT");
+                durable = true;
+            }
+        }
+        await transaction.CommitAsync();
+        return Results.Ok(new { durable, revokedUncommitted = !durable, seq, digest = Convert.ToBase64String(supplied) });
+    }
+
+    private static async Task<IResult> RecoveryControl(Guid group, Guid id, Guid device, long epoch, int kind,
+        string digest, HttpContext ctx, NpgsqlDataSource db)
+    {
+        var actor = await Sql.Authenticate(ctx, db);
+        var supplied = new byte[32];
+        if (group == Guid.Empty || id == Guid.Empty || device == Guid.Empty || device == actor.DeviceId ||
+            epoch < 0 || kind is not (1 or 3) || digest.Length != 44 ||
+            !Convert.TryFromBase64String(digest, supplied, out var length) || length != supplied.Length)
+            throw new ApiError(400, "INVALID_CONTROL_STATUS");
+
+        await using var connection = await db.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await Sql.LockTrustedDeliverySession(connection, actor, ctx.RequestAborted);
+        long currentEpoch, head;
+        // The same conversation lock protects Send and roster mutations.
+        await using (var command = Sql.Cmd(connection, """
+            SELECT epoch,next_seq FROM conversations WHERE id=$1 AND NOT account_removed FOR SHARE
+            """, group))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            if (!await reader.ReadAsync()) throw new ApiError(404, "CONTROL_STATUS_UNAVAILABLE");
+            currentEpoch=reader.GetInt64(0);
+            head=reader.GetInt64(1);
+        }
+        await using (var command = Sql.Cmd(connection, """
+            SELECT 1 FROM conversation_links l JOIN devices d ON d.id=l.device_id
+            JOIN members m ON m.conversation_id=l.conversation_id
+            JOIN devices owner ON owner.id=m.device_id AND owner.user_id=d.user_id
+            JOIN roster_changes r ON r.conversation_id=l.conversation_id AND r.seq=l.join_seq
+              AND r.device_id=d.id AND r.committer=m.device_id AND r.transition->>'action'='add'
+            WHERE l.conversation_id=$1 AND d.id=$2 AND m.device_id=$3 AND d.user_id=$4 AND d.revoked
+              AND owner.trusted AND NOT owner.revoked
+            FOR SHARE OF owner,d
+            """, group, device, actor.DeviceId, actor.UserId))
+            if (await command.ExecuteScalarAsync() is null || epoch > currentEpoch)
+                throw new ApiError(404, "CONTROL_STATUS_UNAVAILABLE");
+
+        long? serverSequence = null;
+        await using (var command = Sql.Cmd(connection, """
+            SELECT epoch,kind,digest,seq FROM messages
+            WHERE conversation_id=$1 AND device_id=$2 AND client_id=$3
+            """, group, actor.DeviceId, id))
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                if (reader.GetInt64(0) != epoch || reader.GetInt32(1) != kind ||
+                    !CryptographicOperations.FixedTimeEquals((byte[])reader[2], supplied))
+                    throw new ApiError(409, "IDEMPOTENCY_CONFLICT");
+                serverSequence=reader.GetInt64(3);
+            }
+        }
+        // An absent envelope cannot later become durable: ordinary sends stay
+        // blocked until Remove, which advances the epoch beyond this envelope.
+        await transaction.CommitAsync();
+        return Results.Ok(new { group, id, device, epoch, kind, digest = Convert.ToBase64String(supplied),
+            head, committed = serverSequence.HasValue, serverSequence });
+    }
+
     private static async Task<IResult> Lease(Guid group,Guid device,Guid id,HttpContext ctx,NpgsqlDataSource db)
     {
         var a=await Sql.Authenticate(ctx,db);
@@ -91,7 +200,7 @@ public static class Roster
         var a=await Sql.Authenticate(ctx,db);
         if(t.Committer!=a.DeviceId || t.Device==a.DeviceId || t.Device==Guid.Empty || t.Group==Guid.Empty ||
             t.Id==Guid.Empty || t.Epoch<1 || t.Epoch==long.MaxValue || t.Seq<1 || t.Seq==long.MaxValue ||
-            t.Action is not ("add" or "remove") || t.Commit is not { Length: >0 and <=32768 } ||
+            t.Action is not ("add" or "remove") || (t.Recovery && t.Action!="remove") || t.Commit is not { Length: >0 and <=32768 } ||
             t.Welcome is not { Length: <=32768 } || (t.Action=="add")!=(t.Welcome.Length>0) ||
             t.Signature is not {Length:64} || t.Digest is not {Length:32})
             throw new ApiError(400,"INVALID_ROSTER_CHANGE");
@@ -110,9 +219,9 @@ public static class Roster
         await Sql.DeliveryFloor(c,t.Group,a.DeviceId);
         // Only the original account device can register or remove its own additional leaf.
         byte[] candidateKey,signerKey;
-        bool eligible;
+        bool eligible,revoked;
         await using(var cmd=Sql.Cmd(c,"""
-            SELECT d.public_key,s.public_key,d.trusted AND NOT d.revoked
+            SELECT d.public_key,s.public_key,d.trusted AND NOT d.revoked,d.revoked
             FROM devices d JOIN devices s ON s.user_id=d.user_id JOIN members m ON m.device_id=s.id
             WHERE d.id=$1 AND s.id=$2 AND m.conversation_id=$3 AND s.trusted AND NOT s.revoked
             FOR SHARE OF s,d
@@ -120,10 +229,11 @@ public static class Roster
         await using(var r=await cmd.ExecuteReaderAsync())
         {
             if(!await r.ReadAsync()) throw new ApiError(403,"DEVICE_OWNER_REQUIRED");
-            candidateKey=(byte[])r[0];signerKey=(byte[])r[1];eligible=r.GetBoolean(2);
+            candidateKey=(byte[])r[0];signerKey=(byte[])r[1];eligible=r.GetBoolean(2);revoked=r.GetBoolean(3);
         }
+        var domain=t.Recovery?"SecureMesh/roster-recovery-remove/v1":"SecureMesh/roster-transition/v2";
         var transcript=Encoding.UTF8.GetBytes(FormattableString.Invariant(
-            $"SecureMesh/roster-transition/v2\n{t.Group:D}\n{t.Id:D}\n{a.DeviceId:D}\n{t.Device:D}\n{t.Action}\n{t.Epoch}\n{t.Seq}\n{Hash(candidateKey)}\n{Hash(t.Commit)}\n{Hash(t.Welcome)}"));
+            $"{domain}\n{t.Group:D}\n{t.Id:D}\n{a.DeviceId:D}\n{t.Device:D}\n{t.Action}\n{t.Epoch}\n{t.Seq}\n{Hash(candidateKey)}\n{Hash(t.Commit)}\n{Hash(t.Welcome)}"));
         if(!CryptographicOperations.FixedTimeEquals(SHA256.HashData(transcript),t.Digest) ||
             !DeviceTrust.Verify(signerKey,transcript,t.Signature)) throw new ApiError(403,"INVALID_ROSTER_SIGNATURE");
         await using(var cmd=Sql.Cmd(c,"SELECT digest FROM roster_changes WHERE conversation_id=$1 AND id=$2",t.Group,t.Id))
@@ -134,6 +244,7 @@ public static class Roster
                 await tx.CommitAsync();return Results.Ok(new{durable=true,seq=t.Seq,digest=t.Digest,alreadySaved=true});
             }
         }
+        if(t.Recovery && !revoked) throw new ApiError(403,"DEVICE_NOT_REVOKED");
         await ConversationMessageBlocks.RequireOpen(c,t.Group,ctx.RequestAborted);
         if(epoch!=t.Epoch || last!=t.Seq-1) throw new ApiError(409,"ROSTER_POSITION_CONFLICT");
         if(t.Action=="add")

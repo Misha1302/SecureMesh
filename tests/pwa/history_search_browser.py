@@ -101,12 +101,11 @@ def exercise(root, origin, port, pin):
                     # Offline polling can report a problem after the first layout pass.
                     expect(page.locator("#notice")).to_contain_text("Нет соединения", timeout=25_000)
                     # Different system font metrics change wrapping at this viewport.
-                    for family in ("", "DejaVu Sans, sans-serif"):
+                    for family in ("", "DejaVu Sans, sans-serif", "DejaVu Serif, serif"):
                         page.evaluate("family => document.documentElement.style.fontFamily = family", family)
                         height = page.locator("#timeline").evaluate("el => el.getBoundingClientRect().height")
                         assert height >= 320, f"390×844 chat search ({family or 'default'}): {height}px"
                         expect(page.locator("#notice")).to_be_in_viewport(ratio=1)
-                        query.scroll_into_view_if_needed()
                         expect(query).to_be_in_viewport(ratio=1)
                         expect(page.locator("#compose button")).to_be_in_viewport(ratio=1)
                     page.evaluate("document.documentElement.style.removeProperty('font-family')")
@@ -173,6 +172,8 @@ def exercise(root, origin, port, pin):
                     expect(messages.locator("li").filter(has_text="Черновик при поиске")).to_contain_text(
                         "Принято сервером", timeout=25_000)
                     d.sync(native, session["accessToken"], group)
+                    expect(messages.locator("li").filter(has_text="Черновик при поиске")).to_contain_text(
+                        "Сервер сообщил о доставке", timeout=25_000)
                     history = native.call("history", group=group)["events"]
                     assert any(event["text"] == "Черновик при поиске" for event in history)
                     toggle.click()
@@ -188,6 +189,85 @@ def exercise(root, origin, port, pin):
                     query.fill("идентификатора")
                     expect(match).to_have_text(re.compile("Совпадение идентификатора"))
                     expect(match).to_have_count(1)
+
+                    # An offline draft must cross the wire only under the updated MLS epoch.
+                    toggle.click()
+                    page.context.set_offline(True)
+                    after_rekey = "Сообщение после смены ключа"
+                    page.locator("#compose textarea").fill(after_rekey)
+                    page.locator("#compose button").click()
+                    queued = messages.locator("li.out").filter(has_text=after_rekey)
+                    expect(queued).to_contain_text("В очереди")
+                    queued_id = queued.get_attribute("data-message")
+                    commit = native.call("stage_rekey", group=group, id=str(uuid.uuid4()))
+                    ack = stream.send(commit, group)
+                    assert ack.kind == d.wire.DURABLE_ACK
+                    native.call("commit_saved", group=group, id=commit["id"], seq=ack.durable_ack.server_sequence)
+                    d.sync(native, session["accessToken"], group)
+                    for n in range(7):
+                        send(f"Страница новой эпохи {n}")
+                    # Let one real page advance MLS, then stop sync before the
+                    # browser can dispatch. Newly composed texts now use the new epoch.
+                    sync_route = live.API_ORIGIN + "/v1/sync?*"
+                    allowed = True
+                    def one_page(route):
+                        nonlocal allowed
+                        if allowed:
+                            allowed = False
+                            route.continue_()
+                        else:
+                            route.abort()
+                    page.route(sync_route, one_page)
+                    attempts = []
+                    def record_epoch(request):
+                        if request.method == "POST" and request.url.endswith("/v1/messages"):
+                            body = request.post_data_json
+                            if body["clientMessageId"] == queued_id:
+                                attempts.append(body["mlsEpoch"])
+                    page.on("request", record_epoch)
+                    page.context.set_offline(False)
+                    expect(messages.get_by_text("Страница новой эпохи 0", exact=True)).to_be_visible(timeout=40_000)
+                    burst = [f"Новая очередь {n}" for n in range(8)]
+                    for text in burst:
+                        page.locator("#compose textarea").fill(text)
+                        page.locator("#compose button").click()
+                        expect(messages.locator("li.out").filter(has_text=text)).to_contain_text("В очереди")
+                    page.unroute(sync_route, one_page)
+                    expect(messages.locator("li.out").filter(has_text=burst[-1])).to_contain_text(
+                        "Принято сервером", timeout=50_000)
+                    expect(queued).to_contain_text("Принято сервером", timeout=40_000)
+                    assert attempts and set(attempts) == {commit["epoch"] + 1}, attempts
+                    d.sync(native, session["accessToken"], group)
+                    received = [event.get("text") for event in native.call("history", group=group)["events"]]
+                    assert all(received.count(text) == 1 for text in [after_rekey, *burst])
+
+                    # Lose a genuine durable ACK, then change epoch before the retry.
+                    # The verified own sync record must finish the send without a second POST.
+                    lost = "Ответ сервера потерян до смены ключа"
+                    posts = []
+                    def commit_before_retry(route):
+                        request = route.request
+                        if request.method != "POST":
+                            route.continue_()
+                            return
+                        posts.append(request.post_data_json["clientMessageId"])
+                        if len(posts) > 1:
+                            route.abort()
+                            return
+                        forwarded = direct.post(endpoint + "/v1/messages", data=request.post_data_buffer,
+                            headers={"authorization": request.header_value("authorization"), "content-type": "application/json"})
+                        assert forwarded.ok and forwarded.json()["durable"]
+                        transition = native.call("stage_rekey", group=group, id=str(uuid.uuid4()))
+                        confirmed = stream.send(transition, group)
+                        assert confirmed.kind == d.wire.DURABLE_ACK
+                        native.call("commit_saved", group=group, id=transition["id"], seq=confirmed.durable_ack.server_sequence)
+                        route.abort("connectionreset")
+                    page.route(live.API_ORIGIN + "/v1/messages", commit_before_retry)
+                    page.locator("#compose textarea").fill(lost)
+                    page.locator("#compose button").click()
+                    receipt = messages.locator("li.out").filter(has_text=lost)
+                    expect(receipt).to_contain_text("Принято сервером", timeout=40_000)
+                    assert posts == [receipt.get_attribute("data-message")]
                 finally:
                     if stream is not None:
                         stream.close()
@@ -201,4 +281,4 @@ if __name__ == "__main__":
         root = Path(scratch)
         with live.origins(root, db) as (origin, port, pin):
             exercise(root, origin, port, pin)
-    print("PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock")
+    print("PASS real MLS history search, offline queue across mixed epochs, recipient decryption, draft and lock")

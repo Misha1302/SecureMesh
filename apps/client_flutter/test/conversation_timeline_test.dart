@@ -10,6 +10,7 @@ String en(String ru, String en) => en;
 
 Map<String, dynamic> message(int i, {DateTime? time, bool own = false}) => {
   'id': 'id$i',
+  'group': 'chat',
   'sender': own ? 'me' : 'peer',
   'own': own,
   'text': 'message $i',
@@ -407,6 +408,7 @@ void main() {
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
       var retries = 0;
+      String? copied;
       Future<void> render(String status) => tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -417,6 +419,10 @@ void main() {
               replyPreview: (_, _) => '',
               attachment: (_, _, _) => const SizedBox(),
               onReply: null,
+              onCopyToDraft: (group, text) {
+                expect(group, 'chat');
+                copied = text;
+              },
               onRetryQueue: () {
                 retries++;
               },
@@ -435,6 +441,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(retries, 1);
       expect(find.byIcon(Icons.schedule), findsOneWidget);
+      await render('held');
+      expect(
+        find.bySemanticsLabel(
+          RegExp('Saved on this device. The chat members changed'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Message actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry sending queued messages'), findsNothing);
+      await tester.tap(find.text('Copy to draft'));
+      await tester.pumpAndSettle();
+      expect(copied, message(1, own: true)['text']);
+      expect(retries, 1);
+      await render('device_confirmed');
+      expect(
+        find.bySemanticsLabel(RegExp('Received on the other device')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.done_all), findsOneWidget);
       await render('saved');
       expect(
         find.bySemanticsLabel(RegExp('Accepted by server')),

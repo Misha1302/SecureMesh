@@ -13,6 +13,9 @@ Future<dynamic> meshHttp(
   String? method,
   String? token,
   String? notFoundCode,
+  int maxResponseBytes = 262144,
+  Future<void> Function()? beforeWrite,
+  WriteGuard? guard,
 }) async {
   final uri = endpoint.resolve(route);
   if (uri.scheme != 'https' ||
@@ -29,16 +32,35 @@ Future<dynamic> meshHttp(
   if (token != null) {
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
   }
-  if (data != null) request.write(jsonEncode(data));
+  Future<HttpClientResponse>? requestDone;
   try {
-    final response = await request.close().timeout(const Duration(seconds: 20));
+    if (beforeWrite != null) await beforeWrite();
+    if (guard != null) {
+      if (data == null) throw StateError('MISSING_GUARDED_BODY');
+      final body = utf8.encode(jsonEncode(data));
+      request.contentLength = body.length;
+      request.bufferOutput = false;
+      guard(() {
+        try {
+          request.add(body);
+          requestDone = request.close();
+        } catch (_) {
+          throw const TransportHandoffUncertain();
+        }
+      });
+      if (requestDone == null) throw StateError('MISSING_GUARDED_ENQUEUE');
+    } else {
+      if (data != null) request.write(jsonEncode(data));
+      requestDone = request.close();
+    }
+    final response = await requestDone!.timeout(const Duration(seconds: 20));
     if (response.statusCode == 404 && notFoundCode != null) {
       await response.listen(null).cancel();
       throw ApiFailure(404, notFoundCode);
     }
     final bytes = <int>[];
     await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-      if (bytes.length + chunk.length > 262144) {
+      if (bytes.length + chunk.length > maxResponseBytes) {
         throw ApiFailure(502, 'RESPONSE_TOO_LARGE');
       }
       bytes.addAll(chunk);
@@ -55,6 +77,7 @@ Future<dynamic> meshHttp(
     }
     return body;
   } catch (_) {
+    requestDone?.ignore();
     request.abort();
     rethrow;
   }

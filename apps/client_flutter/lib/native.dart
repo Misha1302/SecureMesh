@@ -15,6 +15,8 @@ import 'session_inactivity.dart';
 import 'vault_lifecycle.dart';
 import 'security_email_tile.dart';
 import 'delivery_client.dart';
+import 'linux_directory_handoff.dart';
+import 'native_write_handoff.dart';
 import 'conversation_drafts.dart';
 import 'chat_background.dart';
 import 'conversation_composer.dart';
@@ -33,6 +35,7 @@ import 'android_notifications.dart';
 import 'notification_preferences.dart';
 import 'message_markup.dart';
 import 'history_search.dart';
+import 'history_transfer.dart';
 import 'earlier_history.dart';
 import 'saved_messages.dart';
 import 'onboarding.dart';
@@ -55,6 +58,7 @@ import 'linked_roster.dart';
 import 'display_name.dart';
 import 'device_tile.dart';
 import 'other_sessions.dart';
+import 'nearby_support.dart';
 import 'settings_hierarchy.dart';
 import 'profile_photo.dart';
 import 'transport.dart';
@@ -166,6 +170,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   final pass = TextEditingController();
   bool showUnlockPassword = false;
   ProfileFileInfo? selectedProfile;
+  String unlockedLabel = '';
+  bool labelCleanupPending = false;
   final composer = TextEditingController();
   final composerFocus = FocusNode();
   ConversationDrafts? drafts;
@@ -219,9 +225,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   Future<void> refreshPeerLabel() async {
     final active = session;
     if (active == null || profile?['group'] == null) return;
+    final epoch = generation;
     final revision = ++directoryRevision;
     try {
       final rows = await active.request('/v1/conversations') as List;
+      await observeMessageBlocks(active, epoch, rows);
       if (mounted &&
           identical(active, session) &&
           revision == directoryRevision) {
@@ -230,6 +238,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     } catch (_) {
       // The verified conversation remains usable with its stored username offline.
     }
+  }
+
+  Future<void> observeMessageBlocks(
+    AccountSession owner,
+    int epoch,
+    List<dynamic> rows,
+  ) async {
+    if (!mounted || generation != epoch || !identical(session, owner)) return;
+    await crypto('observe_message_blocks', {'conversations': rows});
   }
 
   String connectionState = "offline";
@@ -250,7 +267,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   NativeDelivery? delivery;
   Map<String, dynamic>? profile;
   List<dynamic> messages = [];
-  Map<String, dynamic>? olderHistory, pinnedMessage;
+  Map<String, dynamic>? olderHistory, pinnedMessage, peerRevocation;
+  String? restoredHistoryGroup;
   List<dynamic> devices = [];
   Timer? timer;
   bool busy = false,
@@ -265,7 +283,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   Future<void> profileWrites = Future.value();
   ThemeMode theme = ThemeMode.system;
   String tr(String a, String b) => ru ? a : b;
-  int get queued => messages.where((m) => m['status'] == 'queued').length;
+  int queued = 0;
   Future<Map<String, dynamic>> crypto(
     String op, [
     Map<String, dynamic> args = const {},
@@ -315,11 +333,26 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return next;
   }
 
+  LinuxDirectoryHandoff? directoryHandoff;
+  NativeWriteHandoff? rosterHandoff;
+  NativeWriteHandoff? establishHandoff;
+  NativeWriteHandoff? standardHandoff;
+
   void releaseLocalStore() {
+    unlockedLabel = '';
+    labelCleanupPending = false;
+    directoryHandoff?.close();
+    directoryHandoff = null;
+    rosterHandoff?.close();
+    rosterHandoff = null;
+    standardHandoff?.close();
+    standardHandoff = null;
     directCall?.dispose();
     directCall = null;
     attachments?.dispose();
     attachments = null;
+    establishHandoff?.close();
+    establishHandoff = null;
     voicePlaybackPositions = null;
     final current = store;
     final pending = drafts?.close();
@@ -377,6 +410,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         messages = [];
+        queued = 0;
+        peerRevocation = null;
         draftLoadFailed = false;
         sendError = null;
       });
@@ -508,6 +543,22 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (boundDevice != null && saved['deviceId'] != boundDevice) {
         throw CryptoFailure();
       }
+      final directoryPolicy = jsonDecode(
+        await opening.execute(request: jsonEncode({'op': 'dispatch_policy'})),
+      ) as Map<String, dynamic>;
+      final labelStore = opening;
+      var cleanupPending = false;
+      try {
+        final directory = await localProfileDirectory();
+        await cleanLegacyLabelScratch(directory);
+        await migrateLegacyProfileLabel(File(selectedPath), directory, (value) async {
+          await labelStore.execute(request: jsonEncode({'op': 'profile_label_import', 'label': value}));
+        });
+      } catch (_) {
+        // Preserve the original for retry. A cosmetic preference cannot block sign-in.
+        cleanupPending = true;
+      }
+      final storedLabel = jsonDecode(await labelStore.execute(request: '{"op":"profile_label"}')) as Map;
       if (biometric == BiometricAction.enable) {
         // The encrypted profile was successfully opened with the manually entered secret.
         if (DesktopProfileKeyring.supported) {
@@ -530,6 +581,29 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         opening = null;
         return;
       }
+      final directoryRequired = directoryPolicy['required'] == true;
+      if (directoryPolicy['handle'] case final String handle) {
+        if (directoryRequired) {
+          directoryHandoff = LinuxDirectoryHandoff.tryOpen(handle);
+        } else {
+          standardHandoff = NativeWriteHandoff.tryOpen(
+            handle,
+            'securemesh_standard_handoff_v1',
+          );
+        }
+        rosterHandoff = NativeWriteHandoff.tryOpen(
+          handle,
+          'securemesh_roster_handoff_v1',
+          failurePrefix: 'ROSTER_HANDOFF',
+        );
+        establishHandoff = NativeWriteHandoff.tryOpen(
+          handle,
+          'securemesh_establish_handoff_v1',
+          failurePrefix: 'ESTABLISH_HANDOFF',
+        );
+      }
+      unlockedLabel = storedLabel['label'] as String;
+      labelCleanupPending = cleanupPending;
       profile = saved;
       final unlocked = opening;
       store = unlocked;
@@ -572,6 +646,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       sessionInactivity = SessionInactivity(session!.request);
       final activeSession = session!;
       final activeGeneration = generation;
+      final activeStandardHandoff = standardHandoff;
       nativePasskeys = NativePasskeys(
         activeSession.endpoint,
         bindLoginRequest(activeSession.http, activeSession.endpoint),
@@ -584,16 +659,41 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         },
       );
       transport = MeshTransport(
+        refreshDirectory: directoryHandoff?.refreshAfterDenial,
         endpoint: Uri.parse(profile!['endpoint'] as String),
         device: profile!['deviceId'] as String,
         token: () => profile!['accessToken'] as String,
         http: http!,
         https: (route, {data}) => api(route, data: data),
+        guardedHttps: (route, data, check, guard) =>
+            api(route, data: data, beforeWrite: check, guard: guard),
       );
       delivery = NativeDelivery(
+        directoryWrite: directoryRequired
+            ? (attempt, write) {
+                final handoff = directoryHandoff;
+                if (handoff == null || generation != activeGeneration) {
+                  throw StateError('DIRECTORY_HANDOFF_REQUIRED');
+                }
+                handoff.run(attempt, write);
+              }
+            : null,
+        standardWrite: directoryRequired
+            ? null
+            : (attempt, write) {
+                final handoff = activeStandardHandoff;
+                if (handoff == null ||
+                    !identical(standardHandoff, handoff) ||
+                    generation != activeGeneration) {
+                  throw StateError('STANDARD_HANDOFF_REQUIRED');
+                }
+                handoff.run(attempt, write);
+              },
         crypto: crypto,
         transport: transport!,
         onRosterChange: approveIncomingRoster,
+        rosterRequest: _bindRosterRequest(),
+        recoverRevokedRoster: true,
         onCallSignal: (group) {
           unawaited(bindCall(group)?.poll());
         },
@@ -635,7 +735,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           cause is PlatformException &&
               (cause.code == 'cancelled' || cause.code == 'hardwareUnavailable')
           ? null
-          : cause is UnsupportedError
+          : cause is UnsupportedError || cause == 'PROFILE_POLICY_UNAVAILABLE'
           ? tr(
               'Режим защиты этого профиля недоступен в этой сборке.',
               'This build cannot open the security mode required by this profile.',
@@ -729,10 +829,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       );
     } else {
       final value = path.text;
-      final info = await inspectProfile(
-        File(value),
-        await localProfileDirectory(),
-      );
+      final info = await inspectProfile(File(value));
       if (mounted && path.text == value) setState(() => selectedProfile = info);
     }
   }
@@ -747,10 +844,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ],
       );
       if (!mounted || file == null) return;
-      final info = await inspectProfile(
-        File(file.path),
-        await localProfileDirectory(),
-      );
+      final info = await inspectProfile(File(file.path));
       if (!mounted) return;
       if (info == null) throw const FormatException('Invalid profile');
       setState(() {
@@ -775,22 +869,28 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 
   Future<void> editProfileLabel(BuildContext pageContext) async {
-    final info = selectedProfile;
-    if (info == null) return;
-    var name = info.alias ?? '';
-    final value = await showDialog<String>(
+    final owner = store;
+    if (owner == null) return;
+    var name = unlockedLabel;
+    final value = await showGeneralDialog<String>(
       context: pageContext,
-      builder: (ctx) => AlertDialog(
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(pageContext).modalBarrierDismissLabel,
+      transitionDuration: Duration.zero,
+      pageBuilder: (ctx, _, _) => AlertDialog(
         title: Text(tr('Метка на этом устройстве', 'Label on this device')),
         content: TextFormField(
           initialValue: name,
+          enableIMEPersonalizedLearning: false,
+          autocorrect: false,
+          enableSuggestions: false,
           maxLength: 48,
           onChanged: (v) => name = v,
           decoration: InputDecoration(
             helperMaxLines: 3,
             helperText: tr(
-              'Метка видна до ввода пароля. Пример: «Рабочий».',
-              'The label is visible before unlocking. For example, “Work”.',
+              'Метка хранится в профиле и видна после разблокировки.',
+              'This label is saved in your profile and shown after unlocking.',
             ),
           ),
         ),
@@ -806,16 +906,16 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (value == null || !mounted || path.text != info.file.path) return;
+    if (value == null || !mounted || !identical(store, owner)) return;
     try {
-      final dir = await localProfileDirectory();
-      await setProfileLabel(info.file, dir, value);
-      final updated = await inspectProfile(info.file, dir);
-      if (mounted && path.text == info.file.path) {
-        setState(() => selectedProfile = updated);
+      final label = value.trim();
+      if (!validProfileLabel(label)) {
+        throw const FormatException('Invalid profile label');
       }
+      await crypto('profile_label_set', {'label': label});
+      if (mounted && identical(store, owner)) setState(() => unlockedLabel = label);
     } catch (_) {
-      if (mounted) {
+      if (mounted && identical(store, owner)) {
         setState(
           () => error = tr(
             'Не удалось сохранить метку.',
@@ -921,7 +1021,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
   Future<void> reload({bool follow = false}) async {
     if (profile?['group'] == null) {
-      if (mounted) setState(() => messages = []);
+      if (mounted) {
+        setState(() {
+          messages = [];
+          queued = 0;
+        });
+      }
       return;
     }
     final group = profile!['group'];
@@ -934,11 +1039,20 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final previous = messages.isEmpty ? null : messages.last["id"];
     final result = await crypto('timeline', {'group': group, 'limit': 64});
     if (mounted && epoch == generation && view == chatView) {
+      peerRevocation = result['peerRevocation'] as Map<String, dynamic>?;
       pinnedMessage = result['pinned'] as Map<String, dynamic>?;
+      restoredHistoryGroup = result['hasRestoredHistory'] == true
+          ? group as String
+          : null;
       olderHistory = result['older'] as Map<String, dynamic>?;
       unseenId = result['unseenThrough'] as String?;
       unseenGroup = group as String;
-      setState(() => messages = result['messages'] as List<dynamic>);
+      setState(() {
+        messages = result['messages'] as List<dynamic>;
+        queued =
+            result['queuedCount'] as int? ??
+            messages.where((message) => message['status'] == 'queued').length;
+      });
       final changed = messages.isNotEmpty && messages.last['id'] != previous;
       if (changed) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1041,16 +1155,89 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return write;
   }
 
+  Future<void> recordDeviceRevocationIntent(String device) async {
+    await crypto('record_device_revocation_intent', {
+      'actor': profile?['deviceId'],
+      'devices': [device],
+    });
+  }
+
+  Future<void> rememberDeviceRevocations(Iterable<String> devices) async {
+    final ids = devices.toSet();
+    if (ids.isEmpty) return;
+    await crypto('remember_device_revocations', {
+      'actor': profile?['deviceId'],
+      'devices': ids.toList(),
+    });
+  }
+
+  RosterRequest _bindRosterRequest() {
+    final activeSession = session;
+    final activeGeneration = generation;
+    final handoff = rosterHandoff;
+    void check() {
+      if (!mounted ||
+          generation != activeGeneration ||
+          !identical(session, activeSession)) {
+        throw CryptoFailure();
+      }
+    }
+
+    return (transition) {
+      check();
+      if (handoff == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
+      final body = Map<String, dynamic>.unmodifiable(transition);
+      return api(
+        '/v1/roster/transitions',
+        data: body,
+        guard: (write) {
+          check();
+          handoff.run(body, write);
+        },
+      );
+    };
+  }
+
   Future<dynamic> api(
     String route, {
     Map<String, dynamic>? data,
     String? method,
+    Future<void> Function()? beforeWrite,
+    WriteGuard? guard,
   }) async {
     final owner = session!;
     final epoch = generation;
     final access = profile?['accessToken'];
     try {
-      return await owner.request(route, data: data, method: method);
+      final result = await owner.request(
+        route,
+        data: data,
+        method: method,
+        beforeWrite: beforeWrite,
+        guard: guard,
+      );
+      if (route == '/v1/conversations' &&
+          (method == null || method == 'GET') &&
+          data == null &&
+          result is List) {
+        await observeMessageBlocks(owner, epoch, result);
+      }
+      if (route == '/v1/devices' &&
+          (method == null || method == 'GET') &&
+          result is List &&
+          generation == epoch &&
+          identical(owner, session)) {
+        final rows = result.whereType<Map>();
+        if (rows.any((row) =>
+            row['isCurrent'] == true && row['id'] == profile?['deviceId'])) {
+          await rememberDeviceRevocations(
+            rows.where((row) => row['revoked'] == true)
+                .map((row) => row['id'])
+                .whereType<String>(),
+          );
+        }
+      }
+      return result;
     } on ApiFailure catch (failure) {
       if (failure.status == 401 &&
           mounted &&
@@ -1344,13 +1531,17 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (context == null ||
         !callsForeground ||
         t['group'] != group ||
+        (t['action'] != 'add' && t['action'] != 'remove') ||
         declinedRoster.contains(t['id'])) {
       throw CryptoFailure();
     }
     final certificate = Map<String, dynamic>.from(
       change['certificate'] as Map? ?? {},
     );
-    final local = await crypto('roster_state', {'group': group});
+    final local = await crypto('roster_state', {
+      'group': group,
+      if (t['action'] == 'remove') 'forRemoval': true,
+    });
     String? key;
     if (t['action'] == 'add') {
       final parts = utf8
@@ -1371,12 +1562,20 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         !context.mounted) {
       throw CryptoFailure();
     }
-    final description =
-        "${t['action']} ${t['device']}\n$key\n${t['committer']}";
+    final entry = (profile?['verifiedChats'] as Map?)?[group] as Map?;
+    final label = profile?['group'] == group
+        ? profile!['peerName']
+        : entry?['name'];
     if (!await confirmRosterChange(
           context,
           group: group,
-          description: description,
+          adding: t['action'] == 'add',
+          chatName: label is String
+              ? label
+              : tr('Приватный чат', 'Private chat'),
+          deviceName: tr('Устройство участника', 'Participant’s device'),
+          description:
+              "${t['device']}\n${deviceFingerprint(key) ?? key}\n${t['committer']}",
           tr: tr,
         ) ||
         epoch != generation) {
@@ -1389,6 +1588,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       'epoch': t['epoch'],
       'action': t['action'],
       'approver': t['committer'],
+      if (t['action'] == 'add') 'transition': t,
       ...certificate,
       'confirmed': true,
     });
@@ -1423,12 +1623,24 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (online && profile?['trustConfirmed'] == true) {
         unawaited(attachments?.resume(explicit: false, weak: lite));
       }
-      error = null;
+      error = progress.heldGroups.contains(profile?['group'])
+          ? tr(
+              'Некоторые сообщения остались на этом устройстве. Проверьте участников чата перед повторной отправкой.',
+              'Some messages are still on this device. Check the chat members before sending them again.',
+            )
+          : null;
     } catch (failure) {
       if (epoch != generation) return;
       online = false;
       failures++;
-      if (failure is CryptoFailure) {
+      if (failure is StateError &&
+          failure.message == 'DIRECTORY_HANDOFF_REQUIRED') {
+        connectionState = 'keys';
+        error = tr(
+          'Не удалось подтвердить устройства собеседника. Сообщение сохранено и будет отправлено после проверки.',
+          'Could not verify the contact’s devices. Your message is saved and will be sent after verification.',
+        );
+      } else if (failure is CryptoFailure) {
         connectionState = 'keys';
         error = tr(
           'Ошибка ключей или хранилища. Событие не подтверждено; проверьте профиль.',
@@ -1580,7 +1792,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       showLocalUnlock = true;
       profile = null;
       messages = [];
-      olderHistory = pinnedMessage = null;
+      queued = 0;
+      olderHistory = pinnedMessage = peerRevocation = null;
+      restoredHistoryGroup = null;
       devices = [];
       composer.clear();
       showUnlockPassword = false;
@@ -1690,9 +1904,46 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       }..remove('group'),
     );
     if (mounted) {
-      setState(() => messages = []);
+      setState(() {
+        messages = [];
+        queued = 0;
+      });
       unawaited(pump());
     }
+  }
+
+  Future<dynamic> Function(Map<String, dynamic>)? establishRequest() {
+    final owner = session;
+    final handoff = establishHandoff;
+    final epoch = generation;
+    if (owner == null || handoff == null) return null;
+    void checkOwner() {
+      if (!mounted ||
+          epoch != generation ||
+          !identical(session, owner) ||
+          !identical(establishHandoff, handoff)) {
+        throw StateError('ESTABLISH_HANDOFF_REQUIRED');
+      }
+    }
+
+    return (prepared) async {
+      checkOwner();
+      final body = Map<String, dynamic>.unmodifiable({
+        ...prepared,
+        if (prepared['binding'] case final Map binding)
+          'binding': Map<String, dynamic>.unmodifiable(binding),
+      });
+      final result = await api(
+        '/v1/conversations/establish',
+        data: body,
+        guard: (write) {
+          checkOwner();
+          handoff.run(body, write);
+        },
+      );
+      checkOwner();
+      return result;
+    };
   }
 
   Widget directory({
@@ -1700,13 +1951,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     bool desktopPane = false,
   }) => AccountHub(
     desktopPane: desktopPane,
-    key: ValueKey(contactsOnly),
+    key: ValueKey((contactsOnly, profile?['deviceId'])),
     contactsOnly: contactsOnly,
     russian: ru,
     profile: profile!,
     crypto: crypto,
     api: (route, {data}) => api(route, data: data),
     channelApi: session!.request,
+    rosterRequest: _bindRosterRequest(),
+    establishRequest: establishRequest(),
     onDirectory: updateDirectoryLabels,
     onShowContacts: () => selectTab(contactsTab),
     onUnreadChats: (count) {
@@ -2218,23 +2471,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 title: Text(
-                  tr('Файл и метка профиля', 'Profile file and label'),
+                  tr('Файл профиля', 'Profile file'),
                 ),
                 children: [
                   ProfileArchiveAction(
                     russian: ru,
                     events: archiveEvents.stream,
                   ),
-                  if (selectedProfile != null)
-                    TextButton.icon(
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: loading || choosing
-                          ? null
-                          : () => editProfileLabel(context),
-                      label: Text(
-                        tr('Изменить местную метку', 'Edit local label'),
-                      ),
-                    ),
                   if (Platform.isLinux ||
                       Platform.isWindows ||
                       Platform.isMacOS)
@@ -2782,6 +3025,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
           );
         },
+        onTransfer:
+            profile?['trustConfirmed'] == true && supportsLocalProfile(profile!)
+            ? () => showLinkedHistory(context)
+            : null,
         onSaved: () {
           final epoch = generation;
           final ownProfile = profile!;
@@ -2866,6 +3113,44 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ],
           ),
         ),
+      if (peerRevocation
+          case {
+            'group': final String group,
+            'sourceEpoch': final int version,
+            'count': final int count,
+          }
+          when profile?['group'] == group)
+        PeerRevocationNotice(
+          count: count,
+          tr: tr,
+          onSeen: () async {
+            final session = generation, view = chatView;
+            try {
+              await crypto('roster_notice_seen', {
+                'group': group,
+                'sourceEpoch': version,
+              });
+              if (mounted && generation == session && view == chatView) {
+                await reload();
+              }
+            } catch (_) {
+              if (context.mounted &&
+                  generation == session &&
+                  view == chatView) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      tr(
+                        'Не удалось сохранить подтверждение. Попробуйте ещё раз.',
+                        'Could not save your acknowledgement. Please try again.',
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
+          },
+        ),
       if (profile!['trustConfirmed'] != true)
         MaterialBanner(
           content: Text(
@@ -2889,6 +3174,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
+      if (profile?['trustConfirmed'] == true &&
+          restoredHistoryGroup == profile?['group'] &&
+          restoredHistoryGroup != null)
+        TextButton.icon(
+          icon: const Icon(Icons.history),
+          onPressed: () => showLinkedHistory(context, readOnly: true),
+          label: Text(
+            tr(
+              'Ранее · с предыдущего устройства',
+              'Earlier · from your previous device',
+            ),
+          ),
+        ),
       Expanded(
         child: messages.isEmpty
             ? Center(
@@ -2908,6 +3206,28 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 messages: messages,
                 scroll: chatScroll,
                 replyPreview: replyPreview,
+                onCopyToDraft: sending || profile?['trustConfirmed'] != true
+                    ? null
+                    : (group, text) {
+                        if (profile?['group'] != group ||
+                            drafts?.readyFor(group) != true) {
+                          return;
+                        }
+                        if (drafts!.copyToEmptyDraft(group, text)) {
+                          composerFocus.requestFocus();
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                tr(
+                                  'В поле сообщения уже есть черновик. Завершите его и попробуйте снова.',
+                                  'There is already a draft. Finish it before copying this message.',
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      },
                 onRetryQueue: () => unawaited(pump()),
                 pin: pinnedMessage?['group'] == profile?['group']
                     ? pinnedMessage
@@ -3072,6 +3392,63 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       ),
     ],
   );
+  Future<void> showLinkedHistory(
+    BuildContext context, {
+    bool readOnly = false,
+  }) async {
+    final group = profile!['group'] as String;
+    final actor = profile!['deviceId'];
+    final account = profile!['userId'];
+    final epoch = generation;
+    final owner = session;
+    void check() {
+      if (epoch != generation ||
+          owner == null ||
+          !identical(session, owner) ||
+          profile?['group'] != group ||
+          profile?['trustConfirmed'] != true) {
+        throw CryptoFailure();
+      }
+    }
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LinkedHistory(
+          vaultLocks: archiveEvents.stream
+              .where((event) => event == ArchiveEvent.lock)
+              .map<void>((_) {}),
+          tr: tr,
+          readOnly: readOnly,
+          run: (op, input) async {
+            check();
+            final args = <String, dynamic>{...input, 'group': group};
+            if (op != 'list') {
+              final self = await api('/v1/users/me') as Map;
+              check();
+              if (self['userId'] != account ||
+                  self['deviceId'] != actor ||
+                  self['trustState'] != 'DEVICE_TRUSTED') {
+                throw CryptoFailure();
+              }
+              final devices = await api('/v1/devices') as List;
+              check();
+              args['activeDevices'] = [
+                for (final d in devices)
+                  if (d['revoked'] == false &&
+                      d['trustState'] == 'DEVICE_TRUSTED')
+                    d['id'],
+              ];
+            }
+            return crypto('history_transfer_$op', args);
+          },
+        ),
+      ),
+    );
+    if (mounted && epoch == generation && profile?['group'] == group) {
+      await reload();
+    }
+  }
+
   Future<void> loadDevices() async {
     nativePasskeys?.resetAvailability();
     final epoch = generation;
@@ -3135,10 +3512,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         ids,
         active: active,
         revoke: (id) async {
+          await recordDeviceRevocationIntent(id);
+          if (!active()) return;
           await owner.request(
             '/v1/devices/${Uri.encodeComponent(id)}',
             method: 'DELETE',
           );
+          if (active()) await rememberDeviceRevocations([id]);
         },
         refresh: () async {
           await loadDevices();
@@ -3156,7 +3536,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final epoch = generation;
     setState(() => revokingDevice = true);
     try {
+      await recordDeviceRevocationIntent(id);
+      if (!mounted || generation != epoch) return;
       await api('/v1/devices/${Uri.encodeComponent(id)}', method: 'DELETE');
+      if (!mounted || generation != epoch) return;
+      await rememberDeviceRevocations([id]);
       if (!mounted || generation != epoch) return;
       ++deviceLoad;
       setState(() {
@@ -3279,11 +3663,74 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     final file = path.text.trim();
     if (owner == null || device is! String || file.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
+    final keys = nativePasskeys;
+    Future<bool> passkeyAvailable() async {
+      if (keys == null || !await keys.removalAvailable) return false;
+      try {
+        final saved = await owner.request('/v2/auth/passkeys');
+        return identical(session, owner) &&
+            saved is Map &&
+            saved['passkeys'] is List &&
+            (saved['passkeys'] as List).isNotEmpty;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    Future<bool> confirmedReceipt() async {
+      try {
+        final receipt = await owner.request(
+          '/v1/users/me/removal/receipt/$device',
+        );
+        return identical(session, owner) &&
+            receipt is Map &&
+            receipt['removed'] == true &&
+            receipt['requestId'] == device;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final receipt = confirmedReceipt();
+    final available = passkeyAvailable();
+    String? grant;
     final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AccountRemovalDialog(
         russian: ru,
+        passkeyAvailable: available,
+        removalReceipt: receipt,
+        removeWithPasskey: keys == null
+            ? null
+            : () async {
+                if (!identical(session, owner) ||
+                    profile?['deviceId'] != device) {
+                  throw CryptoFailure();
+                }
+                grant ??= await keys.confirmRemoval(
+                  profile: Map.of(profile!),
+                  identity: await crypto('identity'),
+                  authenticated: (route, {data, token, notFoundCode}) =>
+                      owner.request(route, data: data),
+                  sign: (payload) => crypto('sign', {'payload': payload}),
+                );
+                if (!identical(session, owner) ||
+                    profile?['deviceId'] != device) {
+                  throw CryptoFailure();
+                }
+                try {
+                  await owner.request(
+                    '/v1/users/me/removal',
+                    data: {'requestId': device, 'passkeyConfirmation': grant},
+                  );
+                } on ApiFailure catch (failure) {
+                  if (failure.status == 401 || failure.status == 403) {
+                    grant = null;
+                  }
+                  rethrow;
+                }
+              },
         remove: (password) async {
           final account = profile;
           if (account == null || !identical(session, owner)) {
@@ -3331,7 +3778,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         }
       }
       try {
-        await setProfileLabel(File(file), await localProfileDirectory(), '');
+        await removeLegacyProfileLabel(File(file), await localProfileDirectory());
       } catch (_) {
         localCleanupFailed = true;
       }
@@ -3708,6 +4155,17 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
         ],
         SettingsSection.storage => [
+          ListTile(
+            title: Text(tr('Метка на этом устройстве', 'Label on this device')),
+            subtitle: unlockedLabel.isEmpty ? null : Text(unlockedLabel),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () => editProfileLabel(context),
+          ),
+          if (labelCleanupPending)
+            ListTile(title: Text(tr(
+              'Прежняя метка всё ещё хранится вне защищённого профиля.',
+              'The previous label is still stored outside your protected profile.',
+            ))),
           if (Platform.isLinux)
             SwitchListTile(
               title: Text(
@@ -3811,6 +4269,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           if (appearanceSaveFailed) saveError,
         ],
         SettingsSection.advanced => [
+          if (Platform.isAndroid) NearbySupport(russian: ru),
           OfficialHelp(russian: ru),
           if (delivery?.diagnostics.lastFailure case final events?
               when events.isNotEmpty)
@@ -3862,7 +4321,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 }
 
-enum _ChatAction { audio, video, search, verify, saved, back }
+enum _ChatAction { audio, video, search, verify, saved, transfer, back }
 
 class ConversationHeader extends StatelessWidget {
   const ConversationHeader({
@@ -3877,13 +4336,14 @@ class ConversationHeader extends StatelessWidget {
     required this.onSearch,
     required this.onVerify,
     this.onSaved,
+    this.onTransfer,
   });
 
   final String peerName;
   final Widget? avatar;
   final bool verified, canCall;
   final String Function(String, String) tr;
-  final VoidCallback? onBack, onSaved;
+  final VoidCallback? onBack, onSaved, onTransfer;
   final ValueChanged<bool> onCall;
   final VoidCallback onSearch, onVerify;
 
@@ -3921,6 +4381,11 @@ class ConversationHeader extends StatelessWidget {
                 value: _ChatAction.back,
                 child: Text(back),
               ),
+            if (onTransfer != null)
+              PopupMenuItem(
+                value: _ChatAction.transfer,
+                child: Text(tr('Перенос истории', 'History transfer')),
+              ),
             if (onSaved != null)
               PopupMenuItem(value: _ChatAction.saved, child: Text(saved)),
             PopupMenuItem(value: _ChatAction.search, child: Text(search)),
@@ -3940,6 +4405,8 @@ class ConversationHeader extends StatelessWidget {
             switch (action) {
               case _ChatAction.back:
                 onBack?.call();
+              case _ChatAction.transfer:
+                onTransfer?.call();
               case _ChatAction.saved:
                 onSaved?.call();
               case _ChatAction.search:
@@ -4128,6 +4595,15 @@ class ConversationHeader extends StatelessWidget {
                               ],
                               onSelected: onCall,
                             ),
+                            if (onTransfer != null)
+                              IconButton(
+                                tooltip: tr(
+                                  'Перенос истории',
+                                  'History transfer',
+                                ),
+                                onPressed: onTransfer,
+                                icon: const Icon(Icons.history),
+                              ),
                             if (onSaved != null)
                               IconButton(
                                 tooltip: saved,

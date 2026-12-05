@@ -59,18 +59,48 @@ void main() {
       await tester.pump();
       await hit(find.text('Advanced'));
       await hit(deleteAccount);
-      final submit = find.widgetWithText(FilledButton, 'Delete account');
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Account password'),
-        env['SECUREMESH_REMOVE_PASSWORD']!,
+      final receipt = env['SECUREMESH_TEST_REMOVAL_RECEIPT'] == '1';
+      final submit = find.widgetWithText(
+        FilledButton,
+        receipt ? 'Erase local profile' : 'Delete account',
       );
+      await until(submit);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      if (receipt) {
+        expect(
+          find.text(
+            'The server confirmed account deletion. Confirm to erase the remaining profile on this device.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(TextField, 'Account password'),
+          findsNothing,
+        );
+      } else {
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Account password'),
+          env['SECUREMESH_REMOVE_PASSWORD']!,
+        );
+      }
       await hit(find.text('Confirm permanent removal'));
       await hit(submit);
       final expected = env['SECUREMESH_REMOVE_KEYRING'] == 'unavailable'
           ? 'Account removed. Check the local profile file and saved unlock method on this device.'
           : 'Lab account and local profile removed.';
-      await until(find.text(expected));
+      if (receipt) {
+        await until(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Text &&
+                (w.data == 'Lab account and local profile removed.' ||
+                    w.data ==
+                        'Account removed. Check the local profile file and saved unlock method on this device.'),
+          ),
+        );
+      } else {
+        await until(find.text(expected));
+      }
       expect(File(env['SECUREMESH_PROFILE']!).existsSync(), isFalse);
       await tester.pumpWidget(const SizedBox());
     },

@@ -9,6 +9,72 @@ import 'package:securemesh_client/chat_folders.dart';
 import 'package:securemesh_client/profile_photo.dart';
 
 void main() {
+  for (final revokeWhileReading in [false, true]) {
+    testWidgets(
+      'cached chat reads during startup and honors trust withdrawal (pending read: $revokeWhileReading)',
+      (tester) async {
+        final me = Completer<Map>();
+        final local = Completer<Map<String, dynamic>>();
+        final calls = <String>[];
+        Future<void> build(String trust) => tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AccountHub(
+                russian: false,
+                profile: {
+                  'trustState': trust,
+                  'verifiedChats': {
+                    'dm': {'name': 'Alice', 'key': 'key', 'device': 'device'},
+                  },
+                },
+                api: (route, {data}) async {
+                  expect(route, '/v1/users/me');
+                  return me.future;
+                },
+                crypto: (op, [args = const {}]) {
+                  calls.add(op);
+                  expect(args['group'], 'dm');
+                  return local.future;
+                },
+                saveProfile: (_) async {},
+                openChat: (_, _, _, _) async =>
+                    fail('this is a read-only history'),
+              ),
+            ),
+          ),
+        );
+        await build('DEVICE_TRUSTED');
+        await tester.tap(find.text('Local history · read only'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(calls, ['timeline']);
+        final data = {
+          'messages': [
+            {'text': 'cached text', 'own': true},
+          ],
+        };
+        if (!revokeWhileReading) {
+          local.complete(data);
+          await tester.pump();
+          expect(find.text('cached text'), findsOneWidget);
+        }
+        if (revokeWhileReading) await build('DEVICE_PENDING_TRUST');
+        me.complete({
+          'trustState': revokeWhileReading
+              ? 'DEVICE_TRUSTED'
+              : 'DEVICE_PENDING_TRUST',
+          'userId': 'self',
+        });
+        await tester.pumpAndSettle();
+        if (revokeWhileReading) {
+          local.complete(data);
+          await tester.pump();
+        }
+        expect(find.text('Local history · read only'), findsNothing);
+        expect(find.text('cached text'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
   testWidgets(
     'mobile inbox shows only local previews with matching identities',
     (tester) async {
@@ -524,11 +590,14 @@ void main() {
   });
 
   testWidgets(
-    'new chat submits a normalized username through the existing request protocol',
+    'new chat resolves a normalized username once and retries the same account',
     (tester) async {
       final writes = <Map<String, dynamic>>[];
+      final lookups = <Map<String, dynamic>>[];
       final patches = <Map<String, dynamic>>[];
       final removals = <Set<String>>[];
+      final savedProfile = <String, dynamic>{'trustState': 'DEVICE_TRUSTED'};
+      var owner = '1209225d-58ec-451f-8db5-31a5ff911127';
       final me = Completer<Map>();
       Future<void> build(String active) async {
         await tester.pumpWidget(
@@ -536,12 +605,17 @@ void main() {
             home: Scaffold(
               body: AccountHub(
                 russian: false,
-                profile: {'trustState': 'DEVICE_TRUSTED', 'group': active},
+                profile: {...savedProfile, 'group': active},
                 crypto: (_, [args = const {}]) async => {},
                 api: (route, {data}) async {
                   if (route == '/v1/users/me') return me.future;
+                  if (route == '/v1/chat-requests/resolve' && data != null) {
+                    lookups.add(data);
+                    return {'recipientAccountId': owner};
+                  }
                   if (route == '/v1/chat-requests' && data != null) {
                     writes.add(data);
+                    if (writes.length == 1) throw StateError('offline');
                   }
                   return [];
                 },
@@ -549,6 +623,8 @@ void main() {
                 saveChanges: (change, removed) async {
                   patches.add(change);
                   removals.add(removed);
+                  savedProfile.addAll(change);
+                  savedProfile.removeWhere((key, _) => removed.contains(key));
                 },
                 openChat: (_, _, _, _) async {},
               ),
@@ -570,8 +646,31 @@ void main() {
       );
       await tester.tap(find.text('Send chat request'));
       await tester.pumpAndSettle();
-      expect(writes.single['username'], 'alice');
-      expect(writes.single['id'], isA<String>());
+      final originalOwner = owner;
+      owner = 'b228eda3-b694-4d07-a70c-eceb000a7c12';
+      expect(savedProfile['outgoingRequest'], {
+        ...writes.single,
+        'username': 'alice',
+      });
+      await tester.pumpWidget(const SizedBox());
+      await build('new-chat');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('New chat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Contact username'),
+        '@ALICE',
+      );
+      await tester.tap(find.text('Send chat request'));
+      await tester.pumpAndSettle();
+      expect(lookups, [
+        {'username': 'alice'},
+      ]);
+      expect(writes.first, {
+        'id': isA<String>(),
+        'recipientAccountId': originalOwner,
+      });
+      expect(writes.last, writes.first);
       expect(patches.any((patch) => patch.containsKey('group')), isFalse);
       expect(removals.last, {'outgoingRequest'});
       expect(find.widgetWithText(TextField, 'Contact username'), findsNothing);

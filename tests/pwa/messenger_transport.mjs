@@ -13,8 +13,10 @@ await init({ module_or_path: readFileSync(new URL("../../site/app/crypto/securem
 
 const invitations = new Map();
 const groups = new Map();
+const receipts = new Map();
 const packages = new Map();
 const clients = new Map();
+const handles = new Map();
 let loseAck = false;
 let wrongSender = false;
 let replaceKey = false;
@@ -31,9 +33,15 @@ function client(username) {
   let unsupportedProcess;
   async function api(path, data) {
     const { pathname, searchParams } = new URL(path, "https://api.example");
+    if (path === "/v1/chat-requests/resolve") {
+      return { recipientAccountId: clients.get(handles.get(data.username)).accountId };
+    }
     if (path === "/v1/chat-requests") {
       if (data) {
-        invitations.set(data.id, { sender: username, recipient: data.username });
+        const recipient = [...clients].find(([, peer]) => peer.accountId === data.recipientAccountId)?.[0];
+        assert(recipient);
+        assert(!("username" in data));
+        invitations.set(data.id, { sender: username, recipient });
         return { id: data.id };
       }
       return [...invitations].filter(([, invite]) => [invite.sender, invite.recipient].includes(username))
@@ -116,12 +124,19 @@ function client(username) {
       }
       return { durable: true, serverSequence: row.serverSequence, serverMessageId: row.serverMessageId };
     }
+    if (pathname === "/v1/acks") {
+      const key = data.conversationId + username;
+      receipts.set(key, Math.max(receipts.get(key) ?? 0, data.sequence));
+      return null;
+    }
     if (pathname === "/v1/sync") {
       const group = searchParams.get("conversationId");
       const offset = Number(searchParams.get("cursor") || 0);
       const limit = Number(searchParams.get("limit"));
       const rows = groups.get(group).rows;
-      return { conversationId: group, nextCursor: String(Math.min(offset + limit, rows.length)),
+      const peer = groups.get(group).members.find(name => name !== username);
+      return { conversationId: group, peerProcessedFromStart: true, peerProcessedSequence: receipts.get(group + peer) ?? 0,
+        nextCursor: String(Math.min(offset + limit, rows.length)),
         hasMore: rows.length > offset + limit, messages: rows.slice(offset, offset + limit).map((row) => ({
           ...row, senderDeviceId: wrongSender ? randomUUID() : row.senderDeviceId,
           ciphertext: row.senderDeviceId === device ? "" : row.ciphertext,
@@ -161,11 +176,12 @@ function client(username) {
     },
   };
   const record = {
-    own: initialized.result, ctx,
+    accountId: randomUUID(), own: initialized.result, ctx,
     failOn(id) { failProcess = id; },
     unsupportedOn(id) { unsupportedProcess = id; },
   };
   clients.set(username, record);
+  handles.set(username, username);
   return record;
 }
 
@@ -173,7 +189,47 @@ const alice = client("alice");
 const bob = client("bobby");
 const a = createMessenger(alice.ctx);
 const b = createMessenger(bob.ctx);
-await a.invite("@Bobby");
+for (const name of ["Kate", "bоbby", "bo\u202ebby", "bo\u200bbby", "bobby\n"]) {
+  await assert.rejects(a.invite(name), { code: "username" });
+}
+assert.equal(invitations.size, 0);
+const original = client("original");
+client("replacement");
+const queued = client("queued_sender");
+const submit = queued.ctx.api;
+let attempts = 0;
+const sent = [];
+queued.ctx.api = async (path, data) => {
+  if (path === "/v1/chat-requests/resolve") attempts++;
+  if (path === "/v1/chat-requests" && data) {
+    sent.push(data);
+    if (sent.length === 1) throw Error("offline before submitting");
+  }
+  return submit(path, data);
+};
+await assert.rejects(createMessenger(queued.ctx).invite("original"), /offline/);
+handles.set("original", "replacement");
+await createMessenger(queued.ctx).tick();
+assert.equal(attempts, 1);
+assert.deepEqual(sent[1], sent[0]);
+assert.equal(sent[1].recipientAccountId, original.accountId);
+assert.equal(invitations.get(sent[1].id).recipient, "original");
+invitations.delete(sent[1].id);
+
+const legacyId = randomUUID();
+await queued.ctx.update((draft) => {
+  draft.messenger.invites[legacyId] = { id: legacyId, username: "original" };
+});
+const reopenedQueue = createMessenger(queued.ctx);
+await reopenedQueue.tick();
+assert.equal(sent.length, 2);
+await assert.rejects(reopenedQueue.invite("original"), /has no account binding/);
+assert.equal(sent.length, 2);
+const freshId = await reopenedQueue.invite("original");
+assert.equal(invitations.get(freshId).recipient, "replacement");
+invitations.delete(freshId);
+
+await a.invite(" @Bobby ");
 const incoming = (await b.refresh()).requests[0];
 await assert.rejects(b.accept(incoming, "mismatched code"), { code: "verification" });
 await b.accept(incoming, await fingerprint(alice.own.public_key));
@@ -206,6 +262,19 @@ assert.deepEqual(bob.ctx.state().messenger.chats[group].messages, []);
 wrongSender = false;
 const second = await a.send(group, "second queue entry");
 const blockedRetry = structuredClone(alice.ctx.state().messenger.outbox[second]);
+// A failed directory refresh or incomplete foreground sync must keep the original outbox entry.
+const healthyApi = alice.ctx.api;
+for (const unavailable of ["/v1/conversations", "/v1/sync?"]) {
+  const count = sendCalls.length;
+  alice.ctx.api = async (path, ...args) => {
+    if (path.startsWith(unavailable)) throw new Error("temporarily unavailable");
+    return healthyApi(path, ...args);
+  };
+  await assert.rejects(reopened.tick(), /temporarily unavailable/);
+  assert.equal(sendCalls.length, count);
+  assert.deepEqual(alice.ctx.state().messenger.outbox[second], blockedRetry);
+}
+alice.ctx.api = healthyApi;
 const apiBeforeBlock = alice.ctx.api;
 alice.ctx.api = (path, ...args) => {
   if (path === "/v1/messages")
@@ -225,12 +294,34 @@ assert.equal(bob.ctx.state().messenger.chats[group].cursor, "");
 assert.deepEqual(bob.ctx.state().messenger.chats[group].messages.map((message) => message.text),
   ["first queue entry 🔐"]);
 assert.equal(bob.ctx.state().messenger.chats[group].receivedCount, 1);
+assert.equal(receipts.get(group + "bobby") ?? 0, 0);
 bob.failOn(undefined);
+const receiptApi = bob.ctx.api;
+let receiptAttempts = 0;
+bob.ctx.api = async (...args) => {
+  const result = await receiptApi(...args);
+  if (args[0] === "/v1/acks" && ++receiptAttempts === 1) throw new Error("receipt reply lost");
+  return result;
+};
+await assert.rejects(b.tick(), /receipt reply lost/);
 await b.tick();
+assert.equal(receiptAttempts, 2);
+bob.ctx.api = receiptApi;
 assert.equal(bob.ctx.state().messenger.chats[group].cursor, "2");
 assert.deepEqual(bob.ctx.state().messenger.chats[group].messages.map((message) => message.text),
   ["first queue entry 🔐", "second queue entry"]);
 
+assert.equal(receipts.get(group + "bobby"), 2);
+alice.ctx.api = async (...args) => {
+  const page = await healthyApi(...args);
+  if (args[0].startsWith("/v1/sync?")) delete page.peerProcessedFromStart;
+  return page;
+};
+await reopened.tick();
+assert.equal(alice.ctx.state().messenger.chats[group].peerFromStartThrough ?? 0, 0);
+alice.ctx.api = healthyApi;
+await reopened.tick();
+assert.equal(alice.ctx.state().messenger.chats[group].peerFromStartThrough, 2);
 await b.send(group, "reverse direction");
 await b.tick();
 await reopened.tick();
@@ -351,6 +442,7 @@ await alice.ctx.run("queue", {group, id: photoId, blobId, text: "Фото", phot
   draft.messenger.outbox[photoId] = entry;
   draft.messenger.chats[group].messages.push({id: photoId, direction: "outgoing", text: "Фото"});
 });
+const urgentText = await restored.send(group, "text queued after an attachment");
 const queuedPhoto = structuredClone(alice.ctx.state().messenger.outbox[photoId]);
 const blobPath = `/v1/conversations/${group}/blobs/${blobId}`;
 let uploaded = 0;
@@ -367,7 +459,8 @@ alice.ctx.api = (path, data, method, guard) => {
 };
 await assert.rejects(restored.tick(), {code: "changed-key"});
 assert.equal(uploaded, 1);
-assert.equal(sendCalls.length, beforeDelay + 1); // Earlier text drained before the photo.
+assert.equal(sendCalls.at(-1).clientMessageId, urgentText);
+assert.equal(sendCalls.length, beforeDelay + 2);
 assert.deepEqual(alice.ctx.state().messenger.outbox[photoId], queuedPhoto);
 await restored.tick();
 assert.equal(uploaded, 1);
@@ -386,7 +479,7 @@ await alice.ctx.update((draft) => {
 await assert.rejects(restored.tick(), { code: "changed-key" });
 assert(alice.ctx.state().messenger.chats[group].bindingConflict);
 assert(alice.ctx.state().messenger.outbox[photoId]);
-assert.equal(sendCalls.length, beforeDelay + 1);
+assert.equal(sendCalls.length, beforeDelay + 2);
 
 // One recipient must still receive a queued message when the sender keeps
 // typing in a different chat before every delivery cycle.
@@ -422,6 +515,75 @@ await foregroundPeer.receive.tick();
 const foregroundTexts = foregroundPeer.recipient.ctx.state().messenger.chats[foregroundPeer.group].messages;
 assert.deepEqual(foregroundTexts.map((row) => row.text),
   Array.from({length: 4}, (_, n) => "Foreground message " + n));
+
+// A server cursor can expire after restore. A truncated replay must not
+// authorize a send, including after a client restart between replay pages.
+const replayClient = foregroundPeer.recipient.ctx;
+const replayGroup = foregroundPeer.group;
+const retryId = await foregroundPeer.receive.send(replayGroup, "wait for complete history");
+const replayApi = replayClient.api;
+let truncate = true;
+replayClient.api = async (path, ...args) => {
+  if (!truncate || !path.startsWith("/v1/sync?")) return replayApi(path, ...args);
+  const cursor = new URL(path, "https://api.example").searchParams.get("cursor");
+  if (cursor === "4") throw Object.assign(new Error("expired"), {code: "INVALID_CURSOR"});
+  const page = await replayApi(path, ...args);
+  if (!cursor) return {...page, messages: page.messages.slice(0, 1), nextCursor: "1", hasMore: true};
+  return {...page, messages: [], nextCursor: cursor, hasMore: false};
+};
+await foregroundPeer.receive.tick();
+const replayed = createMessenger(replayClient);
+await assert.rejects(replayed.tick(), {code: "invalid-envelope"});
+assert(replayClient.state().messenger.outbox[retryId]);
+truncate = false;
+await replayed.tick();
+assert.equal(groups.get(replayGroup).rows.at(-1).clientMessageId, retryId);
+// A legacy vault has no sequence attached to its opaque cursor. Rebase once
+// and fail closed if the relay now reports an entirely empty conversation.
+await replayClient.update(draft => { delete draft.messenger.chats[replayGroup].cursorSequence; });
+replayClient.api = async (path, ...args) => {
+  if (!path.startsWith("/v1/sync?")) return replayApi(path, ...args);
+  assert.equal(new URL(path, "https://api.example").searchParams.get("cursor"), "");
+  return {conversationId: replayGroup, messages: [], nextCursor: "0", hasMore: false};
+};
+await assert.rejects(replayed.tick(), {code: "invalid-envelope"});
+replayClient.api = replayApi;
+
+// Restart during a failed upload. Just one later message can pass the oldest
+// sealed file, even across repeated sync cycles, until the upload resumes.
+const mediaPeer = await establishQueuePeer("media_peer");
+sendFromBusy.select(mediaPeer.group);
+const fileId = await sendFromBusy.sendFile(mediaPeer.group, new File(["payload"], "media.txt"));
+const earlyText = await sendFromBusy.send(mediaPeer.group, "send before upload");
+const laterText = await sendFromBusy.send(mediaPeer.group, "keep ratchet window bounded");
+const mediaApi = busySender.ctx.api;
+let failUpload = true;
+let uploadedFile;
+busySender.ctx.api = (path, data, method, guard) => {
+  if (method === "PUT" && path.includes("/blobs/")) {
+    return guard(() => {
+      if (failUpload) throw new Error("upload interrupted");
+      uploadedFile = Buffer.from(data).toString("base64");
+    });
+  }
+  return mediaApi(path, data, method, guard);
+};
+const resumeMedia = createMessenger(busySender.ctx);
+for (let retry = 0; retry < 2; retry++) {
+  await assert.rejects(resumeMedia.tick(), /upload interrupted/);
+  assert.deepEqual(groups.get(mediaPeer.group).rows.map(row => row.clientMessageId), [earlyText]);
+}
+await mediaPeer.receive.tick();
+failUpload = false;
+await resumeMedia.tick();
+await mediaPeer.receive.tick();
+const arrival = mediaPeer.recipient.ctx.state().messenger.chats[mediaPeer.group].messages;
+assert.deepEqual(arrival.map(row => row.id), [earlyText, fileId, laterText]);
+const decryptedFile = await mediaPeer.recipient.ctx.run("attachment_open", {
+  group: mediaPeer.group, id: fileId, attachment: arrival[1].attachment, ciphertext: uploadedFile,
+});
+assert.equal(Buffer.from(decryptedFile.data, "base64").toString(), "payload");
+busySender.ctx.api = mediaApi;
 
 // Three persistently nonempty queues must each receive service within three
 // turns, regardless of insertion order. Reopen the scheduler from the stored

@@ -32,7 +32,12 @@ def csv_rows(path, fields):
         headers = reader.fieldnames or []
         if len(set(headers)) != len(headers) or not set(fields).issubset(headers):
             raise ValueError(f"{path.name}: missing or duplicate column")
-        return [tuple(row[f] for f in fields) for row in reader]
+        result = []
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"{path.name}:{reader.line_num}: incorrect number of columns")
+            result.append(tuple(row[f] for f in fields))
+        return result
 
 
 def compare_rows(source, working, fields):
@@ -56,6 +61,19 @@ def compare_rows(source, working, fields):
     return errors
 
 
+# Later owner addenda live in their original Markdown tables. Keep the 44-row
+# baseline independent and append their exact scenarios to the same working register.
+def v3_addenda(root):
+    pq = re.findall(r"^\| (PQ-\d+) \| (P\d) \| ([^|]+?) \| [^|]+ \|$",
+                    (root / "PLAN.md").read_text(encoding="utf-8"), re.M)
+    net = re.findall(r"^\| (NET-T\d+) \| ([^|]+?) \| (P\d) / [^|]+ \|$",
+                     (root / "docs/v3/PRODUCT_REQUIREMENTS_RU.md").read_text(encoding="utf-8"), re.M)
+    rows = [(key, "PRODUCTION" if key == "PQ-07" else "FULL", priority, scenario, "Per owner scenario")
+            for key, priority, scenario in pq]
+    rows.extend((key, "FULL", priority, scenario, "Per owner scenario") for key, scenario, priority in net)
+    return rows
+
+
 def sec_lines(path):
     return [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("| SEC-")]
 
@@ -75,6 +93,13 @@ def audit(root, security_spec=None):
         encoded = json.dumps(sorted(original), ensure_ascii=False, separators=(",", ":")).encode()
         if hashlib.sha256(encoded).hexdigest() != digest:
             errors.append(f"{family}: owner criteria differ from recorded baseline")
+        if family == "V3":
+            addenda = v3_addenda(root)
+            digest = hashlib.sha256(json.dumps(sorted(addenda), ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+            # Owner addenda through NET-T24 and PQ-13; all earlier rows preserved.
+            if digest != "79a04118f7fff097296b9ea80e187de656e99d54475e332380d2bcc25a1c2c8a":
+                errors.append("V3: owner addenda differ from recorded baseline")
+            original += addenda
         errors.extend(compare_rows(original, csv_rows(root / working, fields), fields))
 
     lines = sec_lines(root / SEC_DIR / "SEC_CRITERIA_RU.md")
@@ -103,18 +128,38 @@ def audit(root, security_spec=None):
     return errors
 
 
+def evidence_path(root, reference):
+    # The AT register uses both repository-relative and reports-relative paths.
+    relative = Path((reference or "").strip())
+    if relative.is_absolute() or ".." in relative.parts:
+        return None
+    for base in (root, root / "reports"):
+        artifact = (base / relative).resolve()
+        if (artifact.is_relative_to(root) and ".git" not in artifact.relative_to(root).parts
+                and artifact.is_file() and artifact.stat().st_size > 0):
+            return artifact
+    return None
+
+
+def missing_at_evidence(root):
+    with (root / "reports/ACCEPTANCE_MATRIX.csv").open(newline="", encoding="utf-8") as file:
+        return [f"{row['id']}:INSUFFICIENT_EVIDENCE" for row in csv.DictReader(file)
+                if row["priority"] in ("P0", "P1") and row["status"] == "PASS"
+                and not evidence_path(root, row["evidence"])]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--security-spec", type=Path, help="verify the supplied complete owner Markdown by SHA-256")
     args = parser.parse_args()
     try:
-        problems = audit(ROOT, args.security_spec)
+        problems = audit(ROOT, args.security_spec) + missing_at_evidence(ROOT)
     except (OSError, KeyError, TypeError, ValueError, csv.Error) as error:
         problems = [str(error)]
     if problems:
         print("Requirements inventory incomplete:", *problems, sep="\n")
         return 1
-    print("Requirement definitions agree: AT 40, V2 20, V3 44, SEC 22. Product outcomes are checked separately.")
+    print("Requirement definitions agree: AT 40, V2 20, V3 44 + 37 addenda, SEC 22. Product outcomes are checked separately.")
     return 0
 
 

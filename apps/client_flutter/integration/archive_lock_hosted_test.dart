@@ -88,7 +88,7 @@ void main() {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await t.pumpWidget(const ClientApp());
       await t.pumpAndSettle();
-      await t.tap(label('Profile file and label', 'Файл и метка профиля'));
+      await t.tap(label('Profile file', 'Файл профиля'));
       await t.pumpAndSettle();
       await t.tap(
         label('View saved history', 'Посмотреть сохранённую историю'),
@@ -99,8 +99,8 @@ void main() {
         (w) =>
             w is TextField &&
             [
-              'Store passphrase',
-              'Пароль хранилища',
+              'Backup key or store passphrase',
+              'Ключ копии или пароль хранилища',
             ].contains(w.decoration?.labelText),
       );
       await waitFor(t, label('Open read-only', 'Открыть для чтения'));

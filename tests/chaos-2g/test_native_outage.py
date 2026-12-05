@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import native_run
+import trial_database
 
 
 class OutageCoordination(unittest.TestCase):
@@ -51,6 +52,28 @@ class OutageCoordination(unittest.TestCase):
             self.assertEqual(set(result['blocked_qdisc_stats_before_restore']), {'netem-a', 'netem-b'})
             self.assertGreaterEqual(result['minimum_blackout_seconds'], 60)
             self.assertEqual(result['blocked_qdiscs'], {'netem-a': 'netem-a: 100%', 'netem-b': 'netem-b: 100%'})
+
+    def test_postgres_kill_requires_matching_full_id_project_and_service(self):
+        container = '1' * 64
+        project = 'smesh_v329_' + '2' * 32
+        pg = trial_database.TrialPostgres(project, container, 12345)
+        for actual in [f'{container} other db', f'{container} {project} mailpit', f'{"3"*64} {project} db']:
+            with self.subTest(actual=actual), patch.object(trial_database.subprocess, 'check_output', return_value=actual), \
+                    patch.object(trial_database.subprocess, 'run') as command, self.assertRaises(RuntimeError):
+                with pg.crash():
+                    self.fail('unexpected fault')
+            command.assert_not_called()
+
+    def test_service_fault_rejects_non_trial_and_different_trial_before_touching_services(self):
+        own = 'securemesh_test_' + '1' * 32
+        server = Mock(database=own)
+        postgres = Mock()
+        for other in ['postgres', 'securemesh_test_' + '2' * 32]:
+            with self.subTest(database=other), self.assertRaises(ValueError):
+                with native_run.service_outage(server, postgres, other):
+                    self.fail('Should reject before starting the fault')
+        self.assertEqual(server.mock_calls, [])
+        postgres.assert_not_called()
 
     def test_stops_waiting_when_child_has_exited(self):
         with tempfile.TemporaryDirectory() as tmp:

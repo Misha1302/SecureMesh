@@ -142,6 +142,10 @@ pub(super) fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
     match op {
         "attachment_prepare" => {
             let g = load_group(p, group)?;
+            ensure!(
+                !roster::group_quarantined(db, &g)?,
+                "group member quarantined"
+            );
             check_group(db, &g)?;
             ensure!(
                 g.is_active() && g.members().count() >= 2,
@@ -195,6 +199,11 @@ pub(super) fn execute(db: &Connection, p: &Provider, req: &Value) -> Result<Valu
             Ok(upload_info(id, &info))
         }
         "attachment_ciphertext" => {
+            let g = load_group(p, group)?;
+            ensure!(
+                !roster::group_quarantined(db, &g)?,
+                "group member quarantined"
+            );
             let sealed: Vec<u8> = db.query_row(
                 "SELECT sealed FROM private_files WHERE group_id=? AND id=? AND sealed IS NOT NULL",
                 params![group, id],

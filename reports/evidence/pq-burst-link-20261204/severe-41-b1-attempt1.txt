@@ -1,0 +1,24 @@
+Driver source a3db6f635adb0b248bcce3de92fcc8cc48cbec5b
+Binary ea94e3c28589629b674de414c23e49acd087058e76c27820f487612ab4425a88
+Host Linux 7.3.6-100.fc43.x86_64; rustc 1.94.1
+Suite 82, severe, seed 41, one text per frame, 200 logical texts in each direction
+Driver exit code 1. No complete recipient samples were emitted.
+severe-41-b1.json 1 Traceback (most recent call last):
+  File "tests/chaos-2g/pq_wire_trial.py", line 181, in <module>
+    if __name__ == "__main__":
+        ^^^^^^
+  File "tests/chaos-2g/pq_wire_trial.py", line 133, in main
+    elapsed = time.monotonic() - started
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError:
+running 1 test
+test scheduled_hybrid_wire_delivery has been running for over 60 seconds
+Error: Resource temporarily unavailable (os error 11)
+test scheduled_hybrid_wire_delivery ... FAILED
+
+failures:
+
+failures:
+    scheduled_hybrid_wire_delivery
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 718.28s

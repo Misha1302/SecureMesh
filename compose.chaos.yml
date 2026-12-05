@@ -3,7 +3,7 @@ services:
     build: tests/chaos-2g
     image: securemesh-netem:local
     environment:
-      UPSTREAM_HOST: 10.239.238.1
+      UPSTREAM_HOST: ${SECUREMESH_NETEM_GATEWAY:-10.239.238.1}
     cap_drop: [ALL]
     cap_add: [NET_ADMIN]
     ports: ["127.0.0.1:15990:15090"]
@@ -11,7 +11,7 @@ services:
   netem-b:
     image: securemesh-netem:local
     environment:
-      UPSTREAM_HOST: 10.239.238.1
+      UPSTREAM_HOST: ${SECUREMESH_NETEM_GATEWAY:-10.239.238.1}
     cap_drop: [ALL]
     cap_add: [NET_ADMIN]
     ports: ["127.0.0.1:15991:15090"]

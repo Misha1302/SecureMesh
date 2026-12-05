@@ -241,12 +241,45 @@ fn group(provider: &Provider, gid: &str) -> Result<MlsGroup> {
     Ok(group)
 }
 
+fn pin_status(profile: &Profile, identity: &str, key: &[u8]) -> &'static str {
+    // Older snapshots can contain aliases for the local signer or the proposed peer.
+    // The queued-message handoff queries this same operation just before sending.
+    if profile.pins.iter().any(|(owner, saved)| {
+        (owner != identity && saved == key)
+            || (owner != &profile.identity && saved == &profile.public)
+    }) {
+        return "changed";
+    }
+    match profile.pins.get(identity) {
+        Some(saved) if saved == key => "matches",
+        Some(_) => "changed",
+        None => "unknown",
+    }
+}
+
 fn check_pin(profile: &Profile, identity: &str, key: &[u8]) -> Result<()> {
     ensure!(
-        profile.pins.get(identity).map(Vec::as_slice) == Some(key),
+        pin_status(profile, identity, key) == "matches",
         "KEY_VERIFICATION_REQUIRED"
     );
     Ok(())
+}
+
+fn verified_key<'a>(profile: &'a Profile, identity: &str) -> Result<&'a [u8]> {
+    let key = profile
+        .pins
+        .get(identity)
+        .context("KEY_VERIFICATION_REQUIRED")?;
+    check_pin(profile, identity, key)?;
+    Ok(key)
+}
+
+fn pending<'a>(profile: &'a Profile, invitation: &str) -> Result<Option<&'a Value>> {
+    let saved = profile.pending.get(invitation);
+    if let Some(result) = saved {
+        verified_key(profile, coordinate(&result["binding"], "recipient")?)?;
+    }
+    Ok(saved)
 }
 
 fn roster(profile: &Profile, group: &MlsGroup) -> Result<Roster> {
@@ -302,7 +335,7 @@ fn prepare(
     let recipient = coordinate(req, "recipient")?;
     let reference = bytes(req, "reference", 32)?;
     ensure!(recipient != profile.identity, "invalid recipient");
-    if let Some(old) = profile.pending.get(invitation) {
+    if let Some(old) = pending(profile, invitation)? {
         ensure!(
             old["binding"]["lease"] == lease
                 && old["binding"]["recipient"] == recipient
@@ -369,10 +402,7 @@ fn join(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<Value
     );
     let welcome = bytes(req, "welcome", 32768)?;
     let data = transcript(req, &welcome)?;
-    let key = profile
-        .pins
-        .get(sender)
-        .context("KEY_VERIFICATION_REQUIRED")?;
+    let key = verified_key(profile, sender)?;
     provider.crypto().verify_signature(
         SignatureScheme::ED25519,
         &data,
@@ -395,7 +425,7 @@ fn join(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<Value
         .context("local invitation consent required")?;
     ensure!(
         receipt.sender == sender
-            && receipt.key == *key
+            && receipt.key.as_slice() == key
             && receipt.reference == field(req, "reference")?
             && receipt.group.is_none(),
         "invitation consent mismatch"
@@ -431,6 +461,51 @@ fn join(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<Value
     Ok(json!({"epoch":group.epoch().as_u64()}))
 }
 
+// Keep the request shape used by cached clients, but limit the identity key to
+// the account proofs actually emitted by account.js and verified by the API.
+fn account_proof_payload(profile: &Profile, req: &Value) -> Result<Vec<u8>> {
+    let payload = bytes(req, "payload", 2048)?;
+    let statement = std::str::from_utf8(&payload)?;
+    if let Some(fields) = statement.strip_prefix("SecureMesh/device/v1\n") {
+        let mut fields = fields.split('\n');
+        let challenge = fields.next().context("missing challenge")?;
+        let device = fields.next().context("missing device")?;
+        let username = fields.next().context("missing username")?;
+        let nonce = fields.next().context("missing nonce")?;
+        let id = uuid::Uuid::parse_str(challenge)?;
+        ensure!(
+            !id.is_nil() && id.to_string() == challenge && device == profile.identity,
+            "device challenge mismatch"
+        );
+        ensure!(
+            (3..=32).contains(&username.len())
+                && username
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
+            "invalid username"
+        );
+        ensure!(
+            fields.next().is_none()
+                && nonce.len() == 64
+                && nonce
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)),
+            "invalid device nonce"
+        );
+    } else {
+        let challenge = statement
+            .strip_prefix("securemesh/passkey/login/1/")
+            .or_else(|| statement.strip_prefix("securemesh/passkey/enroll/1/"))
+            .context("unsupported account proof")?;
+        let decoded = B64.decode(challenge)?;
+        ensure!(
+            (16..=1024).contains(&decoded.len()) && B64.encode(&decoded) == challenge,
+            "invalid passkey challenge"
+        );
+    }
+    Ok(payload)
+}
+
 fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<Value> {
     let op = field(req, "op")?;
     let signer = SignatureKeyPair::read(
@@ -445,8 +520,9 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
         }
         "attachment_open" => open_attachment(provider, req),
         "sign" => {
+            check_pin(profile, &profile.identity, &profile.public)?;
             let signature = signer
-                .sign(&bytes(req, "payload", 16384)?)
+                .sign(&account_proof_payload(profile, req)?)
                 .map_err(|_| anyhow!("signature failed"))?;
             Ok(json!({"signature":B64.encode(signature)}))
         }
@@ -454,11 +530,7 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
             let id = coordinate(req, "identity")?;
             let key = bytes(req, "public_key", 32)?;
             ensure!(key.len() == 32, "bad key");
-            let status = match profile.pins.get(id) {
-                Some(saved) if saved == &key => "matches",
-                Some(_) => "changed",
-                None => "unknown",
-            };
+            let status = pin_status(profile, id, &key);
             if op == "peer_key_status" {
                 return Ok(json!({"status":status}));
             }
@@ -468,6 +540,7 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
             Ok(json!({"verified":true}))
         }
         "keypackage" => {
+            check_pin(profile, &profile.identity, &profile.public)?;
             let package = KeyPackage::builder()
                 .key_package_lifetime(Lifetime::new(7 * 24 * 3600))
                 .build(
@@ -547,7 +620,7 @@ fn operation(provider: &Provider, profile: &mut Profile, req: &Value) -> Result<
             );
             Ok(offered)
         }
-        "directory_pending" => match profile.pending.get(coordinate(req, "invitation")?) {
+        "directory_pending" => match pending(profile, coordinate(req, "invitation")?)? {
             Some(result) => Ok(json!({"prepared":true,"request":result})),
             None => Ok(json!({"prepared":false})),
         },

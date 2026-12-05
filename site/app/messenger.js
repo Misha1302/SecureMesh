@@ -1,3 +1,4 @@
+import { accountUsername } from "./account.js";
 import { normalizeSelectedPhoto, outgoingPhotoLimit, photoHeader } from "./private-image.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -102,6 +103,7 @@ export function createMessenger(ctx) {
   let rateLimitedUntil = 0;
   let rateLimitFailure;
   const remoteBlocked = new Map();
+  const acknowledged = new Map();
   const reconfirming = new Set();
   const privateImageUrls = new Set();
   let privateImageGeneration = 0;
@@ -272,6 +274,7 @@ export function createMessenger(ctx) {
   function refresh() {
     if (performance.now() < rateLimitedUntil) return Promise.reject(rateLimitFailure);
     directoryRequest ??= fetchDirectory().catch((error) => {
+      directoryDue = 0;
       rememberRateLimit(error);
       throw error;
     }).finally(() => { directoryRequest = undefined; });
@@ -316,21 +319,31 @@ export function createMessenger(ctx) {
   }
 
   async function postInvitation(row) {
-    const response = await ctx.api("/v1/chat-requests", row);
+    const response = await ctx.api("/v1/chat-requests", {
+      id: uuid(row.id), recipientAccountId: uuid(row.recipientAccountId),
+    });
     requireValue(response?.id === row.id, "format", "Invalid invitation response");
     await ctx.update((draft) => { delete transport(draft).invites[row.id]; });
   }
 
   async function invite(input) {
-    const username = input.trim().replace(/^@/, "").toLowerCase();
-    requireValue(usernamePattern.test(username), "username", "Use 3–32 lowercase letters, numbers or underscores");
-    let row;
-    await ctx.update((draft) => {
-      const data = transport(draft);
-      row = Object.values(data.invites).find((saved) => saved.username === username) ??
-        { id: crypto.randomUUID(), username };
-      data.invites[row.id] = row;
-    });
+    const username = accountUsername(input, true);
+    requireValue(username, "username", "Use 3–32 Latin letters, numbers or underscores");
+    const existing = (data) => Object.values(data.invites ?? {}).find((saved) => saved.username === username);
+    let row = existing(state());
+    if (row && !row.recipientAccountId) {
+      await ctx.update((draft) => { delete transport(draft).invites[row.id]; });
+      requireValue(false, "invitation", "The old request has no account binding. Check the username and send a new request.");
+    }
+    if (!row) {
+      const target = await ctx.api("/v1/chat-requests/resolve", { username });
+      const recipientAccountId = uuid(target?.recipientAccountId);
+      await ctx.update((draft) => {
+        const data = transport(draft);
+        row = existing(data) ?? { id: crypto.randomUUID(), username, recipientAccountId };
+        data.invites[row.id] = row;
+      });
+    }
     await postInvitation(row);
     return row.id;
   }
@@ -550,7 +563,7 @@ export function createMessenger(ctx) {
     }
     const handoff = async (request) => {
       const send = () => {
-        assertQueued();
+        requireValue(assertQueued().epoch === entry.epoch, "epoch-changed", "Conversation keys changed before sending");
         return request();
       };
       requireValue(ctx.handoff, "handoff-unavailable", "A profile lock is required to send");
@@ -558,6 +571,55 @@ export function createMessenger(ctx) {
     };
     assertQueued();
     const digest = await ciphertextDigest(entry.ciphertext);
+    const owner = await identity();
+    const ownEcho = (current) => Object.values(current.envelopes).find(
+      (row) => row.sender === owner && row.id === entry.id);
+    const latest = assertQueued();
+    function recordSaved(sequence, serverId) {
+      return ctx.update((draft) => {
+        const data = transport(draft);
+        const saved = data.chats[entry.group];
+        const message = saved.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
+        const echo = ownEcho(saved);
+        requireValue(!echo || (echo.digest === digest && echo.seq === sequence && echo.serverId === serverId),
+          "invalid-envelope", "The durable response conflicts with the saved envelope");
+        Object.assign(message, { status: "saved", seq: sequence, serverId, digest, epoch: entry.epoch, kind: entry.kind });
+        delete data.outbox[entry.id];
+      });
+    }
+    // Pull committed the authenticated MLS update and every preceding sequence.
+    // The relay serializes the epoch transition with writes to this conversation.
+    if (latest.epoch > entry.epoch) {
+      const echo = ownEcho(latest);
+      if (!echo) {
+        const message = latest.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
+        requireValue(message?.text, "conflict", "Missing queued message");
+        let earlierGenerationPending = false;
+        await ctx.run("queue", { group: entry.group, id: entry.id, text: message.text,
+          ...(blob && { attachment: blob.descriptor }) }, (draft, replacement) => {
+          const data = transport(draft);
+          const current = data.chats[entry.group];
+          ensureUsable(current);
+          requireValue(samePeer(chat, current) && !ownEcho(current) &&
+            data.outbox[entry.id]?.ciphertext === entry.ciphertext &&
+            replacement.epoch === current.epoch && replacement.epoch > entry.epoch,
+            "conflict", "The queued message changed");
+          // Queue order within an epoch follows MLS sender generations. The
+          // replacement was encrypted after any current-epoch entries, even
+          // when its original plaintext was composed before all of them.
+          delete data.outbox[entry.id];
+          earlierGenerationPending = Object.values(data.outbox).some(row =>
+            row.group === entry.group && row.epoch === replacement.epoch);
+          data.outbox[entry.id] = { ...replacement, rekeyed: true,
+            ...(blob && { [blob.descriptor.media]: blob }) };
+        });
+        if (!earlierGenerationPending) await flushOne(state().outbox[entry.id]);
+        return;
+      }
+      requireValue(echo.digest === digest && echo.kind === entry.kind && echo.epoch === entry.epoch,
+        "invalid-envelope", "Own echo conflicts with queued message");
+      return recordSaved(echo.seq, echo.serverId);
+    }
     let ack;
     try {
       if (blob) {
@@ -580,35 +642,12 @@ export function createMessenger(ctx) {
       if (error.code === "changed-key" && remoteBlocked.has(entry.group) && !readChat(entry.group).bindingConflict) {
         await persistConflicts([entry.group]);
       }
-      if (error.code !== "MLS_EPOCH_CONFLICT") throw error;
-      const latest = assertQueued();
-      const text = latest.messages.find((message) => message.direction === "outgoing" && message.id === entry.id)?.text;
-      if (!(latest.epoch > entry.epoch) || !text ||
-          Object.values(latest.envelopes).some((old) => old.id === entry.id)) throw error;
-      // A definite epoch rejection allows this unsaved ID to be re-encrypted.
-      await ctx.run("queue", { group: entry.group, id: entry.id, text,
-        ...(blob && { attachment: blob.descriptor }) }, (draft, replacement) => {
-        const data = transport(draft);
-        ensureUsable(data.chats[entry.group]);
-        requireValue(data.outbox[entry.id]?.ciphertext === entry.ciphertext && replacement.epoch > entry.epoch,
-          "conflict", "The queued message changed");
-        data.outbox[entry.id] = blob ? { ...replacement, [blob.descriptor.media]: blob } : replacement;
-      });
-      return flushOne(state().outbox[entry.id]);
+      throw error;
     }
     requireValue(ack?.durable === true && Number.isSafeInteger(ack.serverSequence) && ack.serverSequence > 0,
       "durability", "The server did not confirm a durable save");
     const serverId = uuid(ack.serverMessageId);
-    await ctx.update((draft) => {
-      const data = transport(draft);
-      const saved = data.chats[entry.group];
-      const message = saved.messages.find((item) => item.direction === "outgoing" && item.id === entry.id);
-      const echo = Object.values(saved.envelopes).find((old) => old.id === entry.id && old.digest === digest);
-      requireValue(!echo || (echo.seq === ack.serverSequence && echo.serverId === serverId),
-        "invalid-envelope", "The durable response conflicts with the saved envelope");
-      Object.assign(message, { status: "saved", seq: ack.serverSequence, serverId, digest, epoch: entry.epoch, kind: entry.kind });
-      delete data.outbox[entry.id];
-    });
+    return recordSaved(ack.serverSequence, serverId);
   }
 
   async function ingest(group, row, ownId, nextCursor) {
@@ -651,7 +690,10 @@ export function createMessenger(ctx) {
       if (processed?.epoch !== undefined) saved.epoch = processed.epoch;
       saved.envelopes[envelope.seq] = envelope;
       saved.seq = Math.max(saved.seq, envelope.seq);
-      if (nextCursor) saved.cursor = nextCursor;
+      if (nextCursor) {
+        saved.cursor = nextCursor;
+        saved.cursorSequence = envelope.seq;
+      }
     }
     if (previous) {
       requireValue(sameEnvelope(previous, envelope), "invalid-envelope", "A previously saved envelope changed");
@@ -680,8 +722,10 @@ export function createMessenger(ctx) {
   }
 
   async function pull(group, ownId) {
-    const { seq: initialSeq, cursor: savedCursor } = readChat(group);
-    let cursor = savedCursor;
+    const { seq: initialSeq, cursor: savedCursor, cursorSequence } = readChat(group);
+    // Older profiles only recorded the high-water mark. During replay the
+    // opaque cursor can precede it, so rebuild an unlabelled cursor once.
+    let cursor = Number.isSafeInteger(cursorSequence) ? savedCursor : "";
     let rebased = false;
     for (let index = 0; index < 2 && readChat(group).active !== false; index++) {
       ensureUsable(readChat(group));
@@ -697,8 +741,14 @@ export function createMessenger(ctx) {
       }
       requireValue(page?.conversationId === group && Array.isArray(page.messages) && page.messages.length <= pageSize &&
         typeof page.nextCursor === "string" && page.nextCursor.length > 0 && page.nextCursor.length <= 2048 &&
-        typeof page.hasMore === "boolean" && (!page.hasMore || page.messages.length > 0),
+        typeof page.hasMore === "boolean" && (!page.hasMore || (page.messages.length > 0 && page.nextCursor !== cursor)),
         "format", "Invalid conversation sync response");
+      const endSequence = page.messages.at(-1)?.serverSequence ?? (cursor ? cursorSequence : 0);
+      requireValue(page.hasMore || endSequence >= initialSeq, "invalid-envelope",
+        "Conversation sync ended before the previously saved history");
+      const peerProcessed = page.peerProcessedSequence;
+      requireValue(peerProcessed === undefined || (Number.isSafeInteger(peerProcessed) && peerProcessed >= 0),
+        "format", "Invalid recipient delivery cursor");
       let pageSequence = 0;
       for (const [offset, row] of page.messages.entries()) {
         requireValue(row.serverSequence > pageSequence, "invalid-envelope", "Messages are out of order");
@@ -707,9 +757,44 @@ export function createMessenger(ctx) {
         await ingest(group, row, ownId, last ? page.nextCursor : "");
         if (readChat(group).active === false) break;
       }
-      return { changed: pageSequence > initialSeq, hasMore: page.hasMore };
+      const chat = readChat(group);
+      // Legacy relays also counted devices which joined after the message.
+      const peerThrough = page.peerProcessedFromStart === true ? Math.min(peerProcessed ?? 0, chat.seq) : 0;
+      if (peerThrough > (chat.peerFromStartThrough ?? 0)) {
+        await ctx.update((draft) => {
+          const saved = transport(draft).chats[group];
+          saved.peerFromStartThrough = Math.max(saved.peerFromStartThrough ?? 0, peerThrough);
+        });
+      }
+      return { changed: pageSequence > initialSeq, hasMore: page.hasMore,
+        receipt: peerProcessed === undefined || chat.active === false ? 0 : Math.min(endSequence, chat.seq) };
     }
-    return { changed: false, hasMore: false };
+    return { changed: false, hasMore: true };
+  }
+
+  function sendBatch(chat, entries) {
+    const mediaIndex = entries.findIndex(queuedBlob);
+    const media = entries[mediaIndex];
+    const next = entries[mediaIndex + 1];
+    if (media && next && mediaIndex < 3 && !media.rekeyed && !next.rekeyed && !queuedBlob(next) &&
+        media.epoch === chat.epoch && next.epoch === chat.epoch) {
+      // Only the immediate outgoing successor can pass a stalled upload. Use
+      // the durable timeline so retries cannot slide the MLS ratchet window.
+      const index = chat.messages.findIndex((message) =>
+        message.direction === "outgoing" && message.id === media.id);
+      if (index >= 0) {
+        for (let i = index + 1; i < chat.messages.length; i++) {
+          const message = chat.messages[i];
+          if (message.direction !== "outgoing") continue;
+          if (message.id === next.id) {
+            entries[mediaIndex] = next;
+            entries[mediaIndex + 1] = media;
+          }
+          break;
+        }
+      }
+    }
+    return entries.slice(0, 3);
   }
 
   async function cycle(forceDirectory) {
@@ -726,7 +811,8 @@ export function createMessenger(ctx) {
       }
     }
     const pendingActions = new Map([
-      ...Object.entries(state().invites ?? {}).map(([id, row]) => [id, () => postInvitation(row)]),
+      ...Object.entries(state().invites ?? {}).filter(([, row]) => row.recipientAccountId)
+        .map(([id, row]) => [id, () => postInvitation(row)]),
       ...Object.entries(state().accepted ?? {}).filter(([, row]) => !row.posted)
         .map(([id, row]) => [id, () => postAccept(id, row)]),
       ...Object.entries(state().proposals ?? {}).filter(([, row]) => row.prepared && !row.posted)
@@ -739,7 +825,7 @@ export function createMessenger(ctx) {
       previousAction = nextAfter(actionIds, previousAction);
       await attempt(pendingActions.get(previousAction));
     }
-    if (forceDirectory || performance.now() >= directoryDue) await attempt(refresh);
+    if (forceDirectory || performance.now() >= directoryDue) await refresh();
 
     const usable = Object.values(state().chats ?? {}).filter((chat) => (
       chat.active !== false && !chat.welcomePending && !chat.bindingConflict && !remoteBlocked.has(chat.id)
@@ -760,18 +846,28 @@ export function createMessenger(ctx) {
       backgroundDue = performance.now() + jitter(backgroundPullInterval);
     }
     let busy = pending.length > 0 || pendingActions.size > 2;
+    let outboundCaughtUp = false;
+    const receipts = [];
     if (foreground || background) {
       const ownId = await identity();
       for (const id of [foreground, background].filter(Boolean)) {
         const result = await attempt(() => pull(id, ownId));
+        if (id === outbound && result?.hasMore === false) outboundCaughtUp = true;
         if (result?.changed || result?.hasMore) busy = true;
+        if (result?.receipt > (acknowledged.get(id) ?? 0)) receipts.push([id, result.receipt]);
       }
     }
-    if (outbound && readChat(outbound).active !== false) {
-      // Oldest first so one failed send cannot be overtaken within this conversation.
-      for (const entry of pending.filter((row) => row.group === outbound).slice(0, 3)) {
+    if (outboundCaughtUp && readChat(outbound).active !== false) {
+      const entries = pending.filter((row) => row.group === outbound);
+      for (const entry of sendBatch(readChat(outbound), entries)) {
         if (!await attempt(async () => { await flushOne(entry); return true; })) break;
       }
+    }
+    for (const [conversationId, sequence] of receipts) {
+      await attempt(async () => {
+        await ctx.api("/v1/acks", { conversationId, sequence });
+        acknowledged.set(conversationId, sequence);
+      });
     }
     if (failure) throw failure;
     return busy;

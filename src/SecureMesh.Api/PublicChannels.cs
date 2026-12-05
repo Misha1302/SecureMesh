@@ -239,8 +239,7 @@ public static partial class PublicChannels
     private static async Task<IResult> Invite(Guid id,ChannelInvite input,HttpContext ctx,NpgsqlDataSource db)
     {
         var actor=await Sql.Authenticate(ctx,db);
-        var name=input.Username?.Trim().ToLowerInvariant();
-        if(name is null || !Slug.IsMatch(name)) throw new ApiError(400,"INVALID_USERNAME");
+        var name = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_USERNAME");
         await using var c=await db.OpenConnectionAsync();await using var tx=await c.BeginTransactionAsync();
         await LockAccount(c,actor);
         var access=await Access(c,id,actor,true);
@@ -271,8 +270,7 @@ public static partial class PublicChannels
     private static async Task<IResult> RevokeAccess(Guid id,ChannelInvite input,HttpContext ctx,NpgsqlDataSource db)
     {
         var actor=await Sql.Authenticate(ctx,db);
-        var name=input.Username?.Trim().ToLowerInvariant();
-        if(name is null || !Slug.IsMatch(name)) throw new ApiError(400,"INVALID_USERNAME");
+        var name = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_USERNAME");
         await using var c=await db.OpenConnectionAsync();await using var tx=await c.BeginTransactionAsync();
         await LockAccount(c,actor);
         var access=await Access(c,id,actor,true);

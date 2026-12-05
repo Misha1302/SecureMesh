@@ -86,6 +86,10 @@ pub(super) fn execute(
             // A locally verified certificate retry is not a new trust decision.
             // It recovers a lost activation ACK even after the challenge expired.
             if saved["request"] == *req {
+                ensure!(
+                    pinned_key(db, s(req, "approver")?)?.is_some(),
+                    "approver key unavailable"
+                );
                 return Ok(saved["result"].clone());
             }
         }
@@ -142,6 +146,10 @@ pub(super) fn execute(
                             && saved["candidate_signature"] == req["candidate_signature"],
                         "grant changed"
                     );
+                    ensure!(
+                        pin_status(db, &request.device, &request.key)? == "matches",
+                        "KEY_CHANGED_REJECTED"
+                    );
                     return Ok(saved);
                 }
                 ensure!(old == fingerprint, "grant changed");
@@ -169,11 +177,7 @@ pub(super) fn execute(
                 approver != identity && uuid::Uuid::parse_str(approver)?.to_string() == approver,
                 "invalid approver"
             );
-            let key: Vec<u8> = db.query_row(
-                "SELECT public_key FROM pins WHERE identity=?",
-                [approver],
-                |r| r.get(0),
-            )?;
+            let key = pinned_key(db, approver)?.context("approver key unavailable")?;
             let proof = bytes(req, "candidate_signature")?;
             p.crypto().verify_signature(
                 SignatureScheme::ED25519,
@@ -210,16 +214,9 @@ pub(super) fn execute(
 }
 
 pub(super) fn execute_pin(db: &Connection, identity: &str, key: &[u8]) -> Result<()> {
-    let old = db
-        .query_row(
-            "SELECT public_key FROM pins WHERE identity=?",
-            [identity],
-            |r| r.get::<_, Vec<u8>>(0),
-        )
-        .optional()?;
     ensure!(
-        old.as_ref().is_none_or(|old| old == key),
-        "device key changed"
+        pin_status(db, identity, key)? != "changed",
+        "KEY_CHANGED_REJECTED"
     );
     db.execute(
         "INSERT OR IGNORE INTO pins VALUES(?,?)",

@@ -1,0 +1,73 @@
+V3-13 · Automatic native recovery Remove following a locally authorized revocation
+Candidate based on e26b651 with the exact contiguous journal-echo change
+(991412e, locally cherry-picked as 61c8d63). Linux x86_64, Rust 1.94.1,
+.NET SDK 10.0.115, Flutter 3.50.0, isolated PostgreSQL 17 and Mailpit.
+Three separate native SQLCipher/OpenMLS profiles on two synthetic accounts.
+The two original profiles used production Dart NativeDelivery and native
+FFI against the real loopback TLS API. The new status request was deliberately
+made unavailable at the runner boundary in the journal-recovery case.
+
+Commands
+- cargo build -j 2 --locked --offline --manifest-path src/crypto_core/Cargo.toml
+- dotnet build src/SecureMesh.Api -m:2 -p:RestoreLockedMode=true
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-automatic
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-contention
+- flutter analyze --no-pub lib/delivery_client.dart lib/native.dart
+  tool/roster_recovery_trial.dart
+- flutter test --no-pub --concurrency=1 test/delivery_replay_test.dart
+  test/roster_reconciliation_test.dart
+
+Observed results
+PASS  Both live commands exited 0. With no status-route response, the owner
+      settled the lost Add response from the authenticated journal, ingested
+      the peer's committed rekey and signed Remove. The recipient already
+      knew the linked leaf, rejected a forged recovery signature and applied
+      the authentic Remove without a prompt. Both original stores reached
+      epoch 4.
+PASS  A directory-only tombstone did not authorize a signature. The explicit
+      local intent alone left trust unchanged before authenticated status.
+      A Remove staged ahead of the committed rekey got the authoritative
+      position conflict. The runner retried with a new transition ID after
+      applying the rekey. The original held UUID, draft text, and history
+      were retained without replaying draft ciphertext.
+PASS  The linked device held a genuine Welcome and read text before revoke.
+      After Remove, the original peer decrypted the new text. The revoked
+      session was denied sync, and even direct access to the exact new
+      ciphertext did not let its previous MLS store decrypt it.
+PASS  Rust and .NET builds, Dart analysis and 14 Flutter tests. The final
+      .NET rebuild also compiled the default-omission attribute for the
+      optional recovery marker. The live trials exercised recovery=true.
+
+Scope
+The existing owner confirmation stores an intent before DELETE. Authenticated
+successful revocation or a later authenticated device list can activate that
+intent. Directory observations without prior local intent can quarantine a
+leaf and cannot authorize a recovery signature. The automatic path selects
+a previously approved leaf added by the same owner. The receiving peer has
+the recorded original approval, verifies the recovery signature and binds
+authorization to the exact commit, ID, sequence and epoch. Active block
+policy remains in force. Signed intent propagation between the owner's
+devices and recovery when the peer never approved the old Add remain open.
+The trial covered a committed competing rekey. An unresolved local control
+write still defers Remove pending settlement. Multiple linked leaves and
+native GPRS acceptance were outside this run.
+
+Integrated verification on 38c3ea6, 4 December 2026:
+The first rerun stopped at record_device_revocation_intent. A separate CLI
+probe confirmed the executable in the shared build directory lacked that
+operation. Rebuilt, verified the operation, copied CLI and FFI library to
+a dedicated runtime directory and repeated all four scenarios on port 35225
+with an isolated PostgreSQL/Mailpit project. All four commands exited 0:
+  tests/integration/linked_device.py --reconcile-automatic
+  tests/integration/linked_device.py --reconcile-contention
+  tests/integration/linked_device.py --reconcile-committed
+  tests/integration/linked_device.py --reconcile-unsaved
+SHA-256 of this run's binaries:
+  CLI 9fc1f50629379780c5f654d58e597fe0d3d12f3e28204cce1858fe4b421c627c
+  FFI e885f40d83bcd1ab7c351ee8b21e0ba3dedcf23868a16dc9f411132717192aff
+
+5a534d0 also exercises all six orders of terminal uncommitted verdict,
+revocation observation and restart. All 30 bounded schedules passed with
+genuine local MLS and SQLCipher. Recovery never reuses a rejected reservation.
+On integrated 1c9cd24 all 31 targeted Rust and 17 targeted Flutter tests
+passed. Virtual BLE text transport was tested separately from roster recovery.

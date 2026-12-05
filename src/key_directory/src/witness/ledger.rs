@@ -19,6 +19,45 @@ mod tests {
     use rusqlite::Transaction;
 
     #[test]
+    fn observation_clock_survives_reopen_and_allows_same_second_retries() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("witness.db");
+        let keys = [31, 32, 33, 34].map(|seed| SigningKey::from_bytes(&[seed; 32]));
+        let policy = Policy::new(
+            [36; 32],
+            SigningKey::from_bytes(&[35; 32]).verifying_key().to_bytes(),
+            keys.each_ref().map(|key| key.verifying_key().to_bytes()),
+        )?;
+        let head = Checkpoint {
+            epoch: 5,
+            root: [37; 32],
+        };
+        let witness = Witness::provision(&path, policy.clone(), 0, head)?;
+        let first = witness.observe_with_clock(&keys[0], || Ok(10_000))?;
+        drop(witness);
+
+        let reopened = Witness::open(&path, policy, 0)?;
+        let rollback = reopened.observe_with_clock(&keys[0], || Ok(9_999));
+        assert!(rollback
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("clock moved backward"));
+        assert!(reopened
+            .observe_with_clock(&keys[1], || Ok(20_000))
+            .is_err());
+        let retry = reopened.observe_with_clock(&keys[0], || Ok(10_000))?;
+        assert_eq!(first.signature(), retry.signature());
+        let next = reopened.observe_with_clock(&keys[0], || Ok(10_001))?;
+        assert_eq!(next.observed_at_unix_secs(), 10_001);
+        assert!(reopened
+            .observe_with_clock(&keys[0], || Ok(10_000))
+            .is_err());
+        assert_eq!(reopened.checkpoint()?, head);
+        Ok(())
+    }
+
+    #[test]
     fn observation_serializes_with_concurrent_durable_advance() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let path = temp.path().join("witness.db");
@@ -183,6 +222,14 @@ impl Witness {
     /// Each real operator obtains its own observation; callers cannot use this method
     /// to manufacture a quorum from a single witness.
     pub fn observe_current(&self, key: &SigningKey) -> Result<Observation> {
+        self.observe_with_clock(key, unix_time_seconds)
+    }
+
+    fn observe_with_clock(
+        &self,
+        key: &SigningKey,
+        clock: impl FnOnce() -> Result<u64>,
+    ) -> Result<Observation> {
         ensure!(
             key.verifying_key() == self.policy.keys[usize::from(self.slot)],
             "wrong signing key"
@@ -191,7 +238,21 @@ impl Witness {
         // advancement so an observation cannot race an in-flight cosign commit.
         let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let checkpoint = self.checkpoint()?;
-        let observed_at = unix_time_seconds()?;
+        let observed_at = clock()?;
+        // Older ledgers hold only the head. Initialize their clock floor on first use.
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS witness_observation_clock (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                observed_at INTEGER NOT NULL CHECK(observed_at>0)
+             ) STRICT;",
+        )?;
+        let changed = tx.execute(
+            "INSERT INTO witness_observation_clock VALUES(1,?1)
+             ON CONFLICT(singleton) DO UPDATE SET observed_at=excluded.observed_at
+             WHERE witness_observation_clock.observed_at <= excluded.observed_at",
+            [i64::try_from(observed_at)?],
+        )?;
+        ensure!(changed == 1, "witness clock moved backward");
         let observation = Observation::sign(&self.policy, self.slot, checkpoint, observed_at, key)?;
         tx.commit()?;
         Ok(observation)

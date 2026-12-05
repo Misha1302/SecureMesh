@@ -45,6 +45,7 @@ class ConversationTimeline extends StatefulWidget {
     this.onEmojiReply,
     this.onOlder,
     this.onRetryQueue,
+    this.onCopyToDraft,
     this.onSave,
     this.onPin,
     this.pin,
@@ -60,6 +61,7 @@ class ConversationTimeline extends StatefulWidget {
   final TranslateMarkup tr;
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
+  final void Function(String group, String text)? onCopyToDraft;
   final Map<String, dynamic>? pin;
   final Future<void> Function(Map item, bool pinned)? onPin;
   final Future<void> Function(List<dynamic> rows)? onSave;
@@ -390,6 +392,8 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final colors = Theme.of(ctx).colorScheme;
     final selectedHere = selected.contains(key);
     final (statusIcon, statusLabel) = _deliveryStatus(m['status'], tr);
+    final held = own && (m['status'] == 'held' || m['status'] == 'local_pending');
+    final canReply = !held && widget.onReply != null;
     final text = copyable(m);
     final platform = Theme.of(ctx).platform;
     final touchMenu =
@@ -454,8 +458,8 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
             maxWidth: math.min(560, MediaQuery.sizeOf(ctx).width * .85),
           ),
           child: _SwipeReplyBubble(
-            key: ValueKey((key, selected.isEmpty && widget.onReply != null)),
-            onReply: selected.isEmpty && widget.onReply != null
+            key: ValueKey((key, selected.isEmpty && canReply)),
+            onReply: selected.isEmpty && canReply
                 ? () => widget.onReply?.call(key.$2, key.$1)
                 : null,
             color: bubbleColor,
@@ -486,7 +490,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   consumeOutsideTap: true,
                   alignmentOffset: const Offset(0, 3),
                   menuChildren: [
-                    if (widget.onEmojiReply != null)
+                    if (!held && widget.onEmojiReply != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 5),
                         child: _EmojiReplies(
@@ -537,7 +541,22 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                   ),
                                 ),
                               ),
-                            if (widget.onReply != null)
+                            if (held &&
+                                m['group'] is String &&
+                                text != null &&
+                                widget.onCopyToDraft != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.edit_outlined),
+                                onPressed: () => widget.onCopyToDraft!(
+                                  m['group'] as String,
+                                  text,
+                                ),
+                                child: Text(
+                                  tr('Скопировать в черновик', 'Copy to draft'),
+                                ),
+                              ),
+                            if (canReply)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
                                 leadingIcon: const Icon(Icons.reply),
@@ -1259,7 +1278,25 @@ class _EmojiRepliesState extends State<_EmojiReplies> {
         Icons.schedule,
         tr('В очереди на устройстве', 'Queued on this device'),
       ),
+      'local_pending' => (
+        Icons.pause_circle_outline,
+        tr(
+          'В очереди на устройстве. Ожидание безопасного обновления чата',
+          'Queued on this device. Waiting for a secure chat update',
+        ),
+      ),
+      'held' => (
+        Icons.pause_circle_outline,
+        tr(
+          'Сохранено на устройстве. Состав чата изменился',
+          'Saved on this device. The chat members changed',
+        ),
+      ),
       'saved' => (Icons.check, tr('Принято сервером', 'Accepted by server')),
+      'device_confirmed' => (
+        Icons.done_all,
+        tr('Получено другим устройством чата', 'Received on the other device'),
+      ),
       'delivered' => (
         // The legacy name is derived from a server-supplied cursor. Only a
         // durable server acknowledgement is established for this message.
