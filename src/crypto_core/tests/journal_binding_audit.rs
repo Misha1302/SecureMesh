@@ -154,11 +154,31 @@ impl Pair {
     /// No receipt or cursor evidence left behind by a rejected page on a fresh
     /// profile (rejection must roll the whole page back).
     fn assert_clean(&self, context: &str) {
-        assert_eq!(self.count("SELECT count(*) FROM receipt_prefix WHERE group_id=?"), 0, "{context}: receipt_prefix leaked");
-        assert_eq!(self.count("SELECT count(*) FROM receipt_suffix WHERE group_id=?"), 0, "{context}: receipt_suffix leaked");
-        assert_eq!(self.count("SELECT count(*) FROM device_confirmations WHERE group_id=?"), 0, "{context}: device_confirmations leaked");
-        assert_eq!(self.count("SELECT count(*) FROM local_cursors WHERE group_id=?"), 0, "{context}: local_cursors advanced");
-        assert_eq!(self.count("SELECT count(*) FROM received WHERE group_id=?"), 0, "{context}: received rows leaked");
+        assert_eq!(
+            self.count("SELECT count(*) FROM receipt_prefix WHERE group_id=?"),
+            0,
+            "{context}: receipt_prefix leaked"
+        );
+        assert_eq!(
+            self.count("SELECT count(*) FROM receipt_suffix WHERE group_id=?"),
+            0,
+            "{context}: receipt_suffix leaked"
+        );
+        assert_eq!(
+            self.count("SELECT count(*) FROM device_confirmations WHERE group_id=?"),
+            0,
+            "{context}: device_confirmations leaked"
+        );
+        assert_eq!(
+            self.count("SELECT count(*) FROM local_cursors WHERE group_id=?"),
+            0,
+            "{context}: local_cursors advanced"
+        );
+        assert_eq!(
+            self.count("SELECT count(*) FROM received WHERE group_id=?"),
+            0,
+            "{context}: received rows leaked"
+        );
     }
 }
 
@@ -283,7 +303,11 @@ fn commit_echo_cannot_be_downgraded_to_text_kind() {
     p.ingest(&p.a, &update);
     assert_eq!(p.epoch(), 2, "a must have merged its own self-update");
     let proof = p.proof();
-    assert_eq!(proof.as_str().map(str::len), Some(120), "expected a v1 proof");
+    assert_eq!(
+        proof.as_str().map(str::len),
+        Some(120),
+        "expected a v1 proof"
+    );
     let epoch_before = p.epoch();
     let before = p.snapshot();
 
@@ -421,7 +445,11 @@ fn page_longer_than_signed_terminal_is_rejected_without_cursor_advance() {
     // Both genuine events, but a proof that only covers the prefix up to 1.
     reject(&p.a, &p.bundle(vec![e1.clone(), e2], proof.clone()));
     assert_eq!(p.snapshot(), before, "over-long page changed state");
-    assert_eq!(p.cursor()["seq"], json!(0), "cursor advanced on over-long page");
+    assert_eq!(
+        p.cursor()["seq"],
+        json!(0),
+        "cursor advanced on over-long page"
+    );
     p.assert_clean("over-long page");
 
     // The exact terminal page still imports to 1.
@@ -484,7 +512,10 @@ fn verified_revocation_survives_rejected_valid_page() {
     assert!(p.meta_exists(&revoked_key));
 
     reject(&p.a, &page);
-    assert!(p.meta_exists(&revoked_key), "revocation rolled back on reject");
+    assert!(
+        p.meta_exists(&revoked_key),
+        "revocation rolled back on reject"
+    );
     assert_eq!(p.cursor()["seq"], json!(0), "cursor moved on reject");
 
     let key = call(&p.b, json!({"op":"identity"}))["public_key"].clone();
@@ -545,10 +576,22 @@ fn accepted_page_commits_only_terminal_bound_evidence() {
     assert_eq!(p.cursor()["seq"], json!(2));
     assert_eq!(p.cursor()["cursor"], json!(""));
     assert_eq!(p.cursor()["cursorVerified"], json!(false));
-    assert_eq!(p.count("SELECT count(*) FROM receipt_prefix WHERE group_id=?"), 2);
-    assert_eq!(p.count("SELECT seq FROM device_confirmations WHERE group_id=?"), 2);
-    assert_eq!(p.count("SELECT count(*) FROM receipt_suffix WHERE group_id=?"), 0);
-    assert_eq!(p.count("SELECT count(*) FROM local_cursors WHERE group_id=?"), 1);
+    assert_eq!(
+        p.count("SELECT count(*) FROM receipt_prefix WHERE group_id=?"),
+        2
+    );
+    assert_eq!(
+        p.count("SELECT seq FROM device_confirmations WHERE group_id=?"),
+        2
+    );
+    assert_eq!(
+        p.count("SELECT count(*) FROM receipt_suffix WHERE group_id=?"),
+        0
+    );
+    assert_eq!(
+        p.count("SELECT count(*) FROM local_cursors WHERE group_id=?"),
+        1
+    );
     assert!(!p.meta_exists(&format!("queued-epochs:{}", p.group)));
 
     // Exact replay ending at the terminal is idempotent.

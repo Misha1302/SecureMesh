@@ -139,7 +139,9 @@ fn parked_group_does_not_block_other_group_delivery() {
     let g2_queued = call(&m.owner, g2_request.clone());
     // Property 3: G2 gets a real ciphertext envelope, not a placeholder.
     assert!(g2_queued["localPending"].is_null());
-    assert!(g2_queued["ciphertext"].as_str().is_some_and(|c| !c.is_empty()));
+    assert!(g2_queued["ciphertext"]
+        .as_str()
+        .is_some_and(|c| !c.is_empty()));
     assert_eq!(g2_queued["epoch"].as_u64(), Some(1));
     let dispatch = m.outbox();
     // Property 6: the parked G1 group is held in the same response that still
@@ -170,7 +172,9 @@ fn parked_group_does_not_block_other_group_delivery() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|event| event["id"] == incoming["id"] && event["text"] == "incoming G2 while G1 parked"));
+        .any(
+            |event| event["id"] == incoming["id"] && event["text"] == "incoming G2 while G1 parked"
+        ));
     let timeline = call(&m.owner, json!({"op":"timeline","group":m.g2}));
     let entry = timeline["messages"]
         .as_array()
