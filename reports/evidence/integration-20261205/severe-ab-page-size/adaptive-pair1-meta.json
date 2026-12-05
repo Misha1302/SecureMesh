@@ -1,0 +1,25 @@
+{
+  "arm": "adaptive",
+  "pair": "pair1",
+  "exit_code": 0,
+  "start": "2026-12-05T06:33:08+0300",
+  "end": "2026-12-05T06:40:59+0300",
+  "wall_seconds": 471.313,
+  "delivery_client_sha256_used": "7444c2a5af702afa4d1b7733c5f5376848d9a068b2a4fa907e53b1d701bd348a",
+  "json": "native-netem-severe-41-200.json",
+  "child_exit_code": 0,
+  "timed_out": false,
+  "binary_sha256": {
+    "src/crypto_core/target/debug/libsecuremesh_crypto.so": "a933e767ceb0fca12c8ef0c03f228240a50e99a4cc776bd90ab3c4ad641ae74a",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "55ab47cf8c35aa90c5a32f9512930a382da108a99ee1c5af349c40e23528f5b6"
+  },
+  "source_sha256_delivery_client": "7444c2a5af702afa4d1b7733c5f5376848d9a068b2a4fa907e53b1d701bd348a",
+  "csv": {
+    "sender_side_map": {
+      "0a2af7ad-5f7f-48e1-a390-c16a90359681": 0,
+      "8832b00f-9eec-4150-8c2f-8482cb80a0cc": 1
+    },
+    "pages": 184,
+    "records": 400
+  }
+}
