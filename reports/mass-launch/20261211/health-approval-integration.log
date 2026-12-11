@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/health_approval.py", line 3, in <module>
+    import delivery as d
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/delivery.py", line 32, in <module>
+    import wire_pb2 as wire
+ModuleNotFoundError: No module named 'wire_pb2'

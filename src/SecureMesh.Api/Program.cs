@@ -119,7 +119,7 @@ app.MapRoster();
 app.MapMlsDirectory();
 Delivery.MapDelivery(app);
 app.MapStream();
-app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved = true }));
+app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved = false }));
 app.MapGet("/health/ready", async (NpgsqlDataSource db) =>
 {
     try { await using var cmd = db.CreateCommand("SELECT 1"); await cmd.ExecuteScalarAsync(); return Results.Ok(new { status = "ready" }); }

@@ -98,7 +98,7 @@ chown -R 1654:1654 /fixture
         assert request("/v1/users/me",{})[0] == 403
         assert request("/v1/users/me",{"X-Forwarded-Proto":"https","X-Forwarded-For":"192.0.2.1"})[0] == 401
         code, data = request("/health/live",{})
-        assert code == 200 and json.loads(data) == {"status":"live","productionApproved":True}
+        assert code == 200 and json.loads(data) == {"status":"live","productionApproved":False}
         assert docker("exec",api,"printenv","ASPNETCORE_ENVIRONMENT") == "Production"
         assert docker("exec",api,"id","-u") == "1654"
         identity = str(uuid.uuid4())
