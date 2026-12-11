@@ -1,0 +1,6 @@
+UTC: 2026-12-11T11:14:59.286680+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/channel_comments.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS restricted comments, retries, keyset pagination, moderation, concurrent revocation and independent posts, quotas and post deletion
+
+Exit code: 0

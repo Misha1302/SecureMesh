@@ -1,0 +1,6 @@
+UTC: 2026-12-11T11:13:04.408090+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/account_recovery.py']
+Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 8}
+PASS: real Postgres/Mailpit recovery token, single use, access/refresh revocation, stale challenge removal, read-only SQLCipher history with the old store passphrase, pending sync denied, and fresh MLS ciphertext rejected before and after separate two-key enrollment.
+
+Exit code: 0

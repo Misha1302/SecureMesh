@@ -1,0 +1,16 @@
+UTC: 2026-12-11T11:15:25.976087+00:00
+Command: ['bash', '-c', 'bash scripts/install-age.sh && exec .local/venv/bin/python tests/integration/replacement_host_restore.py']
+age: error: no identity matched any of the recipients
+age: report unexpected or unhelpful errors at https://filippo.io/age/report
+age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tampered with
+age: report unexpected or unhelpful errors at https://filippo.io/age/report
+Test API ready after 1.6s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.6s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+PASS: wrong identity and corrupt tail rejected before SQL/key installation; previous cursor, encrypted attachment and deduplication survived recipient-encrypted restore; pre-write rollback and post-write recovery to a third cluster preserved acknowledged seq 3 and the signed refresh receipt.
+
+Exit code: 0

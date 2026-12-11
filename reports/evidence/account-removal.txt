@@ -1,0 +1,17 @@
+UTC: 2026-12-11T11:09:32.160571+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/account_removal.py']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/account_removal_hosted_test.dart
+00:00 +0: Remove the open account from native Settings (variant: TargetPlatform.linux)
+00:03 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/account_removal_hosted_test.dart
+00:00 +0: Remove the open account from native Settings (variant: TargetPlatform.linux)
+00:03 +1: All tests passed!
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: fresh verified password and trusted session; verified example.org synthetic account; wrong password, pending device and disabled deployment denied; concurrent idempotent removal; server restart; credentials, device grants, identity, contacts, private media, staged uploads and owned channels gone; original peer SQLCipher history and server replay intact; old conversation writes denied, already-open owner socket rejected, peer replay and published media retained, unfinished reservations released.
+PASS: native Settings removal with available keyring, SQLCipher file removed, previous session rejected and saved credential state verified.
+PASS: native Settings removal with unavailable keyring, SQLCipher file removed, previous session rejected and saved credential state verified.
+
+Exit code: 0

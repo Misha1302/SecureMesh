@@ -25,6 +25,8 @@ check native-crypto-tests cargo test --locked --manifest-path src/crypto_core/Ca
 check key-directory-proofs cargo test --locked --manifest-path src/key_directory/Cargo.toml
 check reordered-delivery python3 tests/crypto/reordered_delivery.py
 check profile-wal-recovery python3 tests/crypto/profile_wal_recovery.py
+check message-action-crash python3 tests/crypto/message_actions_crash.py
+check message-action-boundaries python3 tests/crypto/message_action_boundaries.py
 check profile-release-gate python3 tests/quality/profile_release.py
 check crypto python3 tests/crypto/process_spike.py
 check device-roster python3 tests/crypto/device_roster.py
@@ -95,6 +97,7 @@ else
   check flutter-sdk test -x .local/flutter/bin/flutter
 fi
 check network-report python3 scripts/render_network_report.py
+check native-network-provenance python3 tests/quality/native_trial_provenance.py
 check native-network-report python3 scripts/render_native_network_report.py
 check acceptance-gate python3 tools/check_completion.py
 check v2-acceptance-gate python3 scripts/check_v2_completion.py

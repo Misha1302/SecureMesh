@@ -1,7 +1,7 @@
 {
-  "generated_at_utc": "2026-11-19T06:06:48.872905+00:00",
-  "lock_sha256": "b55fa342faf6011b285337e6bd7cc3af1803dccb38c98f5b038e35281ff66cbc",
-  "graph_sha256": "e170e25fc752941fd2934ee92d96a40821afffc8b9dcfa9203980fc2ca07a0a0",
+  "generated_at_utc": "2026-12-11T11:22:26.252941+00:00",
+  "lock_sha256": "983dcd897ee2068be80bad06b65afdd1139d2556f53cf331c70fa684779c5de3",
+  "graph_sha256": "926256bf6484c5492184641d78d4f11acd51d7d9debcfe122edffada75b0992c",
   "packages": [
     {
       "name": "flutter_lints",
@@ -220,6 +220,51 @@
       "retained_license": "third_party/licenses/pub/fake_async-1.3.3.txt"
     },
     {
+      "name": "video_player_platform_interface",
+      "version": "6.9.0",
+      "locked_archive_sha256": "92c0fbabe20c788e71fd10d26cea998d0d253282e65d145aed0818731cf593ce",
+      "source": "https://pub.dev/packages/video_player_platform_interface/versions/6.9.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/video_player_platform_interface-6.9.0.txt"
+    },
+    {
+      "name": "plugin_platform_interface",
+      "version": "2.1.8",
+      "locked_archive_sha256": "4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02",
+      "source": "https://pub.dev/packages/plugin_platform_interface/versions/2.1.8",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "retained_license": "third_party/licenses/pub/plugin_platform_interface-2.1.8.txt"
+    },
+    {
+      "name": "audioplayers",
+      "version": "6.8.1",
+      "locked_archive_sha256": "2ba4bb2944baacbdd5372ff8254a8e7feb8c10d7739545e392f5605a8f618745",
+      "source": "https://pub.dev/packages/audioplayers/versions/6.8.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers-6.8.1.txt"
+    },
+    {
+      "name": "uuid",
+      "version": "4.6.0",
+      "locked_archive_sha256": "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd",
+      "source": "https://pub.dev/packages/uuid/versions/4.6.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "ad3e5523e51004e94ba9ce728805b1b4242dbccdb65e62b523800e35a8a7cfdc",
+      "retained_license": "third_party/licenses/pub/uuid-4.6.0.txt"
+    },
+    {
+      "name": "fixnum",
+      "version": "1.1.1",
+      "locked_archive_sha256": "b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be",
+      "source": "https://pub.dev/packages/fixnum/versions/1.1.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "ff0b91d4f3c32b25cb6ec84985e8da89b0ba2a2b2f7eef353cda5e5423a20390",
+      "retained_license": "third_party/licenses/pub/fixnum-1.1.1.txt"
+    },
+    {
       "name": "crypto",
       "version": "3.0.8",
       "locked_archive_sha256": "e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4",
@@ -227,6 +272,15 @@
       "spdx_expression": "NOASSERTION",
       "license_text_sha256": "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888",
       "retained_license": "third_party/licenses/pub/crypto-3.0.8.txt"
+    },
+    {
+      "name": "synchronized",
+      "version": "3.6.1+1",
+      "locked_archive_sha256": "a77637ebe1460f3b48cac89a790d2eb634f0a8593cab0d3f340c6db174ba9b94",
+      "source": "https://pub.dev/packages/synchronized/versions/3.6.1+1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "6d07c6bb60afb906049d507e19fcc4c6b59e35c0dd0f8a7302e87b3fb0576900",
+      "retained_license": "third_party/licenses/pub/synchronized-3.6.1+1.txt"
     },
     {
       "name": "path_provider",
@@ -254,15 +308,6 @@
       "spdx_expression": "NOASSERTION",
       "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
       "retained_license": "third_party/licenses/pub/path_provider_platform_interface-2.1.3.txt"
-    },
-    {
-      "name": "plugin_platform_interface",
-      "version": "2.1.8",
-      "locked_archive_sha256": "4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02",
-      "source": "https://pub.dev/packages/plugin_platform_interface/versions/2.1.8",
-      "spdx_expression": "NOASSERTION",
-      "license_text_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
-      "retained_license": "third_party/licenses/pub/plugin_platform_interface-2.1.8.txt"
     },
     {
       "name": "platform",
@@ -427,13 +472,490 @@
       "retained_license": "third_party/licenses/pub/args-2.7.0.txt"
     },
     {
-      "name": "fixnum",
-      "version": "1.1.1",
-      "locked_archive_sha256": "b6dc7065e46c974bc7c5f143080a6764ec7a4be6da1285ececdc37be96de53be",
-      "source": "https://pub.dev/packages/fixnum/versions/1.1.1",
+      "name": "http",
+      "version": "1.6.0",
+      "locked_archive_sha256": "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412",
+      "source": "https://pub.dev/packages/http/versions/1.6.0",
       "spdx_expression": "NOASSERTION",
-      "license_text_sha256": "ff0b91d4f3c32b25cb6ec84985e8da89b0ba2a2b2f7eef353cda5e5423a20390",
-      "retained_license": "third_party/licenses/pub/fixnum-1.1.1.txt"
+      "license_text_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "retained_license": "third_party/licenses/pub/http-1.6.0.txt"
+    },
+    {
+      "name": "web",
+      "version": "1.1.2",
+      "locked_archive_sha256": "e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b",
+      "source": "https://pub.dev/packages/web/versions/1.1.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "aa913ff50d7542eb8cc35b9f48a80928ac6819ba9057f85d424655e3e8dc271c",
+      "retained_license": "third_party/licenses/pub/web-1.1.2.txt"
+    },
+    {
+      "name": "http_parser",
+      "version": "4.1.2",
+      "locked_archive_sha256": "178d74305e7866013777bab2c3d8726205dc5a4dd935297175b19a23a2e66571",
+      "source": "https://pub.dev/packages/http_parser/versions/4.1.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16",
+      "retained_license": "third_party/licenses/pub/http_parser-4.1.2.txt"
+    },
+    {
+      "name": "typed_data",
+      "version": "1.4.0",
+      "locked_archive_sha256": "f9049c039ebfeb4cf7a7104a675823cd72dba8297f264b6637062516699fa006",
+      "source": "https://pub.dev/packages/typed_data/versions/1.4.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73",
+      "retained_license": "third_party/licenses/pub/typed_data-1.4.0.txt"
+    },
+    {
+      "name": "file",
+      "version": "7.0.1",
+      "locked_archive_sha256": "a3b4f84adafef897088c160faf7dfffb7696046cb13ae90b508c2cbc95d3b8d4",
+      "source": "https://pub.dev/packages/file/versions/7.0.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "f6df86b1412172537273e8e80ee2fb8a66aa7307ce0b39ea5ddab47ca41b8c49",
+      "retained_license": "third_party/licenses/pub/file-7.0.1.txt"
+    },
+    {
+      "name": "audioplayers_windows",
+      "version": "4.4.1",
+      "locked_archive_sha256": "a70ae82bba2dfcb6eb03dd4815d737a2d46d33ea5a96a03f535cfcaac490e413",
+      "source": "https://pub.dev/packages/audioplayers_windows/versions/4.4.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers_windows-4.4.1.txt"
+    },
+    {
+      "name": "audioplayers_platform_interface",
+      "version": "7.2.0",
+      "locked_archive_sha256": "765f6f0e6dca55cb471c9483fc77700564b3484d19198aca4ebb5147c6c85acb",
+      "source": "https://pub.dev/packages/audioplayers_platform_interface/versions/7.2.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers_platform_interface-7.2.0.txt"
+    },
+    {
+      "name": "audioplayers_web",
+      "version": "5.3.0",
+      "locked_archive_sha256": "ae1e0103c865a03e273f6d13d97b93f5595eac09915729cd5e37ef96e2857319",
+      "source": "https://pub.dev/packages/audioplayers_web/versions/5.3.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers_web-5.3.0.txt"
+    },
+    {
+      "name": "audioplayers_linux",
+      "version": "4.3.0",
+      "locked_archive_sha256": "15178b726b7cdee5364d0463c8d445630c4e0fb7d26612b73c767e7d25de9417",
+      "source": "https://pub.dev/packages/audioplayers_linux/versions/4.3.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers_linux-4.3.0.txt"
+    },
+    {
+      "name": "audioplayers_darwin",
+      "version": "6.5.0",
+      "locked_archive_sha256": "1ca553add991384ecf421b9569da850f3ab2472ffb83f6970b0416365abc51be",
+      "source": "https://pub.dev/packages/audioplayers_darwin/versions/6.5.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers_darwin-6.5.0.txt"
+    },
+    {
+      "name": "audioplayers_android",
+      "version": "5.3.0",
+      "locked_archive_sha256": "f5ff5b15620fbab8cb0849e9636c48e2b96c3f0f71723bbbe2ad3c761b205f05",
+      "source": "https://pub.dev/packages/audioplayers_android/versions/5.3.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d6c0bdbc83e6bb5f02eed5caf25e6edf174cb56d0ecd6fe19a2cd05b62bbda41",
+      "retained_license": "third_party/licenses/pub/audioplayers_android-5.3.0.txt"
+    },
+    {
+      "name": "flutter_webrtc",
+      "version": "1.7.0",
+      "locked_archive_sha256": "be21e23bface65e18ed01ee912c6f2d5619f3fcee630755a2d76a2c22509d1af",
+      "source": "https://pub.dev/packages/flutter_webrtc/versions/1.7.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "11a88e16f8841bf63a968da35e951edc8a27b2cfb6cdc2a49b00198678dd502b",
+      "retained_license": "third_party/licenses/pub/flutter_webrtc-1.7.0.txt"
+    },
+    {
+      "name": "webrtc_interface",
+      "version": "1.6.0",
+      "locked_archive_sha256": "f2ccdcb0a6f6cce9f202836dd5ddef3fc22b5e8506b25f92bb13c0a72bd16cc7",
+      "source": "https://pub.dev/packages/webrtc_interface/versions/1.6.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "9a3ad869cb4e3bc3ae6a0150c52245aaba87ea047fe97e53e698a4a40d097b90",
+      "retained_license": "third_party/licenses/pub/webrtc_interface-1.6.0.txt"
+    },
+    {
+      "name": "logger",
+      "version": "2.8.0",
+      "locked_archive_sha256": "2a0dc097e7b01d942475bdd552356db2d0f768b05540bd4b2b53f1840f2239a7",
+      "source": "https://pub.dev/packages/logger/versions/2.8.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "bea3c025a4d1ec393c6b458d0118374d4faf9a2ebc9d48f642394a32c0b625a0",
+      "retained_license": "third_party/licenses/pub/logger-2.8.0.txt"
+    },
+    {
+      "name": "dart_webrtc",
+      "version": "1.9.0",
+      "locked_archive_sha256": "bf1e7e199af4668f874b4e49fa3cecc5ef6cbc374966ea41668d1bab62c924a2",
+      "source": "https://pub.dev/packages/dart_webrtc/versions/1.9.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "c09fdb792d75d09680fd33e32f5ef73689e771e81c7456e2c1c68dd530fef271",
+      "retained_license": "third_party/licenses/pub/dart_webrtc-1.9.0.txt"
+    },
+    {
+      "name": "record",
+      "version": "7.2.0",
+      "locked_archive_sha256": "3bbb68002de8bb2fc7178b6c955254fa882e2fe4c33fa98db4b98dd662d8a1d6",
+      "source": "https://pub.dev/packages/record/versions/7.2.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "retained_license": "third_party/licenses/pub/record-7.2.0.txt"
+    },
+    {
+      "name": "record_windows",
+      "version": "2.4.0",
+      "locked_archive_sha256": "c708162ff3195e4b8898242410b66233a5081699f519226c4afe985d1eb877e0",
+      "source": "https://pub.dev/packages/record_windows/versions/2.4.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "b0cbe4a6717dc8286d44792bd905fdc49f179b80af8d1543e4194e61766803a3",
+      "retained_license": "third_party/licenses/pub/record_windows-2.4.0.txt"
+    },
+    {
+      "name": "record_platform_interface",
+      "version": "2.2.0",
+      "locked_archive_sha256": "970b2a2c4ac4dc666adca8a41fefc3c4b0c62ef1dfc3c46ba5400def7155ac1a",
+      "source": "https://pub.dev/packages/record_platform_interface/versions/2.2.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "retained_license": "third_party/licenses/pub/record_platform_interface-2.2.0.txt"
+    },
+    {
+      "name": "record_web",
+      "version": "2.2.0",
+      "locked_archive_sha256": "15852c45e3ac621090d919373faa5400ddffaf28403525359041132526a02b1d",
+      "source": "https://pub.dev/packages/record_web/versions/2.2.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "retained_license": "third_party/licenses/pub/record_web-2.2.0.txt"
+    },
+    {
+      "name": "record_linux",
+      "version": "2.2.0",
+      "locked_archive_sha256": "a2c1680b908c899e8198ad46e553adbfba4d66fe41c1314705cf3afb888f8033",
+      "source": "https://pub.dev/packages/record_linux/versions/2.2.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "retained_license": "third_party/licenses/pub/record_linux-2.2.0.txt"
+    },
+    {
+      "name": "record_darwin",
+      "version": "2.0.0",
+      "locked_archive_sha256": "6ff6477febaa928ae3a294014f1254c766aaf6bb8f288f02cbe7cda1b9e9be87",
+      "source": "https://pub.dev/packages/record_darwin/versions/2.0.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "retained_license": "third_party/licenses/pub/record_darwin-2.0.0.txt"
+    },
+    {
+      "name": "record_android",
+      "version": "2.3.0",
+      "locked_archive_sha256": "68c8cb40628a460b2a8bdf746697bd798a71cca7b03b8dac20e752d50425900f",
+      "source": "https://pub.dev/packages/record_android/versions/2.3.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "5a21ee0d2585baccfde18aeb045037701172460213db723e9d189ca1922aaf79",
+      "retained_license": "third_party/licenses/pub/record_android-2.3.0.txt"
+    },
+    {
+      "name": "file_selector",
+      "version": "1.1.0",
+      "locked_archive_sha256": "bd15e43e9268db636b53eeaca9f56324d1622af30e5c34d6e267649758c84d9a",
+      "source": "https://pub.dev/packages/file_selector/versions/1.1.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector-1.1.0.txt"
+    },
+    {
+      "name": "file_selector_windows",
+      "version": "0.9.3+6",
+      "locked_archive_sha256": "fbefc5fb92c6d3cbe8d284a2cd971b593bb07d2cd6da8557b81a862250b4acec",
+      "source": "https://pub.dev/packages/file_selector_windows/versions/0.9.3+6",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector_windows-0.9.3+6.txt"
+    },
+    {
+      "name": "file_selector_platform_interface",
+      "version": "2.7.0",
+      "locked_archive_sha256": "35e0bd61ebcdb91a3505813b055b09b79dfdc7d0aee9c09a7ba59ae4bb13dc85",
+      "source": "https://pub.dev/packages/file_selector_platform_interface/versions/2.7.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector_platform_interface-2.7.0.txt"
+    },
+    {
+      "name": "cross_file",
+      "version": "0.3.5+5",
+      "locked_archive_sha256": "f141ea4f277af142a0356955707f6556f37b03947d39d55585981a06ca437bd6",
+      "source": "https://pub.dev/packages/cross_file/versions/0.3.5+5",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/cross_file-0.3.5+5.txt"
+    },
+    {
+      "name": "file_selector_web",
+      "version": "0.9.5",
+      "locked_archive_sha256": "73181fbc5257776d8ecaa6a94ab3c8e920ad143b9132a6d984a9271dfc6928d3",
+      "source": "https://pub.dev/packages/file_selector_web/versions/0.9.5",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector_web-0.9.5.txt"
+    },
+    {
+      "name": "file_selector_macos",
+      "version": "0.9.5+2",
+      "locked_archive_sha256": "d785431f1910aac8a50e5c492cae912320158030a88703c67b9ef7f1f96fd7ba",
+      "source": "https://pub.dev/packages/file_selector_macos/versions/0.9.5+2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector_macos-0.9.5+2.txt"
+    },
+    {
+      "name": "file_selector_linux",
+      "version": "0.9.4+1",
+      "locked_archive_sha256": "da76400e7872ce7637ffdce12749ec24169c25f6195c28372208e65a24bcd2ab",
+      "source": "https://pub.dev/packages/file_selector_linux/versions/0.9.4+1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector_linux-0.9.4+1.txt"
+    },
+    {
+      "name": "file_selector_ios",
+      "version": "0.5.3+7",
+      "locked_archive_sha256": "5b42ec0ef7626124b4624ea244341e9df780406793c204e89fa68a2e71af115c",
+      "source": "https://pub.dev/packages/file_selector_ios/versions/0.5.3+7",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/file_selector_ios-0.5.3+7.txt"
+    },
+    {
+      "name": "file_selector_android",
+      "version": "0.5.2+11",
+      "locked_archive_sha256": "d670cd0ce77a2e785b18d8b4d0a8d6a222d6a813ec9b7ddf2790a1b4fb6fa92c",
+      "source": "https://pub.dev/packages/file_selector_android/versions/0.5.2+11",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "8e139d4c7faa5e7a76752e743a745113f46e658071733bfae4914a04da12ae0e",
+      "retained_license": "third_party/licenses/pub/file_selector_android-0.5.2+11.txt"
+    },
+    {
+      "name": "video_player",
+      "version": "2.14.1",
+      "locked_archive_sha256": "07ae1e03f2d4c8e2e9a75ee678f90acbc4506d4458a9c628512d119a1eee5754",
+      "source": "https://pub.dev/packages/video_player/versions/2.14.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/video_player-2.14.1.txt"
+    },
+    {
+      "name": "video_player_web",
+      "version": "2.4.0",
+      "locked_archive_sha256": "9f3c00be2ef9b76a95d94ac5119fb843dca6f2c69e6c9968f6f2b6c9e7afbdeb",
+      "source": "https://pub.dev/packages/video_player_web/versions/2.4.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "retained_license": "third_party/licenses/pub/video_player_web-2.4.0.txt"
+    },
+    {
+      "name": "video_player_avfoundation",
+      "version": "2.12.5",
+      "locked_archive_sha256": "69782f89ed334b6a316d87ded16b07816d18e4c0952b69a88a1b502afb45fe3b",
+      "source": "https://pub.dev/packages/video_player_avfoundation/versions/2.12.5",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/video_player_avfoundation-2.12.5.txt"
+    },
+    {
+      "name": "video_player_android",
+      "version": "2.13.0",
+      "locked_archive_sha256": "dbae03b7d74b30f2265f0d0c97849b26d2763811bbe6440b93ccd2281041c03a",
+      "source": "https://pub.dev/packages/video_player_android/versions/2.13.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/video_player_android-2.13.0.txt"
+    },
+    {
+      "name": "html",
+      "version": "0.15.7",
+      "locked_archive_sha256": "43b67b8f43321ab066817dfac5619596c98bb1b61624e77203bb4351785f9699",
+      "source": "https://pub.dev/packages/html/versions/0.15.7",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "6ed8a26ed0f30589422f86356eed53bb6dacffc3e2fd4feddc944c4331945151",
+      "retained_license": "third_party/licenses/pub/html-0.15.7.txt"
+    },
+    {
+      "name": "csslib",
+      "version": "1.0.2",
+      "locked_archive_sha256": "09bad715f418841f976c77db72d5398dc1253c21fb9c0c7f0b0b985860b2d58e",
+      "source": "https://pub.dev/packages/csslib/versions/1.0.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791",
+      "retained_license": "third_party/licenses/pub/csslib-1.0.2.txt"
+    },
+    {
+      "name": "camera_platform_interface",
+      "version": "2.15.1",
+      "locked_archive_sha256": "c22b8403d7925c6cc6a37fc0cf01f645c1400bdfb0e765f81373a3ac080d93e3",
+      "source": "https://pub.dev/packages/camera_platform_interface/versions/2.15.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/camera_platform_interface-2.15.1.txt"
+    },
+    {
+      "name": "stream_transform",
+      "version": "2.1.2",
+      "locked_archive_sha256": "a00e5f18bffc764f923e7dec1038527f7fe7a1791361a7117f0358193f13d53a",
+      "source": "https://pub.dev/packages/stream_transform/versions/2.1.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "ea97a7558a7bd7cee4e2355f7529e3cbebb0dcbb546ddb9a90f10c9eb6b08da5",
+      "retained_license": "third_party/licenses/pub/stream_transform-2.1.2.txt"
+    },
+    {
+      "name": "camera",
+      "version": "0.12.2",
+      "locked_archive_sha256": "4a0863bc142f6fbfdca19161205574fd8a8f00d4753b48d214c4dfbdcc534c51",
+      "source": "https://pub.dev/packages/camera/versions/0.12.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/camera-0.12.2.txt"
+    },
+    {
+      "name": "flutter_plugin_android_lifecycle",
+      "version": "2.0.35",
+      "locked_archive_sha256": "3854fe5e3bff0b113c658f260b90c95dea17c92db0f2addeac2e343dd9969785",
+      "source": "https://pub.dev/packages/flutter_plugin_android_lifecycle/versions/2.0.35",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/flutter_plugin_android_lifecycle-2.0.35.txt"
+    },
+    {
+      "name": "camera_web",
+      "version": "0.3.6",
+      "locked_archive_sha256": "54183db5a296cf29478dd150d7685b761f9e8eeb4a11114bcbc2792adea7cb3b",
+      "source": "https://pub.dev/packages/camera_web/versions/0.3.6",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/camera_web-0.3.6.txt"
+    },
+    {
+      "name": "camera_avfoundation",
+      "version": "0.11.1",
+      "locked_archive_sha256": "971f7b4938ae761797dd667c078af92f1b6a1bb7760774c0cbcf9c9d4a14bdf1",
+      "source": "https://pub.dev/packages/camera_avfoundation/versions/0.11.1",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/camera_avfoundation-0.11.1.txt"
+    },
+    {
+      "name": "camera_android_camerax",
+      "version": "0.7.6+2",
+      "locked_archive_sha256": "daefacb4c2c575426772a83ac312b93e2c49c003224962cddab904426dc04dbc",
+      "source": "https://pub.dev/packages/camera_android_camerax/versions/0.7.6+2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/camera_android_camerax-0.7.6+2.txt"
+    },
+    {
+      "name": "url_launcher",
+      "version": "6.3.2",
+      "locked_archive_sha256": "f6a7e5c4835bb4e3026a04793a4199ca2d14c739ec378fdfe23fc8075d0439f8",
+      "source": "https://pub.dev/packages/url_launcher/versions/6.3.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "retained_license": "third_party/licenses/pub/url_launcher-6.3.2.txt"
+    },
+    {
+      "name": "url_launcher_windows",
+      "version": "3.1.6",
+      "locked_archive_sha256": "6c5ad3f22cd4c38e089b81963b3cd7bb83b111b2df5dce008bb066162f42e429",
+      "source": "https://pub.dev/packages/url_launcher_windows/versions/3.1.6",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/url_launcher_windows-3.1.6.txt"
+    },
+    {
+      "name": "url_launcher_platform_interface",
+      "version": "2.3.2",
+      "locked_archive_sha256": "552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029",
+      "source": "https://pub.dev/packages/url_launcher_platform_interface/versions/2.3.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9",
+      "retained_license": "third_party/licenses/pub/url_launcher_platform_interface-2.3.2.txt"
+    },
+    {
+      "name": "url_launcher_web",
+      "version": "2.4.3",
+      "locked_archive_sha256": "85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34",
+      "source": "https://pub.dev/packages/url_launcher_web/versions/2.4.3",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/url_launcher_web-2.4.3.txt"
+    },
+    {
+      "name": "url_launcher_macos",
+      "version": "3.2.6",
+      "locked_archive_sha256": "5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201",
+      "source": "https://pub.dev/packages/url_launcher_macos/versions/3.2.6",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/url_launcher_macos-3.2.6.txt"
+    },
+    {
+      "name": "url_launcher_linux",
+      "version": "3.2.3",
+      "locked_archive_sha256": "10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0",
+      "source": "https://pub.dev/packages/url_launcher_linux/versions/3.2.3",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/url_launcher_linux-3.2.3.txt"
+    },
+    {
+      "name": "url_launcher_ios",
+      "version": "6.4.2",
+      "locked_archive_sha256": "8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a",
+      "source": "https://pub.dev/packages/url_launcher_ios/versions/6.4.2",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/url_launcher_ios-6.4.2.txt"
+    },
+    {
+      "name": "url_launcher_android",
+      "version": "6.3.33",
+      "locked_archive_sha256": "611e87fb320b70d1dd721dc46af89c98aceccea9b31fde49e084591414e0c610",
+      "source": "https://pub.dev/packages/url_launcher_android/versions/6.3.33",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d",
+      "retained_license": "third_party/licenses/pub/url_launcher_android-6.3.33.txt"
+    },
+    {
+      "name": "zxing2",
+      "version": "0.2.4",
+      "locked_archive_sha256": "2677c49a3b9ca9457cb1d294fd4bd5041cac6aab8cdb07b216ba4e98945c684f",
+      "source": "https://pub.dev/packages/zxing2/versions/0.2.4",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "d2bfc0fd9aae0a7d4cdab8ea024c75881c0ab38332683539f7f26ea88fec9ca2",
+      "retained_license": "third_party/licenses/pub/zxing2-0.2.4.txt"
+    },
+    {
+      "name": "charcode",
+      "version": "1.4.0",
+      "locked_archive_sha256": "fb0f1107cac15a5ea6ef0a6ef71a807b9e4267c713bb93e00e92d737cc8dbd8a",
+      "source": "https://pub.dev/packages/charcode/versions/1.4.0",
+      "spdx_expression": "NOASSERTION",
+      "license_text_sha256": "8a4dbe6d3ddcf937b18d1768d13f9ba718b45bcb43bc00a3b63eb160d264acf7",
+      "retained_license": "third_party/licenses/pub/charcode-1.4.0.txt"
     },
     {
       "name": "protobuf",
@@ -452,15 +974,6 @@
       "spdx_expression": "NOASSERTION",
       "license_text_sha256": "d56622df159a9967bd6a16c726823a2cbe8546c1f18437617283c9da27000390",
       "retained_license": "third_party/licenses/pub/flutter_rust_bridge-2.13.0.txt"
-    },
-    {
-      "name": "web",
-      "version": "1.1.2",
-      "locked_archive_sha256": "e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b",
-      "source": "https://pub.dev/packages/web/versions/1.1.2",
-      "spdx_expression": "NOASSERTION",
-      "license_text_sha256": "aa913ff50d7542eb8cc35b9f48a80928ac6819ba9057f85d424655e3e8dc271c",
-      "retained_license": "third_party/licenses/pub/web-1.1.2.txt"
     },
     {
       "name": "build_cli_annotations",

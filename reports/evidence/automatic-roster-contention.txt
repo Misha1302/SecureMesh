@@ -1,0 +1,45 @@
+UTC: 2026-12-11T11:20:10.730329+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-contention']
+Test API ready after 2.0s; prior probes: {'ConnectionRefusedError': 7}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/linked_device.py", line 652, in <module>
+    run(d.request,[a['device'],b['device'],c],[a['session']['accessToken'],b['session']['accessToken'],ct],
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        renew_sessions=renew_sessions,change_in_ui=change_in_ui if '--flutter-roster' in sys.argv else None,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        show_peer_notice=show_peer_notice if '--flutter-notice' in sys.argv else None,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        revoke_pending=revoked_mode,guard_staged=guard_staged if '--flutter-guard' in sys.argv else None)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/linked_device.py", line 341, in run
+    result=run_recovery(awaitDelivery=selected['id'])
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/linked_device.py", line 325, in run_recovery
+    return run_native(((a,at),(b,bt)),target_epoch,
+        denyStatus=delayed or revoke_pending in ('automatic','add-lost-ack'),
+        forbidAddRetry=revoke_pending=='add-lost-ack',**overrides)
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/linked_device.py", line 49, in run_native
+    assert process.returncode==0, process.stdout[-2500:]+process.stderr[-2500:]
+           ^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Unhandled exception:
+Bad state: ROSTER_HANDOFF_REQUIRED
+#0      NativeWriteHandoff.run (package:securemesh_client/native_write_handoff.dart:109:9)
+#1      main.<anonymous closure>.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/tool/roster_recovery_trial.dart:150:43)
+#2      meshHttp (package:securemesh_client/http_api.dart:43:12)
+<asynchronous suspension>
+#3      AccountSession.authorized (package:securemesh_client/session.dart:104:24)
+<asynchronous suspension>
+#4      AccountSession.request (package:securemesh_client/session.dart:58:20)
+<asynchronous suspension>
+#5      main.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/tool/roster_recovery_trial.dart:147:27)
+<asynchronous suspension>
+#6      NativeDelivery._dispatchRoster (package:securemesh_client/delivery_client.dart:329:13)
+<asynchronous suspension>
+#7      NativeDelivery._pullMessages (package:securemesh_client/delivery_client.dart:603:13)
+<asynchronous suspension>
+#8      NativeDelivery.tick.<anonymous closure> (package:securemesh_client/delivery_client.dart:163:27)
+<asynchronous suspension>
+#9      Future.any.onValue (dart:async/future.dart:658:5)
+<asynchronous suspension>
+
+
+Exit code: 1

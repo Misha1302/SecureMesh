@@ -1,5 +1,7 @@
-UTC: 2026-11-19T06:05:22.067985+00:00
+UTC: 2026-12-11T11:15:11.827422+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/restore_v2.py']
-PASS: actual V2 schema with six migrations, consented KeyPackage/Welcome DM and durable message/outbox restored into an isolated database; API login/session/DM listing and original SQLCipher/OpenMLS recipient decrypt/cursor/receipt work. Source DB remained available. Object/media restore not covered.
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+PASS: complete migration history, consented KeyPackage/Welcome DM and durable message/outbox restored into an isolated database; API login/session/DM listing and original SQLCipher/OpenMLS recipient decrypt/cursor/receipt work. Restored profile privacy and block settings, restricted channel post/comment access and retry identities; original source was an isolated fixture.
 
 Exit code: 0

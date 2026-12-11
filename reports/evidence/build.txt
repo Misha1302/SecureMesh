@@ -1,11 +1,11 @@
-UTC: 2026-11-19T05:59:46.926857+00:00
+UTC: 2026-12-11T10:58:55.538361+00:00
 Command: ['dotnet', 'build', 'src/SecureMesh.Api', '--no-restore']
-  SecureMesh.Api -> /home/micodiy/SecureMesh/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+  SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
 
 Build succeeded.
     0 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:08.83
+Time Elapsed 00:00:05.36
 
 Exit code: 0

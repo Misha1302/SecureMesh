@@ -1,5 +1,7 @@
-UTC: 2026-11-19T06:03:55.941593+00:00
+UTC: 2026-12-11T11:09:22.781878+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/migrations.py']
-PASS: fresh owned PostgreSQL database; all six EF migrations; real registration and first/pending device proof; restart preserves pending status; migration reapplication idempotent. Existing development database upgrade exercised by enrollment/directory suites; destructive downgrade deliberately refused.
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+PASS: 40 EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.
 
 Exit code: 0

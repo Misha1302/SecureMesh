@@ -1,0 +1,6 @@
+UTC: 2026-12-11T11:07:23.659925+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/session_inactivity.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: inactivity policy, explicit activity, HTTPS/WSS expiry, refresh and replay, same-device v1 reauthentication
+
+Exit code: 0

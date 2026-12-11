@@ -1,0 +1,12 @@
+UTC: 2026-12-11T11:12:33.722895+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/verification_email_queue.py']
+Test API ready after 2.5s; prior probes: {'ConnectionRefusedError': 8}
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 2.2s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.2s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 8}
+Passed local verification email outage, restart, retry, token, resend and shared hourly budget checks.
+
+Exit code: 0

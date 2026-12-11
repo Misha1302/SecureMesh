@@ -1,0 +1,6 @@
+UTC: 2026-12-11T11:08:56.910460+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/roster_contention.py']
+Test API ready after 2.0s; prior probes: {'ConnectionRefusedError': 7}
+PASS simultaneous owner Adds, one durable winner, losing rollback, lost ACK, replay and resumed MLS text
+
+Exit code: 0

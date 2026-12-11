@@ -1,0 +1,6 @@
+UTC: 2026-12-11T11:08:43.030696+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-unsaved']
+Test API ready after 3.1s; prior probes: {'ConnectionRefusedError': 11}
+PASS revoked pending Add (unsaved): exact redacted reconciliation, no phantom Welcome, original chat usable.
+
+Exit code: 0

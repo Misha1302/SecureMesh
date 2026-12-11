@@ -1,0 +1,6 @@
+UTC: 2026-12-11T11:17:40.149608+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-automatic']
+Test API ready after 4.2s; prior probes: {'ConnectionRefusedError': 15}
+PASS automatic Remove (automatic): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0

@@ -1,5 +1,11 @@
-UTC: 2026-11-19T06:09:50.621375+00:00
+UTC: 2026-12-11T11:25:22.101049+00:00
 Command: ['python3', 'scripts/render_native_network_report.py']
-Native network gate: 6/6 observed trials pass
+gprs/7: measurement belongs to a different checkout, measured native sources differ from current sources
+gprs/19: measurement belongs to a different checkout, measured native sources differ from current sources, binary set differs between trials
+gprs/41: measurement belongs to a different checkout, measured native sources differ from current sources, binary set differs between trials
+severe/7: measurement belongs to a different checkout, measured native sources differ from current sources, binary set differs between trials
+severe/19: measurement belongs to a different checkout, measured native sources differ from current sources, binary set differs between trials
+severe/41: measurement belongs to a different checkout, measured native sources differ from current sources, binary set differs between trials
+Native network gate: 0/6 observed trials pass
 
-Exit code: 0
+Exit code: 1

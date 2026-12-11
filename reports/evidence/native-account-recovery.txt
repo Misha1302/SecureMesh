@@ -1,0 +1,12 @@
+UTC: 2026-12-11T11:21:42.479200+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/native_account_recovery.py']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/account_recovery_hosted_test.dart
+00:00 +0: normal native sign-in can reset the account without opening a profile
+00:04 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/same_device_signin_hosted_test.dart
+00:00 +0: same-device sign-in reuses the saved profile across password reset and logout
+00:15 +1: All tests passed!
+Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 8}
+PASS native password reset, same-device sign-in and logout, retained SQLCipher identity/outbox and pending enrollment for a new key.
+
+Exit code: 0

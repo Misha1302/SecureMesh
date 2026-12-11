@@ -1,5 +1,6 @@
-UTC: 2026-11-19T06:09:50.825824+00:00
+UTC: 2026-12-11T11:25:22.325572+00:00
 Command: ['python3', 'tools/check_completion.py']
-Completion NOT REACHED: 24 P0/P1 tests not PASS; examples: AT-001:NOT_RUN, AT-006:NOT_RUN, AT-009:NOT_RUN, AT-013:NOT_RUN, AT-017:NOT_RUN, AT-018:NOT_RUN, AT-019:NOT_RUN, AT-020:NOT_RUN
+Requirement definitions agree: AT 40, V2 20, V3 44 + 37 addenda, SEC 22. Product outcomes are checked separately.
+Completion NOT REACHED: 14 P0/P1 tests not PASS; examples: AT-018:NOT_RUN, AT-020:NOT_RUN, AT-021:INSUFFICIENT_EVIDENCE, AT-023:INSUFFICIENT_EVIDENCE, AT-025:NOT_RUN, AT-026:NOT_RUN, AT-027:NOT_RUN, AT-028:NOT_RUN
 
 Exit code: 1

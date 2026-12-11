@@ -3,10 +3,10 @@
 Active worktree: `.local/mass-launch` under the original repository; branch `mass-launch/integration-20261211`, baseline `d5f89787b63055036c0d47c3ddf757e8188b5f89`. Current owner instructions supersede the historical standing-approval clause: `PRODUCTION_APPROVED=false`.
 
 1. Preserve original dirty tree; inventory PR DAG, existing requirements and honest failing completion gates (done).
-2. Bootstrap isolated Compose `sm_mass_launch_20261211`, no production access; bootstrap/demo/smoke executed successfully; full verify running.
+2. Bootstrap isolated Compose `sm_mass_launch_20261211`, no production access; bootstrap/demo/smoke executed successfully; full verify completed with six failed groups; retain raw evidence and fix actionable failures.
 3. Implement MLS-encrypted message reactions with durable queue, authenticated actor, reorder/restart checks and native controls (core: quality agent; Flutter/integration: root).
 4. Extend canonical private profile release gate with mandatory PQ/NET evidence and adversarial tests (security agent).
-5. Release dossier and RU/EN launch drafts prepared, false flags retained. Reactions and author-device text edit/delete integrated; core/PQ95 + UI33 + real API and GPRS action-restart integration passed. Runtime profile guard and journal controls integrated; full verification and actual Android debug journey running.
+5. Release dossier and RU/EN launch drafts prepared, false flags retained. Reactions and author-device text edit/delete integrated; core/PQ95 + UI33 + real API and GPRS action-restart integration passed. Runtime profile guard and journal controls integrated; full verification recorded; installed Linux/Android action journeys and actual defects are being resolved.
 6. Continue remaining mandatory groups/multidevice/DTN/platform/operations work according to verified gaps; physical devices, external audits and owner launch authorization remain separate gates.
 
 # SecureMesh — execution plan
