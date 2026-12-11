@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import urllib.error
 from pathlib import Path
 
 import local_services
@@ -28,25 +29,66 @@ def check_restart(database):
             logfile = Path(log.name)
             p=subprocess.Popen(['dotnet','src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll','--urls','http://127.0.0.1:0'],cwd=ROOT,env=env,stdout=log,stderr=log)
             try:
-                origin = None
-                for attempt in range(100):
-                    if p.poll() is not None: raise RuntimeError(f'API stopped; inspect {logfile}')
-                    if origin is None:
-                        origin = listening_origin(logfile)
-                    if origin:
-                        try:
-                            with urllib.request.urlopen(origin+'/health/ready',timeout=1) as r:
-                                if json.load(r).get('status') != 'ready':
-                                    raise ValueError('unexpected readiness response')
-                            break
-                        except OSError:
-                            pass
-                    time.sleep(.1)
-                else: raise RuntimeError(f'readiness timeout; inspect {logfile}')
+                wait_ready(p, logfile)
             finally:
-                p.terminate(); p.wait(timeout=10)
+                stop_child(p)
         logfile.unlink()
     print('PASS: API build; real PostgreSQL readiness; EF migration; restart and migration idempotence.')
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
+def wait_ready(process, logfile, timeout=60):
+    # This budget covers fresh database migrations and process startup only.
+    # It never changes message latency or network acceptance thresholds.
+    deadline = time.monotonic() + timeout
+    origin = None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    while (remaining := deadline - time.monotonic()) > 0:
+        if process.poll() is not None:
+            raise RuntimeError(f'API stopped; inspect {logfile}')
+        if origin is None:
+            origin = listening_origin(logfile)
+        if origin:
+            url = origin + '/health/ready'
+            try:
+                with opener.open(url, timeout=min(2, remaining)) as response:
+                    body = json.load(response)
+                    if (response.status != 200 or response.geturl() != url
+                            or not isinstance(body, dict) or body.get('status') != 'ready'):
+                        raise RuntimeError('Unexpected API readiness response')
+                # A child which exited during the probe cannot borrow another
+                # process's readiness response at the same address.
+                if process.poll() is not None:
+                    raise RuntimeError(f'API stopped during readiness; inspect {logfile}')
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f'readiness timeout; inspect {logfile}')
+                return origin
+            except urllib.error.HTTPError as error:
+                error.close()
+                if error.code != 503:
+                    raise RuntimeError(f'Unexpected API readiness HTTP {error.code}') from None
+            except OSError:
+                pass
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(.1, remaining))
+    raise RuntimeError(f'readiness timeout; inspect {logfile}')
+
+
+def stop_child(process, timeout=10):
+    # Only the owned Popen child is signalled, never a port owner or process group.
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=timeout)
+
 
 def listening_origin(logfile):
     # Only the process under test can publish this address in its own stdout.
@@ -60,8 +102,11 @@ def listening_origin(logfile):
         if not isinstance(entry, dict):
             continue
         if entry.get('Category') == 'Microsoft.Hosting.Lifetime' and entry.get('EventId') == 14:
-            address = entry['State']['address']
-            if re.fullmatch(r'http://127\.0\.0\.1:[1-9][0-9]{0,4}', address):
+            state = entry.get('State')
+            address = state.get('address') if isinstance(state, dict) else None
+            if (isinstance(address, str)
+                    and re.fullmatch(r'http://127\.0\.0\.1:[1-9][0-9]{0,4}', address)
+                    and int(address.rsplit(':', 1)[1]) <= 65535):
                 return address
     return None
 
