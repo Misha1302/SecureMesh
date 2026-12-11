@@ -9,6 +9,8 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
+from native_trial_provenance import current_linux_provenance
+
 root = Path(__file__).resolve().parents[1]
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 parser = argparse.ArgumentParser(description=__doc__)
@@ -114,8 +116,12 @@ for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)
                 apk_set = device
             elif apk_set != device:
                 reasons.append('Android device or installed package differs between trials')
-        if any(hashlib.sha256(measured_source(name)).hexdigest() != digest for name, digest in data['source_sha256'].items() if not android or name in ANDROID_SOURCES):
-            reasons.append('measured native sources differ from current sources')
+        if android:
+            if any(hashlib.sha256(measured_source(name)).hexdigest() != digest
+                   for name, digest in data['source_sha256'].items() if name in ANDROID_SOURCES):
+                reasons.append('measured native sources differ from current sources')
+        else:
+            reasons.extend(current_linux_provenance(root, data['source_sha256'], data['binary_sha256']))
         if binary_set is None:
             binary_set = data['binary_sha256']
         elif binary_set != data['binary_sha256']:
