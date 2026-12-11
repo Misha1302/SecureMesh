@@ -21,6 +21,7 @@ import 'conversation_drafts.dart';
 import 'chat_background.dart';
 import 'conversation_composer.dart';
 import 'conversation_timeline.dart';
+import 'message_edit_dialog.dart';
 import 'attachment_transfer.dart';
 import 'attachment_selection.dart';
 import 'clipboard_photo.dart';
@@ -1811,6 +1812,115 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> changeMessage(
+    String id,
+    String sender, {
+    String? original,
+  }) async {
+    final epoch = generation;
+    final view = chatView;
+    final group = profile?['group'] as String?;
+    final active = drafts;
+    bool available() =>
+        mounted &&
+        generation == epoch &&
+        chatView == view &&
+        group != null &&
+        profile?['group'] == group &&
+        profile?['trustConfirmed'] == true &&
+        identical(drafts, active) &&
+        active?.readyFor(group) == true &&
+        !sending;
+    if (!available()) return;
+
+    Future<void> persist(String? replacement) async {
+      if (!available()) throw StateError('Conversation is no longer available');
+      setState(() {
+        sending = true;
+        sendError = null;
+      });
+      try {
+        final target = (id: id, sender: sender);
+        if (replacement == null) {
+          await active!.enqueueDelete(group!, messageId(), target);
+        } else {
+          await active!.enqueueEdit(group!, messageId(), target, replacement);
+        }
+        if (!mounted ||
+            generation != epoch ||
+            chatView != view ||
+            profile?['group'] != group) {
+          return;
+        }
+        unawaited(pump());
+        try {
+          await reload();
+        } catch (_) {
+          if (mounted &&
+              generation == epoch &&
+              chatView == view &&
+              profile?['group'] == group) {
+            setState(
+              () => sendError = tr(
+                'Изменение в очереди. Не удалось обновить экран.',
+                'Change is queued. The view could not refresh.',
+              ),
+            );
+          }
+        }
+      } finally {
+        if (mounted && generation == epoch) setState(() => sending = false);
+      }
+    }
+
+    if (original != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) =>
+            MessageEditDialog(original: original, tr: tr, save: persist),
+      );
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(tr('Удалить сообщение?', 'Delete message?')),
+          content: Text(
+            tr(
+              'Запрос на удаление отправится участникам, когда появится связь. У них могут остаться сохранённые копии.',
+              'A deletion request will reach participants when a connection is available. They may retain saved copies.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(tr('Отмена', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(tr('Удалить', 'Delete')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !available()) return;
+      try {
+        await persist(null);
+      } catch (_) {
+        if (mounted &&
+            generation == epoch &&
+            chatView == view &&
+            profile?['group'] == group) {
+          setState(
+            () => sendError = tr(
+              'Запрос на удаление не сохранён. Повторите попытку.',
+              'Deletion request was not saved. Retry.',
+            ),
+          );
+        }
+      }
+    }
+  }
+
   void lock() {
     archiveEvents.add(ArchiveEvent.lock);
     closeInlineMedia();
@@ -2983,6 +3093,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           'Original message unavailable',
         );
       }
+      if (original['deleted'] == true) {
+        return tr('Сообщение удалено', 'Message deleted');
+      }
       return messagePreview(original['text'] as String, tr);
     }
 
@@ -3336,6 +3449,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       }
                     : null,
                 attachment: attachmentMessage,
+                onEdit:
+                    !sending &&
+                        profile?['trustConfirmed'] == true &&
+                        drafts?.readyFor(profile?['group'] as String?) == true
+                    ? (id, sender, text) =>
+                          unawaited(changeMessage(id, sender, original: text))
+                    : null,
+                onDelete:
+                    !sending &&
+                        profile?['trustConfirmed'] == true &&
+                        drafts?.readyFor(profile?['group'] as String?) == true
+                    ? (id, sender) => unawaited(changeMessage(id, sender))
+                    : null,
                 onReaction:
                     !sending &&
                         profile?['trustConfirmed'] == true &&

@@ -163,11 +163,12 @@ void main() {
       final release = Completer<void>();
       final persisted = <Map<String, dynamic>>[];
       final drafts = ConversationDrafts(controller, (op, args) async {
-        if (op == 'draft_get')
+        if (op == 'draft_get') {
           return {
             'text': 'saved',
             'replyTo': {'id': 'reply', 'sender': 'peer'},
           };
+        }
         if (op == 'reaction_queue') {
           started.complete();
           await release.future;

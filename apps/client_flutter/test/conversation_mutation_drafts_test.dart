@@ -16,11 +16,12 @@ void main() {
       final calls = <(String, Map<String, dynamic>)>[];
       final drafts = ConversationDrafts(controller, (op, args) async {
         calls.add((op, Map.of(args)));
-        if (op == 'draft_get')
+        if (op == 'draft_get') {
           return {
             'text': 'unrelated draft',
             'replyTo': {'id': 'quoted', 'sender': 'peer'},
           };
+        }
         if (op == 'edit_queue') {
           started.complete();
           await release.future;
