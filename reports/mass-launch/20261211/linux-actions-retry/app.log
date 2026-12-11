@@ -1,0 +1,38 @@
+
+(com.example.securemesh_client:54): Atk-CRITICAL **: 11:19:12.482: atk_socket_embed: assertion 'plug_id != NULL' failed
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).
+Dart VM debug service address omitted.
+[ERROR:flutter/runtime/dart_vm_initializer.cc(40)] Unhandled Exception: No MaterialLocalizations found.
+ClientApp widgets require MaterialLocalizations to be provided by a Localizations widget ancestor.
+The material library uses Localizations to generate messages, labels, and abbreviations.
+To introduce a MaterialLocalizations, either use a MaterialApp at the root of your application to include them automatically, or add a Localization widget with a MaterialLocalizations delegate.
+The specific widget that could not find a MaterialLocalizations ancestor was:
+  ClientApp
+The ancestors of this widget were:
+  _FocusInheritedScope
+  _FocusScopeWithExternalFocusNode
+  _FocusInheritedScope
+  Focus
+  FocusTraversalGroup
+  MediaQuery
+  _MediaQueryFromView
+  _PipelineOwnerScope
+  _ViewScope
+  _RawViewInternal-[_DeprecatedRawViewKey FlutterView#e564c]
+  RawView
+  View
+  [root]
+#0      debugCheckHasMaterialLocalizations.<anonymous closure> (package:material_ui/src/debug.dart:97:7)
+#1      debugCheckHasMaterialLocalizations (package:material_ui/src/debug.dart:117:4)
+#2      showDialog (package:material_ui/src/dialog.dart:1714:10)
+#3      _ClientAppState.changeMessage (package:securemesh_client/native.dart:1880:13)
+#4      _ClientAppState.chatBody.<anonymous closure> (package:securemesh_client/native.dart:3460:37)
+#5      _ConversationTimelineState.bubble.<anonymous closure>.<anonymous closure> (package:securemesh_client/conversation_timeline.dart:584:52)
+#6      _MenuItemButtonState._handleSelect.<anonymous closure> (package:material_ui/src/menu_anchor.dart:1381:25)
+#7      SchedulerBinding._invokeFrameCallback (package:flutter/src/scheduler/binding.dart:1433:15)
+#8      SchedulerBinding.handleDrawFrame (package:flutter/src/scheduler/binding.dart:1360:11)
+#9      SchedulerBinding._handleDrawFrame (package:flutter/src/scheduler/binding.dart:1201:5)
+#10     _invoke (dart:ui/hooks.dart:441:13)
+#11     PlatformDispatcher._drawFrame (dart:ui/platform_dispatcher.dart:453:5)
+#12     _drawFrame (dart:ui/hooks.dart:413:31)
+

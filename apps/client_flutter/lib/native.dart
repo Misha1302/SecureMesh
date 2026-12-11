@@ -1820,6 +1820,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     String sender, {
     String? original,
   }) async {
+    // This State owns MaterialApp; its context is above localization/navigation.
+    final dialogContext = navigator.currentContext;
+    if (dialogContext == null) return;
     final epoch = generation;
     final view = chatView;
     final group = profile?['group'] as String?;
@@ -1878,13 +1881,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
 
     if (original != null) {
       await showDialog<void>(
-        context: context,
+        context: dialogContext,
         builder: (_) =>
             MessageEditDialog(original: original, tr: tr, save: persist),
       );
     } else {
       final confirmed = await showDialog<bool>(
-        context: context,
+        context: dialogContext,
         builder: (dialog) => AlertDialog(
           title: Text(tr('Удалить сообщение?', 'Delete message?')),
           content: Text(

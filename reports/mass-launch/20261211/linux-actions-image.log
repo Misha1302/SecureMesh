@@ -1,0 +1,122 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.linux-actions
+#1 transferring dockerfile: 354B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/sm-mass-launch-linux-builder:20261211
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context:
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/2] FROM docker.io/library/sm-mass-launch-linux-builder:20261211@sha256:bf396a3b59c039143d2446021d1cedc438802b4814d31af9953ab7ad453d6da9
+#4 resolve docker.io/library/sm-mass-launch-linux-builder:20261211@sha256:bf396a3b59c039143d2446021d1cedc438802b4814d31af9953ab7ad453d6da9 0.0s done
+#4 DONE 0.1s
+
+#5 [2/2] RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-dbus dbus-x11 tesseract-ocr tesseract-ocr-eng fonts-dejavu-core fonts-noto-color-emoji && rm -rf /var/lib/apt/lists/*
+#5 0.903 Get:1 http://archive.ubuntu.com/ubuntu noble InRelease [256 kB]
+#5 0.936 Get:2 http://security.ubuntu.com/ubuntu noble-security InRelease [126 kB]
+#5 1.699 Get:3 http://security.ubuntu.com/ubuntu noble-security/universe amd64 Packages [1634 kB]
+#5 2.148 Get:4 http://archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]
+#5 2.950 Get:5 http://archive.ubuntu.com/ubuntu noble-backports InRelease [126 kB]
+#5 3.670 Get:6 http://archive.ubuntu.com/ubuntu noble/restricted amd64 Packages [117 kB]
+#5 4.058 Get:7 http://archive.ubuntu.com/ubuntu noble/multiverse amd64 Packages [331 kB]
+#5 5.541 Get:8 http://archive.ubuntu.com/ubuntu noble/universe amd64 Packages [19.3 MB]
+#5 8.012 Get:9 http://security.ubuntu.com/ubuntu noble-security/restricted amd64 Packages [2442 kB]
+#5 17.43 Get:10 http://security.ubuntu.com/ubuntu noble-security/multiverse amd64 Packages [68.4 kB]
+#5 17.96 Get:11 http://security.ubuntu.com/ubuntu noble-security/main amd64 Packages [1613 kB]
+#5 24.94 Get:12 http://archive.ubuntu.com/ubuntu noble/main amd64 Packages [1808 kB]
+#5 26.16 Get:13 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages [1915 kB]
+#5 27.51 Get:14 http://archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Packages [61.2 kB]
+#5 27.70 Get:15 http://archive.ubuntu.com/ubuntu noble-updates/restricted amd64 Packages [2565 kB]
+#5 30.29 Get:16 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages [2234 kB]
+#5 32.69 Get:17 http://archive.ubuntu.com/ubuntu noble-backports/multiverse amd64 Packages [669 B]
+#5 33.10 Get:18 http://archive.ubuntu.com/ubuntu noble-backports/universe amd64 Packages [36.3 kB]
+#5 33.33 Get:19 http://archive.ubuntu.com/ubuntu noble-backports/main amd64 Packages [49.0 kB]
+#5 33.41 Fetched 34.8 MB in 33s (1052 kB/s)
+#5 33.41 Reading package lists...
+#5 34.22 Reading package lists...
+#5 34.96 Building dependency tree...
+#5 35.14 Reading state information...
+#5 35.37 python3 is already the newest version (3.12.3-0ubuntu2.1).
+#5 35.37 python3 set to manually installed.
+#5 35.37 fonts-dejavu-core is already the newest version (2.37-8).
+#5 35.37 fonts-dejavu-core set to manually installed.
+#5 35.37 The following additional packages will be installed:
+#5 35.37   libgif7 liblept5 libtesseract5 tesseract-ocr-osd
+#5 35.37 Suggested packages:
+#5 35.37   python-dbus-doc
+#5 35.37 Recommended packages:
+#5 35.37   python3-gi
+#5 35.46 The following NEW packages will be installed:
+#5 35.46   dbus-x11 fonts-noto-color-emoji libgif7 liblept5 libtesseract5 python3-dbus
+#5 35.46   tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd
+#5 35.75 0 upgraded, 9 newly installed, 0 to remove and 6 not upgraded.
+#5 35.75 Need to get 18.3 MB of archives.
+#5 35.75 After this operation, 33.2 MB of additional disk space will be used.
+#5 35.75 Get:1 http://archive.ubuntu.com/ubuntu noble/main amd64 python3-dbus amd64 1.3.2-5build3 [100 kB]
+#5 36.04 Get:2 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 dbus-x11 amd64 1.14.10-4ubuntu4.2 [23.4 kB]
+#5 36.04 Get:3 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 fonts-noto-color-emoji all 2.047-0ubuntu0.24.04.1 [9764 kB]
+#5 42.19 Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgif7 amd64 5.2.2-1ubuntu1.2 [35.6 kB]
+#5 42.19 Get:5 http://archive.ubuntu.com/ubuntu noble/universe amd64 liblept5 amd64 1.82.0-3build4 [1099 kB]
+#5 42.60 Get:6 http://archive.ubuntu.com/ubuntu noble/universe amd64 libtesseract5 amd64 5.3.4-1build5 [1291 kB]
+#5 42.92 Get:7 http://archive.ubuntu.com/ubuntu noble/universe amd64 tesseract-ocr-eng all 1:4.1.0-2 [1818 kB]
+#5 43.41 Get:8 http://archive.ubuntu.com/ubuntu noble/universe amd64 tesseract-ocr-osd all 1:4.1.0-2 [3841 kB]
+#5 44.28 Get:9 http://archive.ubuntu.com/ubuntu noble/universe amd64 tesseract-ocr amd64 5.3.4-1build5 [328 kB]
+#5 44.52 debconf: delaying package configuration, since apt-utils is not installed
+#5 44.56 Fetched 18.3 MB in 9s (2068 kB/s)
+#5 44.59 Selecting previously unselected package python3-dbus.
+#5 44.59 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 39757 files and directories currently installed.)
+#5 44.67 Preparing to unpack .../0-python3-dbus_1.3.2-5build3_amd64.deb ...
+#5 44.99 Unpacking python3-dbus (1.3.2-5build3) ...
+#5 45.04 Selecting previously unselected package dbus-x11.
+#5 45.05 Preparing to unpack .../1-dbus-x11_1.14.10-4ubuntu4.2_amd64.deb ...
+#5 45.05 Unpacking dbus-x11 (1.14.10-4ubuntu4.2) ...
+#5 45.07 Selecting previously unselected package fonts-noto-color-emoji.
+#5 45.08 Preparing to unpack .../2-fonts-noto-color-emoji_2.047-0ubuntu0.24.04.1_all.deb ...
+#5 45.08 Unpacking fonts-noto-color-emoji (2.047-0ubuntu0.24.04.1) ...
+#5 45.18 Selecting previously unselected package libgif7:amd64.
+#5 45.19 Preparing to unpack .../3-libgif7_5.2.2-1ubuntu1.2_amd64.deb ...
+#5 45.19 Unpacking libgif7:amd64 (5.2.2-1ubuntu1.2) ...
+#5 45.21 Selecting previously unselected package liblept5:amd64.
+#5 45.23 Preparing to unpack .../4-liblept5_1.82.0-3build4_amd64.deb ...
+#5 45.23 Unpacking liblept5:amd64 (1.82.0-3build4) ...
+#5 45.28 Selecting previously unselected package libtesseract5:amd64.
+#5 45.29 Preparing to unpack .../5-libtesseract5_5.3.4-1build5_amd64.deb ...
+#5 45.30 Unpacking libtesseract5:amd64 (5.3.4-1build5) ...
+#5 45.35 Selecting previously unselected package tesseract-ocr-eng.
+#5 45.36 Preparing to unpack .../6-tesseract-ocr-eng_1%3a4.1.0-2_all.deb ...
+#5 45.37 Unpacking tesseract-ocr-eng (1:4.1.0-2) ...
+#5 45.44 Selecting previously unselected package tesseract-ocr-osd.
+#5 45.45 Preparing to unpack .../7-tesseract-ocr-osd_1%3a4.1.0-2_all.deb ...
+#5 45.45 Unpacking tesseract-ocr-osd (1:4.1.0-2) ...
+#5 45.58 Selecting previously unselected package tesseract-ocr.
+#5 45.59 Preparing to unpack .../8-tesseract-ocr_5.3.4-1build5_amd64.deb ...
+#5 45.59 Unpacking tesseract-ocr (5.3.4-1build5) ...
+#5 45.64 Setting up python3-dbus (1.3.2-5build3) ...
+#5 45.84 Setting up fonts-noto-color-emoji (2.047-0ubuntu0.24.04.1) ...
+#5 45.85 Setting up tesseract-ocr-eng (1:4.1.0-2) ...
+#5 45.86 Setting up libgif7:amd64 (5.2.2-1ubuntu1.2) ...
+#5 45.87 Setting up dbus-x11 (1.14.10-4ubuntu4.2) ...
+#5 45.89 Setting up tesseract-ocr-osd (1:4.1.0-2) ...
+#5 45.89 Setting up liblept5:amd64 (1.82.0-3build4) ...
+#5 45.90 Setting up libtesseract5:amd64 (5.3.4-1build5) ...
+#5 45.91 Setting up tesseract-ocr (5.3.4-1build5) ...
+#5 45.92 Processing triggers for libc-bin (2.39-0ubuntu8.13) ...
+#5 45.95 Processing triggers for fontconfig (2.15.0-1.1ubuntu2) ...
+#5 DONE 46.1s
+
+#6 exporting to image
+#6 exporting layers
+#6 exporting layers 2.4s done
+#6 exporting manifest sha256:a7dd56cec399c36946d56646f2fa86a392dcbbb1a8faf462c7261de2699627fd 0.0s done
+#6 exporting config sha256:2a76c60ca59bbc42dc15cdf3d38363e8c89e3fce09377368107918213f627b1a 0.0s done
+#6 exporting attestation manifest sha256:afc8d1182785b1a38e973c48cc38907a3150f4f926562ba731180b88e97066ca 0.0s done
+#6 exporting manifest list sha256:f15370b4de012d0c267cbc0ae810111712c1848df61e11b802e2ecb01461f6f0 0.0s done
+#6 naming to docker.io/library/sm-mass-launch-linux-actions:20261211 done
+#6 unpacking to docker.io/library/sm-mass-launch-linux-actions:20261211
+#6 unpacking to docker.io/library/sm-mass-launch-linux-actions:20261211 0.3s done
+#6 DONE 2.9s
