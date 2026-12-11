@@ -1,0 +1,10 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.76s
+     Running tests/pq_reinit_lab.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/pq_reinit_lab-ed451e20da48b106)
+
+running 2 tests
+test reinit_rejects_successor_with_replaced_member_without_consuming_join_state ... ok
+test reinit_changes_suite_preserves_roster_and_survives_encrypted_reopen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.29s
+

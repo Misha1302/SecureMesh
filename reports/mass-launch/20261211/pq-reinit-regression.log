@@ -1,0 +1,12 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.49s
+     Running tests/pq_interop_lab.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/pq_interop_lab-758908dcd4a7e228)
+
+running 1 test
+MLS wire bytes {"add_commit":759,"device_public_key_bytes":32,"keypackage":304,"reference_bytes":32,"suite_id":1,"update_commit":535,"welcome":863}
+MLS wire bytes {"add_commit":5532,"device_public_key_bytes":32,"keypackage":2674,"reference_bytes":48,"suite_id":78,"update_commit":4043,"welcome":5619}
+MLS wire bytes {"add_commit":17520,"device_public_key_bytes":1312,"keypackage":8667,"reference_bytes":48,"suite_id":82,"update_commit":10036,"welcome":15249}
+test classical_and_draft_hybrid_bootstrap_delivery_and_epoch_update ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 7.89s
+
