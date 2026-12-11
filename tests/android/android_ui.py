@@ -152,8 +152,50 @@ def swipe_reply(message):
     tap(text_node('Отменить ответ', 'Cancel reply'))
 
 
+def _editors(nodes):
+    return [n for n in nodes if n.get('package') == PACKAGE and
+            n.get('class') == 'android.widget.EditText']
+
+
+def wait_field_focus(index, count, password, resource_id, timeout=60):
+    end = time.monotonic() + timeout
+    while (remaining := end - time.monotonic()) > 0:
+        try:
+            fields = _editors(snapshot(timeout=min(30, remaining)))
+            if len(fields) != count:
+                raise RuntimeError('Android input fields changed during focus')
+            if resource_id:
+                matches = [field for field in fields if field.get('resource-id') == resource_id]
+                if len(matches) != 1:
+                    raise RuntimeError('Android input target changed during focus')
+                field = matches[0]
+            else:
+                field = fields[index]
+            if field.get('password') != password:
+                raise RuntimeError('Android input target kind changed during focus')
+            if field.get('focused') == 'true':
+                return field
+        except (ElementTree.ParseError, TimeoutError):
+            pass
+        time.sleep(.35)
+    raise RuntimeError('No Android UI element for focused input')
+
+
 def type_field(node, value):
-    tap(node)
+    # Capture the requested editor before tapping. Bounds identify this initial
+    # snapshot only; the IME may move the same editor while focus is settling.
+    fields = _editors(snapshot())
+    resource_id = node.get('resource-id')
+    identity = ('bounds', 'password', 'text', 'content-desc', 'hint')
+    matches = [index for index, field in enumerate(fields) if
+               (field.get('resource-id') == resource_id if resource_id else
+                all(field.get(key) == node.get(key) for key in identity))]
+    if len(matches) != 1:
+        raise RuntimeError('Android input target changed before focus')
+    index = matches[0]
+    tap(fields[index])
+    # A different already-focused editor must never receive this private value.
+    wait_field_focus(index, len(fields), node.get('password'), resource_id)
     adb('shell', 'input', 'text', value)
     if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
         adb('shell', 'input', 'keyevent', '4')

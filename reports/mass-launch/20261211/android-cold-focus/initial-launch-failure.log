@@ -1,0 +1,11 @@
+Test API ready after 5.5s; prior probes: {'ConnectionRefusedError': 18}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/cold_unlock.py", line 131, in <module>
+    main()
+    ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/cold_unlock.py", line 96, in main
+    interop.setup_android(phone)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/interop.py", line 42, in setup_android
+    raise RuntimeError('SecureMesh activity launch did not report Status: ok')
+RuntimeError: SecureMesh activity launch did not report Status: ok
