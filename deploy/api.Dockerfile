@@ -4,7 +4,7 @@ COPY src/crypto_core/ ./
 ARG CARGO_BUILD_JOBS=1
 RUN cargo build --locked --release --jobs ${CARGO_BUILD_JOBS} --bin securemesh-crypto
 COPY src/key_directory/ /src/key_directory/
-RUN CARGO_TARGET_DIR=/src/crypto_core/target cargo build --locked --release --jobs ${CARGO_BUILD_JOBS} --manifest-path /src/key_directory/Cargo.toml --bin founding_public
+RUN CARGO_TARGET_DIR=/src/key_directory/target cargo build --locked --release --jobs ${CARGO_BUILD_JOBS} --manifest-path /src/key_directory/Cargo.toml --bin founding_public
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS build
 # Official .NET 10 release metadata supplies this SDK digest. Target: linux/amd64.
@@ -34,4 +34,4 @@ RUN test -x /app/founding_public
 FROM runtime AS application
 COPY --from=build /output/ ./
 COPY --from=crypto /src/crypto_core/target/release/securemesh-crypto ./securemesh-crypto
-COPY --from=crypto /src/crypto_core/target/release/founding_public ./founding_public
+COPY --from=crypto /src/key_directory/target/release/founding_public ./founding_public

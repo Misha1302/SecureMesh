@@ -21,8 +21,12 @@ target=$(cargo +1.94.1 metadata --no-deps --format-version 1 --manifest-path src
     python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 install -m 0555 "$target/release/securemesh-crypto" "$stage/payload/securemesh-crypto"
 # The API's public founding verifier is a required runtime executable.
-CARGO_TARGET_DIR="$target" cargo +1.94.1 build --locked --release --jobs "${CARGO_BUILD_JOBS:-1}" --bin founding_public --manifest-path src/key_directory/Cargo.toml
-install -m 0555 "$target/release/founding_public" "$stage/payload/founding_public"
+# These are separate Cargo graphs. The core exposes cdylib/rlib artifacts with
+# stable filenames; sharing one target directory can reuse an rlib linked to a
+# different rusqlite instance after building the standalone CLI.
+directory_target="$target/api-key-directory"
+CARGO_TARGET_DIR="$directory_target" cargo +1.94.1 build --locked --release --jobs "${CARGO_BUILD_JOBS:-1}" --bin founding_public --manifest-path src/key_directory/Cargo.toml
+install -m 0555 "$directory_target/release/founding_public" "$stage/payload/founding_public"
 # The runtime UID only needs read/execute access to the release payload.
 chmod -R a+rX "$stage/payload"
 docker buildx build --load --platform linux/amd64 --target prebuilt \
