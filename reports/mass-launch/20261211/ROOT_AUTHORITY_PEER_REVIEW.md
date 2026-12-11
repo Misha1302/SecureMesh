@@ -2,6 +2,8 @@
 
 Scope: static review of root-authority commit `860a8d1` as integrated at `fb48bbe`, plus inspection of the implementing agent's logs. The reviewer executed no crypto tests/builds for this review. Exact integrated source, dependency-source and execution-artifact hashes are in `root-authority-peer-reviewed-inputs.json`. This is not an independent external audit or release approval.
 
+Follow-up: all three findings below are resolved in the separately reviewed fix snapshot `0d8fb3a`; see ROOT_AUTHORITY_PEER_FOLLOWUP.md. This original receipt remains the historical pre-fix assessment.
+
 ## Open findings in this snapshot
 
 **RA-01 — Final observed invitation expiry can be forgotten.** `store/group_invitations.rs::check_founding_proposal_on` calls `check_while_fresh`, which persists its start/end clock floor, then obtains another `unix_time_seconds()` sample for invitation expiry without persisting it. A scheduling pause between those steps can observe and reject an expired invitation while committing the older floor. A subsequent wall-clock rollback into that gap can revive the previously observed-expired proposal, provided fresh witness evidence otherwise remains valid. The new root signing path inherits this shared helper. Commit the last observation on failure as well, or base the final lifetime decision on the already committed effective clock observation; add a private deterministic gap/rollback test, without a production clock override. This is a static path finding, not a claimed executed exploit.
