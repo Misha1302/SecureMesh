@@ -1,0 +1,18 @@
+{
+  "apkSha256": "9d351d9b2ce1a90f5b409100f19e10e8c6d92c44a767d4ef46ad319ecc3caf7a",
+  "apkBuildMode": "debug",
+  "physicalDeviceQualification": false,
+  "apkSourceCommit": "abba0a37b39f48c1bd46926aec67680a73fde221",
+  "apkSourceRun": "local-android-combined-20261211",
+  "androidApi": "28",
+  "sourceCommit": "abba0a37b39f48c1bd46926aec67680a73fde221",
+  "androidUiTextDecryptedByPeer": true,
+  "androidUiReactionDecryptedByPeer": true,
+  "androidUiEditDecryptedByPeer": true,
+  "androidUiDeletionDecryptedByPeer": true,
+  "composerDraftRetainedAcrossActions": true,
+  "deletionCancellationRetainedMessage": true,
+  "offlineRestartQualification": false,
+  "finalScreenshotCaptured": false,
+  "finalScreenshotUnavailableReason": "empty_capture_on_secure_window"
+}

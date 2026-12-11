@@ -1,0 +1,36 @@
+[
+  {
+    "command": "flutter pub get --offline --enforce-lockfile",
+    "exitCode": 0
+  },
+  {
+    "command": "dart analyze lib/linux_directory_handoff.dart tool/android_kt_probe.dart",
+    "exitCode": 0
+  },
+  {
+    "command": "dotnet restore src/SecureMesh.Api/SecureMesh.Api.csproj --locked-mode",
+    "exitCode": 0
+  },
+  {
+    "command": "dotnet build src/SecureMesh.Api/SecureMesh.Api.csproj --no-restore -m:1",
+    "exitCode": 0
+  },
+  {
+    "command": "python3 .local/android-kt/run-device.py (first collector path)",
+    "exitCode": 1,
+    "note": "Actual probe passed; collector expected cache instead of actual code_cache"
+  },
+  {
+    "command": "python3 .local/android-kt/run-device.py (corrected collector path only)",
+    "exitCode": 0
+  },
+  {
+    "command": "python tests/android/interop.py actions --port 51911",
+    "exitCode": 0,
+    "seconds": 76.672
+  },
+  {
+    "command": "./gradlew --stop (owned private GRADLE_USER_HOME)",
+    "exitCode": 0
+  }
+]

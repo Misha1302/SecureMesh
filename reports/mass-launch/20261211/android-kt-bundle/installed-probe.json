@@ -1,0 +1,18 @@
+{
+  "platform": "android",
+  "symbols": [
+    "securemesh_kt_attached_v1",
+    "securemesh_kt_freshness_v1",
+    "securemesh_kt_handoff_v1",
+    "securemesh_kt_group_handoff_v1",
+    "securemesh_kt_group_activate_v1",
+    "securemesh_standard_handoff_v1"
+  ],
+  "sharedRegistryAttached": true,
+  "unprovisionedDmDenied": true,
+  "unprovisionedGroupDenied": true,
+  "activationDenied": true,
+  "callbacks": 0,
+  "lockedDenied": true,
+  "passed": true
+}

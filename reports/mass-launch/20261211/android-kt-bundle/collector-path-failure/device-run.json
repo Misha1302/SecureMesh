@@ -1,0 +1,15 @@
+{
+  "serial": "emulator-5586",
+  "avd": "securemesh_mass_launch_actions",
+  "startedUnix": 1796999280.9135385,
+  "physicalDeviceQualification": false,
+  "fullAndroidKtPositiveQualification": false,
+  "emulatorPid": 1904741,
+  "bootId": "adca9408-9aa0-4325-8c4e-830c14867189",
+  "probeInstalledSha256": "ae0e5aa14625012b4d8d89bc9e6e4f1cb1467d908165965ef7db4c96e310c253",
+  "passed": false,
+  "errorType": "TimeoutError",
+  "error": "Installed probe receipt not produced",
+  "emulatorExitCode": 0,
+  "finishedUnix": 1796999371.80333
+}

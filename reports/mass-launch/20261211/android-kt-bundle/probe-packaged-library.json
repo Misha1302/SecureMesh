@@ -1,0 +1,7 @@
+{
+  "apkSha256": "ae0e5aa14625012b4d8d89bc9e6e4f1cb1467d908165965ef7db4c96e310c253",
+  "packagedNativeSha256": "e558169de13dc19e0367871b36f129c00e827cd15ebfefc042b6bc2af6e62f23",
+  "securemeshLibraries": [
+    "lib/x86_64/libsecuremesh_crypto.so"
+  ]
+}
