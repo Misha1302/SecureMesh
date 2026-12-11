@@ -14,6 +14,18 @@ void main() {
       addTearDown(scroll.dispose);
       addTearDown(draft.dispose);
       final reactions = <String>[];
+      final messages = ValueNotifier<List<Map<String, dynamic>>>([
+        {
+          'id': 'target',
+          'sender': 'self',
+          'group': 'chat',
+          'own': true,
+          'text': 'Original text with a longer body',
+          'status': 'delivered',
+          'localTimeMs': 1000000,
+        },
+      ]);
+      addTearDown(messages.dispose);
       final semantics = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
@@ -23,28 +35,31 @@ void main() {
               body: Column(
                 children: [
                   Expanded(
-                    child: ConversationTimeline(
-                      messages: const [
-                        {
-                          'id': 'target',
-                          'sender': 'self',
-                          'group': 'chat',
-                          'own': true,
-                          'text': 'Original text',
-                          'status': 'delivered',
-                          'localTimeMs': 1000000,
+                    child: ValueListenableBuilder<List<Map<String, dynamic>>>(
+                      valueListenable: messages,
+                      builder: (_, rows, __) => ConversationTimeline(
+                        messages: rows,
+                        scroll: scroll,
+                        tr: (_, en) => en,
+                        replyPreview: (_, _) => '',
+                        attachment: (_, _, _) => const SizedBox(),
+                        onReply: (_, _) {},
+                        onReaction: (_, _, emoji) {
+                          reactions.add(emoji);
+                          messages.value = [
+                            {
+                              ...messages.value.single,
+                              'reactions': [
+                                {'emoji': emoji, 'count': 1, 'own': true},
+                              ],
+                            },
+                          ];
                         },
-                      ],
-                      scroll: scroll,
-                      tr: (_, en) => en,
-                      replyPreview: (_, _) => '',
-                      attachment: (_, _, _) => const SizedBox(),
-                      onReply: (_, _) {},
-                      onReaction: (_, _, emoji) => reactions.add(emoji),
-                      onEdit: (_, _, _) {},
-                      onDelete: (_, _) {},
-                      onPin: (_, _) async {},
-                      onSave: (_) async {},
+                        onEdit: (_, _, _) {},
+                        onDelete: (_, _) {},
+                        onPin: (_, _) async {},
+                        onSave: (_) async {},
+                      ),
                     ),
                   ),
                   TextField(controller: draft),
@@ -55,7 +70,7 @@ void main() {
         );
         await tester.tap(find.byType(TextField));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Original text'));
+        await tester.tap(find.text('Original text with a longer body'));
         await tester.pumpAndSettle();
         expect(find.byTooltip('React with Fire emoji'), findsOneWidget);
         final tree = tester
@@ -72,7 +87,35 @@ void main() {
         await tester.tap(find.byTooltip('React with Fire emoji'));
         await tester.pumpAndSettle();
         expect(reactions, ['🔥']);
+        expect(
+          find.text('Edit message'),
+          findsNothing,
+          reason: 'Choosing a reaction must dismiss its action menu',
+        );
         expect(draft.text, 'Unsent draft');
+        final bubble = find.byWidgetPredicate(
+          (widget) =>
+              widget is GestureDetector &&
+              widget.onLongPress != null &&
+              widget.onSecondaryTapUp != null,
+        );
+        expect(bubble, findsOneWidget);
+        // Android exposes the whole bubble as a clickable node. Its centre may
+        // be empty space after adding a reaction, but must still open actions.
+        await tester.tap(bubble);
+        await tester.pumpAndSettle();
+        expect(find.text('Edit message'), findsOneWidget);
+        expect(
+          tester
+              .binding
+              .renderViews
+              .single
+              .owner!
+              .semanticsOwner!
+              .rootSemanticsNode!
+              .toStringDeep(),
+          contains('Edit message'),
+        );
         expect(tester.takeException(), isNull);
       } finally {
         semantics.dispose();

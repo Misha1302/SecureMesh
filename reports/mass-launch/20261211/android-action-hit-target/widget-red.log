@@ -1,0 +1,52 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-android-final/apps/client_flutter/test/conversation_android_menu_test.dart
+00:00 +0: Android message tap exposes reaction menu above retained composer
+
+Warning: A call to tap() with finder "Found 1 widget with widget matching predicate: [
+  GestureDetector(startBehavior: start, dependencies: [MediaQuery, ScrollConfiguration]),
+]" derived an Offset (Offset(228.9, 618.0)) that would not hit test on the specified widget.
+Maybe the widget is actually off-screen, or another widget is obscuring it, or the widget cannot receive pointer events.
+The finder corresponds to this RenderBox: RenderSemanticsGestureHandler#77058 relayoutBoundary=up36
+The hit test result at that offset is: HitTestResult(_RenderInkFeatures#f1c2f@Offset(175.1, 60.0), RenderCustomPaint#f0cc3@Offset(175.1, 60.0), RenderPhysicalShape#8a722@Offset(175.1, 60.0), RenderStack#e8534@Offset(175.1, 60.0), RenderPointerListener#71584@Offset(175.1, 60.0), RenderConstrainedBox#3467c@Offset(175.1, 60.0), RenderPositionedBox#fdcab@Offset(220.9, 60.0), RenderPadding#14cea@Offset(220.9, 68.0), RenderFlex#d94d9@Offset(220.9, 106.0), RenderRepaintBoundary#85757@Offset(220.9, 106.0), RenderIndexedSemantics#b6c5b@Offset(220.9, 106.0), RenderSliverList@(mainAxis: 106.0, crossAxis: 220.9), RenderSliverPadding@(mainAxis: 110.0, crossAxis: 228.9), RenderShrinkWrappingViewport#788f1@Offset(228.9, 110.0), RenderIgnorePointer#2c0d8@Offset(228.9, 110.0), RenderSemanticsAnnotations#38d70@Offset(228.9, 110.0), RenderPointerListener#c586c@Offset(228.9, 110.0), RenderSemanticsGestureHandler#b6dad@Offset(228.9, 110.0), RenderPointerListener#f8bfe@Offset(228.9, 110.0), _RenderScrollSemantics#63db4@Offset(228.9, 110.0), RenderClipRect#a584b@Offset(228.9, 110.0), RenderPositionedBox#7e349@Offset(228.9, 618.0), _RenderLayoutBuilder#61b3d@Offset(228.9, 618.0), RenderStack#60ca9@Offset(228.9, 618.0), RenderFlex#cd790@Offset(228.9, 618.0), RenderFlex#7bfcf@Offset(228.9, 618.0), RenderCustomMultiChildLayoutBox#95d94@Offset(228.9, 618.0), _RenderInkFeatures#d8c74@Offset(228.9, 618.0), RenderPhysicalModel#a1be9@Offset(228.9, 618.0), RenderSemanticsAnnotations#2004d@Offset(228.9, 618.0), RenderRepaintBoundary#0d55d@Offset(228.9, 618.0), RenderIgnorePointer#f44b2@Offset(228.9, 618.0), _RenderSnapshotWidget#3c800@Offset(228.9, 618.0), RenderAnimatedOpacity#04282@Offset(228.9, 618.0), _RenderSnapshotWidget#d10e0@Offset(228.9, 618.0), RenderAnimatedOpacity#9fac8@Offset(228.9, 618.0), _RenderColoredBox#4fd5c@Offset(228.9, 618.0), _RenderSnapshotWidget#1a3d3@Offset(228.9, 618.0), RenderAnimatedOpacity#d5975@Offset(228.9, 618.0), RenderIgnorePointer#248d8@Offset(228.9, 618.0), _RenderSnapshotWidget#a0966@Offset(228.9, 618.0), RenderAnimatedOpacity#85331@Offset(228.9, 618.0), RenderRepaintBoundary#a581b@Offset(228.9, 618.0), RenderSemanticsAnnotations#b1ae2@Offset(228.9, 618.0), RenderOffstage#1b867@Offset(228.9, 618.0), RenderSemanticsAnnotations#e9d17@Offset(228.9, 618.0), _RenderTheater#d7a36@Offset(228.9, 618.0), RenderAbsorbPointer#361c6@Offset(228.9, 618.0), RenderPointerListener#3b476@Offset(228.9, 618.0), RenderSemanticsAnnotations#9d773@Offset(228.9, 618.0), RenderCustomPaint#a7be9@Offset(228.9, 618.0), RenderSemanticsAnnotations#0d258@Offset(228.9, 618.0), RenderSemanticsAnnotations#30de6@Offset(228.9, 618.0), RenderSemanticsAnnotations#7400f@Offset(228.9, 618.0), RenderTapRegionSurface#35373@Offset(228.9, 618.0), RenderSemanticsAnnotations#647fc@Offset(228.9, 618.0), RenderSemanticsAnnotations#64643@Offset(228.9, 618.0), HitTestEntry<HitTestTarget>#4b1f3(_ReusableRenderView#b0b9f), HitTestEntry<HitTestTarget>#706f5(<AutomatedTestWidgetsFlutterBinding>))
+#0      WidgetController._getElementPoint (package:flutter_test/src/controller.dart:2164:25)
+#1      WidgetController.getCenter (package:flutter_test/src/controller.dart:1946:12)
+#2      WidgetController.tap (package:flutter_test/src/controller.dart:1079:7)
+#3      main.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch-android-final/apps/client_flutter/test/conversation_android_menu_test.dart:105:22)
+<asynchronous suspension>
+#4      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#5      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+<asynchronous suspension>
+#6      StackZoneSpecification._registerCallback.<anonymous closure> (package:stack_trace/src/stack_zone_specification.dart:114:42)
+<asynchronous suspension>
+To silence this warning, pass "warnIfMissed: false" to "tap()".
+To make this warning fatal, set WidgetController.hitTestWarningShouldBeFatal to true.
+
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Edit message": []>
+   Which: means none were found but one was expected
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch-android-final/apps/client_flutter/test/conversation_android_menu_test.dart:107:9)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/micodiy/SecureMesh/.local/mass-launch-android-final/apps/client_flutter/test/conversation_android_menu_test.dart line 107
+The test description was:
+  Android message tap exposes reaction menu above retained composer
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +0 -1: Android message tap exposes reaction menu above retained composer [E]
+  Test failed. See exception logs above.
+  The test description was: Android message tap exposes reaction menu above retained composer
+  
+00:01 +0 -1: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch-android-final/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer

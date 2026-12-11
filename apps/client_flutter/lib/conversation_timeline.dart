@@ -694,6 +694,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                     }
 
                     return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: selected.isEmpty ? openMenu : null,
                       onLongPress: openMenu,
                       onSecondaryTapUp: (details) =>
