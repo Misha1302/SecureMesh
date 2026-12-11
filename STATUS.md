@@ -1,10 +1,12 @@
-## Объединённая проверка групп и образа — 2026-12-11
+## Последний объединённый срез — 2026-12-11
 
-Runtime151b0cc и отдельное исправление сборщика1f08f6f:51 directory tests PASS (2 серверных fixture вынесеныизобычногоtarget),18 custody/adjacent tests PASS. Full activation fixture +Dart TLS/WSS wrapper PASS190.83s; прежний DM TLS/WSS regression PASS на тойже release library. Clock-floor/self-pin findings исправлены; source-bound reviewer follow-up сохранён. Это component evidence, не полный продукт.
+На runtime `151b0cc` прошли 51 тест каталога ключей и 18 проверок custody и смежных операций ядра. Два серверных fixture пропускаются обычным Cargo target и запускаются отдельно. Полный сценарий активации группы и Dart TLS/WSS прошёл за 190,83 с; прежний путь DM также проверен с той же release-библиотекой. Дефекты clock floor и собственного pin исправлены; review и реальные журналы сохранены в `reports/mass-launch/20261211/`.
 
-Новый локальный imagef2abdc0a…: build0, upgrade42→43 migrations0, synthetic account retained, previous binary restarted. nonroot/read-only/helper/auth/healthfalse checks PASS. Предшествующий shared-Cargo-target build101 и попытка проверить отсутствующийimage1 сохранены; сборщик теперьизолируетграфы. Receipt: reports/mass-launch/20261211/ACTIVATED_API_IMAGE.json.
+API-образ `f2abdc0a…`, собранный после исправления `1f08f6f`, прошёл обновление 42→43 миграций с сохранением синтетического аккаунта и повторным запуском прежнего бинарника. Проверены nonroot/read-only, реальные native helper-процессы, auth/proxy и `health=false`. Ошибка сборки из-за общего Cargo target и преждевременная проверка отсутствующего образа сохранены. Итоговый receipt: `ACTIVATED_API_IMAGE.json`.
 
-Продолжаются: typed initial directory publication/recovery; Android combinedKT bundle/probe+normalDM actions; public-comment report/owner review; затем broadverify и frozen networkqualification. Physical iOS/Windows/Android, fullgrouprekey/UI, PQ-first и внешниеаудиты не закрыты. PRODUCTION_APPROVED=false; PUBLIC_LAUNCH_READY=false.
+В основную ветку интегрирован typed initial publisher (`5b30468`); его отдельная ветка прошла 57 тестов. Объединённая повторная проверка ещё предстоит. HTTP/worker не включены до реализации generation fence и восстановления после аварийного завершения.
+
+Android-прогон объединённой библиотеки завершился: установленный probe подтвердил общий профиль и отказы без доверия; обычный APK прошёл текст, реакцию, правку, отмену удаления, удаление и сохранение черновика за 76,672 с с расшифровкой вторым участником. Исходники и квитанции ожидают объединения. Жалобы на публичные комментарии проходят отдельную проверку. Затем нужны полный `make verify` и сетевые испытания фиксированного кандидата. Физические платформы, полный групповой UX/rekey, PQ-first и внешние аудиты не закрыты. `PRODUCTION_APPROVED=false`; `PUBLIC_LAUNCH_READY=false`.
 
 ## Проверка локального образа и интеграция тестов — 2026-12-11
 

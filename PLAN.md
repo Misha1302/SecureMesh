@@ -1,12 +1,13 @@
-## Текущий следующий срез — 2026-12-11
+## Текущая очередь — 2026-12-11
 
-- API image1f08f6f проверен, upgrade42→43 и previousbinaryrestart PASS; дальнейшие миграции требуют новой scoped проверки.
-- Group receipts/activation/epoch1text и actualDartTLS/WSS проверены; сохранить отдельныйDMgate. Rootclock/selfpin findings закрыты сRED/GREEN иintegratedregression.
-- Завершить typed initial-root publication: native device endorsement +atomicAKDroot/labels/receipt +read-only historical recovery. HTTP/worker не включатьдо generation/drift/orphan-helper fencing; publication неравна independentpin/freshcurrentroster.
-- Довести Android combinedcore+KT build, sharedregistry denialprobe иinstallednormalDMactions, сохраняястарыеAPKproofs отдельно. НеclaimfullAndroidKTpositive илиphysicalqualificationпоdenialprobe.
-- Реализовать publiccomment reporting→ownerreview→immutabledecision, bounded per-reporter history/pendingchannelcapacity, explicit30daymetadataretention; no privatepayload/MFA/admincompletionclaim.
-- После Android resourcewindow выполнить broad makeverify; потомзаморозитьruntime дляполных6networktrials. OriginalGPRS19FAIL иmissingcandidate41 не заменятьquietrepeat.
-- DTN protectedcustody handoff проверен; routing/physicalrelay/KTadmission/globalcopylimits ещёотдельно. Все4nativeplatforms, grouprekey/fullUX, PQ иindependentaudits обязательны; PRODUCTION_APPROVED=false.
+- Проверки API-образа на `1f08f6f` завершены: обновление 42→43 миграций и повторный запуск прежнего бинарника прошли. Новые миграции потребуют отдельного прогона.
+- Подтверждения вступления, активация группы, текст в эпохе 1 и реальная передача через Dart TLS/WSS проверены. Отдельная проверка личных сообщений сохранена. Дефекты часов и собственного pin исправлены с RED/GREEN и интеграционной проверкой.
+- Начальная публикация корня аккаунта реализована как native intent и атомарная запись AKD с исторической квитанцией. Следующий шаг — API, durable outbox, generation fence и защита от оставшегося дочернего publisher-процесса. Публикация не заменяет независимую проверку корня и свежести состава.
+- Android с объединённой библиотекой собран: общий профиль Rust/Dart и сценарий личного чата на установленном APK прошли. Объединить исходники и квитанции, повторить общие Linux-регрессии. Отказы без KT-доказательств не считать положительной квалификацией групп или физических устройств.
+- Завершить жалобы на публичные комментарии, очередь владельца и неизменяемые решения. Проверить квоты, логический срок 30 дней и фоновую очистку. Приватный контент, роли глобального администратора и MFA в этот срез не входят.
+- После Android-прогона выполнить полный `make verify`. Затем зафиксировать артефакты для всех шести сетевых испытаний. Исходный GPRS seed 19 FAIL и отсутствие seed 41 на том кандидате не заменять удачным тихим повтором.
+- Передача custody под проверкой доверия и writer lock испытана. Маршрутизация DTN, физические ретрансляторы, допуск через KT и общие лимиты копий остаются отдельными задачами.
+- Все четыре native-платформы, групповой rekey, полный UX, PQ и независимые аудиты обязательны. `PRODUCTION_APPROVED=false`.
 
 ## Mass launch execution — 2026-12-11
 
