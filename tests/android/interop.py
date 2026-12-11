@@ -35,7 +35,8 @@ def setup_android(store):
     adb('shell', 'chown', f'{uid}:{uid}', f'{app_dir}/files', PROFILE)
     adb('shell', 'chmod', '600', PROFILE)
     adb('shell', 'restorecon', '-R', f'{app_dir}/files')
-    adb('reverse', 'tcp:5090', 'tcp:5090')
+    port = d.BASE.rsplit(':', 1)[1]
+    adb('reverse', 'tcp:' + port, 'tcp:' + port)
     launch = adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
     if not any(line.strip() == 'Status: ok' for line in launch.splitlines()):
         raise RuntimeError('SecureMesh activity launch did not report Status: ok')
@@ -148,19 +149,25 @@ def exchange(root, phase):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('phase', choices=('files', 'video', 'actions'))
-    phase = parser.parse_args().phase
+    parser.add_argument('--port', type=int, default=5090, help='Private loopback API port')
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error('--port must be between 1024 and 65535')
+    phase = args.phase
+    d.BASE = f'https://127.0.0.1:{args.port}'
     selector = Path(__file__).with_name('emulator-serial.sh')
     os.environ['ANDROID_SERIAL'] = subprocess.check_output(['bash', selector], text=True).strip()
     os.umask(0o077)
     d.TLS = ssl.create_default_context(cafile=str(ROOT / '.local/interop/root.pem'))
-    with tempfile.TemporaryDirectory(dir=ROOT / '.local') as tmp, InteropServer(legacy_bootstrap=False):
+    with d.local_services.database() as database, tempfile.TemporaryDirectory(dir=ROOT / '.local') as tmp, \
+            InteropServer(database=database, legacy_bootstrap=False):
         try:
             exchange(Path(tmp), phase)
         finally:
             adb('shell', 'am', 'force-stop', PACKAGE, check=False)
             adb('shell', 'pm', 'clear', PACKAGE, check=False)
             adb('shell', 'rm', '-f', '/sdcard/interop-ui.xml', check=False)
-            adb('reverse', '--remove', 'tcp:5090', check=False)
+            adb('reverse', '--remove', f'tcp:{args.port}', check=False)
 
 
 if __name__ == '__main__':
