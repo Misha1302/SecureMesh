@@ -5,6 +5,87 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:securemesh_client/conversation_drafts.dart';
 
 void main() {
+  test(
+    'deleted reply normalization preserves text and cancels captured send',
+    () async {
+      final controller = TextEditingController();
+      final save = Completer<Map<String, dynamic>>();
+      var refreshed = 0;
+      var queued = 0;
+      final drafts = ConversationDrafts(
+        controller,
+        (op, args) async {
+          if (op == 'draft_get') {
+            return {
+              'text': 'old',
+              'replyTo': {'id': 'one', 'sender': 'peer'},
+            };
+          }
+          if (op == 'draft_put') return save.future;
+          queued++;
+          return {};
+        },
+        () => fail('write failed'),
+        onReplyChanged: () => refreshed++,
+      );
+      await drafts.select('A');
+      controller.text = 'latest typing';
+      final rejected = expectLater(drafts.enqueue('A', 'id'), throwsStateError);
+      save.complete({'replyDropped': true});
+      await rejected;
+      expect(queued, 0);
+      expect(controller.text, 'latest typing');
+      expect(drafts.reply, isNull);
+      expect(refreshed, 1);
+      await drafts.enqueue('A', 'reviewed-send');
+      expect(queued, 1);
+      await drafts.close();
+      controller.dispose();
+    },
+  );
+
+  test(
+    'late reply normalization preserves newer selection and another chat',
+    () async {
+      for (final switchChat in [false, true]) {
+        final controller = TextEditingController();
+        final save = Completer<Map<String, dynamic>>();
+        var writes = 0;
+        var refreshed = 0;
+        final drafts = ConversationDrafts(
+          controller,
+          (op, args) async {
+            if (op == 'draft_get') {
+              return {
+                'text': '',
+                'replyTo': {'id': 'one', 'sender': 'peer'},
+              };
+            }
+            if (++writes == 1) return save.future;
+            return {};
+          },
+          () => fail('write failed'),
+          onReplyChanged: () => refreshed++,
+        );
+        await drafts.select('A');
+        controller.text = 'typing';
+        Future<void>? switching;
+        if (switchChat) {
+          switching = drafts.select('B');
+        } else {
+          drafts.setReply((id: 'two', sender: 'peer'));
+        }
+        save.complete({'replyDropped': true});
+        if (switching != null) await switching;
+        await Future<void>.delayed(Duration.zero);
+        expect(drafts.reply?.id, switchChat ? 'one' : 'two');
+        expect(refreshed, 0);
+        await drafts.close();
+        controller.dispose();
+      }
+    },
+  );
+
   test('late reads cannot expose the previous recipient and edits survive switching', () async {
     final controller = TextEditingController();
     final delayed = Completer<void>();

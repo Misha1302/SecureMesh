@@ -630,6 +630,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             );
           }
         },
+        onReplyChanged: () {
+          if (mounted) setState(() {});
+        },
       );
       http = nativeHttpClient();
       session = AccountSession(

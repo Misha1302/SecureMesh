@@ -8,13 +8,19 @@ typedef DraftCommand = Future<Map<String, dynamic>> Function(
 /// A single unlocked profile owns this queue, including its captured native store.
 /// A conversation change invalidates any prior read before touching the controller.
 class ConversationDrafts {
-  ConversationDrafts(this.controller, this.command, this.onWriteFailure) {
+  ConversationDrafts(
+    this.controller,
+    this.command,
+    this.onWriteFailure, {
+    this.onReplyChanged,
+  }) {
     controller.addListener(_edited);
   }
 
   final TextEditingController controller;
   final DraftCommand command;
   final VoidCallback onWriteFailure;
+  final VoidCallback? onReplyChanged;
   Future<void> _tail = Future.value();
   String? _group;
   String _last = '';
@@ -89,13 +95,22 @@ class ConversationDrafts {
     final ref = _reply;
     _edits++;
     final epoch = _generation;
-    _ordered(
-      () => command('draft_put', {
+    _ordered(() async {
+      final result = await command('draft_put', {
         'group': group,
         'text': text,
         if (ref != null) 'replyTo': {'id': ref.id, 'sender': ref.sender},
-      }),
-    ).then<void>(
+      });
+      if (result['replyDropped'] == true &&
+          !_closed &&
+          _generation == epoch &&
+          _reply == ref &&
+          ref != null) {
+        _reply = null;
+        _edits++;
+        onReplyChanged?.call();
+      }
+    }).then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {
         if (!_closed && _generation == epoch) onWriteFailure();
@@ -109,15 +124,22 @@ class ConversationDrafts {
     final edits = _edits;
     final draft = controller.text;
     final ref = _reply;
-    await _ordered(
-      () => command('queue', {
+    await _ordered(() {
+      // A prior draft save may have cleared a deleted reply while this send
+      // waited. Keep the text for review; do not silently change its meaning.
+      if (_generation != epoch || _reply != ref) {
+        throw StateError(
+          'Reply target changed; review the draft before sending',
+        );
+      }
+      return command('queue', {
         'group': group,
         'id': id,
         'text': draft.trim(),
         'submittedDraft': draft,
         if (ref != null) 'replyTo': {'id': ref.id, 'sender': ref.sender},
-      }),
-    );
+      });
+    });
     if (!_closed && epoch == _generation && _edits == edits) {
       _reply = null;
       _replace('');
