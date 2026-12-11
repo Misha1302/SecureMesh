@@ -141,7 +141,9 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   # points and the synchronous handoff from one SQLCipher implementation.
   set(CRYPTO_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/key_directory/Cargo.toml")
   if(DEFINED ENV{CARGO_TARGET_DIR} AND IS_ABSOLUTE "$ENV{CARGO_TARGET_DIR}")
-    set(CRYPTO_TARGET_DIR "$ENV{CARGO_TARGET_DIR}")
+    # Keep the combined library's dependency graph separate from standalone
+    # crypto_core, even when a caller supplies a common Cargo cache root.
+    set(CRYPTO_TARGET_DIR "$ENV{CARGO_TARGET_DIR}/linux-key-directory")
   else()
     set(CRYPTO_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
   endif()
