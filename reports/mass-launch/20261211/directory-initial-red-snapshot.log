@@ -1,0 +1,33 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-directory-publisher/src/key_directory)
+warning: unused import: `validate_initial_for_snapshot`
+ --> src/writer/initial.rs:5:22
+  |
+5 |     checked_updates, validate_initial_for_snapshot, InitialAccountSnapshot,
+  |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `securemesh-key-directory` (lib test) generated 1 warning (run `cargo fix --lib -p securemesh-key-directory --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.32s
+     Running unittests src/lib.rs (/home/micodiy/SecureMesh/.local/mass-launch-directory-target/debug/deps/securemesh_key_directory-20054632fa2f215f)
+
+running 1 test
+test writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish ... FAILED
+
+failures:
+
+---- writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish stdout ----
+
+thread 'writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish' (1818540) panicked at src/writer/initial/tests.rs:184:5:
+assertion failed: writer.publish_initial_roster(prior, &rogue, &snapshot(&p)).await.is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 27 filtered out; finished in 0.61s
+
+error: test failed, to rerun pass `--lib`
+
+MUTATION_EXIT_CODE=101

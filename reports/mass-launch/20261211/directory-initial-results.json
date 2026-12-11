@@ -1,0 +1,45 @@
+{
+  "base": "151b0cc",
+  "productionApproved": false,
+  "fullProductDone": false,
+  "httpWorkerEnabled": false,
+  "currentRosterAuthority": false,
+  "tests": {
+    "ordinaryDefaultThreadKeyDirectory": {
+      "exit": 0,
+      "passed": 57,
+      "failed": 0,
+      "ignored": 2,
+      "targets": 17,
+      "log": "directory-initial-default-regression.log"
+    },
+    "selectedInitialSerial": {
+      "exit": 0,
+      "passed": 7,
+      "seconds": 10.95
+    },
+    "actualCrashSignals": {
+      "signal": "SIGABRT",
+      "count": 2,
+      "stages": [
+        "before atomic SQLCipher commit",
+        "after commit before returned receipt"
+      ]
+    },
+    "negativeControl": {
+      "mutation": "omit authenticated complete-device snapshot validation",
+      "exit": 101,
+      "failed": 1,
+      "assertion": "internally valid attacker-root packet must reject against actual existing device snapshot",
+      "restored": true
+    }
+  },
+  "sourceManifest": "directory-initial-final-source.sha256",
+  "recoveryRead": "historical_initial_receipt returns exact historical receipt without mutation, schema creation, republishing, currentness or snapshot authority",
+  "openGates": [
+    "PostgreSQL device generation and durable outbox",
+    "orphan helper/process fencing and oldest unresolved job recovery",
+    "runtime VRF/witness ownership",
+    "HTTP/proof/admission gates and Flutter orchestration"
+  ]
+}

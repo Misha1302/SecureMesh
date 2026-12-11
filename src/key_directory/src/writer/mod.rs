@@ -1,5 +1,7 @@
 //! Local single-database AKD publisher. All records and receipts are server data.
 mod dm_roster_wire;
+mod initial;
+pub use initial::InitialPublicationReceipt;
 mod names;
 mod records;
 pub use names::NameEvidence;
@@ -173,9 +175,26 @@ impl<V: VRFKeyStorage> Writer<V> {
         updates: Vec<(AkdLabel, AkdValue)>,
     ) -> Result<Checkpoint> {
         ensure!(!updates.is_empty(), "empty publication");
-        let fingerprint: [u8; 32] = Sha256::digest(serde_json::to_vec(&updates)?).into();
         let session = self.session(true)?;
         let (tree, current) = self.checked(&session).await?;
+        initial::reject_managed_updates(&*session.0.connection()?, &updates)?;
+        let result = self
+            .publish_in_session(&session, &tree, current, id, prior, updates)
+            .await?;
+        session.0.connection()?.execute_batch("COMMIT")?;
+        Ok(result)
+    }
+
+    async fn publish_in_session(
+        &self,
+        session: &Session,
+        tree: &Tree<V>,
+        current: Checkpoint,
+        id: [u8; 16],
+        prior: Checkpoint,
+        updates: Vec<(AkdLabel, AkdValue)>,
+    ) -> Result<Checkpoint> {
+        let fingerprint: [u8; 32] = Sha256::digest(serde_json::to_vec(&updates)?).into();
         {
             let db = session.0.connection()?;
             let receipt=db.query_row("SELECT prior_epoch,prior_root,batch_hash,epoch,root FROM akd_publication WHERE id=?",[id],
@@ -212,7 +231,6 @@ impl<V: VRFKeyStorage> Writer<V> {
                 root
             ],
         )?;
-        db.execute_batch("COMMIT")?;
         Ok(result)
     }
 

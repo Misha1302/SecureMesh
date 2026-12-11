@@ -329,3 +329,5 @@ pub use group_admission::{
 };
 
 mod root_authority;
+
+mod initial_publication;

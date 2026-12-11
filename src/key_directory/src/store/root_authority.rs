@@ -25,7 +25,7 @@ fn schema(tx: &Transaction<'_>) -> Result<()> {
     )?;
     Ok(())
 }
-fn binding(tx: &Transaction<'_>, owner: &str) -> Result<String> {
+pub(super) fn binding(tx: &Transaction<'_>, owner: &str) -> Result<String> {
     securemesh_crypto::api::trusted_device_signing_public(tx, owner)?;
     let profile: String = tx.query_row(
         "SELECT value FROM app_meta WHERE key='local_profile'",
@@ -57,7 +57,12 @@ fn pin(
         )
         .optional()?)
 }
-fn load(tx: &Transaction<'_>, account: &str, owner: &str, vrf: &[u8; 32]) -> Result<SigningKey> {
+pub(super) fn load(
+    tx: &Transaction<'_>,
+    account: &str,
+    owner: &str,
+    vrf: &[u8; 32],
+) -> Result<SigningKey> {
     let (saved_account, saved_owner, saved_vrf, seed, public): (
         String,
         String,

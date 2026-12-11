@@ -112,6 +112,10 @@ impl Roster {
             .map(|device| (device.id, &device.signing_key))
     }
 
+    pub fn device_count(&self) -> usize {
+        self.devices.len()
+    }
+
     pub fn active_device_count(&self) -> usize {
         self.active_devices().count()
     }

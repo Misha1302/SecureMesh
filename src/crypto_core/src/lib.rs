@@ -1,3 +1,4 @@
+mod initial_publication;
 mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 // Local client process. No server keys, no plaintext fallback, no crypto primitives.
 pub mod api;
@@ -594,7 +595,8 @@ fn execute_with_journal(
                     && !payload.starts_with(b"SecureMesh/roster-")
                     && !payload.starts_with(b"SecureMesh/enrollment-")
                     && !payload.starts_with(b"SecureMesh/linked-history/")
-                    && !payload.starts_with(b"SecureMesh/group-founding/"),
+                    && !payload.starts_with(b"SecureMesh/group-founding/")
+                    && !payload.starts_with(b"SecureMesh/directory-initial/"),
                 "reserved signature context"
             );
             Ok(
