@@ -295,6 +295,15 @@ fn save_outgoing(
 // Reply references carry only authenticated message coordinates. Text for previews is
 // always resolved from the recipient's own conversation, never from a supplied quote.
 fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value>> {
+    validated_reply(db, group, req, false)
+}
+
+fn validated_reply(
+    db: &Connection,
+    group: &str,
+    req: &Value,
+    drop_deleted: bool,
+) -> Result<Option<Value>> {
     if req["replyTo"].is_null() {
         return Ok(None);
     }
@@ -307,10 +316,10 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
         params![group, id, sender], |r| r.get(0),
     )?;
     ensure!(found, "reply target not in this conversation");
-    ensure!(
-        !message_mutations::deleted(db, group, id, sender)?,
-        "reply target deleted"
-    );
+    if message_mutations::deleted(db, group, id, sender)? {
+        ensure!(drop_deleted, "reply target deleted");
+        return Ok(None);
+    }
     Ok(Some(json!({"id":id,"sender":sender})))
 }
 
@@ -797,7 +806,20 @@ fn execute_with_journal(
                 .unwrap_or_default();
             let mut result = json!({"text":draft.0});
             if let Some(reply) = draft.1 {
-                result["replyTo"] = serde_json::from_str(&reply)?;
+                let reference: Value = serde_json::from_str(&reply)?;
+                if message_mutations::deleted(
+                    db,
+                    group,
+                    s(&reference, "id")?,
+                    s(&reference, "sender")?,
+                )? {
+                    db.execute(
+                        "UPDATE conversation_drafts SET reply_ref=NULL WHERE group_id=?",
+                        [group],
+                    )?;
+                } else {
+                    result["replyTo"] = reference;
+                }
             }
             Ok(result)
         }
@@ -805,7 +827,8 @@ fn execute_with_journal(
             let group = s(req, "group")?;
             let text = s(req, "text")?;
             ensure!(text.len() <= 64000, "draft too large");
-            let reply = local_reply(db, group, req)?.map(|r| r.to_string());
+            let reply = validated_reply(db, group, req, true)?.map(|r| r.to_string());
+            let reply_dropped = !req["replyTo"].is_null() && reply.is_none();
             if text.is_empty() && reply.is_none() {
                 db.execute("DELETE FROM conversation_drafts WHERE group_id=?", [group])?;
             } else {
@@ -814,7 +837,7 @@ fn execute_with_journal(
                     params![group, text, reply],
                 )?;
             }
-            Ok(json!({}))
+            Ok(json!({"replyDropped":reply_dropped}))
         }
         "edit_queue" | "delete_queue" => message_mutations::queue(db, p, &signer, &identity, req),
         "reaction_queue" => message_actions::queue(db, p, &signer, &identity, req),

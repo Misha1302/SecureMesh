@@ -6,6 +6,7 @@ demo:
 crypto:
 	python3 tests/crypto/process_spike.py
 	python3 tests/crypto/message_actions_crash.py
+	python3 tests/crypto/message_action_boundaries.py
 	python3 tests/crypto/device_roster.py
 seed-demo:
 	.local/venv/bin/python scripts/seed_demo.py

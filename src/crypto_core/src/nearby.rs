@@ -215,6 +215,18 @@ fn queued_text(db: &Connection, group: &str, id: &str) -> Result<Value> {
         |row| row.get(0),
     )?;
     ensure!(text, "queued text required");
+    // Nearby transports text only; it cannot carry the following mutation.
+    // Check both selection and the final signed handoff, without changing the
+    // immutable server outbox needed to deliver source + action in order.
+    let mutated: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM message_mutations m JOIN authored a
+         ON a.group_id=m.group_id AND a.id=m.target
+         AND json_extract(a.event,'$.sender')=m.actor
+         WHERE a.group_id=? AND a.id=?)",
+        params![group, id],
+        |row| row.get(0),
+    )?;
+    ensure!(!mutated, "mutated text requires server delivery");
     Ok(serde_json::from_str(&snapshot.envelope)?)
 }
 
