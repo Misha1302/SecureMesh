@@ -263,13 +263,13 @@ class CallPanel extends StatelessWidget {
       CallPhase.inviting => tr('Ожидание ответа', 'Waiting for an answer'),
       CallPhase.ringing => tr('Входящий $mediaName', 'Incoming $mediaName'),
       CallPhase.negotiating => tr(
-        'Устанавливается прямое соединение',
-        'Establishing direct connection',
+        'Подключение через ретранслятор',
+        'Connecting through relay',
       ),
       CallPhase.connected => tr('Звонок подключён', 'Call connected'),
       CallPhase.failed => tr(
-        'Звонок не состоялся. Проверьте разрешения и соединение с собеседником.',
-        'Call failed. Check permissions and the direct network path.',
+        'Звонок завершён. Проверьте разрешения, подключение и доступность ретранслятора.',
+        'Call ended. Check permissions, connectivity and relay availability.',
       ),
       CallPhase.idle => '',
     };
@@ -362,12 +362,12 @@ Future<bool> confirmDirectCall(
         content: Text(
           video
               ? tr(
-                  'Разрешить микрофон и камеру? При прямом соединении собеседник может видеть ваш IP-адрес.',
-                  'Share your microphone and camera? A direct connection can reveal your IP address to this contact.',
+                  'Разрешить микрофон и камеру? Ретранслятор видит ваш IP-адрес и объём передачи. Сеанс длится до 30 минут.',
+                  'Share your microphone and camera? The relay sees your IP address and traffic volume. Sessions last up to 30 minutes.',
                 )
               : tr(
-                  'Разрешить микрофон? При прямом соединении собеседник может видеть ваш IP-адрес.',
-                  'Share your microphone? A direct connection can reveal your IP address to this contact.',
+                  'Разрешить микрофон? Ретранслятор видит ваш IP-адрес и объём передачи. Сеанс длится до 30 минут.',
+                  'Share your microphone? The relay sees your IP address and traffic volume. Sessions last up to 30 minutes.',
                 ),
         ),
         actions: [

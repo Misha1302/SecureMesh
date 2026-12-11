@@ -29,6 +29,8 @@ import 'desktop_file_drop.dart';
 import 'desktop_chat_split.dart';
 import 'voice_note.dart';
 import 'private_call.dart';
+import 'call_media.dart';
+import 'call_relay.dart';
 import 'voice_wave.dart';
 import 'video_message.dart';
 import 'linux_notifications.dart';
@@ -326,6 +328,26 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       name,
       (op, args) => crypto(op, args),
       () => unawaited(pump()),
+      makeMedia: () => DirectMedia(
+        loadRelay: () async {
+          final owner = session;
+          final epoch = generation;
+          if (owner == null || !callsForeground) {
+            throw StateError('Call unavailable');
+          }
+          final reply = await owner.request(
+            '/v1/conversations/$group/call-relay',
+            method: 'POST',
+          );
+          if (!mounted ||
+              generation != epoch ||
+              !identical(session, owner) ||
+              !callsForeground) {
+            throw StateError('Call session changed');
+          }
+          return CallRelayLease.parse(reply);
+        },
+      ),
     );
     directCall = next;
     next.addListener(() {

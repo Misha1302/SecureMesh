@@ -1,0 +1,23 @@
+Test API ready after 3.6s; prior probes: {'ConnectionRefusedError': 12}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/turn_call.py", line 158, in <module>
+    run()
+    ~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/turn_call.py", line 129, in run
+    asyncio.run(direct_call.run([config(server) for server in servers], 'relay', peers, group))
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/asyncio/runners.py", line 205, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/usr/lib64/python3.14/asyncio/runners.py", line 128, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/usr/lib64/python3.14/asyncio/base_events.py", line 720, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/direct_call.py", line 102, in run
+    await description(a, b, callee, group, call, caller.localDescription, candidate_kind)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/direct_call.py", line 68, in description
+    assert candidates and all(f" typ {candidate_kind}" in v["candidate"] for v in candidates)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

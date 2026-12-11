@@ -1,0 +1,4 @@
+# Local loopback lab only; installed package/version and image ID are recorded by the test.
+FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends coturn && rm -rf /var/lib/apt/lists/*
+ENTRYPOINT ["sh", "-ec", "test -s /run/securemesh-turn.conf; test -r /run/securemesh-turn.conf; exec turnserver -c /run/securemesh-turn.conf"]

@@ -1,0 +1,7 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/test/call_relay_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/test/private_call_test.dart: caller creates no transport or tracks before acceptance, queues local ICE after the offer
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/test/call_relay_test.dart: bounded temporary relay config never offers direct ICE
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/test/call_relay_test.dart: bounded temporary relay config never offers direct ICE
+00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/test/call_relay_test.dart: missing or failed relay authorization cannot create capture/transport
+00:00 +4: /home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/test/call_relay_test.dart: lock while relay request pending prevents native peer/capture creation
+00:00 +5: All tests passed!

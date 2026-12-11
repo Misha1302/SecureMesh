@@ -1,0 +1,37 @@
+Collecting grpcio-tools==1.78.0 (from -r /home/micodiy/SecureMesh/.local/mass-launch-turn/requirements-dev.txt (line 1))
+  Using cached grpcio_tools-1.78.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (5.3 kB)
+Collecting grpcio==1.85.1 (from -r /home/micodiy/SecureMesh/.local/mass-launch-turn/requirements-dev.txt (line 2))
+  Using cached grpcio-1.85.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (3.8 kB)
+Collecting protobuf==6.33.6 (from -r /home/micodiy/SecureMesh/.local/mass-launch-turn/requirements-dev.txt (line 3))
+  Using cached protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl.metadata (593 bytes)
+Collecting websockets==16.0 (from -r /home/micodiy/SecureMesh/.local/mass-launch-turn/requirements-dev.txt (line 4))
+  Using cached websockets-16.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.8 kB)
+Requirement already satisfied: aioice==0.15.1 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 3)) (0.15.1)
+Requirement already satisfied: aiortc==1.17.2 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 4)) (1.17.2)
+Requirement already satisfied: av==19.0.2 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 5)) (19.0.2)
+Requirement already satisfied: cffi==2.1.1 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 6)) (2.1.1)
+Requirement already satisfied: cryptography==51.0.1 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 7)) (51.0.1)
+Requirement already satisfied: dnspython==2.9.2 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 8)) (2.9.2)
+Requirement already satisfied: google-crc32c==1.9.1 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 9)) (1.9.1)
+Requirement already satisfied: ifaddr==0.2.0 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 10)) (0.2.0)
+Requirement already satisfied: pycparser==3.12 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 11)) (3.12)
+Requirement already satisfied: pyee==16.1.0 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 12)) (16.1.0)
+Requirement already satisfied: pylibsrtp==1.1.0 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 13)) (1.1.0)
+Requirement already satisfied: pyOpenSSL==26.5.1 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 14)) (26.5.1)
+Requirement already satisfied: typing_extensions==4.16.0 in /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/lib64/python3.14/site-packages (from -r requirements-call-lab.txt (line 15)) (4.16.0)
+Collecting setuptools>=77.0.1 (from grpcio-tools==1.78.0->-r /home/micodiy/SecureMesh/.local/mass-launch-turn/requirements-dev.txt (line 1))
+  Using cached setuptools-84.2.1-py3-none-any.whl.metadata (6.6 kB)
+Downloading grpcio_tools-1.78.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.7 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.7/2.7 MB 7.9 MB/s eta 0:00:00
+Downloading protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl (323 kB)
+Downloading grpcio-1.85.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (7.4 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.4/7.4 MB 11.1 MB/s eta 0:00:00
+Downloading websockets-16.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (185 kB)
+Downloading setuptools-84.2.1-py3-none-any.whl (876 kB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 876.3/876.3 kB 10.1 MB/s eta 0:00:00
+Installing collected packages: websockets, setuptools, protobuf, grpcio, grpcio-tools
+
+Successfully installed grpcio-1.85.1 grpcio-tools-1.78.0 protobuf-6.33.6 setuptools-84.2.1 websockets-16.0
+
+[notice] A new release of pip is available: 25.1.1 -> 26.3.1
+[notice] To update, run: /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/bin/python3 -m pip install --upgrade pip

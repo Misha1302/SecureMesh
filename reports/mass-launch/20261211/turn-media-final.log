@@ -1,0 +1,3 @@
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+{"media": "synthetic", "endpoints": 2, "decodedAudioFramesPerPeer": 3, "decodedVideoFramesPerPeer": 3, "dtls": "connected", "ice": "relay-only", "signaling": "OpenMLS"}
+{"coturnImage": "sha256:5901556e677be555dea2eedfd67b2bc3105d283930ded5ecdcb999dbaf740e97", "coturnPackageVersion": "4.6.1-1build4", "authenticatedApiCredentials": true, "selectedPairs": "relay-only", "sameAccountMlsSignalingViaHttps": true, "missingUnreadableConfigFailsClosed": true, "incorrectAndExpiredCredentialsDenied": true, "positiveAllocationAfterNegatives": true, "scope": "loopback synthetic aiortc media with OpenMLS signaling", "flutterPhysicalMediaQualified": false, "productionApproved": false}

@@ -51,7 +51,7 @@ def exchange(sender, recipient, group, call, signal):
     return events[0]["event"]["signal"]
 
 
-async def description(sender, receiver, remote_pc, group, call, local):
+async def description(sender, receiver, remote_pc, group, call, local, candidate_kind="host"):
     # aiortc gathers before returning its description. Split out candidates to
     # exercise the same authenticated trickle path as the native Flutter client.
     lines, candidates, mid, index = [], [], None, -1
@@ -65,7 +65,7 @@ async def description(sender, receiver, remote_pc, group, call, local):
             candidates.append({"kind": "ice", "candidate": line[2:], "mid": mid, "line": index})
         elif line != "a=end-of-candidates":
             lines.append(line)
-    assert candidates and all(" typ host" in v["candidate"] for v in candidates)
+    assert candidates and all(f" typ {candidate_kind}" in v["candidate"] for v in candidates)
     signal = exchange(sender, receiver, group, call, {"kind": local.type, "sdp": "\r\n".join(lines)})
     await remote_pc.setRemoteDescription(RTCSessionDescription(signal["sdp"], signal["kind"]))
     for candidate in candidates:
@@ -75,22 +75,23 @@ async def description(sender, receiver, remote_pc, group, call, local):
         await remote_pc.addIceCandidate(ice)
 
 
-async def run():
+async def run(configurations=None, candidate_kind="host", participants=None, established_group=None):
     with tempfile.TemporaryDirectory() as directory:
-        group, call = str(uuid.uuid4()), str(uuid.uuid4())
-        a, b = Store(Path(directory), "caller"), Store(Path(directory), "callee")
+        group, call = established_group or str(uuid.uuid4()), str(uuid.uuid4())
+        a, b = participants or (Store(Path(directory), "caller"), Store(Path(directory), "callee"))
         peers, tracks, incoming = [], [], [{}, {}]
         try:
-            for own, peer in [(a, b), (b, a)]:
-                own.command(op="pin", identity=peer.identity, public_key=peer.public, confirmed=True)
-            a.command(op="create", group=group)
-            kp = b.command(op="keypackage")
-            welcome = a.command(op="add", group=group, keypackage=kp["keypackage"])
-            b.command(op="join", group=group, welcome=welcome["welcome"])
+            if participants is None:
+                for own, peer in [(a, b), (b, a)]:
+                    own.command(op="pin", identity=peer.identity, public_key=peer.public, confirmed=True)
+                a.command(op="create", group=group)
+                kp = b.command(op="keypackage")
+                welcome = a.command(op="add", group=group, keypackage=kp["keypackage"])
+                b.command(op="join", group=group, welcome=welcome["welcome"])
             assert exchange(a, b, group, call, {"kind":"invite", "media":"video"})["media"] == "video"
             exchange(b, a, group, call, {"kind":"accept"})
             for i in range(2):
-                pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+                pc = RTCPeerConnection(configurations[i] if configurations else RTCConfiguration(iceServers=[]))
                 peers.append(pc)
                 pc.on("track", lambda track, i=i: incoming[i].update({track.kind: track}))
                 for track in [AudioStreamTrack(), VideoStreamTrack()]:
@@ -98,9 +99,9 @@ async def run():
                     pc.addTrack(track)
             caller, callee = peers
             await caller.setLocalDescription(await caller.createOffer())
-            await description(a, b, callee, group, call, caller.localDescription)
+            await description(a, b, callee, group, call, caller.localDescription, candidate_kind)
             await callee.setLocalDescription(await callee.createAnswer())
-            await description(b, a, caller, group, call, callee.localDescription)
+            await description(b, a, caller, group, call, callee.localDescription, candidate_kind)
             for media in incoming:
                 for kind in ["audio", "video"]:
                     frames = [await asyncio.wait_for(media[kind].recv(), 10) for _ in range(3)]
@@ -108,15 +109,22 @@ async def run():
             for pc in peers:
                 assert pc.connectionState == "connected"
                 assert all(x.sender.transport.state == "connected" for x in pc.getTransceivers())
+                # Pinned aiortc/aioice exposes the actual nominated ICE pairs.
+                for transceiver in pc.getTransceivers():
+                    pairs = transceiver.sender.transport.transport._connection._nominated
+                    assert pairs and all(pair.local_candidate.type == candidate_kind and
+                                         pair.remote_candidate.type == candidate_kind
+                                         for pair in pairs.values())
             exchange(a,b,group,call,{"kind":"end"})
             print(json.dumps({"media":"synthetic", "endpoints":2,"decodedAudioFramesPerPeer":3,
-                              "decodedVideoFramesPerPeer":3,"dtls":"connected","ice":"host-only","signaling":"OpenMLS"}))
+                              "decodedVideoFramesPerPeer":3,"dtls":"connected","ice":candidate_kind + "-only","signaling":"OpenMLS"}))
         finally:
             for track in tracks:
                 track.stop()
             await asyncio.gather(*(pc.close() for pc in peers))
-            a.close()
-            b.close()
+            if participants is None:
+                a.close()
+                b.close()
 
 
 if __name__ == "__main__":

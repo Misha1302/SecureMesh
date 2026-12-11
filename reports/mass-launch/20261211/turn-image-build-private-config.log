@@ -1,0 +1,30 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.turn-lab
+#1 transferring dockerfile: 494B 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/ubuntu:24.04
+#2 DONE 1.6s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/2] FROM docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+#4 resolve docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+#4 resolve docker.io/library/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 0.1s done
+#4 DONE 0.1s
+
+#5 [2/2] RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends coturn && rm -rf /var/lib/apt/lists/*
+#5 CACHED
+
+#6 exporting to image
+#6 exporting layers done
+#6 exporting manifest sha256:fd2f5ece7b251936481df4ea12415c77ef91e34ae65ca7e148ffac8a7647c980 0.0s done
+#6 exporting config sha256:0eab263d9f9dd8177d60fba93dab5d482a1b511f1dc260616a27206243b47e91 0.0s done
+#6 exporting attestation manifest sha256:55cf777698e1703c55edbe79821bc7036c27f4a1e9852b8f78bad11db81cec12 0.0s done
+#6 exporting manifest list sha256:5901556e677be555dea2eedfd67b2bc3105d283930ded5ecdcb999dbaf740e97 0.0s done
+#6 naming to docker.io/library/securemesh-turn-lab:local done
+#6 unpacking to docker.io/library/securemesh-turn-lab:local 0.0s done
+#6 DONE 0.2s

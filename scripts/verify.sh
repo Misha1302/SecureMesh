@@ -31,6 +31,7 @@ check profile-release-gate python3 tests/quality/profile_release.py
 check crypto python3 tests/crypto/process_spike.py
 check device-roster python3 tests/crypto/device_roster.py
 check smoke-readiness python3 tests/quality/smoke_readiness.py
+check health-approval .local/venv/bin/python tests/integration/health_approval.py
 check smoke python3 tests/integration/smoke.py
 check delivery .local/venv/bin/python tests/integration/delivery.py
 check message-reactions .local/venv/bin/python tests/integration/message_reactions.py
@@ -48,6 +49,7 @@ check enrollment-quota .local/venv/bin/python tests/integration/enrollment_quota
 check migrations .local/venv/bin/python tests/integration/migrations.py
 check account-removal .local/venv/bin/python tests/integration/account_removal.py
 check conversation-message-blocks .local/venv/bin/python tests/integration/conversation_message_blocks.py
+check call-relay-authorization .local/venv/bin/python tests/integration/call_relay.py
 check private-blobs .local/venv/bin/python tests/integration/private_blobs.py
 check verification-email-queue .local/venv/bin/python tests/integration/verification_email_queue.py
 check account-recovery .local/venv/bin/python tests/integration/account_recovery.py

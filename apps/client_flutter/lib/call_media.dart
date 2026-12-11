@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:material_ui/material_ui.dart';
 
+import 'call_relay.dart';
+
 typedef CallSignal = Map<String, dynamic>;
 
 abstract interface class CallMedia {
@@ -23,6 +25,9 @@ abstract interface class CallMedia {
 }
 
 class DirectMedia implements CallMedia {
+  DirectMedia({this.loadRelay});
+  final Future<CallRelayLease> Function()? loadRelay;
+  Timer? _leaseDeadline;
   rtc.RTCPeerConnection? _peer;
   rtc.MediaStream? _capture;
   rtc.RTCVideoRenderer? _remote;
@@ -50,6 +55,20 @@ class DirectMedia implements CallMedia {
     VoidCallback failed,
   ) async {
     _active();
+    final loader = loadRelay;
+    if (loader == null) throw StateError('Call relay unavailable');
+    final lease = await loader();
+    _active();
+    final remaining = lease.remaining - const Duration(seconds: 5);
+    if (remaining <= Duration.zero) {
+      throw StateError('Call relay lease expired');
+    }
+    _leaseDeadline = Timer(remaining, () {
+      if (!_closed) {
+        failed();
+        unawaited(close());
+      }
+    });
     if (video) {
       final view = rtc.RTCVideoRenderer();
       await view.initialize();
@@ -59,14 +78,8 @@ class DirectMedia implements CallMedia {
       }
       _remote = view;
     }
-    // No public discovery or relay service. Native ICE gathering begins only
-    // after the MLS peer has accepted the specific audio/video invitation.
-    final pc = await rtc.createPeerConnection({
-      'iceServers': <Map<String, dynamic>>[],
-      'iceCandidatePoolSize': 0,
-      'sdpSemantics': 'unified-plan',
-      'bundlePolicy': 'max-bundle',
-    });
+    // Consent and authenticated credentials precede both ICE and capture.
+    final pc = await rtc.createPeerConnection(lease.configuration);
     if (_closed) {
       await pc.close();
       await pc.dispose();
@@ -78,7 +91,8 @@ class DirectMedia implements CallMedia {
           candidate.candidate == null ||
           candidate.candidate!.isEmpty ||
           candidate.sdpMid == null ||
-          candidate.sdpMLineIndex == null) {
+          candidate.sdpMLineIndex == null ||
+          !RegExp(r' typ relay(?: |$)').hasMatch(candidate.candidate!)) {
         return;
       }
       ice({
@@ -191,6 +205,7 @@ class DirectMedia implements CallMedia {
     if (_closed) return;
     _closed = true;
     _disconnected?.cancel();
+    _leaseDeadline?.cancel();
     final pc = _peer, stream = _capture, renderer = _remote;
     _peer = null;
     _capture = null;

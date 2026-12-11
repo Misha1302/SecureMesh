@@ -40,6 +40,7 @@ builder.Services.AddSingleton<VerificationEmailQueue>();
 builder.Services.AddHostedService(services => services.GetRequiredService<VerificationEmailQueue>());
 builder.Services.AddSingleton<Delivery>();
 builder.Services.AddSingleton<PublicKeyPackageValidator>();
+builder.Services.AddSingleton(new CallRelay(builder.Configuration));
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode=429;
@@ -119,6 +120,7 @@ app.MapRoster();
 app.MapMlsDirectory();
 Delivery.MapDelivery(app);
 app.MapStream();
+CallRelay.Map(app);
 app.MapGet("/health/live", () => Results.Ok(new { status = "live", productionApproved = false }));
 app.MapGet("/health/ready", async (NpgsqlDataSource db) =>
 {

@@ -1,0 +1,187 @@
+0: : WARNING: Cannot find config file: /etc/turnserver.conf. Default and command-line settings will be used.
+0: : log file opened: /tmp/turn_1_2026-12-11.log
+0: : WARNING: Cannot find config file: /etc/turnserver.conf. Default and command-line settings will be used.
+0: : WARNING: Cannot find config file: /etc/turnserver.conf. Default and command-line settings will be used.
+0: : 
+RFC 3489/5389/5766/5780/6062/6156 STUN/TURN Server
+Version Coturn-4.6.1 'Gorst'
+0: : 
+Max number of open files/sockets allowed for this process: 524288
+0: : 
+Due to the open files/sockets limitation,
+max supported number of TURN Sessions possible is: 262000 (approximately)
+0: : 
+
+==== Show him the instruments, Practical Frost: ====
+
+0: : TLS supported
+0: : DTLS supported
+0: : DTLS 1.2 supported
+0: : TURN/STUN ALPN supported
+0: : Third-party authorization (oAuth) supported
+0: : GCM (AEAD) supported
+0: : OpenSSL compile-time version: OpenSSL 3.0.13 30 Jan 2024 (0x300000d0)
+0: : 
+0: : SQLite supported, default database location is /var/lib/turn/turndb
+0: : Redis supported
+0: : PostgreSQL supported
+0: : MySQL supported
+0: : MongoDB is not supported
+0: : 
+0: : Default Net Engine version: 3 (UDP thread per CPU core)
+
+=====================================================
+
+0: : Domain name: 
+0: : Default realm: 
+0: : ERROR: 
+CONFIG ERROR: Empty cli-password, and so telnet cli interface is disabled! Please set a non empty cli-password!
+0: : WARNING: cannot find certificate file: turn_server_cert.pem (1)
+0: : WARNING: cannot start TLS and DTLS listeners because certificate file is not set properly
+0: : WARNING: cannot find private key file: turn_server_pkey.pem (1)
+0: : WARNING: cannot start TLS and DTLS listeners because private key file is not set properly
+0: : NO EXPLICIT LISTENER ADDRESS(ES) ARE CONFIGURED
+0: : ===========Discovering listener addresses: =========
+0: : Listener address to use: 127.0.0.1
+0: : Listener address to use: 10.239.238.1
+0: : Listener address to use: 172.19.0.1
+0: : Listener address to use: 10.239.129.1
+0: : Listener address to use: 10.239.201.1
+0: : Listener address to use: 10.239.221.1
+0: : Listener address to use: 172.17.0.1
+0: : Listener address to use: 192.168.32.1
+0: : Listener address to use: 192.168.208.1
+0: : Listener address to use: 172.21.0.1
+0: : Listener address to use: 192.168.224.1
+0: : Listener address to use: 10.239.241.1
+0: : Listener address to use: 172.28.0.1
+0: : Listener address to use: 172.16.0.1
+0: : Listener address to use: 10.239.193.1
+0: : Listener address to use: 192.168.16.1
+0: : Listener address to use: 10.239.197.1
+0: : Listener address to use: 10.239.196.1
+0: : Listener address to use: 10.238.165.1
+0: : Listener address to use: 10.239.195.1
+0: : Listener address to use: 10.239.252.1
+0: : Listener address to use: 10.231.211.1
+0: : Listener address to use: 10.239.244.1
+0: : Listener address to use: 192.168.68.111
+0: : Listener address to use: 10.239.211.1
+0: : Listener address to use: 10.0.0.33
+0: : Listener address to use: 10.239.195.161
+0: : Listener address to use: 10.239.195.193
+0: : =====================================================
+0: : Total: 27 'real' addresses discovered
+0: : =====================================================
+0: : NO EXPLICIT RELAY ADDRESS(ES) ARE CONFIGURED
+0: : ===========Discovering relay addresses: =============
+0: : Relay address to use: 10.239.238.1
+0: : Relay address to use: 172.19.0.1
+0: : Relay address to use: 10.239.129.1
+0: : Relay address to use: 10.239.201.1
+0: : Relay address to use: 10.239.221.1
+0: : Relay address to use: 172.17.0.1
+0: : Relay address to use: 192.168.32.1
+0: : Relay address to use: 192.168.208.1
+0: : Relay address to use: 172.21.0.1
+0: : Relay address to use: 192.168.224.1
+0: : Relay address to use: 10.239.241.1
+0: : Relay address to use: 172.28.0.1
+0: : Relay address to use: 172.16.0.1
+0: : Relay address to use: 10.239.193.1
+0: : Relay address to use: 192.168.16.1
+0: : Relay address to use: 10.239.197.1
+0: : Relay address to use: 10.239.196.1
+0: : Relay address to use: 10.238.165.1
+0: : Relay address to use: 10.239.195.1
+Cannot create pid file: /var/run/turnserver.pid: Read-only file system
+0: : Relay address to use: 10.239.252.1
+0: : Relay address to use: 10.231.211.1
+0: : Relay address to use: 10.239.244.1
+0: : Relay address to use: 192.168.68.111
+0: : Relay address to use: 10.239.211.1
+0: : Relay address to use: 10.0.0.33
+0: : Relay address to use: 10.239.195.161
+0: : Relay address to use: 10.239.195.193
+0: : =====================================================
+0: : Total: 27 relay addresses discovered
+0: : =====================================================
+0: : Cannot create pid file: /var/run/turnserver.pid
+0: : pid file created: /tmp/turnserver.pid
+0: : IO method (main listener thread): epoll (with changelist)
+0: : Wait for relay ports initialization...
+0: :   relay 10.239.238.1 initialization...
+0: :   relay 10.239.238.1 initialization done
+0: :   relay 172.19.0.1 initialization...
+0: :   relay 172.19.0.1 initialization done
+0: :   relay 10.239.129.1 initialization...
+0: :   relay 10.239.129.1 initialization done
+0: :   relay 10.239.201.1 initialization...
+0: :   relay 10.239.201.1 initialization done
+0: :   relay 10.239.221.1 initialization...
+0: :   relay 10.239.221.1 initialization done
+0: :   relay 172.17.0.1 initialization...
+0: :   relay 172.17.0.1 initialization done
+0: :   relay 192.168.32.1 initialization...
+0: :   relay 192.168.32.1 initialization done
+0: :   relay 192.168.208.1 initialization...
+0: :   relay 192.168.208.1 initialization done
+0: :   relay 172.21.0.1 initialization...
+0: :   relay 172.21.0.1 initialization done
+0: :   relay 192.168.224.1 initialization...
+0: :   relay 192.168.224.1 initialization done
+0: :   relay 10.239.241.1 initialization...
+0: :   relay 10.239.241.1 initialization done
+0: :   relay 172.28.0.1 initialization...
+0: :   relay 172.28.0.1 initialization done
+0: :   relay 172.16.0.1 initialization...
+0: :   relay 172.16.0.1 initialization done
+0: :   relay 10.239.193.1 initialization...
+0: :   relay 10.239.193.1 initialization done
+0: :   relay 192.168.16.1 initialization...
+0: :   relay 192.168.16.1 initialization done
+0: :   relay 10.239.197.1 initialization...
+0: :   relay 10.239.197.1 initialization done
+0: :   relay 10.239.196.1 initialization...
+0: :   relay 10.239.196.1 initialization done
+0: :   relay 10.238.165.1 initialization...
+0: :   relay 10.238.165.1 initialization done
+0: :   relay 10.239.195.1 initialization...
+0: :   relay 10.239.195.1 initialization done
+0: :   relay 10.239.252.1 initialization...
+0: :   relay 10.239.252.1 initialization done
+0: :   relay 10.231.211.1 initialization...
+0: :   relay 10.231.211.1 initialization done
+0: :   relay 10.239.244.1 initialization...
+0: :   relay 10.239.244.1 initialization done
+0: :   relay 192.168.68.111 initialization...
+0: :   relay 192.168.68.111 initialization done
+0: :   relay 10.239.211.1 initialization...
+0: :   relay 10.239.211.1 initialization done
+0: :   relay 10.0.0.33 initialization...
+0: :   relay 10.0.0.33 initialization done
+0: :   relay 10.239.195.161 initialization...
+0: :   relay 10.239.195.161 initialization done
+0: :   relay 10.239.195.193 initialization...
+0: :   relay 10.239.195.193 initialization done
+0: : Relay ports initialization done
+0: : IO method (general relay thread): epoll (with changelist)
+0: : IO method (general relay thread): epoll (with changelist)
+0: : turn server id=1 created
+0: : turn server id=0 created
+0: : IO method (general relay thread): epoll (with changelist)
+0: : turn server id=2 created
+0: : IO method (general relay thread): epoll (with changelist)
+0: : IO method (general relay thread): epoll (with changelist)
+0: : turn server id=3 created
+0: : turn server id=4 created
+0: : IO method (general relay thread): epoll (with changelist)
+0: : turn server id=5 created
+0: : IO method (general relay thread): epoll (with changelist)
+0: : IO method (general relay thread): epoll (with changelist)
+0: : turn server id=13 created
+0: : turn server id=19 created
+0: : IO method (general relay thread): epoll (with changelist)
+0: : IO method (general relay thread): epoll (with changelist)
+0: : IO method (general relay thread): epoll (with changelist)
+0: : IO method (general relay th

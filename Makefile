@@ -47,3 +47,7 @@ down:
 .PHONY: owner-dashboard
 owner-dashboard:
 	python3 tools/owner_dashboard.py
+
+.PHONY: verify-call-relay
+verify-call-relay:
+	bash scripts/verify-call-relay.sh

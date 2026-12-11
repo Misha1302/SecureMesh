@@ -1,0 +1,13 @@
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/call_relay.py", line 75, in <module>
+    run()
+    ~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/call_relay.py", line 32, in run
+    group = establish(alice, bob)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/directory.py", line 32, in establish
+    published=d.request('/v1/crypto/keypackages',offer,token=bt,expected=201)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-turn/tests/integration/delivery.py", line 50, in request
+    assert status in allowed, f'{path}: expected {expected}, got {status}: {raw[:300]!r}'
+           ^^^^^^^^^^^^^^^^^
+AssertionError: /v1/crypto/keypackages: expected 201, got 503: b'{"code":"KEYPACKAGE_VALIDATOR_UNAVAILABLE"}'

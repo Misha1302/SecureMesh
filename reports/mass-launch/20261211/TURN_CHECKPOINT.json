@@ -1,0 +1,49 @@
+{
+  "inputProvenance": "turn-execution-inputs.json",
+  "completed": [
+    {
+      "command": "dotnet build src/SecureMesh.Api --no-restore",
+      "exitCode": 0,
+      "log": "turn-api-build-final.log"
+    },
+    {
+      "command": ".local/venv/bin/python tests/integration/call_relay.py",
+      "exitCode": 0,
+      "log": "turn-api-startup-and-authorization.log"
+    },
+    {
+      "command": "flutter test --no-pub test/call_relay_test.dart test/private_call_test.dart",
+      "exitCode": 0,
+      "log": "turn-flutter-tests-final.log"
+    },
+    {
+      "command": "flutter analyze --no-pub lib/call_relay.dart lib/call_media.dart lib/private_call.dart lib/native.dart test/call_relay_test.dart",
+      "exitCode": 0,
+      "log": "turn-flutter-analyze-final.log"
+    },
+    {
+      "command": ".local/calls-venv/bin/python tests/integration/turn_call.py",
+      "exitCode": 0,
+      "log": "turn-media-final.log"
+    },
+    {
+      "command": ".local/calls-venv/bin/python tests/integration/direct_call.py",
+      "exitCode": 0,
+      "log": "direct-call-host-regression.log"
+    }
+  ],
+  "retainedFailures": [
+    "turn-api-integration.log: missing explicit validator path in isolated worktree",
+    "turn-flutter-analyze.log: missing braces corrected",
+    "turn-media-first.log: incorrect nonpersistent call fixture",
+    "turn-media-persistent.log: config mount unreadable under capability-dropped root; coturn default configuration started; container stopped/removed",
+    "turn-media-loopback.log: broad IPv6 deny rule also denied mapped loopback; explicit sole loopback allow added"
+  ],
+  "pending": [
+    "physical Flutter capture/playback on all4 platforms",
+    "SDP/ICE metadata and TLS relay qualification",
+    "NAT/roaming and text priority under concurrent call",
+    "independent media/PQ/abuse/capacity audits"
+  ],
+  "productionApproved": false
+}
