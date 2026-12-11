@@ -1,0 +1,6 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_test.dart
+00:00 +0: missing cached model or network sandbox disables transcription
+00:00 +1: cancellation during sandbox preflight never starts transcription
+00:00 +2: sweep removes only private scratch from a dead owner in this PID namespace
+00:28 +3: configured local helper transcribes valid WAV in the isolated sandbox
+00:58 +4: All tests passed!

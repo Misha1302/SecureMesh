@@ -1,0 +1,26 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_test.dart
+00:00 +0: missing cached model or network sandbox disables transcription
+00:00 +1: cancellation during sandbox preflight never starts transcription
+00:00 +2: sweep removes only private scratch from a dead owner in this PID namespace
+00:30 +2 -1: sweep removes only private scratch from a dead owner in this PID namespace [E]
+  TimeoutException after 0:00:30.000000: Test timed out after 30 seconds. See https://pub.dev/packages/test#timeouts
+  dart:isolate  _RawReceivePort._handleMessage
+  
+00:30 +2 -1: configured local helper transcribes valid WAV in the isolated sandbox
+00:37 +2 -1: sweep removes only private scratch from a dead owner in this PID namespace [E]
+  Expected: true
+    Actual: <false>
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/voice_transcription_test.dart 85:7             main.<fn>
+  
+01:00 +2 -2: configured local helper transcribes valid WAV in the isolated sandbox [E]
+  TimeoutException after 0:00:30.000000: Test timed out after 30 seconds. See https://pub.dev/packages/test#timeouts
+  dart:isolate  _RawReceivePort._handleMessage
+  
+01:00 +2 -2: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_test.dart: configured local helper transcribes valid WAV in the isolated sandbox
+  /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_test.dart: sweep removes only private scratch from a dead owner in this PID namespace

@@ -25,6 +25,7 @@ void main() {
     'cancellation during sandbox preflight never starts transcription',
     () async {
       final service = LocalVoiceTranscription();
+      addTearDown(service.cancel);
       final wav = (VoiceSamples()..add(Uint8List(voiceRate * 2))).finish();
       final pending = service.transcribe(wav);
       service.cancel();
@@ -39,6 +40,7 @@ void main() {
     'sweep removes only private scratch from a dead owner in this PID namespace',
     () async {
       final service = LocalVoiceTranscription();
+      addTearDown(service.cancel);
       final scratch = Directory('/dev/shm');
       final owner = (await Process.run('/usr/bin/id', [
         '-u',
@@ -48,7 +50,12 @@ void main() {
           .group(0)!;
       final prefix = 'securemesh-voice-$owner-$namespace-';
       final dead = await Process.start('/usr/bin/sleep', ['30']);
-      final active = await Process.start('/usr/bin/sleep', ['30']);
+      // Must outlive the bounded two-minute inference, including slow hosts.
+      final active = await Process.start('/usr/bin/sleep', [
+        (LocalVoiceTranscription.maxRuntime + const Duration(minutes: 2))
+            .inSeconds
+            .toString(),
+      ]);
       addTearDown(() async {
         active.kill(ProcessSignal.sigkill);
         await active.exitCode;
@@ -80,13 +87,19 @@ void main() {
       await dead.exitCode;
 
       final wav = (VoiceSamples()..add(Uint8List(voiceRate * 2))).finish();
+      final elapsed = Stopwatch()..start();
       await service.transcribe(wav);
+      print('Sweep transcription elapsed: ${elapsed.elapsedMilliseconds} ms');
       expect(await orphan.exists(), isFalse);
       expect(await stillInUse.exists(), isTrue);
       expect(await unrelated.exists(), isTrue);
       expect(await foreignNamespace.exists(), isTrue);
       expect(await symlink.exists(), isTrue);
     },
+    // Production permits up to two minutes and reaps the sandbox on timeout.
+    timeout: Timeout(
+      LocalVoiceTranscription.maxRuntime + const Duration(minutes: 1),
+    ),
     skip: Platform.environment['SECUREMESH_LOCAL_WHISPER_TEST'] != '1'
         ? 'Opt-in: requires cached Whisper base model and Linux sandbox tools.'
         : null,
@@ -96,6 +109,7 @@ void main() {
     'configured local helper transcribes valid WAV in the isolated sandbox',
     () async {
       final service = LocalVoiceTranscription();
+      addTearDown(service.cancel);
       expect(await service.available, isTrue);
       final before = Directory('/dev/shm')
           .listSync()
@@ -106,7 +120,9 @@ void main() {
           .map((entry) => entry.path)
           .toSet();
       final wav = (VoiceSamples()..add(Uint8List(voiceRate * 2))).finish();
+      final elapsed = Stopwatch()..start();
       expect(await service.transcribe(wav), isEmpty);
+      print('Silence transcription elapsed: ${elapsed.elapsedMilliseconds} ms');
       final after = Directory('/dev/shm')
           .listSync()
           .where(
@@ -117,6 +133,10 @@ void main() {
           .toSet();
       expect(after.difference(before), isEmpty);
     },
+    // Production permits up to two minutes and reaps the sandbox on timeout.
+    timeout: Timeout(
+      LocalVoiceTranscription.maxRuntime + const Duration(minutes: 1),
+    ),
     skip: Platform.environment['SECUREMESH_LOCAL_WHISPER_TEST'] != '1'
         ? 'Opt-in: requires cached Whisper base model and Linux sandbox tools.'
         : null,
