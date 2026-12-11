@@ -1,0 +1,61 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart
+00:00 +0: lease timer fails and releases audio
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: equals ['audio-track'] unordered
+  Actual: MappedIterable<MethodCall, dynamic>:[]
+   Which: has too few elements (0 < 1)
+
+When the exception was thrown, this was the stack:
+#4      main.expectReleased (file:///home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart:87:5)
+#5      main.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart:146:9)
+<asynchronous suspension>
+#6      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#7      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart line 87
+The test description was:
+  lease timer fails and releases audio
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -1: lease timer fails and releases audio [E]
+  Test failed. See exception logs above.
+  The test description was: lease timer fails and releases audio
+  
+00:00 +0 -1: lease timer fails and releases video and audio
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: equals ['audio-track', 'video-track'] unordered
+  Actual: MappedIterable<MethodCall, dynamic>:[]
+   Which: has too few elements (0 < 2)
+
+When the exception was thrown, this was the stack:
+#4      main.expectReleased (file:///home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart:87:5)
+#5      main.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart:146:9)
+<asynchronous suspension>
+#6      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#7      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart line 87
+The test description was:
+  lease timer fails and releases video and audio
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:00 +0 -2: lease timer fails and releases video and audio [E]
+  Test failed. See exception logs above.
+  The test description was: lease timer fails and releases video and audio
+  
+00:00 +0 -2: explicit close cancels lease timer and releases capture once
+00:00 +1 -2: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart: lease timer fails and releases audio
+  /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/call_media_lifecycle_test.dart: lease timer fails and releases video and audio
