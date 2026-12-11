@@ -35,6 +35,16 @@ class MessageActionHarnessTests(unittest.TestCase):
         with patch.object(actions, 'wait_node', side_effect=select):
             self.assertIs(actions.exact_button('Delete'), nodes[2])
 
+    def test_draft_retention_rejects_appended_or_truncated_text(self):
+        nodes = [Element('node', {'class': 'android.widget.EditText', 'text': 'draft-extra'}),
+                 Element('node', {'class': 'android.widget.EditText', 'text': 'draft'})]
+        def select(_, predicate):
+            self.assertFalse(predicate(nodes[0]))
+            self.assertTrue(predicate(nodes[1]))
+            return nodes[1]
+        with patch.object(actions, 'wait_node', side_effect=select):
+            actions.draft_retained('draft')
+
     def test_expired_peer_budget_does_not_claim_success(self):
         peer = Mock()
         with self.assertRaises(AssertionError):

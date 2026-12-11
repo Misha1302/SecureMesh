@@ -46,7 +46,7 @@ def await_peer(peer, token, group, delivery, predicate, timeout=90):
 
 def draft_retained(value):
     wait_node('retained composer draft', lambda n:
-              n.get('class') == 'android.widget.EditText' and value in labels(n))
+              n.get('class') == 'android.widget.EditText' and n.get('text') == value)
 
 
 def exercise_actions(peer, token, group, delivery):
@@ -76,7 +76,7 @@ def exercise_actions(peer, token, group, delivery):
     adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * len(original)))
     adb('shell', 'input', 'text', edited)
     wait_node('replacement text entered', lambda n:
-              n.get('class') == 'android.widget.EditText' and edited in labels(n))
+              n.get('class') == 'android.widget.EditText' and n.get('text') == edited)
     if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
         adb('shell', 'input', 'keyevent', '4')
     tap(exact_button('Сохранить', 'Save'))
