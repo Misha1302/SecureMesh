@@ -1,0 +1,41 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-journal/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.55s
+     Running tests/journal_bundle.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/journal_bundle-adbabc892ee63593)
+
+running 6 tests
+test genuine_attachment_receipt_does_not_expand_text_recovery_scope ... ok
+test verified_revocation_persists_and_disallows_even_genuine_page ... ok
+test genuine_remote_commit_receipt_is_outside_recovery_subset ... ok
+test disagreement_cannot_release_pending_update_or_settle_own_messages ... ok
+test continuation_proof_is_group_bound_and_keeps_prior_cursor_on_rejection ... ok
+test full_prefix_text_page_is_atomic_and_replayable ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+
+     Running tests/journal_controls.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/journal_controls-709a65cebe26e8e4)
+
+running 4 tests
+test own_action_echo_requires_peer_prefix_before_settling_outbox ... ok
+test supported_action_does_not_authorize_ephemeral_call_control_in_same_prefix ... ok
+test terminal_delete_before_original_and_later_edits_survives_prefix_recovery ... ok
+test reordered_compacted_reactions_do_not_block_attested_text_recovery ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.04s
+
+     Running tests/message_mutations.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/message_mutations-f822478b30b99758)
+
+running 4 tests
+test edit_revisions_reorder_without_delete_and_media_is_not_mutable ... ok
+test reordered_delete_before_edits_and_source_is_terminal_and_late_reply_is_safe ... ok
+test queued_mutation_rekeys_after_restart_and_drains_without_text_receipt ... ok
+test edits_and_deletes_project_every_local_reader_and_survive_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+
+     Running tests/runtime_profile_policy.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/runtime_profile_policy-df42508121f982db)
+
+running 1 test
+test live_handle_rechecks_mode_before_crypto_and_rolls_back_rejections ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.57s
+

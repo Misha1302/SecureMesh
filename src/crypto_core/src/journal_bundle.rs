@@ -114,21 +114,24 @@ pub(super) fn import(db: &Connection, p: &Provider, req: &Value) -> Result<Value
                 result["event"]["type"] != "call_control",
                 "unsupported journal control"
             );
-            // Explicitly restrict to plain application text (possibly a reply),
-            // excluding media and ephemeral call-control state.
-            let text_exists: bool = db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM incoming WHERE group_id=?1 AND id=?2
+            // Ingest authenticated the MLS sender/body and exact journal digest.
+            // Durable action IDs also cover compacted or ignored revisions,
+            // which must not block recovery of later text in the same prefix.
+            // Never infer action support from untrusted outer fields.
+            let supported: bool = db.query_row(
+                "SELECT (EXISTS(SELECT 1 FROM incoming WHERE group_id=?1 AND id=?2
                     AND json_extract(event,'$.sender')=?3 AND json_type(event,'$.text')='text'
                     AND json_type(event,'$.attachment') IS NULL
                     UNION ALL SELECT 1 FROM authored WHERE group_id=?1 AND id=?2
                     AND json_extract(event,'$.sender')=?3 AND json_type(event,'$.text')='text'
                     AND json_type(event,'$.attachment') IS NULL)
+                    OR EXISTS(SELECT 1 FROM message_reaction_ids WHERE group_id=?1 AND id=?2))
                     AND NOT EXISTS(SELECT 1 FROM private_files WHERE group_id=?1 AND id=?2)
                     AND NOT EXISTS(SELECT 1 FROM call_signal_ids WHERE g=?1 AND id=?2)",
                 params![gid, s(e, "id")?, s(e, "sender")?],
                 |row| row.get(0),
             )?;
-            ensure!(text_exists, "unsupported journal application");
+            ensure!(supported, "unsupported journal application");
         }
     }
     let final_group = load_group(p, gid)?;
