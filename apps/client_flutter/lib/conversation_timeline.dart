@@ -43,6 +43,8 @@ class ConversationTimeline extends StatefulWidget {
     required this.attachment,
     required this.onReply,
     this.onReaction,
+    this.onEdit,
+    this.onDelete,
     this.onOlder,
     this.onRetryQueue,
     this.onCopyToDraft,
@@ -58,6 +60,8 @@ class ConversationTimeline extends StatefulWidget {
   final Widget Function(BuildContext, String, Map<String, dynamic>) attachment;
   final void Function(String, String)? onReply;
   final void Function(String id, String sender, String emoji)? onReaction;
+  final void Function(String id, String sender, String text)? onEdit;
+  final void Function(String id, String sender)? onDelete;
   final TranslateMarkup tr;
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
@@ -206,7 +210,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
   }
 
   String? copyable(dynamic m) {
-    if (m['attachment'] != null) return null;
+    if (m['attachment'] != null || m['deleted'] == true) return null;
     return m['text'] as String?;
   }
 
@@ -226,8 +230,10 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
   });
 
   Future<void> save(List<dynamic> rows) async {
+    final available = rows.where((row) => row['deleted'] != true).toList();
+    if (available.isEmpty) return;
     try {
-      await widget.onSave!(rows);
+      await widget.onSave!(available);
       if (!mounted) return;
       setState(selected.clear);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -394,7 +400,8 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final (statusIcon, statusLabel) = _deliveryStatus(m['status'], tr);
     final held =
         own && (m['status'] == 'held' || m['status'] == 'local_pending');
-    final canReply = !held && widget.onReply != null;
+    final deleted = m['deleted'] == true;
+    final canReply = !held && !deleted && widget.onReply != null;
     final text = copyable(m);
     final platform = Theme.of(ctx).platform;
     final touchMenu =
@@ -491,7 +498,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   consumeOutsideTap: true,
                   alignmentOffset: const Offset(0, 3),
                   menuChildren: [
-                    if (!held && widget.onReaction != null)
+                    if (!held && !deleted && widget.onReaction != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 5),
                         child: _EmojiReactions(
@@ -565,6 +572,37 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                   tr('Скопировать в черновик', 'Copy to draft'),
                                 ),
                               ),
+                            if (own &&
+                                !held &&
+                                !deleted &&
+                                text != null &&
+                                widget.onEdit != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.edit_outlined),
+                                onPressed: () =>
+                                    widget.onEdit?.call(key.$2, key.$1, text),
+                                child: Text(
+                                  tr('Изменить текст', 'Edit message'),
+                                ),
+                              ),
+                            if (own &&
+                                !held &&
+                                !deleted &&
+                                text != null &&
+                                widget.onDelete != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(Icons.delete_outline),
+                                onPressed: () =>
+                                    widget.onDelete?.call(key.$2, key.$1),
+                                child: Text(
+                                  tr(
+                                    'Удалить у участников',
+                                    'Delete for participants',
+                                  ),
+                                ),
+                              ),
                             if (canReply)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
@@ -607,7 +645,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                 ),
                                 child: Text(tr('Выбрать текст', 'Select text')),
                               ),
-                            if (widget.onPin != null)
+                            if (!deleted && widget.onPin != null)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
                                 leadingIcon: const Icon(
@@ -623,7 +661,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                         ),
                                 ),
                               ),
-                            if (widget.onSave != null)
+                            if (!deleted && widget.onSave != null)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
                                 leadingIcon: const Icon(
@@ -676,85 +714,99 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                if (m['replyTo'] case {
-                                  'id': String id,
-                                  'sender': String sender,
-                                })
-                                  Tooltip(
-                                    message: tr(
-                                      'Перейти к оригиналу',
-                                      'Show original message',
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(bottom: 3),
-                                      child: Material(
-                                        color: Colors.black.withValues(
-                                          alpha: .1,
+                                if (!deleted)
+                                  if (m['replyTo'] case {
+                                    'id': String id,
+                                    'sender': String sender,
+                                  })
+                                    Tooltip(
+                                      message: tr(
+                                        'Перейти к оригиналу',
+                                        'Show original message',
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 3,
                                         ),
-                                        borderRadius: BorderRadius.circular(5),
-                                        clipBehavior: Clip.antiAlias,
-                                        child: InkWell(
-                                          onTap: selected.isEmpty
-                                              ? () => openQuote((sender, id))
-                                              : null,
-                                          child: Container(
-                                            padding:
-                                                const EdgeInsetsDirectional.fromSTEB(
-                                                  7,
-                                                  3,
-                                                  7,
-                                                  4,
-                                                ),
-                                            decoration: BoxDecoration(
-                                              border: BorderDirectional(
-                                                start: BorderSide(
-                                                  color: metaColor,
-                                                  width: 3,
+                                        child: Material(
+                                          color: Colors.black.withValues(
+                                            alpha: .1,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            5,
+                                          ),
+                                          clipBehavior: Clip.antiAlias,
+                                          child: InkWell(
+                                            onTap: selected.isEmpty
+                                                ? () => openQuote((sender, id))
+                                                : null,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsetsDirectional.fromSTEB(
+                                                    7,
+                                                    3,
+                                                    7,
+                                                    4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                border: BorderDirectional(
+                                                  start: BorderSide(
+                                                    color: metaColor,
+                                                    width: 3,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  tr(
-                                                    'В ответ на сообщение',
-                                                    'In reply to',
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    tr(
+                                                      'В ответ на сообщение',
+                                                      'In reply to',
+                                                    ),
+                                                    style: Theme.of(ctx)
+                                                        .textTheme
+                                                        .labelMedium
+                                                        ?.copyWith(
+                                                          color: metaColor,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
                                                   ),
-                                                  style: Theme.of(ctx)
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        color: metaColor,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
-                                                ),
-                                                Text(
-                                                  widget.replyPreview(
-                                                    id,
-                                                    sender,
+                                                  Text(
+                                                    widget.replyPreview(
+                                                      id,
+                                                      sender,
+                                                    ),
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(ctx)
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          color: metaColor,
+                                                        ),
                                                   ),
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(ctx)
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: metaColor,
-                                                      ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                if (m['attachment']
+                                if (deleted)
+                                  Text(
+                                    tr('Сообщение удалено', 'Message deleted'),
+                                    style: Theme.of(ctx).textTheme.bodyMedium
+                                        ?.copyWith(
+                                          fontStyle: FontStyle.italic,
+                                          color: metaColor,
+                                        ),
+                                  )
+                                else if (m['attachment']
                                     case final Map<String, dynamic> data)
                                   widget.attachment(ctx, key.$2, data)
                                 else
@@ -764,60 +816,81 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                     selectable: !touchMenu,
                                     onContextMenu: openMenu,
                                   ),
-                                if (m['reactions'] case final List reactions)
-                                  Wrap(
-                                    spacing: 4,
-                                    children: [
-                                      if (m['reactionsPending'] == true)
-                                        Tooltip(
-                                          message: tr(
-                                            'Изменение реакции в очереди',
-                                            'Reaction change queued',
+                                if (!deleted && m['edited'] == true)
+                                  Text(
+                                    tr('изменено', 'edited'),
+                                    style: Theme.of(ctx).textTheme.labelSmall
+                                        ?.copyWith(color: metaColor),
+                                  ),
+                                if (m['mutationPending'] == true)
+                                  Text(
+                                    deleted
+                                        ? tr(
+                                            'Удаление в очереди',
+                                            'Deletion queued',
+                                          )
+                                        : tr(
+                                            'Изменение в очереди',
+                                            'Edit queued',
                                           ),
-                                          child: Icon(
-                                            Icons.schedule,
-                                            size: 18,
-                                            semanticLabel: tr(
+                                    style: Theme.of(ctx).textTheme.labelSmall
+                                        ?.copyWith(color: metaColor),
+                                  ),
+                                if (!deleted)
+                                  if (m['reactions'] case final List reactions)
+                                    Wrap(
+                                      spacing: 4,
+                                      children: [
+                                        if (m['reactionsPending'] == true)
+                                          Tooltip(
+                                            message: tr(
                                               'Изменение реакции в очереди',
                                               'Reaction change queued',
                                             ),
-                                          ),
-                                        ),
-                                      for (final reaction in reactions)
-                                        if (reaction case {
-                                          'emoji': String emoji,
-                                          'count': int count,
-                                          'own': bool mine,
-                                        })
-                                          Tooltip(
-                                            message: mine
-                                                ? tr(
-                                                    'Убрать свою реакцию $emoji',
-                                                    'Remove your reaction $emoji',
-                                                  )
-                                                : tr(
-                                                    'Реакция $emoji',
-                                                    'React with $emoji',
-                                                  ),
-                                            child: FilterChip(
-                                              label: Text('$emoji $count'),
-                                              selected: mine,
-                                              showCheckmark: false,
-                                              onSelected:
-                                                  held ||
-                                                      widget.onReaction ==
-                                                          null ||
-                                                      selected.isNotEmpty
-                                                  ? null
-                                                  : (_) => widget.onReaction!(
-                                                      key.$2,
-                                                      key.$1,
-                                                      mine ? '' : emoji,
-                                                    ),
+                                            child: Icon(
+                                              Icons.schedule,
+                                              size: 18,
+                                              semanticLabel: tr(
+                                                'Изменение реакции в очереди',
+                                                'Reaction change queued',
+                                              ),
                                             ),
                                           ),
-                                    ],
-                                  ),
+                                        for (final reaction in reactions)
+                                          if (reaction case {
+                                            'emoji': String emoji,
+                                            'count': int count,
+                                            'own': bool mine,
+                                          })
+                                            Tooltip(
+                                              message: mine
+                                                  ? tr(
+                                                      'Убрать свою реакцию $emoji',
+                                                      'Remove your reaction $emoji',
+                                                    )
+                                                  : tr(
+                                                      'Реакция $emoji',
+                                                      'React with $emoji',
+                                                    ),
+                                              child: FilterChip(
+                                                label: Text('$emoji $count'),
+                                                selected: mine,
+                                                showCheckmark: false,
+                                                onSelected:
+                                                    held ||
+                                                        widget.onReaction ==
+                                                            null ||
+                                                        selected.isNotEmpty
+                                                    ? null
+                                                    : (_) => widget.onReaction!(
+                                                        key.$2,
+                                                        key.$1,
+                                                        mine ? '' : emoji,
+                                                      ),
+                                              ),
+                                            ),
+                                      ],
+                                    ),
                               ],
                             ),
                             Tooltip(
@@ -922,7 +995,16 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         widget.messages.any(
           (m) => selected.contains(_key(m)) && copyable(m) != null,
         );
-    final pin = widget.pin;
+    final candidatePin = widget.pin;
+    final pinDeleted =
+        candidatePin != null &&
+        widget.messages.any(
+          (row) =>
+              row['id'] == candidatePin['id'] &&
+              row['own'] == candidatePin['own'] &&
+              row['deleted'] == true,
+        );
+    final pin = pinDeleted ? null : candidatePin;
     final pinIndex = pin == null
         ? -1
         : widget.messages.indexWhere(

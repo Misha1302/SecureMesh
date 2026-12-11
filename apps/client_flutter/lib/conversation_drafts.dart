@@ -141,6 +141,40 @@ class ConversationDrafts {
     );
   }
 
+  /// Queues an authenticated edit independently of the active composer draft.
+  Future<void> enqueueEdit(
+    String group,
+    String id,
+    ({String id, String sender}) target,
+    String text,
+  ) async {
+    if (!readyFor(group)) throw StateError('Draft is unavailable');
+    await _ordered(
+      () => command('edit_queue', {
+        'group': group,
+        'id': id,
+        'target': {'id': target.id, 'sender': target.sender},
+        'text': text,
+      }),
+    );
+  }
+
+  /// Requests participant deletion; it cannot erase copies retained elsewhere.
+  Future<void> enqueueDelete(
+    String group,
+    String id,
+    ({String id, String sender}) target,
+  ) async {
+    if (!readyFor(group)) throw StateError('Draft is unavailable');
+    await _ordered(
+      () => command('delete_queue', {
+        'group': group,
+        'id': id,
+        'target': {'id': target.id, 'sender': target.sender},
+      }),
+    );
+  }
+
   Future<void> close() {
     if (!_closed) {
       _closed = true;
