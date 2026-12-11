@@ -1,0 +1,64 @@
+# Autonomous completion — 12 декабря 2026
+
+Набор результатов программы «довести SecureMesh до работающего продукта + рынок + UX». Точка входа — этот файл.
+
+## Кандидат
+
+| Поле | Значение |
+|---|---|
+| Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
+| Ветка | `mass-launch/integration-20261211` (upstream не настроен, ничего не опубликовано) |
+| Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
+| Коммиты этой программы | `5a3719d`, `a55cd69`, `9757ddf`, `40b79a9` |
+| Launch-флаг | `PRODUCTION_APPROVED=false` (см. конфликт требований) |
+
+## Артефакты
+
+| Файл | Что внутри |
+|---|---|
+| `ACCEPTANCE_EVIDENCE_INDEX.md` | Исходные и итоговые статусы AT/V2/V3/SEC, ссылки на квитанции, что закрыто и чем |
+| `MARKET_RESEARCH.md` + `MARKET_RESEARCH_INDEX.md` | 16 конкурентов, источники с датами, уровни `DOCUMENTED`/`VENDOR_CLAIM`/`NOT_VERIFIED`, выборочная сверка |
+| `COMPETITOR_FEATURE_MAP.md` | Что взято, улучшено, отвергнуто и почему; ссылки на файлы реализации; реальные пробелы |
+| `UX_DOSSIER.md` | Baseline/результат, скриншоты, сценарии, accessibility, ограничения |
+| `SECURITY_NETWORK_DOSSIER.md` | Криптопрофиль, advisory triage, реальные сетевые замеры, что не покрыто |
+| `RELEASE_PILOT_HANDOFF.md` | Сборки с хешами, запуск, rollback, pilot-план, truthful claims |
+| `NEXT_ACTION.md` | Один следующий шаг с red-тестом и командами |
+| `OWNER_REQUIREMENT_CONFLICT.md` | Противоречие `PRODUCTION_APPROVED`, требует решения владельца |
+
+## Что исправлено этой программой (с доказательствами)
+
+| Дефект | Суть | Доказательство |
+|---|---|---|
+| `verify.sh` не читал `.env` | интеграционные фикстуры шли на порты по умолчанию (`55438`), а Compose публикует `55611`; API падал с `SIGABRT` | `reports/evidence/smoke.txt`, `health-approval.txt`, `device-enrollment.txt` — exit 0 |
+| Rust не проходил `fmt` | 2 файла в `crypto_core` | `reports/evidence/rust-format.txt` exit 0 |
+| Flutter analyzer | 4 замечания | `reports/evidence/flutter-check.txt` → `No issues found!` |
+| P0-индекс не мог быть зелёным | проверялся до того, как `verify` перезапишет квитанцию с UTC-штампом | индекс обновляется после генераторов и перепроверяется; подмена индекса ловится |
+| DM handoff | `dart: command not found`, затем неверная библиотека (`crypto` вместо `key_directory`) | `reports/evidence/directory-handoff.txt` — полный PASS |
+| Сеть 0/6 | все 6 прогонов относились к другому checkout | **6/6 PASS**, `reports/NATIVE_2G_REPORT.md` |
+| Flutter-тесты падали от квоты `/tmp` | tmpfs 7.7 ГБ, общий с чужими задачами | `TMPDIR` внутри проекта; `reports/evidence/flutter-layout.txt` — 223 passed / 4 skipped |
+
+## Что честно НЕ сделано
+
+- **Forward (пересылка)** — отсутствует в коде. Единственный базовый UX-пробел против всех конкурентов. Готовый план в `NEXT_ACTION.md`.
+- **Комбинированный chaos-профиль V2-08** — не прогонялся.
+- **Физические устройства, iOS/Windows-квалификация, независимый аудит, подписи** — внешние блокеры, см. `RELEASE_PILOT_HANDOFF.md`.
+- **Пооперационные UX-метрики** (тапы, секунды, ошибки) — `NO_MEASURED_DATA`.
+- **TalkBack/VoiceOver** — не проверялись.
+
+## Быстрая проверка
+
+```sh
+cd /home/micodiy/SecureMesh/.local/mass-launch
+git log --oneline d5f8978..HEAD       # 83 коммита, последние 4 — этой программы
+set -a; source .env; set +a
+make verify                            # полный гейт
+python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
+```
+
+## Откат
+
+```sh
+git revert 40b79a9 9757ddf a55cd69 5a3719d
+```
+
+Все четыре коммита независимы, публичный API не меняют, чужие worktree не затронуты.
