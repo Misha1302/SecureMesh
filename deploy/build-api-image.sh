@@ -15,11 +15,14 @@ cp -- contracts/runtime/wire.proto "$stage/contracts/runtime/"
     dotnet restore --locked-mode src/SecureMesh.Api
     dotnet publish --no-restore -c Release -o "$stage/payload" src/SecureMesh.Api
 )
-cargo +1.94.1 build --locked --release --jobs 3 --bin securemesh-crypto --manifest-path src/crypto_core/Cargo.toml
+cargo +1.94.1 build --locked --release --jobs "${CARGO_BUILD_JOBS:-1}" --bin securemesh-crypto --manifest-path src/crypto_core/Cargo.toml
 # Cargo metadata resolves both the default and an operator-provided target directory.
 target=$(cargo +1.94.1 metadata --no-deps --format-version 1 --manifest-path src/crypto_core/Cargo.toml |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 install -m 0555 "$target/release/securemesh-crypto" "$stage/payload/securemesh-crypto"
+# The API's public founding verifier is a required runtime executable.
+CARGO_TARGET_DIR="$target" cargo +1.94.1 build --locked --release --jobs "${CARGO_BUILD_JOBS:-1}" --bin founding_public --manifest-path src/key_directory/Cargo.toml
+install -m 0555 "$target/release/founding_public" "$stage/payload/founding_public"
 # The runtime UID only needs read/execute access to the release payload.
 chmod -R a+rX "$stage/payload"
 docker buildx build --load --platform linux/amd64 --target prebuilt \

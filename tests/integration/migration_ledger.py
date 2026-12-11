@@ -41,5 +41,6 @@ MIGRATIONS = [
     '202612040001_DeviceReceipt',
     '202612040002_CanonicalUsername',
     '202612040003_ConversationMessageBlockRevision',
+    '202612110001_CallRelayBudget',
     '202612110201_GroupFoundingPending',
 ]
