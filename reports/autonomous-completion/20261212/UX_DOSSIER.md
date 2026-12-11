@@ -1,4 +1,4 @@
-# UX dossier — SecureMesh client, кандидат `3a8b453`
+# UX dossier — SecureMesh client, кандидат `79a91b0`
 
 Досье фиксирует то, что реально отрисовано и проверено, и отдельно — то, что не проверено. Скриншоты в `reports/evidence/native-messenger-ux/` получены Flutter-тестом `tool/messenger_capture_test.dart`, а не макетом и не браузерной имитацией.
 

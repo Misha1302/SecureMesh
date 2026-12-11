@@ -78,7 +78,7 @@ make verify
 ## Безопасное продолжение и rollback
 
 - Ветка `mass-launch/integration-20261211`, upstream не настроен, ничего не опубликовано.
-- Откат этой программы: `git revert cf35570 9757ddf a55cd69 5a3719d`.
+- Откат этой программы: `git revert 79a91b0 eb18f95 3a8b453 4175d20 cf35570 9757ddf a55cd69 5a3719d`.
 - Чужие worktree (десятки) не тронуты; проверено через `git worktree list` и `git status` по каждому.
 - Перед новым полным `verify` убедиться, что не идёт другой прогон: общий API-порт и cargo target lock.
 

@@ -9,7 +9,7 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` (upstream не настроен, ничего не опубликовано) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммиты этой программы | `5a3719d`, `a55cd69`, `9757ddf`, `cf35570` |
+| Коммиты этой программы | 8: `5a3719d`, `a55cd69`, `9757ddf`, `cf35570`, `4175d20`, `3a8b453`, `eb18f95`, `79a91b0` |
 | Launch-флаг | `PRODUCTION_APPROVED=false` (см. конфликт требований) |
 
 ## Артефакты
@@ -24,6 +24,7 @@
 | `RELEASE_PILOT_HANDOFF.md` | Сборки с хешами, запуск, rollback, pilot-план, truthful claims |
 | `NEXT_ACTION.md` | Один следующий шаг с red-тестом и командами |
 | `OWNER_REQUIREMENT_CONFLICT.md` | Противоречие `PRODUCTION_APPROVED`, требует решения владельца |
+| `NEGATIVE_CONTROLS.md` | Доказательства, что проверки не тавтологичны: в проверку внесён настоящий дефект и она упала |
 
 ## Что исправлено этой программой (с доказательствами)
 
@@ -36,6 +37,8 @@
 | DM handoff | `dart: command not found`, затем неверная библиотека (`crypto` вместо `key_directory`) | `reports/evidence/directory-handoff.txt` — полный PASS |
 | Сеть 0/6 | все 6 прогонов относились к другому checkout | **6/6 PASS**, `reports/NATIVE_2G_REPORT.md` |
 | Flutter-тесты «падали» в ручном прогоне | на самом деле tmpfs `/tmp` был переполнен чужими задачами; гейт `verify` уже экспортирует `TMPDIR=.local/tmp` (`verify.sh:12-13`, с коммита `596e80d`), поэтому в самом гейте проблемы не было | `reports/evidence/flutter-layout.txt` — 223 passed / 4 skipped (4 — opt-in Whisper) |
+| Квитанция AT-021 не измеряла | `marker_matches` и `raw_console_scopes` печатались **литералами** `0` — квитанция выглядела бы зелёной и при сломанном сканере | `79a91b0`: оба счётчика вычисляются; негативный контроль «подсаженная канарейка → найдена» |
+| Команда скриншотов не работала | фикстура не отвечала на `observe_message_blocks` (появился в `17e607c`), `CryptoFailure` давал баннер и логины вместо имён | `3a8b453`: оба варианта проходят, 12/12 кадров совпали побайтово |
 
 ## Что честно НЕ сделано
 
@@ -58,7 +61,7 @@ python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
 ## Откат
 
 ```sh
-git revert cf35570 9757ddf a55cd69 5a3719d
+git revert 79a91b0 eb18f95 3a8b453 4175d20 cf35570 9757ddf a55cd69 5a3719d
 ```
 
-Все четыре коммита независимы, публичный API не меняют, чужие worktree не затронуты.
+Все восемь коммитов независимы, публичный API не меняют, чужие worktree не затронуты.

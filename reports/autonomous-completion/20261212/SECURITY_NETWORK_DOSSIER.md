@@ -1,4 +1,4 @@
-# Security / network dossier — кандидат `3a8b453`
+# Security / network dossier — кандидат `79a91b0`
 
 Документ собирает то, что реально проверено в этой среде, и отдельно — что не проверено. Он **не является** аудитом безопасности и не даёт `SECURITY_QUALIFIED`. Threat model проекта остаётся каноническим: `docs/quality/THREAT_MODEL.md`.
 
