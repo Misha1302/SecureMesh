@@ -3,14 +3,20 @@
 set -euo pipefail
 umask 077
 root=$(cd "$(dirname "$0")/../.." && pwd)
-library=$(realpath "${1:?supply the packaged libsecuremesh_crypto.so}")
+set -a
+source "$root/.env"
+set +a
+# The handoff ABI (securemesh_kt_*) ships in the combined directory library that
+# the Linux bundle installs; the crypto core alone does not export it.
+library=$(realpath "${1:?supply the packaged libsecuremesh_key_directory.so}")
 trial=$(mktemp -d)
 trap 'rm -rf -- "$trial"' EXIT
 mkdir "$trial/lib" "$trial/profile"
 cp "$library" "$trial/lib/libsecuremesh_crypto.so"
 (
   cd "$root/apps/client_flutter"
-  dart compile exe tool/directory_transport_trial.dart -o "$trial/transport"
+  # Repository convention: use the pinned local SDK, never an ambient `dart`.
+  "$root/.local/flutter/bin/dart" compile exe tool/directory_transport_trial.dart -o "$trial/transport"
 )
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
   -addext 'subjectAltName=IP:127.0.0.1' -keyout "$trial/tls.key" -out "$trial/tls.pem" 2>/dev/null

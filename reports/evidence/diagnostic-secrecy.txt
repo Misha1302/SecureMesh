@@ -1,0 +1,5 @@
+UTC: 2026-12-11T20:45:35.107454+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/diagnostic_secrecy.py']
+{"api_events": 11, "category_controls": 7, "sources": {"api_stdout": 3268, "api_stderr": 0, "postgres_stdout": 2353, "postgres_stderr": 2092}, "http": [202, 503], "marker_matches": 0, "raw_console_scopes": 0}
+
+Exit code: 0

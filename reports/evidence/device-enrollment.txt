@@ -1,6 +1,6 @@
-UTC: 2026-12-11T11:07:59.827177+00:00
+UTC: 2026-12-11T21:01:51.289663+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/enrollment.py']
-Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 5.0s; prior probes: {'ConnectionRefusedError': 17}
 PASS: pending login isolation; retired signing key rejected for a new device ID; independent device keys; owner/key-bound two-device signatures; pinned approver and explicit confirmation; durable immutable approval retry; activation proof only after local grant verification; invalid activation/proof/substitution/account/replay/expiry/IDOR/self-approval/race/revoked-approver denied; no automatic MLS/history access. This test covers the enrollment API and device proofs.
 
 Exit code: 0

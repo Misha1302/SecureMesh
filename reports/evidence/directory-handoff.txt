@@ -1,0 +1,17 @@
+UTC: 2026-12-11T21:06:54.771675+00:00
+Command: ['bash', 'tests/transport/directory_handoff.sh', 'src/crypto_core/target/release/libsecuremesh_key_directory.so']
+Generated: /tmp/tmp.bm3hasbp9h/transport
+    Finished `release` profile [optimized] target(s) in 0.93s
+     Running tests/package_set.rs (src/key_directory/target/release/deps/package_set-f1ef7b84cced0c19)
+
+running 1 test
+test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 5.77s
+
+PASS: protected WSS and HTTPS skipped the settled envelope before a write or witness request
+PASS: rejected damaged and expired witness bundles, automatically refreshed pinned quorum before write
+Accepted handoff checks (microseconds): [4527, 4952]
+PASS: rejected WSS, verified WSS write, lost ACK, rejected HTTPS retry, verified HTTPS write
+
+Exit code: 0
