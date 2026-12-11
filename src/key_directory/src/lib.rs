@@ -98,7 +98,7 @@ pub mod names;
 pub mod roster;
 pub mod witness;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux_handoff;
 
 pub mod server_founding;

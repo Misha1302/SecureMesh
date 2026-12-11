@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'http_api.dart';
+import 'local_client.dart';
 import 'transport.dart';
 
 final class _Buffer extends Struct {
@@ -62,14 +63,13 @@ final class LinuxDirectoryHandoff {
       _open(token, group: true);
 
   static LinuxDirectoryHandoff? _open(String token, {required bool group}) {
-    if (!Platform.isLinux || token.length != 36) return null;
+    if (!(Platform.isLinux || Platform.isAndroid) || token.length != 36) {
+      return null;
+    }
     try {
-      final override = Platform.environment['SECUREMESH_CRYPTO_LIB'];
-      final library = DynamicLibrary.open(
-        override != null && override.isNotEmpty
-            ? override
-            : '${File(Platform.resolvedExecutable).parent.path}/lib/libsecuremesh_crypto.so',
-      );
+      // Share the exact library loader used by FRB, including Android's packaged
+      // combined library. Loading a second core would split unlock registries.
+      final library = nativeCryptoLibrary().ffiDynamicLibrary;
       final run = library.lookupFunction<_Run, _Dispatch>(
         group ? 'securemesh_kt_group_handoff_v1' : 'securemesh_kt_handoff_v1',
       );

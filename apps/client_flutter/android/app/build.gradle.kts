@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -94,21 +97,48 @@ val requestedAbis = providers.gradleProperty("target-platform").orNull
     ?.split(",")?.map(supportedAbis::getValue) ?: supportedAbis.values.toList()
 
 fun registerCryptoTask(name: String, output: File, abis: List<String>) = tasks.register<Exec>(name) {
-    val crate = rootProject.file("../../../src/crypto_core")
+    val crate = rootProject.file("../../../src/key_directory")
+    val core = rootProject.file("../../../src/crypto_core")
+    val staging = File(output.parentFile, "${output.name}-cargo")
     inputs.dir(crate.resolve("src"))
-    inputs.files(crate.resolve("Cargo.toml"), crate.resolve("Cargo.lock"))
+    inputs.dir(crate.resolve("vendor"))
+    inputs.dir(core.resolve("src"))
+    inputs.files(crate.resolve("Cargo.toml"), crate.resolve("Cargo.lock"),
+        core.resolve("Cargo.toml"), core.resolve("Cargo.lock"))
     outputs.dir(output)
-    // cargo-ndk and the Android NDK are external inputs. Let Cargo track its
-    // own incremental state even when Gradle has retained the shared libraries.
+    // Re-run cargo-ndk for NDK/toolchain changes. Never accept a stale core-only
+    // library, or package two cores with distinct in-process unlock registries.
     outputs.upToDateWhen { false }
     workingDir(crate)
-    // cargo-ndk prints its child environment when reporting a panic.
-    // The native compiler has no role in signing the APK.
     setEnvironment(environment.filterKeys { !it.startsWith("SECUREMESH_") })
     environment("ANDROID_NDK_HOME", androidComponents.sdkComponents.ndkDirectory.get().asFile)
+    // The dependency graph differs from standalone crypto_core. Its Cargo
+    // outputs must never share a target directory with that graph.
+    environment("CARGO_TARGET_DIR", layout.buildDirectory.dir("cargo-key-directory").get().asFile)
     commandLine(listOf("cargo", "ndk") + abis.flatMap { listOf("-t", it) } + listOf(
-        "--platform", android.defaultConfig.minSdk.toString(), "-o", output.absolutePath,
+        "--platform", android.defaultConfig.minSdk.toString(), "-o", staging.absolutePath,
         "build", "--locked", "--release", "--lib"))
+    doFirst {
+        project.delete(staging, output)
+    }
+    doLast {
+        // Validate every requested ABI before publishing any jniLibs directory.
+        val packaged = File(output.parentFile, "${output.name}-complete")
+        project.delete(packaged)
+        for (abi in abis) {
+            val source = File(staging, "$abi/libsecuremesh_key_directory.so")
+            require(source.isFile && source.length() > 4) { "Missing combined native library: $abi" }
+            source.inputStream().use { input ->
+                require(input.readNBytes(4).contentEquals(byteArrayOf(0x7f, 0x45, 0x4c, 0x46))) {
+                    "Invalid combined native ELF: $abi"
+                }
+            }
+            val destination = File(packaged, "$abi/libsecuremesh_crypto.so")
+            destination.parentFile.mkdirs()
+            source.copyTo(destination, overwrite = false)
+        }
+        Files.move(packaged.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
 }
 val buildReleaseCrypto = registerCryptoTask("buildReleaseCrypto", releaseNativeDir.get().asFile, supportedAbis.values.toList())
 val buildDebugCrypto = registerCryptoTask("buildDebugCrypto", debugNativeDir.get().asFile, requestedAbis)

@@ -1,4 +1,4 @@
-//! Private Linux Flutter ABI. Handles are owned by one Dart isolate. Input
+//! Private Linux/Android Flutter ABI. Handles are owned by one Dart isolate. Input
 //! buffers live for a single call, and the callback runs on that same stack.
 use crate::store::Store;
 use anyhow::{ensure, Result};
