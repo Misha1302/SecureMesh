@@ -1,0 +1,18 @@
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Opening installed profile
+Installed profile opened
+Peer projection stage confirmed: 1
+Action target tap: ('690', '1589')
+Peer projection stage confirmed: 2
+Action target tap: ('690', '1529')
+Await exact action button: ('Изменить текст', 'Edit message')
+Await exact action button: ('Сохранить', 'Save')
+Peer projection stage confirmed: 3
+Action target tap: ('695', '1508')
+Await exact action button: ('Удалить у участников', 'Delete for participants')
+Await exact action button: ('Отмена', 'Cancel')
+Action target tap: ('695', '1508')
+Await exact action button: ('Удалить у участников', 'Delete for participants')
+Await exact action button: ('Удалить', 'Delete')
+Peer projection stage confirmed: 4
+PASS: installed Android UI reaction/edit/delete decrypted by native peer; draft retained.

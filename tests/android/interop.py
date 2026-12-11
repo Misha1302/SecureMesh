@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exchange fresh text through the installed release APK and the native Linux delivery client."""
+"""Exchange fresh text through the installed Android APK and the native Linux delivery client."""
 import argparse
 import hashlib
 import json

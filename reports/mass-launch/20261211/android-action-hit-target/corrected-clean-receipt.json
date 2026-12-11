@@ -1,0 +1,1 @@
+{"exitCode":0,"elapsedSeconds":81,"command":".local/venv/bin/python -u tests/android/interop.py actions --port 51911"}

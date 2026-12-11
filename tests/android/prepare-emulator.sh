@@ -68,7 +68,7 @@ fi
 apk="${SECUREMESH_TEST_APK:-$RUNNER_TEMP/android-candidate/app-release.apk}"
 remote=/data/local/tmp/securemesh-interop.apk
 for attempt in 1 2; do
-  printf 'Uploading release APK (attempt %s)\n' "$attempt"
+  printf 'Uploading candidate APK (attempt %s)\n' "$attempt"
   if timeout -k 5s 90s adb push "$apk" "$remote" &&
      timeout -k 5s 120s adb shell pm install -r "$remote" &&
      timeout -k 5s 10s adb shell pm path com.example.securemesh_client | grep -q '^package:'; then

@@ -1,0 +1,9 @@
+  Determining projects to restore...
+  Restored /home/micodiy/SecureMesh/.local/mass-launch-android-final/src/SecureMesh.Api/SecureMesh.Api.csproj (in 615 ms).
+  SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch-android-final/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:09.47
