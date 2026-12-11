@@ -18,6 +18,7 @@ mod history_search;
 mod history_transfer;
 mod journal_bundle;
 mod local_pending;
+mod message_actions;
 mod nearby;
 mod onboarding;
 #[cfg(all(test, feature = "pq-interop-lab"))]
@@ -809,6 +810,8 @@ fn execute_with_journal(
             }
             Ok(json!({}))
         }
+        "reaction_queue" => message_actions::queue(db, p, &signer, &identity, req),
+        "reaction_summary" => message_actions::summary(db, s(req, "group")?, &req["target"]),
         "queue" | "attachment_queue" => {
             let gid = s(req, "group")?;
             let id = s(req, "id")?;
@@ -824,6 +827,12 @@ fn execute_with_journal(
                     |r| r.get(0),
                 )
                 .optional()?;
+            let reaction_id: bool = db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM message_reaction_ids WHERE group_id=? AND id=?)",
+                params![gid, id],
+                |r| r.get(0),
+            )?;
+            ensure!(!reaction_id, "id belongs to a reaction");
             let attachment = if op == "attachment_queue" {
                 let info = attachments::descriptor(db, gid, id)?;
                 let owned: bool = db.query_row(
@@ -848,6 +857,12 @@ fn execute_with_journal(
                     params![gid,id], |r|r.get(0),
                 )?;
                 ensure!(!call_id, "id belongs to a control signal");
+                let reaction: bool = db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM message_reaction_ids WHERE group_id=? AND id=?)",
+                    params![gid, id],
+                    |r| r.get(0),
+                )?;
+                ensure!(!reaction, "id belongs to a reaction");
                 return Ok(serde_json::from_str(&old)?);
             }
             let mut g = load_group(p, gid)?;
@@ -928,6 +943,15 @@ fn execute_with_journal(
                     if calls::is_control(&event) {
                         return calls::receive(db, &g, gid, &identity, &sender_id, &event);
                     }
+                    if message_actions::is_action(&event) {
+                        return message_actions::receive(db, &event, false);
+                    }
+                    let reaction: bool = db.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM message_reaction_ids WHERE group_id=? AND id=?)",
+                        params![gid, s(&event, "id")?],
+                        |r| r.get(0),
+                    )?;
+                    ensure!(!reaction, "id belongs to a reaction");
                     attachments::receive(db, gid, &mut event)?;
                     conversation_previews::record(db, &mut event, false)?;
                     db.execute(
@@ -1398,6 +1422,7 @@ fn execute_with_journal(
                 entries.push(event);
             }
             entries[first_incoming..].reverse();
+            message_actions::decorate(db, gid, &mut entries)?;
             entries.sort_by_key(|event| {
                 (
                     event["seq"].as_i64().unwrap_or(i64::MAX),
@@ -1573,6 +1598,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
                       CREATE INDEX IF NOT EXISTS incoming_search_group ON incoming(group_id);",
     )?;
     history_page::create_indices(&db)?;
+    message_actions::schema(&db)?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS restored_history(
         group_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL,

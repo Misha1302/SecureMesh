@@ -572,7 +572,7 @@ pub(super) fn pending_removal_notice(db: &Connection, gid: &str) -> Result<Optio
 pub(super) fn hold_authored(db: &Connection, gid: &str) -> Result<()> {
     db.execute(
         "UPDATE outgoing SET status='held' WHERE group_id=?1 AND status='queued'
-         AND EXISTS (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)",
+         AND EXISTS (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id UNION ALL SELECT 1 FROM message_reactions r WHERE r.group_id=?1 AND r.id=outgoing.id AND r.own=1)",
         [gid],
     )?;
     Ok(())
@@ -626,7 +626,7 @@ fn check_recovery_owner(db: &Connection, identity: &str) -> Result<()> {
 fn recovery_control_ids(db: &Connection, gid: &str) -> Result<Vec<String>> {
     let mut statement = db.prepare(
         "SELECT o.id FROM outgoing o WHERE group_id=?1 AND status='queued'
-           AND NOT EXISTS(SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id)
+           AND NOT EXISTS(SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id UNION ALL SELECT 1 FROM message_reactions r WHERE r.group_id=o.group_id AND r.id=o.id AND r.own=1)
            AND ((json_extract(o.envelope,'$.kind')=3 AND EXISTS(
                      SELECT 1 FROM app_meta WHERE key='pending:' || ?1 AND value=o.id))
                OR (json_extract(o.envelope,'$.kind')=1 AND EXISTS(
@@ -733,7 +733,7 @@ pub(super) fn stage_recovery(
     let group = load_group(p, gid)?;
     let blocked: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM outgoing o WHERE group_id=? AND status='queued'
-            AND NOT EXISTS(SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id))",
+            AND NOT EXISTS(SELECT 1 FROM authored a WHERE a.group_id=o.group_id AND a.id=o.id UNION ALL SELECT 1 FROM message_reactions r WHERE r.group_id=o.group_id AND r.id=o.id AND r.own=1))",
         [gid],
         |row| row.get(0),
     )?;
@@ -939,7 +939,7 @@ fn stage_inner(
     let busy: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM outgoing WHERE group_id=?1 AND (id=?2 OR
            (status='queued' AND (?3<>'remove' OR NOT EXISTS
-              (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id)))))",
+              (SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id UNION ALL SELECT 1 FROM message_reactions r WHERE r.group_id=?1 AND r.id=outgoing.id AND r.own=1)))))",
         params![gid, id, action],
         |r| r.get(0),
     )?;
