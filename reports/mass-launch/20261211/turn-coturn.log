@@ -62,5 +62,6 @@ CONFIG: --no-tcp-relay: TCP relay endpoints are not allowed.
 0: : IO method (auth thread): epoll (with changelist)
 0: : IO method (admin thread): epoll (with changelist)
 0: : SQLite DB connection success: /tmp/turn.sqlite
-11: : ERROR: check_stun_auth: Cannot find credentials of user <[EPHEMERAL_USER]>
-11: : ERROR: check_stun_auth: Cannot find credentials of user <[EPHEMERAL_USER]>
+13: : ERROR: check_stun_auth: Cannot find credentials of user <[EPHEMERAL_USER]>
+13: : ERROR: check_stun_auth: Cannot find credentials of user <[EPHEMERAL_USER]>
+19: : ERROR: check_stun_auth: Cannot find credentials of user <[EPHEMERAL_USER]>

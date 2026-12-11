@@ -17,3 +17,9 @@ The first coturn fixture mounted an owner-only file but ran as root with all cap
 The IPv6 deny-all range also matched IPv4-mapped loopback in coturn. An explicit sole127.0.0.1allow overrides it; all other peer addresses remain denied. A private writable tmpfs SQLite path replaces the distro database path. Both failures remain recorded; final positive and negative controls pass with exact image SHA recorded in turn-media-final.log.
 
 All4native capture/playback paths, secure TLS relay transport, network handover, resource/text-priority measurements, metadata disclosure, PQ profile and independent audits remain open. PRODUCTION_APPROVED=false; PUBLIC_LAUNCH_READY=false.
+
+## Expiry boundary measured after peer review
+
+The later real probe in turn-media-refresh-boundary.log issued a separate5-second lab capability. After its timestamp expired, a new allocation was rejected, but the already authenticated allocation successfully refreshed for600seconds. A30-minute credential timestamp is therefore not a hard server-side session duration. The app's monotonic timer is a cooperative client control; abrupt suspension and hostile clients are not bounded by that test. Hard server enforcement, global/per-user allocation and bandwidth quotas, credential rotation and termination require operational qualification before public use.
+
+This matches the cached-authentication and REST-key lookup paths in [coturn4.6.1 server](https://raw.githubusercontent.com/coturn/coturn/4.6.1/src/server/ns_turn_server.c) and [user database](https://raw.githubusercontent.com/coturn/coturn/4.6.1/src/apps/relay/userdb.c). The probe records this limitation explicitly with hardServerSessionDeadlineQualified=false. No full-security PASS or release gate was promoted.

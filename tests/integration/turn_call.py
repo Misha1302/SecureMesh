@@ -19,6 +19,8 @@ from unittest.mock import patch
 
 from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection
 from aiortc.rtcconfiguration import RTCIceTransportPolicy
+from aioice import stun
+from aioice.turn import TurnClientUdpProtocol
 import delivery as d
 from directory import establish
 from local_services import database
@@ -52,6 +54,36 @@ async def credential_control(server, accepted):
             assert pc.connectionState != 'connected'
     finally:
         await pc.close()
+
+
+async def observe_refresh_after_expiry(secret):
+    # Separate short-lived operator-issued lab capability. Production API TTL
+    # remains unchanged. This measures a limitation, not a hard expiry guarantee.
+    expiry = int(time.time()) + 5
+    username = f'{expiry}:{secrets.token_hex(16)}'
+    password = base64.b64encode(hmac.digest(secret.encode(), username.encode(), 'sha1')).decode()
+    endpoint = ('127.0.0.1', PORT)
+    transport, protocol = await asyncio.get_running_loop().create_datagram_endpoint(
+        lambda: TurnClientUdpProtocol(endpoint, username, password, lifetime=600, channel_refresh_time=500),
+        local_addr=('127.0.0.1', 0), remote_addr=endpoint)
+    try:
+        await asyncio.wait_for(protocol.connect(), 10)
+        await asyncio.sleep(max(0, expiry + 1 - time.time()))
+        request = stun.Message(message_method=stun.Method.REFRESH, message_class=stun.Class.REQUEST)
+        request.attributes['LIFETIME'] = 600
+        try:
+            response, _ = await asyncio.wait_for(protocol.request_with_retry(request), 10)
+            lifetime = response.attributes.get('LIFETIME', 0)
+        except stun.TransactionError:
+            lifetime = 0
+        await credential_control({'urls': [f'turn:127.0.0.1:{PORT}?transport=udp'],
+                                  'username': username, 'credential': password}, False)
+        return {'existingAllocationRefreshedAfterCredentialExpiry': lifetime > 0,
+                'refreshLifetimeSeconds': lifetime, 'expiredNewAllocationDenied': True,
+                'hardServerSessionDeadlineQualified': False}
+    finally:
+        await protocol.delete()
+        transport.close()
 
 
 def assert_loopback_sockets(name):
@@ -173,10 +205,12 @@ def run():
                                'credential': base64.b64encode(hmac.digest(secret.encode(), username.encode(), 'sha1')).decode()}
                     asyncio.run(credential_control(expired, False))
                     asyncio.run(credential_control(servers[0], True))
+                    refresh_observation = asyncio.run(observe_refresh_after_expiry(secret))
+                    assert_loopback_sockets(name)
             version = docker('exec', name, 'dpkg-query', '-W', '-f=${Version}', 'coturn')
             print(json.dumps({'coturnImage': image_id, 'coturnPackageVersion': version,
                               'authenticatedApiCredentials': True, 'selectedPairs': 'relay-only',
-                              'sameAccountMlsSignalingViaHttps': True, 'missingUnreadableConfigFailsClosed': True,
+                              'sameAccountMlsSignalingViaHttps': True, 'refreshObservation': refresh_observation, 'missingUnreadableConfigFailsClosed': True,
                               'incorrectAndExpiredCredentialsDenied': True, 'positiveAllocationAfterNegatives': True,
                               'scope': 'loopback synthetic aiortc media with OpenMLS signaling',
                               'flutterPhysicalMediaQualified': False, 'productionApproved': False}))

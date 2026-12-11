@@ -1,0 +1,9 @@
+{
+  "sha256": {
+    "tests/integration/turn_call.py": "2276a94e18864342723771894b25a1f01656923b092fa3c225d2676f440a0676",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "609081889acbad139ea30107b8611ce94f3e4c2df7da55a6d97e2ad54d5163e7",
+    "/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core/target/debug/securemesh-crypto": "d6b172c904b5e5a346a531f35dcf3cccf328ff8aea453377b73a21748bd9efd5"
+  },
+  "nativeBinaryBuildSource": "dbdd8b5 integrated core; stable during refresh probe",
+  "productionApproved": false
+}

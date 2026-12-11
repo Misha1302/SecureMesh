@@ -30,6 +30,12 @@
       "command": ".local/calls-venv/bin/python tests/integration/direct_call.py",
       "exitCode": 0,
       "log": "direct-call-host-regression.log"
+    },
+    {
+      "command": ".local/calls-venv/bin/python tests/integration/turn_call.py (post-expiry Refresh observation)",
+      "exitCode": 0,
+      "log": "turn-media-refresh-boundary.log",
+      "scope": "existing allocation refreshed after timestamp; expired new allocation denied; NOT hard server session expiry"
     }
   ],
   "retainedFailures": [
@@ -43,7 +49,8 @@
     "physical Flutter capture/playback on all4 platforms",
     "SDP/ICE metadata and TLS relay qualification",
     "NAT/roaming and text priority under concurrent call",
-    "independent media/PQ/abuse/capacity audits"
+    "independent media/PQ/abuse/capacity audits",
+    "hard server allocation/session lifetime and abuse enforcement (REST expiry alone insufficient)"
   ],
   "productionApproved": false
 }
