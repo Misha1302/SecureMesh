@@ -167,8 +167,6 @@ pub(super) fn queue(
         !roster::has_id(db, group, id)?,
         "id reserved for a roster change"
     );
-    require_target(db, group, &req["target"])?;
-    ensure!(EMOJI.contains(&s(req, "emoji")?), "unsupported reaction");
     let prior: Option<(String,String)> = db.query_row("SELECT o.envelope,r.event FROM outgoing o JOIN message_reactions r USING(group_id,id) WHERE o.group_id=? AND o.id=? AND r.own=1", params![group,id], |r|Ok((r.get(0)?,r.get(1)?))).optional()?;
     if let Some((envelope, event)) = prior {
         let event: Value = serde_json::from_str(&event)?;
@@ -178,6 +176,8 @@ pub(super) fn queue(
         );
         return Ok(serde_json::from_str(&envelope)?);
     }
+    require_target(db, group, &req["target"])?;
+    ensure!(EMOJI.contains(&s(req, "emoji")?), "unsupported reaction");
     let mut mls = load_group(p, group)?;
     ensure!(
         !local_pending::blocked(db, &mls)? && !roster::reserved(db, group)?,

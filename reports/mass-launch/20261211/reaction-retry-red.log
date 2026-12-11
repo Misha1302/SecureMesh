@@ -1,0 +1,22 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-groups/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.82s
+     Running tests/reaction_retry_review.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/reaction_retry_review-9e7c714dd0097fae)
+
+running 1 test
+test exact_reaction_retry_survives_remote_terminal_delete ... FAILED
+
+failures:
+
+---- exact_reaction_retry_survives_remote_terminal_delete stdout ----
+
+thread 'exact_reaction_retry_survives_remote_terminal_delete' (198673) panicked at tests/reaction_retry_review.rs:14:52:
+called `Result::unwrap()` on an `Err` value: "CRYPTO_OR_STORE_REJECTED"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    exact_reaction_retry_survives_remote_terminal_delete
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+error: test failed, to rerun pass `--test reaction_retry_review`
