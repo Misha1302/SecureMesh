@@ -70,7 +70,7 @@
 
 | Вопрос | Файл |
 |---|---|
-| Новые квитанции | `reports/evidence/*.txt` (62 группы, все с UTC, командой и exit code) |
+| Новые квитанции | `reports/evidence/<label>.txt` на каждый `check` в `scripts/verify.sh`; скрипт содержит 89 проверок, из них 87 выполняются на этой машине, а 2 (`rustsec-tool`, `flutter-sdk`) — это fallback-ветки «toolchain отсутствует», которые как раз и не должны срабатывать. Каждая квитанция несёт UTC, команду и exit code |
 | Сырые сетевые записи | `reports/evidence/native-netem-<profile>-<seed>-200.json` |
 | Индекс P0 с хешами | `reports/P0_INVENTORY.json` |
 | Матрицы | `reports/ACCEPTANCE_MATRIX.csv`, `reports/V2_ACCEPTANCE_MATRIX.csv`, `reports/V3_ACCEPTANCE_MATRIX.csv` |
