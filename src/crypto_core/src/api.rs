@@ -175,21 +175,23 @@ pub unsafe extern "C" fn securemesh_standard_handoff_v1(
     });
     match result {
         Ok(Ok(())) => 1,
-        Ok(Err(error))
-            if error
-                .downcast_ref::<std::io::Error>()
-                .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
-                || matches!(
-                    error
-                        .downcast_ref::<rusqlite::Error>()
-                        .and_then(|e| e.sqlite_error_code()),
-                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-                ) =>
-        {
-            -1
-        }
+        Ok(Err(error)) if profile_writer_busy(&error) => -1,
         _ => 0,
     }
+}
+
+// A synchronous transport handoff must never wait for a profile writer.
+// Distinguish retryable contention from failed authorization at every ABI.
+pub(crate) fn profile_writer_busy(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+        || matches!(
+            error
+                .downcast_ref::<rusqlite::Error>()
+                .and_then(|e| e.sqlite_error_code()),
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        )
 }
 
 impl NativeClient {

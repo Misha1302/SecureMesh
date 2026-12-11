@@ -327,6 +327,10 @@ class NativeDelivery {
       final submit = rosterRequest;
       if (submit == null) throw StateError('ROSTER_HANDOFF_REQUIRED');
       ack = await submit(Map<String, dynamic>.from(pending)) as Map;
+    } on ProfileWriterBusy {
+      // No bytes were enqueued. Preserve the exact pending transition and let
+      // the next sync retry after the competing local writer completes.
+      return;
     } on ApiFailure catch (failure) {
       if (_closed) return;
       if (failure.status != 409 || failure.code != 'ROSTER_POSITION_CONFLICT') {

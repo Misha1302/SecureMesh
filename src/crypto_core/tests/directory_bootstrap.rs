@@ -401,6 +401,29 @@ fn roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue() {
     // different packet to use the same local authorization.
     assert_eq!(run(&staged, enqueue), 1);
     assert_eq!(ENTERED.load(Relaxed), 3);
+    securemesh_crypto::api::with_directory_profile(token, |_| {
+        assert_eq!(
+            run(&staged, enqueue),
+            -1,
+            "same-profile mutex contention is retryable"
+        );
+        assert_eq!(ENTERED.load(Relaxed), 3);
+        Ok(())
+    })
+    .unwrap();
+    let writer = rusqlite::Connection::open(dir.join("owner")).unwrap();
+    writer
+        .pragma_update(None, "key", "roster-handoff-test")
+        .unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert_eq!(
+        run(&staged, enqueue),
+        -1,
+        "writer contention is retryable, not an authorization failure"
+    );
+    assert_eq!(ENTERED.load(Relaxed), 3);
+    writer.execute_batch("ROLLBACK").unwrap();
+    drop(writer);
     profile["profile"]["requiresEnrollment"] = json!(true);
     call(&other_handle, &profile);
     assert_eq!(run(&staged, enqueue), 0);

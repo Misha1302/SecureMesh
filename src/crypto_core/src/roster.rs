@@ -331,7 +331,11 @@ pub unsafe extern "C" fn securemesh_roster_handoff_v1(
             Ok(())
         })
     });
-    i32::from(matches!(result, Ok(Ok(()))))
+    match result {
+        Ok(Ok(())) => 1,
+        Ok(Err(error)) if api::profile_writer_busy(&error) => -1,
+        _ => 0,
+    }
 }
 
 pub(super) fn approve(db: &Connection, p: &Provider, req: &Value) -> Result<Value> {

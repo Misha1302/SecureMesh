@@ -1,0 +1,37 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/directory_bootstrap.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/directory_bootstrap-1442c73585a69f9a)
+
+running 14 tests
+test detached_recovery_quarantine_survives_competing_commit_and_epoch_catchup ... ok
+test directory_checks_package_and_persists_the_accepted_context ... ok
+test durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart ... ok
+test legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal ... ok
+test linked_target_quarantines_its_own_sends_on_verified_detached_recovery ... ok
+test multiple_revoked_leaves_allow_only_removal_and_hold_private_writes ... ok
+test observed_device_revocations_survive_restart_and_reject_repin ... ok
+test one_device_key_cannot_pin_two_device_ids_including_legacy_records ... ok
+test past_epoch_recovery_quarantines_only_the_current_admission ... ok
+test queued_mutation_does_not_deadlock_verified_revocation_recovery ... ok
+test queued_reaction_does_not_deadlock_verified_revocation_recovery ... ok
+test roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue ... ok
+test signed_recovery_quarantines_only_its_group_before_ordered_ingest ... ok
+test text_composed_under_verified_revocation_is_local_until_canonical_remove ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.71s
+
+     Running tests/dispatch_snapshot.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/dispatch_snapshot-defa4017213d0f6f)
+
+running 10 tests
+test call_control_ciphertext_is_not_eligible_for_private_message_handoff ... ok
+test local_writers_serialize_only_for_the_bounded_enqueue_callback ... ok
+test locked_handle_rejects_commands_and_dispatch_even_after_reopen ... ok
+test membership_advance_cannot_be_hidden_by_rewriting_outer_epoch ... ok
+test observed_revocation_stops_preselected_writes_and_allows_removal ... ok
+test pending_commit_and_saved_rows_never_reach_enqueue_callback ... ok
+test sender_ratchet_window_matches_outbox_dispatch_eligibility ... ok
+test snapshot_is_current_and_handoff_callback_is_fail_closed_and_retryable ... ok
+test standard_handoff_checks_current_owner_before_entering_ffi_callback ... ok
+test standard_handoff_orders_enqueue_and_durable_revocation_across_handles ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.80s
+
