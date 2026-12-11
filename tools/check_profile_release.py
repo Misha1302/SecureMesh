@@ -16,6 +16,26 @@ PROFILES = ("standard", "high", "maximum")
 # to pass SEC-20 (unavailable capabilities) and the common cross-device gate.
 COMMON = set(range(1, 13)) | {15, 17, 18, 19, 20, 21, 22}
 EXTRA = {"standard": set(), "high": {13, 16}, "maximum": {13, 14, 16}}
+# Owner addenda are mandatory even for Standard. A lab interoperability run
+# cannot qualify the complete private product or its transport/trust chain.
+PQ_NET = {f"PQ-{n:02}" for n in range(1, 14)} | {f"NET-T{n:02}" for n in range(1, 25)}
+
+
+def requirement_receipt_verified(content, check, candidate, platform, profile, revision):
+    try:
+        evidence = json.loads(content)
+    except (UnicodeError, ValueError):
+        return False
+    if not isinstance(evidence, dict) or not isinstance(revision, str):
+        return False
+    return bool(re.fullmatch(r"[0-9a-f]{40}", revision)) and all(
+        evidence.get(key) == value for key, value in {
+            "schema": "securemesh-release-requirement-v1",
+            "check": check, "status": "PASS", "scope": "release-qualification",
+            "candidate_sha256": candidate, "source_revision": revision,
+            "platform": platform, "profile": profile,
+        }.items())
+
 
 
 PHYSICAL_VIDEO = "physical-video-playback"
@@ -113,7 +133,7 @@ def assess(matrix, root, platform, profile, candidate):
     data = matrix["platforms"][platform]["profiles"][profile]
     if not re.fullmatch(r"[0-9a-f]{64}", candidate) or data["candidate_sha256"] != candidate:
         return ["signed candidate identity missing or mismatched"]
-    required = required_sec(profile)
+    required = required_sec(profile) | PQ_NET
     required |= {"independent-review", "signed-build", "platform-qualification"}
     platform_checks = PLATFORM_CHECKS.get(platform, set())
     required |= platform_checks
@@ -138,6 +158,9 @@ def assess(matrix, root, platform, profile, candidate):
             missing.append(key)
             continue
         if not content or hashlib.sha256(content).hexdigest() != check.get("sha256"):
+            missing.append(key)
+        elif key in PQ_NET and not requirement_receipt_verified(
+                content, key, candidate, platform, profile, data.get("source_revision")):
             missing.append(key)
         elif key in platform_checks and not platform_receipt_verified(content, key, candidate, platform, profile):
             missing.append(key)

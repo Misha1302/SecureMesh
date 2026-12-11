@@ -19,6 +19,60 @@ class ProfileReleaseTest(unittest.TestCase):
             for profile in gate.PROFILES:
                 self.assertTrue(gate.assess(matrix, gate.MATRIX.parent, platform, profile, "0" * 64))
 
+    def test_pq_and_transport_are_mandatory_for_every_private_profile(self):
+        expected = {f"PQ-{n:02}" for n in range(1, 14)} | {f"NET-T{n:02}" for n in range(1, 25)}
+        matrix = json.loads(gate.MATRIX.read_text())
+        candidate = "a" * 64
+        for platform in gate.PLATFORMS:
+            for profile in gate.PROFILES:
+                if platform == "pwa" and profile != "standard":
+                    continue
+                with self.subTest(platform=platform, profile=profile):
+                    record = matrix["platforms"][platform]["profiles"][profile]
+                    record["candidate_sha256"] = candidate
+                    self.assertTrue(expected.issubset(gate.assess(
+                        matrix, gate.MATRIX.parent, platform, profile, candidate)))
+
+    @staticmethod
+    def requirement_report(check, candidate):
+        return dict(schema="securemesh-release-requirement-v1", check=check,
+                    status="PASS", scope="release-qualification", candidate_sha256=candidate,
+                    platform="android", profile="maximum", source_revision="1" * 40)
+
+    def test_pq_transport_receipts_cannot_substitute_lab_or_other_candidate(self):
+        candidate = "a" * 64
+        matrix = json.loads(gate.MATRIX.read_text())
+        record = matrix["platforms"]["android"]["profiles"]["maximum"]
+        record.update(candidate_sha256=candidate, source_revision="1" * 40)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "receipt.json"
+            for key in sorted(gate.PQ_NET):
+                check = dict(status="PASS", candidate_sha256=candidate, artifact=path.name)
+                record["checks"][key] = check
+                good = self.requirement_report(key, candidate)
+                def accepted(report):
+                    path.write_text(json.dumps(report))
+                    check["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                    return key not in gate.assess(matrix, root, "android", "maximum", candidate)
+                with self.subTest(check=key):
+                    self.assertTrue(accepted(good))
+                    for changes in ({"scope": "lab"}, {"source_revision": "2" * 40},
+                                    {"candidate_sha256": "b" * 64}, {"platform": "ios"},
+                                    {"profile": "standard"}, {"status": "NOT_RUN"},
+                                    {"check": "another"}, {"schema": "unknown"}):
+                        self.assertFalse(accepted(good | changes))
+                    for field in good:
+                        self.assertFalse(accepted({k: v for k, v in good.items() if k != field}))
+                    for malformed in (None, [], "PASS", {}):
+                        self.assertFalse(accepted(malformed))
+                    self.assertTrue(accepted(good))
+                    path.write_text("tampered")
+                    self.assertIn(key, gate.assess(matrix, root, "android", "maximum", candidate))
+                    del record["source_revision"]
+                    self.assertFalse(accepted(good))
+                    record["source_revision"] = "1" * 40
+
     @staticmethod
     def video_evidence(candidate, profile):
         return dict(candidate_sha256=candidate, profile=profile, private_video_policy="qualified-opt-in", environment="physical-android",
@@ -170,7 +224,7 @@ class ProfileReleaseTest(unittest.TestCase):
             path.write_bytes(b"synthetic test")
             record["qualification"] = "PASS"
             required = gate.assess(matrix, root, "android", "maximum", candidate)
-            self.assertEqual(len(required), 27)
+            self.assertEqual(len(required), 64)
             for key in required:
                 record["checks"][key] = dict(status="PASS", artifact="sample", candidate_sha256=candidate,
                                              sha256=hashlib.sha256(path.read_bytes()).hexdigest())
@@ -180,6 +234,12 @@ class ProfileReleaseTest(unittest.TestCase):
             backup = root / "backup.json"
             backup.write_text(json.dumps(self.platform_report(gate.PHYSICAL_BACKUP, "android", "maximum", candidate)))
             record["checks"][gate.PHYSICAL_BACKUP].update(artifact=backup.name, sha256=hashlib.sha256(backup.read_bytes()).hexdigest())
+            record["source_revision"] = "1" * 40
+            for key in gate.PQ_NET:
+                receipt = root / (key + ".json")
+                receipt.write_text(json.dumps(self.requirement_report(key, candidate)))
+                record["checks"][key].update(artifact=receipt.name,
+                    sha256=hashlib.sha256(receipt.read_bytes()).hexdigest())
             self.assertFalse(gate.assess(matrix, root, "android", "maximum", candidate))
             empty = root / "empty"
             empty.write_bytes(b"")
@@ -192,6 +252,8 @@ class ProfileReleaseTest(unittest.TestCase):
             backup.write_bytes(b"changed")
             video.write_bytes(b"changed")
             path.write_bytes(b"changed")
+            for key in gate.PQ_NET:
+                (root / (key + ".json")).write_bytes(b"changed")
             self.assertEqual(len(gate.assess(matrix, root, "android", "maximum", candidate)), len(required))
 
 
