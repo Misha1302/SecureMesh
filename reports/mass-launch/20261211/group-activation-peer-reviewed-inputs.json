@@ -1,0 +1,38 @@
+{
+  "scope": "Static agent peer review, not external audit; execution evidence inspected separately",
+  "reviewedAtUtc": "2026-12-11T13:48:52.906598+00:00",
+  "sourceWorktree": "/home/micodiy/SecureMesh/.local/mass-launch-security-server",
+  "baseCommit": "0df688872a3b1f9d06419afc0cf3d327466d1b2a",
+  "sourceWasUncommitted": true,
+  "productionApproved": false,
+  "files": {
+    "src/SecureMesh.Api/GroupFoundingActivation.cs": "9baabbd04d369d817c59c2c27c191c775603246fc12068e7d718f895c7d49d30",
+    "src/SecureMesh.Api/GroupFoundingActivationMigration.cs": "eda8d9b163412c2c2632103cd30b15fd24b0d8a0b91ec56b8dbeb2fa24b50d8f",
+    "src/SecureMesh.Api/GroupFoundingPending.cs": "0e16d8090f8a7877eb19e506c086a732aec55de139d28b65ac9fe95954806341",
+    "src/SecureMesh.Api/PublicFoundingValidator.cs": "955f383cd2977b09059197229b36606c946a4d2f8aac2c2ad93190fdfd6a3160",
+    "src/SecureMesh.Api/Delivery.cs": "b9febb61c14e689ef8d62b720c042f587d231fb7e959a7e0831deb4afe3f8d07",
+    "src/crypto_core/src/founding_admission.rs": "681aa3262801d8d8b7edd806413af232adda4fea23c804e5303613a0ee8d4477",
+    "src/crypto_core/src/api.rs": "143a75df09eff0d4210c199749076bc8732cd078b9634e3a8ada3e1db3fd9458",
+    "src/key_directory/src/server_founding.rs": "a7aef078030bd9042aba528c60a04974e29f3324644af0ca596b53c49bc041e5",
+    "src/key_directory/src/store/group_activation.rs": "ff8a73c08441459a26005e94bf7eab08f239cdc830846962aa2198d3290eefae",
+    "src/key_directory/src/store/group_admission.rs": "edf65f5de2577eed3899bb022d75013db8fc71142921f7d4a8f640673d8c4421",
+    "src/key_directory/src/store/groups.rs": "eb2788f1e9b5494d310bd18ffb3f92e382747e01f9a044f4983187e14a73761b",
+    "src/key_directory/src/linux_handoff.rs": "701f8b2224cdcd9774977d3bf503cb772211a8f70bac86286f3158dd04e1d597",
+    "src/key_directory/tests/group_activation_server.rs": "88c7b0f7979aed5f316345c5e4190f197e9d0a16f7896d1aa37de110584f3aa0",
+    "tests/integration/group_founding_activation.py": "6cd9ce049eb4b1d09241c15ab2303acde15d3b13da9d43b8b8a3d819e92d8414"
+  },
+  "executionArtifactsInspected": {
+    "reports/mass-launch/20261211/group-activation-final-source.sha256": "0129edf25b13105292433bdf5b70bec542833d412cc066674e02d23be785cbbe",
+    "reports/mass-launch/20261211/group-activation-integration-final.log": "cc4b36e93368d37384067da8b14dcb525daa0ef22016833c584b59bbe5681290",
+    "reports/mass-launch/20261211/GROUP_ACTIVATION.md": "ab4a80a1cebcfe139803041b19ec2e83444d65e85a789c331d0118ab2aa8982d"
+  },
+  "executionObservation": {
+    "runner": "implementing agent; reviewer did not rerun",
+    "exitCode": 0,
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "elapsedSeconds": 188.23,
+    "sourceManifestMatchesCurrentFiles": true
+  }
+}
