@@ -593,6 +593,64 @@ async fn real_group_activation_and_guarded_text() -> Result<()> {
         active["certificate"]
     );
 
+    // Optional synthetic-only transport fixture, exported after genuine fresh
+    // witness renewal and signed-expiry recovery, before membership revocation.
+    // The full test continues; export is never substituted for its assertions.
+    #[cfg(unix)]
+    if let Some(directory) = std::env::var_os("SECUREMESH_GROUP_TRIAL_DIR") {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let directory = std::path::Path::new(&directory);
+        anyhow::ensure!(
+            directory.symlink_metadata()?.file_type().is_dir()
+                && directory.metadata()?.permissions().mode() & 0o077 == 0
+                && fs::read_dir(directory)?.next().is_none(),
+            "private empty group trial directory required"
+        );
+        const EXPORT_PASSWORD: &str = "synthetic-group-transport-export-passphrase";
+        let profile = directory.join("profile.db");
+        securemesh_crypto::api::with_directory_profile(handle, |db| {
+            db.execute(
+                "ATTACH DATABASE ? AS group_trial KEY ?",
+                rusqlite::params![profile.to_str().unwrap(), EXPORT_PASSWORD],
+            )?;
+            let copied = db.query_row("SELECT sqlcipher_export('group_trial')", [], |_| Ok(()));
+            db.execute_batch("DETACH DATABASE group_trial")?;
+            copied?;
+            Ok(())
+        })?;
+        fs::set_permissions(&profile, fs::Permissions::from_mode(0o600))?;
+        let fresh = securemesh_key_directory::witness::Observation::encode_set(&renewed)?;
+        let fixture = serde_json::to_vec(
+            &json!({"passphrase":EXPORT_PASSWORD,"owner":id(1),"vrf":B64.encode(vrf),"attempt":message,"activation":certificate,"freshness":"current"}),
+        )?;
+        for (name, bytes) in [
+            ("fixture.json", fixture),
+            ("fresh.bundle", fresh),
+            ("stale.bundle", stale_wire.clone()),
+        ] {
+            use std::{io::Write, os::unix::fs::OpenOptionsExt};
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(directory.join(name))?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+        }
+        // Reopening must reconstruct a fresh handle from only exported state.
+        let exported = NativeClient::open(
+            profile.to_string_lossy().into_owned(),
+            EXPORT_PASSWORD.into(),
+        )
+        .map_err(anyhow::Error::msg)?;
+        let exported_policy = cmd(&exported, json!({"op":"dispatch_policy"}))?;
+        let exported_handle = exported_policy["handle"].as_str().unwrap();
+        assert_ne!(exported_handle, handle);
+        Store::attached_accept_founding_activation(exported_handle, &certificate)?;
+        Store::handoff_queued_group(exported_handle, &message, || Ok(()))?;
+        drop(exported);
+    }
+
     server(
         json!({"device":0,"path":format!("/v1/devices/{}",id(2)),"method":"DELETE","expected":204}),
     )?;
