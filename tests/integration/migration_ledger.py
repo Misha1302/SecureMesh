@@ -43,4 +43,5 @@ MIGRATIONS = [
     '202612040003_ConversationMessageBlockRevision',
     '202612110001_CallRelayBudget',
     '202612110201_GroupFoundingPending',
+    '202612110202_GroupFoundingActivation',
 ]

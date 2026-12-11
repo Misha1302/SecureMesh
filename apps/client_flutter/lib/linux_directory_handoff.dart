@@ -31,11 +31,17 @@ typedef _Dispatch = int Function(
 /// A capability to one unlocked native connection. Holds no independent copy
 /// of the SQLCipher key and never opens a database by path.
 final class LinuxDirectoryHandoff {
-  LinuxDirectoryHandoff._(this._token, this._run, this._freshness);
+  LinuxDirectoryHandoff._(
+    this._token,
+    this._run,
+    this._freshness,
+    this._groupActivation,
+  );
 
   final Uint8List _token;
   final _Dispatch _run;
   final int Function(_Buffer, _Buffer) _freshness;
+  final int Function(_Buffer, _Buffer)? _groupActivation;
   Future<bool>? _refreshing;
   bool _writing = false, _closing = false;
 
@@ -47,7 +53,15 @@ final class LinuxDirectoryHandoff {
     return buffer;
   }
 
-  static LinuxDirectoryHandoff? tryOpen(String token) {
+  static LinuxDirectoryHandoff? tryOpen(String token) =>
+      _open(token, group: false);
+
+  /// Explicitly selects the separate group gate. Missing native support denies
+  /// access; a group can never fall back to the two-party dispatcher.
+  static LinuxDirectoryHandoff? tryOpenGroup(String token) =>
+      _open(token, group: true);
+
+  static LinuxDirectoryHandoff? _open(String token, {required bool group}) {
     if (!Platform.isLinux || token.length != 36) return null;
     try {
       final override = Platform.environment['SECUREMESH_CRYPTO_LIB'];
@@ -57,7 +71,7 @@ final class LinuxDirectoryHandoff {
             : '${File(Platform.resolvedExecutable).parent.path}/lib/libsecuremesh_crypto.so',
       );
       final run = library.lookupFunction<_Run, _Dispatch>(
-        'securemesh_kt_handoff_v1',
+        group ? 'securemesh_kt_group_handoff_v1' : 'securemesh_kt_handoff_v1',
       );
       final attached = library.lookupFunction<_Attached, int Function(_Buffer)>(
         'securemesh_kt_attached_v1',
@@ -66,15 +80,37 @@ final class LinuxDirectoryHandoff {
           .lookupFunction<_Freshness, int Function(_Buffer, _Buffer)>(
             'securemesh_kt_freshness_v1',
           );
+      final activation = group
+          ? library.lookupFunction<_Freshness, int Function(_Buffer, _Buffer)>(
+              'securemesh_kt_group_activate_v1',
+            )
+          : null;
       final bytes = utf8.encode(token);
       return using(
         (arena) => attached(_bytes(arena, bytes)) == 1
-            ? LinuxDirectoryHandoff._(bytes, run, freshness)
+            ? LinuxDirectoryHandoff._(bytes, run, freshness, activation)
             : null,
       );
     } catch (_) {
       return null;
     }
+  }
+
+  /// Native validation requires the exact persisted own receipt and fresh
+  /// root/KT evidence. Parsing a server response alone never grants membership.
+  void acceptGroupActivation(Map<String, dynamic> certificate) {
+    final activate = _groupActivation;
+    if (_closing || _writing || activate == null) {
+      throw StateError('GROUP_ACTIVATION_REQUIRED');
+    }
+    final encoded = utf8.encode(jsonEncode(certificate));
+    if (encoded.isEmpty || encoded.length > 512 * 1024) {
+      throw StateError('GROUP_ACTIVATION_REQUIRED');
+    }
+    final accepted = using(
+      (arena) => activate(_bytes(arena, _token), _bytes(arena, encoded)),
+    );
+    if (accepted != 1) throw StateError('GROUP_ACTIVATION_REQUIRED');
   }
 
   /// Called only after a concrete handoff was denied. Preserve the denial for

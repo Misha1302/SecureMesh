@@ -2,3 +2,6 @@
 reports/evidence/*.txt -whitespace
 # Retain upstream copyright/license bytes exactly as inventoried.
 third_party/licenses/pub/*.txt -whitespace
+
+# Preserve raw local qualification output, including tool progress padding.
+reports/mass-launch/**/*.log -whitespace
