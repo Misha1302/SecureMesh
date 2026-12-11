@@ -99,6 +99,11 @@ def exchange(root, phase):
     setup_android(phone)
     if phase == 'actions':
         results = exercise_actions(peer, linux['session']['accessToken'], group, d)
+        screenshot = report / 'deleted-message-retained-draft.png'
+        with screenshot.open('wb') as output:
+            subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=output, check=True, timeout=30)
+        with screenshot.open('rb') as image:
+            results['finalScreenshotSha256'] = hashlib.file_digest(image, 'sha256').hexdigest()
         (report / 'interop.json').write_text(json.dumps({**evidence, **results}, indent=2) + '\n')
         print('PASS: installed Android UI reaction/edit/delete decrypted by native peer; draft retained.')
         return
