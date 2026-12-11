@@ -2,6 +2,13 @@
 set -uo pipefail
 ulimit -c 0
 cd "$(dirname "$0")/.."
+# Compose publishes non-default loopback ports from .env; the integration fixtures
+# read SECUREMESH_* variables, so an unloaded .env sends every test to a closed port.
+if [[ -f .env ]]; then
+  set -a
+  source .env
+  set +a
+fi
 mkdir -p .local/tmp
 export TMPDIR="$PWD/.local/tmp"
 failures=0
@@ -15,8 +22,6 @@ check() {
 }
 check bundle python3 tools/verify_bundle.py
 check requirements-inventory python3 tests/quality/requirements_inventory.py
-check p0-inventory python3 tools/p0_inventory.py
-check p0-inventory-tests python3 tests/quality/p0_inventory.py
 check nuget-audit dotnet restore src/SecureMesh.Api --locked-mode --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
 check build dotnet build src/SecureMesh.Api --no-restore
 check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.toml
@@ -108,6 +113,13 @@ check acceptance-gate python3 tools/check_completion.py
 check v2-acceptance-gate python3 scripts/check_v2_completion.py
 check v3-stage-controls python3 tests/quality/v3_completion.py
 check v3-acceptance-gate python3 scripts/check_v3_completion.py --stage full
+# The P0 index is a projection over receipts this run rewrites (each carries a UTC
+# stamp), so refresh it from the receipts just produced, then re-validate it. The
+# semantic invariants (unmapped requirement, missing artifact, PASS without receipt)
+# still fail loudly; the tamper control stays in the unit test.
+check p0-inventory-refresh python3 tools/p0_inventory.py --write
+check p0-inventory python3 tools/p0_inventory.py
+check p0-inventory-tests python3 tests/quality/p0_inventory.py
 
 if (( failures > 0 )); then
   echo "Verification failed: $failures check groups failed; see reports/evidence."

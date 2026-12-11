@@ -333,4 +333,6 @@ pub fn trusted_device_signing_public(
 }
 
 // Typed initial directory publication; never a generic device/root signer.
-pub use crate::initial_publication::{InitialRosterPublication, initial_publication_statement, initial_publication_in_transaction};
+pub use crate::initial_publication::{
+    initial_publication_in_transaction, initial_publication_statement, InitialRosterPublication,
+};

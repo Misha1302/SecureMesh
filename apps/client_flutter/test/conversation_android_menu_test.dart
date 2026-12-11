@@ -37,7 +37,7 @@ void main() {
                   Expanded(
                     child: ValueListenableBuilder<List<Map<String, dynamic>>>(
                       valueListenable: messages,
-                      builder: (_, rows, __) => ConversationTimeline(
+                      builder: (_, rows, _) => ConversationTimeline(
                         messages: rows,
                         scroll: scroll,
                         tr: (_, en) => en,

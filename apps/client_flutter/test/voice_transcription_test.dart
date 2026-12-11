@@ -89,7 +89,7 @@ void main() {
       final wav = (VoiceSamples()..add(Uint8List(voiceRate * 2))).finish();
       final elapsed = Stopwatch()..start();
       await service.transcribe(wav);
-      print('Sweep transcription elapsed: ${elapsed.elapsedMilliseconds} ms');
+      stdout.writeln('Sweep transcription elapsed: ${elapsed.elapsedMilliseconds} ms');
       expect(await orphan.exists(), isFalse);
       expect(await stillInUse.exists(), isTrue);
       expect(await unrelated.exists(), isTrue);
@@ -122,7 +122,7 @@ void main() {
       final wav = (VoiceSamples()..add(Uint8List(voiceRate * 2))).finish();
       final elapsed = Stopwatch()..start();
       expect(await service.transcribe(wav), isEmpty);
-      print('Silence transcription elapsed: ${elapsed.elapsedMilliseconds} ms');
+      stdout.writeln('Silence transcription elapsed: ${elapsed.elapsedMilliseconds} ms');
       final after = Directory('/dev/shm')
           .listSync()
           .where(

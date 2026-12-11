@@ -55,7 +55,7 @@ void main() {
       final transcript = await service.transcribe(
         (VoiceSamples()..add(await File(input).readAsBytes())).finish(),
       );
-      print(
+      stdout.writeln(
         'Synthetic English elapsed: ${elapsed.elapsedMilliseconds} ms; transcript: $transcript',
       );
       final words = RegExp(r'[a-z]+')

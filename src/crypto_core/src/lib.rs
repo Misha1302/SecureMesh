@@ -1,5 +1,5 @@
-mod initial_publication;
-mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
+mod frb_generated;
+mod initial_publication; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 // Local client process. No server keys, no plaintext fallback, no crypto primitives.
 pub mod api;
 mod attachments;
