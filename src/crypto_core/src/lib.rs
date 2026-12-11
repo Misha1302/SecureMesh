@@ -26,6 +26,7 @@ mod onboarding;
 mod pq_store_lab;
 mod profile_archive;
 mod queued_epoch;
+mod relay_custody;
 mod roster;
 pub use roster::securemesh_roster_handoff_v1;
 mod runtime_profile_policy;
@@ -840,6 +841,11 @@ fn execute_with_journal(
             Ok(json!({"replyDropped":reply_dropped}))
         }
         "edit_queue" | "delete_queue" => message_mutations::queue(db, p, &signer, &identity, req),
+        "relay_custody_config"
+        | "relay_custody_accept"
+        | "relay_custody_list"
+        | "relay_custody_forward"
+        | "relay_custody_forget" => relay_custody::execute(db, req),
         "reaction_queue" => message_actions::queue(db, p, &signer, &identity, req),
         "reaction_summary" => message_actions::summary(db, s(req, "group")?, &req["target"]),
         "queue" | "attachment_queue" => {
@@ -1635,6 +1641,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     history_page::create_indices(&db)?;
     message_actions::schema(&db)?;
     message_mutations::schema(&db)?;
+    relay_custody::schema(&db)?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS restored_history(
         group_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL,
@@ -1659,6 +1666,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
 }
 
 pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
+    relay_custody::observe_clock(db, req)?;
     let behavior = if matches!(
         req["op"].as_str(),
         Some(
