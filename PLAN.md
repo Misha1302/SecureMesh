@@ -1,13 +1,12 @@
 ## Текущий следующий срез — 2026-12-11
 
-- Локальный API image180583d проверен: nonroot/read-only, полный ledger включаяTURN001/group201, packaged public validator, healthfalse. После group202 повторить соответствующие image/migration проверки; ничего не развёртывать.
-- Закончить device receipts → atomic activation → отдельный trusted group text dispatch; сохранить запрет неподдержанных group controls/rekey и прежние DM ограничения.
-- Интегрировать выполненные DirectMedia teardown/deadline и реальные opt-in Whisper проверки; client timer не равен hard server TURN expiry.
-- Интегрировать Android focus barrier и полный FAIL/FAIL/PASS cold-run отчёт без ослабления60s timeout; installed actions PASS остаётся отдельным свидетельством.
-- Закрыть typed custody handoff: долговечная попытка до side effect, повторная проверка consent/trust/expiry под writer guard, callback-zero отрицательные сценарии.
-- Проверить account-root provisioning/signing dependency для настоящего Flutter group formation; не заменять подписи серверным доверием или DM fallback.
-- После изменённых runtime компонентов повторить необходимые regression/qualification на одном зафиксированном кандидате; предыдущий quiet GPRS повтор не заменяет исходныйFAIL и отсутствующийseed41.
-- Physical Android/iOS/Linux/Windows, полный асинхронный DTN, групповой rekey/UX, PQ и независимые аудиты остаются обязательными; PRODUCTION_APPROVED=false.
+- API image1f08f6f проверен, upgrade42→43 и previousbinaryrestart PASS; дальнейшие миграции требуют новой scoped проверки.
+- Group receipts/activation/epoch1text и actualDartTLS/WSS проверены; сохранить отдельныйDMgate. Rootclock/selfpin findings закрыты сRED/GREEN иintegratedregression.
+- Завершить typed initial-root publication: native device endorsement +atomicAKDroot/labels/receipt +read-only historical recovery. HTTP/worker не включатьдо generation/drift/orphan-helper fencing; publication неравна independentpin/freshcurrentroster.
+- Довести Android combinedcore+KT build, sharedregistry denialprobe иinstallednormalDMactions, сохраняястарыеAPKproofs отдельно. НеclaimfullAndroidKTpositive илиphysicalqualificationпоdenialprobe.
+- Реализовать publiccomment reporting→ownerreview→immutabledecision, bounded per-reporter history/pendingchannelcapacity, explicit30daymetadataretention; no privatepayload/MFA/admincompletionclaim.
+- После Android resourcewindow выполнить broad makeverify; потомзаморозитьruntime дляполных6networktrials. OriginalGPRS19FAIL иmissingcandidate41 не заменятьquietrepeat.
+- DTN protectedcustody handoff проверен; routing/physicalrelay/KTadmission/globalcopylimits ещёотдельно. Все4nativeplatforms, grouprekey/fullUX, PQ иindependentaudits обязательны; PRODUCTION_APPROVED=false.
 
 ## Mass launch execution — 2026-12-11
 

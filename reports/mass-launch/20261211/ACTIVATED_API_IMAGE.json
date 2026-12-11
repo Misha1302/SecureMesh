@@ -1,0 +1,42 @@
+{
+  "observedAt": "2026-12-11T14:19:23.698838+00:00",
+  "sourceCommit": "1f08f6f9e8602cf5b0fdd60b9d9f66213dbc5c00",
+  "image": "sha256:f2abdc0a7d0878f755553adaf6d5fffb7b85e6d18dd328590df0d60bf9363045",
+  "previousImage": "sha256:742fcfab60678932dea2160ab02ccb83d36d5d741f50723d27903c5cedfb374d",
+  "buildExitCode": 0,
+  "buildLog": "activated-api-image-build-isolated.log",
+  "testExitCode": 0,
+  "testLog": "activated-api-image-upgrade-isolated.log",
+  "command": "SECUREMESH_SUBNET=10.239.212.0/28 python3 tests/integration/production_image.py sm-mass-launch-api:20261211-activated-groups sm-mass-launch-api:20261211-groups-turn",
+  "runtimeHashes": {
+    "/app/SecureMesh.Api.dll": "c52603cf6a6b5de0a644076dfcc7fdfbd17b30d536497f3657b25ddb851b348f",
+    "/app/securemesh-crypto": "2f5bd1781b144e672916ddd3c8c7247681cb1a5e1db0682ada7ec55ed90ce25c",
+    "/app/founding_public": "422ca0a55a91e40a109566643f18ad6a0d97d01b328e92057241ba8c97166ee8",
+    "/app/healthcheck": "34828778c739020256bb59342af5823f0e04f85731b37940672580372f58d0ad"
+  },
+  "inputHashes": {
+    "deploy/api.Dockerfile": "cdc68132a8a98a44a629efdb60005862ab433f82775056922bcfa927f96e7497",
+    "deploy/build-api-image.sh": "8e101b1f73822b434133d89323fc12d8d5f4da8448ee1c0518d1aec26f7c34dd",
+    "tests/integration/production_image.py": "83bf7da650ef4be929ad674ad7b2fa66b87123418bca433d2064f24b86112e14",
+    "tests/integration/migration_ledger.py": "be0e3924431c0263594298585b8e6d75b388bc4aa19cc6826c9dd220c7751057",
+    "src/crypto_core/Cargo.lock": "ccd6c139c68fdc37304bf09c9bfdc8032d377bcb9c93bc9fb9004b3626741fd3",
+    "src/key_directory/Cargo.lock": "f703670480154fb4564e5936e8ee2ff8aee8d00c49422f21332a2069da9827f4"
+  },
+  "scope": "Local synthetic upgrade42to43 migrations, retained account, previous binary restart; nonroot readonly runtime, real MLS KeyPackage generated/validated, founding helper invalid-input exact rejection, proxy/auth/healthfalse. No old-binary group-write/public rollout/bitwise reproducibility/independent audit claim.",
+  "retainedFailures": [
+    {
+      "command": "initial shared-target build",
+      "exitCode": 101,
+      "log": "activated-api-image-build.log",
+      "cause": "Two Cargo graphs reused a stable core rlib filename linked to a different rusqlite instance; helper compilation rejected incompatible transaction types."
+    },
+    {
+      "command": "premature test of absent image",
+      "exitCode": 1,
+      "log": "activated-api-image-upgrade.log",
+      "cause": "Image inspection failed; no fixture containers were created."
+    }
+  ],
+  "fix": "Separate helper Cargo target directory in local and Docker builders; no dependency/test suppression.",
+  "PRODUCTION_APPROVED": false
+}

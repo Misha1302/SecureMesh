@@ -1,3 +1,11 @@
+## Объединённая проверка групп и образа — 2026-12-11
+
+Runtime151b0cc и отдельное исправление сборщика1f08f6f:51 directory tests PASS (2 серверных fixture вынесеныизобычногоtarget),18 custody/adjacent tests PASS. Full activation fixture +Dart TLS/WSS wrapper PASS190.83s; прежний DM TLS/WSS regression PASS на тойже release library. Clock-floor/self-pin findings исправлены; source-bound reviewer follow-up сохранён. Это component evidence, не полный продукт.
+
+Новый локальный imagef2abdc0a…: build0, upgrade42→43 migrations0, synthetic account retained, previous binary restarted. nonroot/read-only/helper/auth/healthfalse checks PASS. Предшествующий shared-Cargo-target build101 и попытка проверить отсутствующийimage1 сохранены; сборщик теперьизолируетграфы. Receipt: reports/mass-launch/20261211/ACTIVATED_API_IMAGE.json.
+
+Продолжаются: typed initial directory publication/recovery; Android combinedKT bundle/probe+normalDM actions; public-comment report/owner review; затем broadverify и frozen networkqualification. Physical iOS/Windows/Android, fullgrouprekey/UI, PQ-first и внешниеаудиты не закрыты. PRODUCTION_APPROVED=false; PUBLIC_LAUNCH_READY=false.
+
 ## Проверка локального образа и интеграция тестов — 2026-12-11
 
 API image source180583d, SHA256742fcfab60678932dea2160ab02ccb83d36d5d741f50723d27903c5cedfb374d: build0, isolated production_image.py0. Проверены точный fresh migration ledger, nonroot/read-only, native MLS KeyPackage, реальный executable founding verifier, proxy/auth/healthfalse. Это локальные синтетические данные, не deployment/upgrade qualification. Receipt: reports/mass-launch/20261211/INTEGRATED_API_IMAGE.json.

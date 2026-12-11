@@ -1,0 +1,4 @@
+2f5bd1781b144e672916ddd3c8c7247681cb1a5e1db0682ada7ec55ed90ce25c  /home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core/target/release/securemesh-crypto
+c3ecb98504607d56f018e92bc1d93a96062cf8bdd03c0b46881e7263e4729b00  /home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core/target/release/founding_public
+e5eb30ea43a3350755e789184d520f8c9696438e016b4ac26dbb608bb4d94837  src/crypto_core/target/release/libsecuremesh_key_directory.so
+618f8abeeee0867a5370b655891872822986f1b37478de429042dda362a9bb89  src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll

@@ -1,0 +1,46 @@
+{
+  "runtimeSource": "151b0cccba7adbdb07a26a7f005576f5f73530c0",
+  "builderFixSource": "1f08f6f9e8602cf5b0fdd60b9d9f66213dbc5c00",
+  "keyDirectoryDefault": {
+    "passed": 51,
+    "failed": 0,
+    "ignored": 2,
+    "exitCode": 0,
+    "log": "integrated-key-directory-default.log"
+  },
+  "coreCustodyAndAdjacent": {
+    "passed": 18,
+    "failed": 0,
+    "ignored": 0,
+    "exitCode": 0,
+    "log": "integrated-custody-core-regression.log"
+  },
+  "groupFormationAndDartTls": {
+    "passed": 1,
+    "exitCode": 0,
+    "rustFixtureSeconds": 190.83,
+    "log": "group-dart-integrated-wrapper.log",
+    "scope": "Full server fixture including real signed expiry/revocation plus real Dart WSS/HTTPS opaque observer; no durable observer ACK."
+  },
+  "imagePackaging": {
+    "failedSharedCargoBuild": 101,
+    "failedAbsentImageTest": 1,
+    "isolatedBuildStatus": "PASS",
+    "logs": [
+      "activated-api-image-build.log",
+      "activated-api-image-upgrade.log",
+      "activated-api-image-build-isolated.log"
+    ],
+    "isolatedBuildExitCode": 0,
+    "upgradeExitCode": 0,
+    "upgradeLog": "activated-api-image-upgrade-isolated.log",
+    "receipt": "ACTIVATED_API_IMAGE.json"
+  },
+  "PRODUCTION_APPROVED": false,
+  "existingDmDartTls": {
+    "exitCode": 0,
+    "fixturePassed": 1,
+    "log": "integrated-dm-dart-handoff.log",
+    "scope": "Existing private DM WSS/HTTPS, stale/damaged witness rejection and renewal, lost ACK, settled queue no-write, pending owner and lock denial; encrypted observer not durable server."
+  }
+}

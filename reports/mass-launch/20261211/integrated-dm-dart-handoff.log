@@ -1,0 +1,23 @@
+Generated: /home/micodiy/SecureMesh/.local/mass-launch/.local/dm-handoff-hxww705t/transport
+
+COMMAND_EXIT=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running tests/package_set.rs (src/key_directory/target/debug/deps/package_set-d6591a44371ee2ca)
+
+running 1 test
+test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 9.64s
+
+
+COMMAND_EXIT=0
+b6914c064d815024698b174c5ca518e31947be3c04a0562a40031c14f166f5c0 transport
+e5eb30ea43a3350755e789184d520f8c9696438e016b4ac26dbb608bb4d94837 lib/libsecuremesh_crypto.so
+c2ff8414450b11d6656632ced2d3bf22be1dc65f7da76f7727b58db3692fc63f profile/profile.db
+758537fabcdd58a691ab575d4ae301c4d853396de1afced3a2a8333da29f2cf6 profile/fixture.json
+PASS: protected WSS and HTTPS skipped the settled envelope before a write or witness request
+PASS: rejected damaged and expired witness bundles, automatically refreshed pinned quorum before write
+Accepted handoff checks (microseconds): [2948, 2355]
+PASS: rejected WSS, verified WSS write, lost ACK, rejected HTTPS retry, verified HTTPS write
+
+COMMAND_EXIT=0
