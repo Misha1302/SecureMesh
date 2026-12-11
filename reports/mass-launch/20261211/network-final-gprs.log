@@ -1,0 +1,40 @@
+ Container sm_mass_launch_20261211-netem-b-1 Starting 
+ Container sm_mass_launch_20261211-netem-a-1 Starting 
+ Container sm_mass_launch_20261211-netem-b-1 Started 
+ Container sm_mass_launch_20261211-netem-a-1 Started 
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Test API ready after 4.1s; prior probes: {'ConnectionRefusedError': 15}
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+{"profile":"gprs","seed":7,"messages_each_direction":200,"delivery_p50":3.063711999999981,"delivery_p95":5.546542999999986,"delivery_p99":6.842948000000007,"duplicates":0,"missing_ids":0,"elapsed_seconds":202.793102,"client_process_cpu_seconds":36.01,"client_process_peak_rss_bytes":334643200,"retries":0,"transports":[{"mode":"wss","upgrade_attempts":1,"upgrade_timeouts":0,"upgrade_io_failures":0,"hello_timeouts":0,"frame_timeouts":0,"fallback_attempts":0,"fallback_timeouts":0,"fallback_io_failures":0},{"mode":"wss","upgrade_attempts":1,"upgrade_timeouts":0,"upgrade_io_failures":0,"hello_timeouts":0,"frame_timeouts":0,"fallback_attempts":0,"fallback_timeouts":0,"fallback_io_failures":0}],"recent_errors":[],"https_requests":0,"wss_application_bytes_sent":[196767,197548],"wss_application_bytes_received":[245536,244942],"platform":"linux native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher"}
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Test API ready after 3.7s; prior probes: {'ConnectionRefusedError': 13}
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+{"profile":"gprs","seed":19,"messages_each_direction":200,"delivery_p50":7.906666999999999,"delivery_p95":22.662068000000005,"delivery_p99":24.456209,"duplicates":0,"missing_ids":0,"elapsed_seconds":203.649565,"client_process_cpu_seconds":34.65,"client_process_peak_rss_bytes":334389248,"retries":0,"transports":[{"mode":"wss","upgrade_attempts":1,"upgrade_timeouts":0,"upgrade_io_failures":0,"hello_timeouts":0,"frame_timeouts":0,"fallback_attempts":0,"fallback_timeouts":0,"fallback_io_failures":0},{"mode":"wss","upgrade_attempts":1,"upgrade_timeouts":0,"upgrade_io_failures":0,"hello_timeouts":0,"frame_timeouts":0,"fallback_attempts":0,"fallback_timeouts":0,"fallback_io_failures":0}],"recent_errors":[],"https_requests":0,"wss_application_bytes_sent":[180533,186647],"wss_application_bytes_received":[231838,231723],"platform":"linux native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher"}
+ Container sm_mass_launch_20261211-netem-a-1 Stopping 
+ Container sm_mass_launch_20261211-netem-b-1 Stopping 
+ Container sm_mass_launch_20261211-netem-a-1 Stopped 
+ Container sm_mass_launch_20261211-netem-b-1 Stopped 
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/chaos-2g/native_run.py", line 472, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/chaos-2g/native_run.py", line 466, in main
+    if process.returncode!=0:raise RuntimeError(f'Dart native network trial exited {process.returncode}: '+(root/'dart.stderr').read_text())
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: Dart native network trial exited 255: Unhandled exception:
+Bad state: DELIVERY_P95_EXCEEDED_15_SECONDS
+#0      runNetworkTrial (file:///home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/tool/network_trial.dart:689:7)
+<asynchronous suspension>
+
