@@ -27,6 +27,7 @@ mod profile_archive;
 mod queued_epoch;
 mod roster;
 pub use roster::securemesh_roster_handoff_v1;
+mod runtime_profile_policy;
 mod server_credential;
 mod session;
 mod suite_policy;
@@ -1640,6 +1641,7 @@ pub(crate) fn transact(db: &Connection, req: &Value) -> Result<String> {
         rusqlite::TransactionBehavior::Immediate
     };
     let tx = rusqlite::Transaction::new_unchecked(db, behavior)?;
+    runtime_profile_policy::check(&tx, req)?;
     let p = Provider {
         crypto: RustCrypto::default(),
         storage: SqliteStorageProvider::new(&tx),

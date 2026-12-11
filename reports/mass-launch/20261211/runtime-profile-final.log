@@ -1,0 +1,56 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.76s
+     Running tests/dispatch_snapshot.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/dispatch_snapshot-defa4017213d0f6f)
+
+running 10 tests
+test snapshot_is_current_and_handoff_callback_is_fail_closed_and_retryable ... ok
+test pending_commit_and_saved_rows_never_reach_enqueue_callback ... ok
+test sender_ratchet_window_matches_outbox_dispatch_eligibility ... ok
+test locked_handle_rejects_commands_and_dispatch_even_after_reopen ... ok
+test local_writers_serialize_only_for_the_bounded_enqueue_callback ... ok
+test call_control_ciphertext_is_not_eligible_for_private_message_handoff ... ok
+test observed_revocation_stops_preselected_writes_and_allows_removal ... ok
+test membership_advance_cannot_be_hidden_by_rewriting_outer_epoch ... ok
+test standard_handoff_orders_enqueue_and_durable_revocation_across_handles ... ok
+test standard_handoff_checks_current_owner_before_entering_ffi_callback ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.43s
+
+     Running tests/nearby_peer.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/nearby_peer-4c8aeecf74967d0f)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.93s
+
+     Running tests/profile_archive.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/profile_archive-f7d824010e2bf03c)
+
+running 6 tests
+test label_survives_reopen_in_vault_and_stale_import_cannot_replace_user_edit ... ok
+2026-12-11 13:40:32.558: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:40:32.558: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:40:32.559: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test live_open_rejects_stronger_profile_before_running_schema_migrations ... ok
+2026-12-11 13:40:33.576: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:40:33.576: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:40:33.576: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 13:40:34.103: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:40:34.103: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:40:34.104: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test closed_snapshot_projects_history_without_touching_identity_or_queue ... ok
+2026-12-11 13:40:34.168: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:40:34.169: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:40:34.169: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test interrupted_archive_copy_retries_without_changing_original_or_pending_message ... ok
+test separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost ... ok
+test archive_index_and_saved_page_cursor_require_a_supported_profile ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.60s
+
+     Running tests/runtime_profile_policy.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/runtime_profile_policy-46ce56723c36d964)
+
+running 1 test
+test live_handle_rechecks_mode_before_crypto_and_rolls_back_rejections ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s
+
