@@ -13,6 +13,7 @@ mod directory_handoff;
 pub use directory_handoff::securemesh_establish_handoff_v1;
 mod enrollment;
 mod favorites;
+mod founding_admission;
 mod history_page;
 mod history_search;
 mod history_transfer;
@@ -566,7 +567,8 @@ fn execute_with_journal(
                     && !payload.starts_with(direct_receipts::DOMAIN)
                     && !payload.starts_with(b"SecureMesh/roster-")
                     && !payload.starts_with(b"SecureMesh/enrollment-")
-                    && !payload.starts_with(b"SecureMesh/linked-history/"),
+                    && !payload.starts_with(b"SecureMesh/linked-history/")
+                    && !payload.starts_with(b"SecureMesh/group-founding/"),
                 "reserved signature context"
             );
             Ok(

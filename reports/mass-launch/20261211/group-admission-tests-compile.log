@@ -1,0 +1,27 @@
+   Compiling akd_core v0.13.0+securemesh.1 (/home/micodiy/SecureMesh/.local/mass-launch-security-admission/src/key_directory/vendor/akd_core)
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-admission/src/crypto_core)
+   Compiling akd v0.13.0
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-admission/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.60s
+     Running tests/group_admission.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_admission-80e9c45293f840d2)
+
+running 1 test
+test batch_add_four_devices_offer_binding_rollback_replay_and_restart ... FAILED
+
+failures:
+
+---- batch_add_four_devices_offer_binding_rollback_replay_and_restart stdout ----
+
+thread 'batch_add_four_devices_offer_binding_rollback_replay_and_restart' (736440) panicked at tests/group_admission.rs:263:9:
+assertion `left == right` failed
+  left: Null
+ right: "founding epoch one"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    batch_add_four_devices_offer_binding_rollback_replay_and_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.89s
+
+error: test failed, to rerun pass `--test group_admission`

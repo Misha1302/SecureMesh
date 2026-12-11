@@ -321,3 +321,6 @@ pub use rosters::{
 mod freshness;
 #[cfg(test)]
 mod tests;
+
+mod group_admission;
+pub use group_admission::{FoundingPackage, FoundingPackageEvidence, FoundingPrepared};

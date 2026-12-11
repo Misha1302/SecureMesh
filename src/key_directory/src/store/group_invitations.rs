@@ -17,6 +17,69 @@ impl Store {
         policy: &crate::witness::Policy,
         proofs: &[GroupRosterProof],
     ) -> Result<()> {
+        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+        let checked = self.check_founding_on(&tx, signed_invitation, acceptances, policy, proofs);
+        let (invite, local) = match checked {
+            Ok(value) => value,
+            Err(error) => {
+                tx.commit()?;
+                return Err(error);
+            }
+        };
+        tx.execute_batch("SAVEPOINT founding_consent")?;
+        let saved = (|| -> Result<()> {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS kt_group_foundation(
+                owner TEXT NOT NULL,vrf BLOB NOT NULL,chat TEXT NOT NULL,invitation TEXT NOT NULL,
+                local TEXT NOT NULL,digest BLOB NOT NULL,transcript BLOB NOT NULL,acceptances BLOB NOT NULL,
+                PRIMARY KEY(owner,vrf,chat),UNIQUE(owner,vrf,invitation)) STRICT;
+                CREATE TABLE IF NOT EXISTS kt_group_accounts(
+                owner TEXT NOT NULL,vrf BLOB NOT NULL,chat TEXT NOT NULL,local TEXT NOT NULL,
+                accounts TEXT NOT NULL,PRIMARY KEY(owner,vrf,chat)) STRICT;",
+            )?;
+            let accounts: BTreeSet<_> = invite
+                .audience
+                .iter()
+                .map(|a| a.account.to_string())
+                .collect();
+            let changed = tx.execute(
+                "INSERT INTO kt_group_accounts VALUES(?1,?2,?3,?4,?5)
+                ON CONFLICT(owner,vrf,chat) DO UPDATE SET accounts=excluded.accounts
+                WHERE local=excluded.local AND accounts=excluded.accounts",
+                params![
+                    self.owner,
+                    self.vrf_key,
+                    invite.group.to_string(),
+                    local.to_string(),
+                    serde_json::to_string(&accounts)?
+                ],
+            )?;
+            ensure!(changed == 1, "founding account consent changed");
+            let changed=tx.execute("INSERT INTO kt_group_foundation VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
+                ON CONFLICT(owner,vrf,chat) DO UPDATE SET digest=excluded.digest
+                WHERE invitation=excluded.invitation AND local=excluded.local AND digest=excluded.digest
+                AND transcript=excluded.transcript AND acceptances=excluded.acceptances",params![self.owner,self.vrf_key,invite.group.to_string(),invite.invitation.to_string(),local.to_string(),invite.digest(),signed_invitation,acceptances.concat()])?;
+            ensure!(changed == 1, "immutable founding transcript changed");
+            Ok(())
+        })();
+        if saved.is_err() {
+            tx.execute_batch("ROLLBACK TO founding_consent")?;
+        }
+        tx.execute_batch("RELEASE founding_consent")?;
+        tx.commit()?;
+        saved
+    }
+}
+
+impl Store {
+    pub(super) fn check_founding_on(
+        &self,
+        tx: &Transaction<'_>,
+        signed_invitation: &[u8],
+        acceptances: &[Vec<u8>],
+        policy: &crate::witness::Policy,
+        proofs: &[GroupRosterProof],
+    ) -> Result<(FoundingInvitation, uuid::Uuid)> {
         let invite = FoundingInvitation::parse(signed_invitation)?;
         ensure!(
             acceptances.len() == invite.audience.len() && proofs.len() == invite.audience.len(),
@@ -34,7 +97,6 @@ impl Store {
             acceptances.iter().all(|a| a.len() <= 256),
             "oversized acceptance"
         );
-        let tx = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         securemesh_crypto::api::require_trusted_handoff_owner(&tx, &self.owner)?;
         let local: String = tx.query_row(
             "SELECT json_extract(value,'$.userId') FROM app_meta WHERE key='local_profile'",
@@ -97,10 +159,7 @@ impl Store {
                 Ok(())
             },
         );
-        if let Err(error) = verdict {
-            tx.commit()?;
-            return Err(error);
-        }
+        verdict?;
         // Observe the later of current time and persisted floor; clock rollback
         // must never extend the invitation's validity or revive an expired replay.
         let floor: i64 = tx.query_row(
@@ -110,50 +169,8 @@ impl Store {
         )?;
         let now = crate::witness::unix_time_seconds()?.max(u64::try_from(floor)?);
         if now < invite.issued || now > invite.expires {
-            tx.commit()?;
             anyhow::bail!("founding invitation not currently valid");
         }
-        tx.execute_batch("SAVEPOINT founding_consent")?;
-        let saved = (|| -> Result<()> {
-            tx.execute_batch(
-                "CREATE TABLE IF NOT EXISTS kt_group_foundation(
-                owner TEXT NOT NULL,vrf BLOB NOT NULL,chat TEXT NOT NULL,invitation TEXT NOT NULL,
-                local TEXT NOT NULL,digest BLOB NOT NULL,transcript BLOB NOT NULL,acceptances BLOB NOT NULL,
-                PRIMARY KEY(owner,vrf,chat),UNIQUE(owner,vrf,invitation)) STRICT;
-                CREATE TABLE IF NOT EXISTS kt_group_accounts(
-                owner TEXT NOT NULL,vrf BLOB NOT NULL,chat TEXT NOT NULL,local TEXT NOT NULL,
-                accounts TEXT NOT NULL,PRIMARY KEY(owner,vrf,chat)) STRICT;",
-            )?;
-            let accounts: BTreeSet<_> = invite
-                .audience
-                .iter()
-                .map(|a| a.account.to_string())
-                .collect();
-            let changed = tx.execute(
-                "INSERT INTO kt_group_accounts VALUES(?1,?2,?3,?4,?5)
-                ON CONFLICT(owner,vrf,chat) DO UPDATE SET accounts=excluded.accounts
-                WHERE local=excluded.local AND accounts=excluded.accounts",
-                params![
-                    self.owner,
-                    self.vrf_key,
-                    invite.group.to_string(),
-                    local.to_string(),
-                    serde_json::to_string(&accounts)?
-                ],
-            )?;
-            ensure!(changed == 1, "founding account consent changed");
-            let changed=tx.execute("INSERT INTO kt_group_foundation VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
-                ON CONFLICT(owner,vrf,chat) DO UPDATE SET digest=excluded.digest
-                WHERE invitation=excluded.invitation AND local=excluded.local AND digest=excluded.digest
-                AND transcript=excluded.transcript AND acceptances=excluded.acceptances",params![self.owner,self.vrf_key,invite.group.to_string(),invite.invitation.to_string(),local.to_string(),invite.digest(),signed_invitation,acceptances.concat()])?;
-            ensure!(changed == 1, "immutable founding transcript changed");
-            Ok(())
-        })();
-        if saved.is_err() {
-            tx.execute_batch("ROLLBACK TO founding_consent")?;
-        }
-        tx.execute_batch("RELEASE founding_consent")?;
-        tx.commit()?;
-        saved
+        Ok((invite, local))
     }
 }

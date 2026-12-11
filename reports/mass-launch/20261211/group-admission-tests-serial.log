@@ -1,0 +1,39 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-admission/src/crypto_core)
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-admission/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.49s
+     Running tests/group_admission.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_admission-80e9c45293f840d2)
+
+running 1 test
+test batch_add_four_devices_offer_binding_rollback_replay_and_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.29s
+
+     Running tests/group_invitations.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_invitations-9ad4c4b673fd6b2f)
+
+running 2 tests
+test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
+test roles_canonical_sets_and_lifetime_are_bounded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.81s
+
+     Running tests/group_rosters.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_rosters-de08efba9a86a3ae)
+
+running 7 tests
+test duplicate_device_owner_rejected ... ok
+test duplicate_signing_key_owner_rejected ... ok
+test extra_leaf_rejected ... ok
+test four_real_leaves_three_accounts_and_restart ... ok
+test missing_leaf_rejected ... ok
+test revoked_leaf_rejected ... ok
+test valid_account_proof_with_wrong_mls_key_rejected ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.11s
+
+     Running tests/package_set.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/package_set-49dc6855d7758a6e)
+
+running 3 tests
+test detached_revocation_applies_before_protected_handoff_and_survives_reopen ... ok
+test exact_active_package_set_is_verified_at_one_pinned_checkpoint ... ok
+test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.22s
