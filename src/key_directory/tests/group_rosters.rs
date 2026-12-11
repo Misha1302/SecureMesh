@@ -104,6 +104,8 @@ async fn trial(mode: &str) -> Result<()> {
             &id(if mode == "duplicate" { 3 } else { 4 }),
             keys[if mode == "duplicate" || mode == "duplicate_key" {
                 2
+            } else if mode == "wrong_key" {
+                4
             } else {
                 3
             }],
@@ -150,24 +152,6 @@ async fn trial(mode: &str) -> Result<()> {
     let fourth_proof = encode_lookup(&tree.lookup(fourth_label).await?.0)?;
     store.pin_account_root(&fourth_account, fourth_root.verifying_key().to_bytes())?;
     store.accept_roster(&fourth_account, &[], &fourth_proof)?;
-    let account_refs: Vec<_> = accounts.iter().map(String::as_str).collect();
-    store.consent_group_accounts(&group, &account_refs)?;
-    store.consent_group_accounts(&group, &[&accounts[2], &accounts[0], &accounts[1]])?;
-    assert!(store
-        .consent_group_accounts(&group, &[&accounts[0], &accounts[1], &accounts[1]])
-        .is_err());
-    assert!(store
-        .consent_group_accounts(&group, &[&accounts[0], &accounts[1], &id(999)])
-        .is_err());
-    assert!(
-        store
-            .consent_group_accounts(
-                &group,
-                &[&accounts[0], &accounts[1], &accounts[2], &fourth_account]
-            )
-            .is_err(),
-        "fully pinned extra account changed immutable consent"
-    );
     let witness_keys = [
         SigningKey::from_bytes(&[51; 32]),
         SigningKey::from_bytes(&[52; 32]),
@@ -223,6 +207,31 @@ async fn trial(mode: &str) -> Result<()> {
         .check_consented_group_rosters(native, &policy, &group, &message, &proofs)
         .is_err());
     store.accept_checkpoint_freshness(&policy, &observations)?;
+    assert!(
+        client
+            .check_consented_group_rosters(native, &policy, &group, &message, &proofs)
+            .is_err(),
+        "fresh proofs without local consent accepted"
+    );
+    let account_refs: Vec<_> = accounts.iter().map(String::as_str).collect();
+    store.consent_group_accounts(&group, &account_refs)?;
+    store.consent_group_accounts(&group, &[&accounts[2], &accounts[0], &accounts[1]])?;
+    assert!(store
+        .consent_group_accounts(&group, &[&accounts[0], &accounts[1], &accounts[1]])
+        .is_err());
+    assert!(store
+        .consent_group_accounts(&group, &[&accounts[0], &accounts[1], &id(999)])
+        .is_err());
+    assert!(
+        store
+            .consent_group_accounts(
+                &group,
+                &[&accounts[0], &accounts[1], &accounts[2], &fourth_account]
+            )
+            .is_err(),
+        "fully pinned extra account changed immutable consent"
+    );
+
     let verdict = client.check_consented_group_rosters(native, &policy, &group, &message, &proofs);
     if mode != "valid" {
         let error = verdict.expect_err(&format!("{mode} accepted")).to_string();
@@ -373,4 +382,9 @@ async fn extra_leaf_rejected() -> Result<()> {
 #[tokio::test]
 async fn duplicate_signing_key_owner_rejected() -> Result<()> {
     trial("duplicate_key").await
+}
+
+#[tokio::test]
+async fn valid_account_proof_with_wrong_mls_key_rejected() -> Result<()> {
+    trial("wrong_key").await
 }

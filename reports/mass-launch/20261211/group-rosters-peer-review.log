@@ -1,0 +1,567 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-groups/src/key_directory)
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:280:59
+    |
+280 |             let (owner, vrf) = Self::enrolled_identity_on(db)?;
+    |                                -------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                                |
+    |                                arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store.rs:180:8
+    |
+180 |     fn enrolled_identity_on(db: &Connection) -> Result<(String, [u8; 32])> {
+    |        ^^^^^^^^^^^^^^^^^^^^ ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:281:47
+    |
+281 |             let current = Self::checkpoint_on(db, &owner, &vrf)?;
+    |                           ------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                           |
+    |                           arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store.rs:93:8
+    |
+ 93 |     fn checkpoint_on(db: &Connection, owner: &str, vrf: &[u8; 32]) -> Result<Checkpoint> {
+    |        ^^^^^^^^^^^^^ ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:286:53
+    |
+286 |             let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
+    |                          -------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store.rs:189:8
+    |
+189 |     fn read_enrolled_policy(db: &Connection, owner: &str, vrf: [u8; 32]) -> Result<Policy> {
+    |        ^^^^^^^^^^^^^^^^^^^^ ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:299:17
+    |
+298 |             let verified = Self::verify_roster_at(
+    |                            ---------------------- arguments to this function are incorrect
+299 |                 db,
+    |                 ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store/rosters.rs:323:8
+    |
+323 |     fn verify_roster_at(
+    |        ^^^^^^^^^^^^^^^^
+324 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:307:49
+    |
+307 |             let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    |                      -------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                      |
+    |                      arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:117:12
+    |
+117 |     pub fn new_unchecked(
+    |            ^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+  --> src/store/groups.rs:36:63
+   |
+36 |         securemesh_crypto::api::require_trusted_handoff_owner(&tx, &self.owner)?;
+   |         ----------------------------------------------------- ^^^ expected `rusqlite::transaction::Transaction<'_>`, found `rusqlite::Transaction<'_>`
+   |         |
+   |         arguments to this function are incorrect
+   |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+  --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:63:1
+   |
+63 | pub struct Transaction<'conn> {
+   | ----------------------------- this is the found type
+   |
+  ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:63:1
+   |
+63 | pub struct Transaction<'conn> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+   = help: you can use `cargo tree` to explore your dependency tree
+note: function defined here
+  --> src/api.rs:71:7
+
+error[E0308]: mismatched types
+   --> src/store/groups.rs:96:50
+    |
+ 96 |                     ensure!(Store::checkpoint_on(db, &owner, &self.vrf_key)? == self.checkpoint,
+    |                             -------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                             |
+    |                             arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store.rs:93:8
+    |
+ 93 |     fn checkpoint_on(db: &Connection, owner: &str, vrf: &[u8; 32]) -> Result<Checkpoint> {
+    |        ^^^^^^^^^^^^^ ---------------
+
+error[E0277]: the trait bound `&[&dyn ToSql]: rusqlite::params::Params` is not satisfied
+   --> src/store/groups.rs:103:25
+    |
+ 98 |                     let (local, encoded): (String,String) = db.query_row(
+    |                                                                --------- required by a bound introduced by this call
+...
+103 |                         params![owner,self.vrf_key,group], |r| Ok((r.get(0)?,r.get(1)?)))
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `rusqlite::params::Params` is not implemented for `&[&dyn ToSql]`
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/params.rs:178:1
+    |
+178 | pub trait Params: Sealed {
+    | ------------------------
+    | |
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    | this is the found trait
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/params.rs:178:1
+    |
+178 | pub trait Params: Sealed {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^ this is the expected trait
+    = help: you can use `cargo tree` to explore your dependency tree
+    = help: the following other types implement trait `rusqlite::params::Params`:
+              &[&T; 10]
+              &[&T; 11]
+              &[&T; 12]
+              &[&T; 13]
+              &[&T; 14]
+              &[&T; 15]
+              &[&T; 16]
+              &[&T; 17]
+            and 91 others
+note: required by a bound in `rusqlite::Connection::query_row`
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:693:12
+    |
+691 |     pub fn query_row<T, P, F>(&self, sql: &str, params: P, f: F) -> Result<T>
+    |            --------- required by a bound in this associated function
+692 |     where
+693 |         P: Params,
+    |            ^^^^^^ required by this bound in `Connection::query_row`
+
+error[E0308]: mismatched types
+   --> src/store/groups.rs:124:55
+    |
+124 |                         let roster = Store::roster_at(db,&owner,self,account,&evidence.proof)?;
+    |                                      ---------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                                      |
+    |                                      arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store/rosters.rs:456:19
+    |
+456 |     pub(super) fn roster_at(
+    |                   ^^^^^^^^^
+457 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/groups.rs:94:41
+    |
+ 94 |             Ok(Store::check_while_fresh(db, &owner, &self.vrf_key, policy,
+    |                ------------------------ ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                |
+    |                arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store/freshness.rs:276:19
+    |
+276 |     pub(super) fn check_while_fresh(
+    |                   ^^^^^^^^^^^^^^^^^
+277 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:482:30
+    |
+482 |             Self::handoff_on(db, attempt, write)
+    |             ---------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |             |
+    |             arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store/rosters.rs:486:8
+    |
+486 |     fn handoff_on(
+    |        ^^^^^^^^^^
+487 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:504:67
+    |
+504 |             securemesh_crypto::api::require_trusted_handoff_owner(&tx, &owner)?;
+    |             ----------------------------------------------------- ^^^ expected `rusqlite::transaction::Transaction<'_>`, found `rusqlite::Transaction<'_>`
+    |             |
+    |             arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:63:1
+    |
+ 63 | pub struct Transaction<'conn> {
+    | ----------------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:63:1
+    |
+ 63 | pub struct Transaction<'conn> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: function defined here
+   --> src/api.rs:71:7
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:506:72
+    |
+506 |                 securemesh_crypto::api::queued_dispatch_in_transaction(&tx, group, message)?;
+    |                 ------------------------------------------------------ ^^^ expected `rusqlite::transaction::Transaction<'_>`, found `rusqlite::Transaction<'_>`
+    |                 |
+    |                 arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:63:1
+    |
+ 63 | pub struct Transaction<'conn> {
+    | ----------------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:63:1
+    |
+ 63 | pub struct Transaction<'conn> {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: function defined here
+   --> src/api.rs:43:7
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:665:39
+    |
+665 |                 self.match_dm_members(db, snapshot, &device, local, peer)
+    |                      ---------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                      |
+    |                      arguments to this method are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: method defined here
+   --> src/store/rosters.rs:790:8
+    |
+790 |     fn match_dm_members(
+    |        ^^^^^^^^^^^^^^^^
+791 |         &self,
+792 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/rosters.rs:730:21
+    |
+729 |                 Ok(self.check_bound_snapshot(
+    |                         -------------------- arguments to this method are incorrect
+730 |                     db, snapshot, policy, group_id, proofs, expected, attempt,
+    |                     ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: method defined here
+   --> src/store/rosters.rs:736:8
+    |
+736 |     fn check_bound_snapshot(
+    |        ^^^^^^^^^^^^^^^^^^^^
+737 |         &self,
+738 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/freshness.rs:236:59
+    |
+236 |             let (owner, vrf) = Self::enrolled_identity_on(db)?;
+    |                                -------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                                |
+    |                                arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store.rs:180:8
+    |
+180 |     fn enrolled_identity_on(db: &Connection) -> Result<(String, [u8; 32])> {
+    |        ^^^^^^^^^^^^^^^^^^^^ ---------------
+
+error[E0308]: mismatched types
+   --> src/store/freshness.rs:237:53
+    |
+237 |             let policy = Self::read_enrolled_policy(db, &owner, vrf)?;
+    |                          -------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store.rs:189:8
+    |
+189 |     fn read_enrolled_policy(db: &Connection, owner: &str, vrf: [u8; 32]) -> Result<Policy> {
+    |        ^^^^^^^^^^^^^^^^^^^^ ---------------
+
+error[E0308]: mismatched types
+   --> src/store/freshness.rs:240:43
+    |
+240 |                 Self::accept_freshness_on(db, &owner, &vrf, &policy, &observations, None)?;
+    |                 ------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                 |
+    |                 arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> src/store/freshness.rs:89:8
+    |
+ 89 |     fn accept_freshness_on(
+    |        ^^^^^^^^^^^^^^^^^^^
+ 90 |         db: &Connection,
+    |         ---------------
+
+error[E0308]: mismatched types
+   --> src/store/freshness.rs:242:53
+    |
+242 |                 let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate)?;
+    |                          -------------------------- ^^ expected `rusqlite::Connection`, found a different `rusqlite::Connection`
+    |                          |
+    |                          arguments to this function are incorrect
+    |
+note: there are multiple different versions of crate `rusqlite` in the dependency graph
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | --------------------- this is the found type
+    |
+   ::: /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs:364:1
+    |
+364 | pub struct Connection {
+    | ^^^^^^^^^^^^^^^^^^^^^ this is the expected type
+    = help: you can use `cargo tree` to explore your dependency tree
+note: associated function defined here
+   --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/transaction.rs:117:12
+    |
+117 |     pub fn new_unchecked(
+    |            ^^^^^^^^^^^^^
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `securemesh-key-directory` (lib) due to 19 previous errors
