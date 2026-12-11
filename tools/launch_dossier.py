@@ -43,6 +43,40 @@ def source_hashes(root):
     return {p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in paths}
 
 
+def source_state(root):
+    """Bind tracked non-report bytes and visible untracked paths, including dirty app edits.
+
+    Reports are excluded to avoid recursively hashing the snapshot itself. This is
+    source consistency metadata, never build provenance or qualification.
+    """
+    listing = run(root, ['git', 'ls-files', '-z', '--', '.', ':!:reports'])
+    if listing['exit_code']:
+        raise ValueError('cannot enumerate candidate source')
+    hashes = {}
+    for name in sorted(filter(None, listing['stdout'].split('\0'))):
+        path = root / name
+        # Gitlinks are directories or absent when uninitialized. Their index SHA
+        # and dirty state are included separately, not read as ordinary files.
+        if path.is_file():
+            hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        elif path.is_symlink():
+            hashes[name] = 'broken-symlink'
+        else:
+            hashes[name] = 'not-a-regular-file'
+    status = run(root, ['git', 'status', '--porcelain=v1', '-z',
+                        '--untracked-files=all', '--', '.', ':!:reports'])
+    untracked = run(root, ['git', 'ls-files', '--others', '--exclude-standard',
+                           '-z', '--', '.', ':!:reports'])
+    index = run(root, ['git', 'ls-files', '--stage', '-z', '--', '.', ':!:reports'])
+    if any(item['exit_code'] for item in (status, untracked, index)):
+        raise ValueError('cannot inspect candidate source state')
+    gitlinks = [line for line in index['stdout'].split('\0') if line.startswith('160000 ')]
+    return {'scope': 'tracked non-report files; visible untracked paths; gitlink index and dirty status',
+            'tracked_sha256': hashes, 'status_porcelain_z': status['stdout'],
+            'untracked_paths': sorted(filter(None, untracked['stdout'].split('\0'))),
+            'gitlinks': gitlinks}
+
+
 def capture(root):
     revision = run(root, ['git', 'rev-parse', 'HEAD'])
     if revision['exit_code']:
@@ -50,13 +84,18 @@ def capture(root):
     return {'schema': 'securemesh.launch-dossier.v1',
             'observed_at': datetime.now(timezone.utc).isoformat(),
             'baseline_commit': revision['stdout'].strip(),
-            'scope': 'Recorded acceptance gates only; no app execution or external audit.',
+            'scope': 'Source and recorded gate consistency only; no app execution or external audit.',
+            'consistency_is_qualification': False, 'source_state': source_state(root),
             'flags': dict.fromkeys(FLAGS, False), 'source_sha256': source_hashes(root),
             'checks': {name: run(root, argv) for name, argv in COMMANDS}}
 
 
 def validate(root, doc):
     errors = []
+    if doc.get('consistency_is_qualification') is not False:
+        errors.append('metadata consistency must not be presented as qualification')
+    if doc.get('source_state') != source_state(root):
+        errors.append('candidate source state changed; capture fresh observations')
     if doc.get('schema') != 'securemesh.launch-dossier.v1':
         errors.append('unsupported schema')
     flags = doc.get('flags')

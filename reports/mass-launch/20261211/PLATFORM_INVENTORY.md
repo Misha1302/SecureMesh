@@ -111,28 +111,30 @@ This inventory did not install test instrumentation or launch any existing app.
 ## Dossier checker adversarial review — internal self-review
 
 The new checker deliberately keeps all launch flags false and delegates AT/V2/V3
-checks to existing implementations. Six tests cover false-to-true flags, omitted
+checks to existing implementations. The original six tests cover false-to-true flags, omitted
 checks, changed requirement hashes, rewritten exit status and unrelated baseline.
 This is useful consistency checking, not independent human/security audit.
 
-Three trust limits matter to downstream consumers:
+Three trust limits were reviewed; source-state gaps were then corrected:
 
 1. SHA-256 values and observed stdout are self-recorded. Re-executing the local
    scripts establishes consistency with those scripts, not trusted provenance,
    independent execution or signed binaries. A contributor who controls both the
    checker and report can change both; no attestation authority is present.
-2. The snapshot hashes tracked requirement/gate inputs, not the whole application.
-   `baseline_commit=HEAD` does not identify uncommitted app changes. No dirty-tree
-   receipt is presently captured. A successful check must not imply the running
-   binary was built from that commit.
-3. `git ls-files` omits new untracked requirements. Documentation/gate edits must be
-   staged/committed before snapshot generation; otherwise the new file is outside
-   the inventory. Referenced historical evidence is only verified to the degree
+2. The original snapshot hashed requirement/gate inputs only. The revised checker
+   additionally hashes every tracked non-report file and captures Git dirty status,
+   visible untracked paths and gitlink index IDs. An uncommitted tracked application
+   edit now invalidates it. This still does not prove which binary is running.
+3. New untracked files are now recorded as paths, so adding an untracked requirement
+   invalidates a prior snapshot. Their bytes are not qualified until tracked; ignored
+   build/cache files are intentionally outside this manifest. Referenced historical
+   evidence is only verified to the degree
    the existing canonical gate verifies it, not independently re-executed here.
 
-Recommended improvement: capture tracked dirty status and untracked source paths,
-label the exact tracked-input scope, and keep application/build provenance in its
-own candidate artifact receipt. Do not silently equate `--check` exit 0 with G0/G4,
+Implemented correction: source state and explicit
+`consistency_is_qualification=false` are now mandatory fields. Nine tests pass,
+including a real temporary Git repository with an uncommitted application edit and
+an untracked requirement. Keep build provenance in its own artifact receipt. Do not silently equate `--check` exit 0 with G0/G4,
 AUTOMATED_ACCEPTANCE_PASS, SECURITY_QUALIFIED or PUBLIC_LAUNCH_READY.
 
 ## Read-only command receipts

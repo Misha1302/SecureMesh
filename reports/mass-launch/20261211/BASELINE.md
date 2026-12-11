@@ -88,7 +88,12 @@ python3 tools/launch_dossier.py --check reports/mass-launch/20261211/GATES.json
 python3 tests/quality/launch_dossier.py
 ```
 
-A refreshed snapshot must accompany changed requirement/gate bytes. Its baseline is
+A refreshed snapshot must accompany changed source or requirement/gate bytes.
+The checker records tracked non-report file hashes, dirty status, visible untracked
+paths and gitlinks. Commit source changes before writing the snapshot; committing
+previously dirty source afterwards correctly changes the recorded source state.
+`consistency_is_qualification=false` explicitly prevents interpreting metadata
+consistency as application or release qualification. Its baseline is
 an ancestor of HEAD because committing the receipt creates a later commit; it does
 not certify later application changes. Execute the full documented bootstrap/demo/
 smoke/verify/down lifecycle separately in an isolated runtime and retain that SHA,
