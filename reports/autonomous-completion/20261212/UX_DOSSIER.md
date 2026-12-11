@@ -1,4 +1,4 @@
-# UX dossier — SecureMesh client, кандидат `a55cd69`
+# UX dossier — SecureMesh client, кандидат `3a8b453`
 
 Досье фиксирует то, что реально отрисовано и проверено, и отдельно — то, что не проверено. Скриншоты в `reports/evidence/native-messenger-ux/` получены Flutter-тестом `tool/messenger_capture_test.dart`, а не макетом и не браузерной имитацией.
 
@@ -27,8 +27,36 @@ Desktop: 1280 × 800 и 760 × 800 px, проверены обе ширины, �
 | Меню сообщения | `after/message-menu.png` | долгое нажатие, состав действий |
 | Круговая запись | `after/video-recording.png` | кнопка камеры |
 | Предпросмотр записи | `after/video-review.png` | «Стоп» → перемотка |
+| Заблокированное сообщение | `after/held-message.png` | меню действий на удержанном сообщении + баннер «Сохранено на устройстве. Состав чата изменился» |
 
 FFmpeg генерирует четырёхсекундную таблицу `testsrc2`; тестовые драйверы камеры и декодера показывают кадры из этого файла. **Физическая камера и микрофон требуют запуска на устройстве.**
+
+## Воспроизводимость кадров (проверено в этой программе)
+
+Документированная ниже команда **падала** на этом кандидате до коммита `3a8b453`:
+
+```
+Expected: exactly one matching candidate
+  Actual: _TextWidgetFinder:<Found 0 widgets with text "Алина Соколова": []>
+```
+
+Причина не в вёрстке: коммит `17e607c` добавил в каждый refresh вызов
+`crypto('observe_message_blocks')`, а `FixtureStore` в capture-тесте не знал этот
+op и бросал `StateError` → `CryptoFailure` → баннер «Не удалось обновить аккаунт»
+→ инбокс рисовал логины (`alina`, `misha`) вместо имён. Фикстура теперь отвечает
+`{}`, как ядро при отсутствии trusted handoff owner (`src/crypto_core/src/nearby.rs:271`).
+
+После починки оба варианта проходят, и **все перегенерированные кадры побайтово
+совпали** с закоммиченными (`after/*.png`, `desktop-linux*.png`) — то есть снимки
+актуальны, а не устарели. Единственное отличие: появился 11-й кадр
+`held-message.png`, ранее не описанный в таблице; он добавлен.
+
+| Проверка | Результат |
+|---|---|
+| `flutter test tool/messenger_capture_test.dart` (android) | PASS, 30 с |
+| то же с `MESH_CAPTURE_DESKTOP=1` (linux + windows variants) | PASS, 32 с |
+| `flutter analyze tool/messenger_capture_test.dart` | `No issues found!` |
+| Байтовое сравнение с закоммиченными | 12/12 существующих кадров SAME; сгенерирован 1 новый (`held-message.png`) |
 
 ## Что реально есть в коде (проба по `lib/` и `test/`)
 
