@@ -77,3 +77,11 @@ In `/home/micodiy/SecureMesh/.local/mass-launch-dossier`:
 - `TMPDIR=/home/micodiy/SecureMesh/.local/mass-launch-dossier/.local/tmp python3 -m unittest discover -s tests/android`: exit0,24 tests passed in7.873s, including Android emulator guard and Java frame tests.
 - `python3 -m py_compile tests/android/message_actions.py tests/android/interop.py`, `bash -n tests/android/prepare-emulator.sh`, `git diff --check`: exit0.
 - APK build, emulator creation/boot, TLS provisioning and installed `actions` scenario: NOT_RUN in this preparation task.
+
+## Follow-up preparation and UI review
+
+Root-authorized preparation, no compilation/boot: created integration-local `.local/android-actions/gradle` and `.local/android-actions/avd`; Gradle user properties set2G heap,768M metaspace and2workers. Copied the existing Gradle9.5 wrapper distribution via `cp -a --reflink=auto` into that private Gradle home. SHA-256 of both source and copied `gradle-9.5.0-all.zip` is `a3c4ba4aca8f0075688b9c5b18939fd28e8cb4357c227da5c1d9f38343791439`. Removed only copied `.lck` placeholders. User cache contents untouched. AVD home exists; AVD definition/boot not yet performed.
+
+Reviewed root UI commit `a3b3790`: message `GestureDetector.onTap` opens a single `MenuAnchor`; edit/delete are direct menu items, and reaction buttons are a separate row in the same anchor. Use a simple tap instead of Android28 shell long-press swipe, whose tool type can differ from actual touch. The edit dialog uses an independent buffer with original text, Replacement text label and exact Save button; the delete dialog has an exact Delete button plus an independently checked saved-copy limitation. Exact button matching excludes Delete message? title and disabled buttons. Scenario now first cancels deletion, checks peer projection and draft, then reopens and confirms; a deleted local row cannot satisfy the subsequent original-message action lookup.
+
+Focused four harness tests rerun: exit0,0.004s. `git diff --check`: exit0. These remain preparation evidence, not installed-app execution.

@@ -25,7 +25,9 @@ def open_actions(value):
                      n.get('class') != 'android.widget.EditText')
     x1, y1, x2, y2 = bounds(node)
     x, y = (x1 + x2) // 2, (y1 + y2) // 2
-    adb('shell', 'input', 'swipe', str(x), str(y), str(x), str(y), '850')
+    # Current timeline exposes the same MenuAnchor on a normal tap. Avoid
+    # Android28 shell-swipe TOOL_TYPE_UNKNOWN gesture differences.
+    adb('shell', 'input', 'tap', str(x), str(y))
 
 
 def await_peer(peer, token, group, delivery, predicate, timeout=90):
@@ -86,6 +88,15 @@ def exercise_actions(peer, token, group, delivery):
     open_actions(edited)
     tap(exact_button('Удалить у участников', 'Delete for participants'))
     text_node('У них могут остаться сохранённые копии.', 'They may retain saved copies.')
+    tap(exact_button('Отмена', 'Cancel'))
+    draft_retained(draft)
+    delivery.sync(peer, token, group)
+    remaining = [m for m in peer.call('timeline', group=group)['messages'] if m['id'] == target_id]
+    if len(remaining) != 1 or remaining[0].get('deleted') or remaining[0].get('text') != edited:
+        raise AssertionError('Cancelled deletion changed the peer message')
+    open_actions(edited)
+    tap(exact_button('Удалить у участников', 'Delete for participants'))
+    text_node('У них могут остаться сохранённые копии.', 'They may retain saved copies.')
     tap(exact_button('Удалить', 'Delete'))
     await_peer(peer, token, group, delivery, lambda m: m['id'] == target_id and
                m.get('deleted') is True and m.get('text') == '' and not m.get('reactions'))
@@ -93,5 +104,5 @@ def exercise_actions(peer, token, group, delivery):
     draft_retained(draft)
     return {'androidUiTextDecryptedByPeer': True, 'androidUiReactionDecryptedByPeer': True,
             'androidUiEditDecryptedByPeer': True, 'androidUiDeletionDecryptedByPeer': True,
-            'composerDraftRetainedAcrossActions': True,
+            'composerDraftRetainedAcrossActions': True, 'deletionCancellationRetainedMessage': True,
             'physicalDeviceQualification': False, 'offlineRestartQualification': False}
