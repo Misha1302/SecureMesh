@@ -45,6 +45,21 @@ class MessageActionHarnessTests(unittest.TestCase):
         with patch.object(actions, 'wait_node', side_effect=select):
             actions.draft_retained('draft')
 
+    def test_menu_waits_for_stable_clickable_bubble_after_keyboard_resize(self):
+        def node(rect, kind='android.view.View', clickable='true'):
+            return Element('node', {'class': kind, 'text': 'target', 'bounds': rect,
+                                    'clickable': clickable})
+        def select(_, predicate):
+            self.assertFalse(predicate(node('[0,0][100,50]', 'android.widget.EditText')))
+            self.assertFalse(predicate(node('[0,0][100,50]')))
+            settled = node('[0,100][100,150]')
+            self.assertFalse(predicate(settled))
+            self.assertTrue(predicate(settled))
+            return settled
+        with patch.object(actions, 'wait_node', side_effect=select), patch.object(actions, 'adb') as adb:
+            actions.open_actions('target')
+        adb.assert_called_once_with('shell', 'input', 'tap', '50', '125')
+
     def test_expired_peer_budget_does_not_claim_success(self):
         peer = Mock()
         with self.assertRaises(AssertionError):

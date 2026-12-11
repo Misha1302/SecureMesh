@@ -21,8 +21,18 @@ def exact_button(*values):
 
 
 def open_actions(value):
-    node = wait_node('message bubble', lambda n: value in labels(n) and
-                     n.get('class') != 'android.widget.EditText')
+    previous = None
+    def stable_bubble(node):
+        nonlocal previous
+        if value not in labels(node) or node.get('class') == 'android.widget.EditText' or node.get('clickable') != 'true':
+            return False
+        current = bounds(node)
+        stable = current == previous
+        previous = current
+        return stable
+    # Closing the IME animates the bottom-aligned timeline. Require a second
+    # fresh dump at unchanged bounds before tapping, as swipe_reply does.
+    node = wait_node('stable message bubble', stable_bubble)
     x1, y1, x2, y2 = bounds(node)
     x, y = (x1 + x2) // 2, (y1 + y2) // 2
     # Current timeline exposes the same MenuAnchor on a normal tap. Avoid

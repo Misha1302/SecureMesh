@@ -102,8 +102,18 @@ def exchange(root, phase):
         screenshot = report / 'deleted-message-retained-draft.png'
         with screenshot.open('wb') as output:
             subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=output, check=True, timeout=30)
-        with screenshot.open('rb') as image:
-            results['finalScreenshotSha256'] = hashlib.file_digest(image, 'sha256').hexdigest()
+        captured = screenshot.read_bytes()
+        if captured.startswith(b'\x89PNG\r\n\x1a\n'):
+            results['finalScreenshotCaptured'] = True
+            results['finalScreenshotSha256'] = hashlib.sha256(captured).hexdigest()
+        elif not captured:
+            # MainActivity deliberately enables FLAG_SECURE. Some Android
+            # versions return a successful but empty screencap for that window.
+            screenshot.unlink()
+            results['finalScreenshotCaptured'] = False
+            results['finalScreenshotUnavailableReason'] = 'empty_capture_on_secure_window'
+        else:
+            raise RuntimeError('Android screencap did not return a PNG')
         (report / 'interop.json').write_text(json.dumps({**evidence, **results}, indent=2) + '\n')
         print('PASS: installed Android UI reaction/edit/delete decrypted by native peer; draft retained.')
         return
