@@ -1,0 +1,18 @@
+# Relay-only adapter review — Android / iOS / Windows
+
+Static inspection only, 2026-12-11. No build, emulator, media session, packet capture or platform qualification was performed. PRODUCTION_APPROVED=false. Cached package root: `/home/micodiy/SecureMesh/.local/mass-launch/.local/pub-cache/hosted/pub.dev/flutter_webrtc-1.7.0`. Exact inspected bytes are hashed in `webrtc-relay-static-sources.json`.
+
+| Path within package | Checked behavior |
+| --- | --- |
+| `lib/src/native/factory_impl.dart:33` | `createPeerConnection` forwards the caller's configuration through the method channel without substituting ICE defaults. |
+| `android/src/main/java/com/cloudwebrtc/webrtc/MethodCallHandlerImpl.java:1373` | Exact string `relay` maps to `PeerConnection.IceTransportsType.RELAY`; line1604 parses the configuration and line1607 supplies it to the native factory. |
+| `ios/flutter_webrtc/Sources/flutter_webrtc/FlutterWebRTCPlugin.m:2261` | Exact string `relay` maps to `RTCIceTransportPolicyRelay`; line577 passes the parsed RTCConfiguration into the native peer connection factory. The podspec selects these iOS source files. |
+| `windows/CMakeLists.txt:20` | Windows compiles the shared C++ peer connection/configuration code and links libwebrtc.dll. |
+| `common/cpp/src/flutter_webrtc_base.cc:365` | Exact string `relay` maps to `IceTransportsType::kRelay`. |
+| `common/cpp/src/flutter_peerconnection.cc:369` | Parses the map then passes that configuration to `factory_->Create` at line377. |
+
+Android Gradle and the iOS podspec declare native SDK150.7871.09; the desktop manifest declares m150.7871.09. This inspection does not establish that the packaged native binaries enforce that policy during real candidate gathering or that every target build resolves exactly those binaries. Adapter defaults can allow other transport modes when the relay key is missing/invalid; correctness therefore depends on the application's validated, explicit configuration.
+
+The reviewed application was the then-uncommitted TURN worktree `/home/micodiy/SecureMesh/.local/mass-launch-turn`. `call_relay.dart` requires policy `relay`, one credentialed TURN server entry, bounded lifetime and valid TURN/TURNS URLs; its configuration always supplies `iceTransportPolicy: relay` and candidate pool0. `call_media.dart:59` fails if the lease loader is absent, rejects expired leases before peer connection creation/capture, and closes on lease deadline. Its sole createPeerConnection call uses the validated configuration. Its local trickle callback forwards only candidates containing ` typ relay`; no second creation path, STUN fallback or setConfiguration override was found in application lib sources. `native.dart:331` supplies the authenticated lease loader with session/generation/foreground guards. PrivateCall's failure callback ends the call instead of retrying another transport policy.
+
+Scope limitation: `DirectMedia.candidate` passes inbound candidates to native WebRTC, and remote SDP is also passed to native parsing. Neither the core candidate validator (`src/crypto_core/src/calls.rs`) nor the Dart ingress path requires a remote candidate's type to be relay. Local SDP is not independently sanitized either. Thus the current source provides explicit **local relay transport policy plus local trickle filtering**, not an application-wide assertion that no host-candidate string can ever occur in inbound signaling. Native transport enforcement, address exposure, TURN-unavailable behavior, expiry teardown and actual media still require platform-specific runtime evidence. Linux review is owned separately by quality.
