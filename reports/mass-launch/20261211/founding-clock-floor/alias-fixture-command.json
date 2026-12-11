@@ -1,0 +1,20 @@
+[
+  {
+    "name": "self-pin-green",
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "src/key_directory/Cargo.toml",
+      "--test",
+      "root_authority",
+      "self_pin_quarantine",
+      "--",
+      "--test-threads=1"
+    ],
+    "exitCode": 101,
+    "seconds": 7.397
+  }
+]

@@ -440,6 +440,55 @@ mod tests {
     }
 
     #[test]
+    fn final_founding_expiry_sample_survives_gap_and_clock_rollback() -> Result<()> {
+        let (policy, keys, vrf, head) = fixture();
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("profile");
+        let mut store = provision(&path, vrf, head)?;
+        store.enroll_witnesses(head, &policy)?;
+        let base = 10_000;
+        store.accept_checkpoint_freshness_at(
+            &policy,
+            &observations(&policy, &keys, head, [base; 3]),
+            Some(base),
+        )?;
+        let tx = Transaction::new_unchecked(&store.db, TransactionBehavior::Immediate)?;
+        Store::check_while_fresh(&tx, OWNER, &vrf, &policy, || Ok(base + 1), || Ok(()))?;
+        // Pause after the verifier's last sample, then observe expiry in its final check.
+        let denied =
+            Store::check_founding_lifetime_on(&tx, OWNER, &vrf, &policy, base, base + 2, || {
+                Ok(base + 3)
+            });
+        assert_eq!(
+            denied.unwrap_err().to_string(),
+            "founding invitation not currently valid"
+        );
+        tx.commit()?; // same denial-commit contract as consent/sign/offer/join callers
+        drop(store);
+        let store = Store::open(&path, PASSWORD, OWNER, vrf)?;
+        let tx = Transaction::new_unchecked(&store.db, TransactionBehavior::Immediate)?;
+        let floor: i64 = tx.query_row(
+            "SELECT local_time FROM kt_checkpoint_clock WHERE owner=? AND vrf=?",
+            params![OWNER, vrf],
+            |r| r.get(0),
+        )?;
+        assert_eq!(
+            floor,
+            base as i64 + 3,
+            "final rejected observation must survive restart"
+        );
+        assert!(
+            Store::check_founding_lifetime_on(&tx, OWNER, &vrf, &policy, base, base + 2, || Ok(
+                base + 1
+            ))
+            .is_err(),
+            "rollback must not revive observed-expired invitation"
+        );
+        tx.commit()?;
+        Ok(())
+    }
+
+    #[test]
     fn roster_validation_must_finish_before_witness_evidence_expires() -> Result<()> {
         let (policy, keys, vrf, head) = fixture();
         let temp = tempfile::tempdir()?;

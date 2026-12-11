@@ -1,0 +1,9 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.44s
+     Running unittests src/lib.rs (.local/root-target/debug/deps/securemesh_key_directory-05a4dca0e0876310)
+
+running 1 test
+test store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.68s
+

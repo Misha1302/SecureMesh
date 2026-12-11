@@ -177,17 +177,40 @@ impl Store {
             },
         );
         verdict?;
-        // Observe the later of current time and persisted floor; clock rollback
-        // must never extend the invitation's validity or revive an expired replay.
+        Self::check_founding_lifetime_on(
+            tx,
+            &self.owner,
+            &self.vrf_key,
+            policy,
+            invite.issued,
+            invite.expires,
+            crate::witness::unix_time_seconds,
+        )?;
+        Ok((invite, local))
+    }
+    // Private clock seam for deterministic pause/rollback regression, never exposed by FFI.
+    pub(super) fn check_founding_lifetime_on(
+        tx: &Transaction<'_>,
+        owner: &str,
+        vrf: &[u8; 32],
+        policy: &crate::witness::Policy,
+        issued: u64,
+        expires: u64,
+        clock: impl FnOnce() -> Result<u64>,
+    ) -> Result<()> {
+        // A final sample can be later than check_while_fresh's end. Persist it
+        // before any denial, and recheck freshness at that same observed time.
+        Self::current_freshness_on(tx, owner, vrf, policy, clock()?)?;
         let floor: i64 = tx.query_row(
             "SELECT local_time FROM kt_checkpoint_clock WHERE owner=? AND vrf=?",
-            params![self.owner, self.vrf_key],
+            params![owner, vrf],
             |r| r.get(0),
         )?;
-        let now = crate::witness::unix_time_seconds()?.max(u64::try_from(floor)?);
-        if now < invite.issued || now > invite.expires {
-            anyhow::bail!("founding invitation not currently valid");
-        }
-        Ok((invite, local))
+        let now = u64::try_from(floor)?;
+        ensure!(
+            now >= issued && now <= expires,
+            "founding invitation not currently valid"
+        );
+        Ok(())
     }
 }

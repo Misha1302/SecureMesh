@@ -1,0 +1,14 @@
+[
+  {
+    "command": "cargo test --locked --offline --manifest-path src/key_directory/Cargo.toml --lib final_founding_expiry_sample -- --test-threads=1",
+    "exitCode": 101,
+    "log": "red.log",
+    "failure": "persisted floor 10001, expected 10003 after final expired sample and reopen"
+  },
+  {
+    "command": "cargo test --locked --offline --manifest-path src/key_directory/Cargo.toml --test root_authority self_pin_quarantine -- --test-threads=1",
+    "exitCode": 101,
+    "log": "self-pin-red.log",
+    "failure": "ordinary native sign rejects changed self pin; root creation incorrectly succeeds"
+  }
+]

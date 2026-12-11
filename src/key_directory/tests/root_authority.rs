@@ -167,6 +167,19 @@ async fn local_root_bootstrap_reopen_exact_signing_and_fail_closed() -> Result<(
         store.enroll_witnesses(head, &policy)?;
         store.accept_checkpoint_freshness(&policy, &observations)?;
     }
+    let fault = rusqlite::Connection::open(temp.path().join("d0"))?;
+    fault.pragma_update(None, "key", PASSWORD)?;
+    fault.execute(
+        "UPDATE pins SET public_key=? WHERE identity=?",
+        rusqlite::params![keys[1], id(1)],
+    )?;
+    assert!(stores[0]
+        .sign_local_founding_invitation(&invitation, &policy, &proofs)
+        .is_err());
+    fault.execute(
+        "UPDATE pins SET public_key=? WHERE identity=?",
+        rusqlite::params![keys[0], id(1)],
+    )?;
     let signed = stores[0].sign_local_founding_invitation(&invitation, &policy, &proofs)?;
     assert_eq!(
         stores[0].sign_local_founding_invitation(&invitation, &policy, &proofs)?,
@@ -195,6 +208,9 @@ async fn local_root_bootstrap_reopen_exact_signing_and_fail_closed() -> Result<(
         signed
     );
 
+    assert!(stores[0]
+        .sign_local_founding_invitation(&make(202, 203, now - 1)?, &policy, &proofs)
+        .is_err());
     // Seed occupied immutable slots to exercise the bound without inventing approvals.
     let bound_db = rusqlite::Connection::open(temp.path().join("d0"))?;
     bound_db.pragma_update(None, "key", PASSWORD)?;
@@ -219,9 +235,6 @@ async fn local_root_bootstrap_reopen_exact_signing_and_fail_closed() -> Result<(
     *tampered.last_mut().unwrap() ^= 1;
     assert!(stores[1]
         .sign_local_founding_acceptance(&tampered, &policy, &proofs)
-        .is_err());
-    assert!(stores[0]
-        .sign_local_founding_invitation(&make(202, 203, now - 1)?, &policy, &proofs)
         .is_err());
     assert!(stores[0]
         .sign_local_founding_invitation(&invitation, &policy, &proofs[..2])
@@ -313,5 +326,94 @@ async fn generation_never_repins_and_authority_survives_failed_binding_changes()
     assert_eq!(saved, root);
     let integrity: String = connection.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     assert_eq!(integrity, "ok");
+    Ok(())
+}
+
+#[tokio::test]
+async fn self_pin_quarantine_blocks_root_authority_even_with_native_signer() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("profile");
+    let native = NativeClient::open(path.to_string_lossy().into(), PASSWORD.into())
+        .map_err(anyhow::Error::msg)?;
+    let initialized = cmd(&native, json!({"op":"init","identity":id(1)}))?;
+    profile(&native, 1, 100)?;
+    let tree = Directory::<WhatsAppV1Configuration, _, _>::new(
+        StorageManager::new_no_cache(AsyncInMemoryDatabase::new()),
+        HardCodedAkdVRF,
+        AzksParallelismConfig::disabled(),
+    )
+    .await?;
+    let vrf = *tree.get_public_key().await?.as_bytes();
+    let store = Store::provision(
+        &path,
+        PASSWORD,
+        &id(1),
+        vrf,
+        Checkpoint {
+            epoch: 1,
+            root: [7; 32],
+        },
+    )?;
+    let root = store.create_local_root_authority()?;
+    let roster = store.initial_local_root_roster()?;
+    let connection = rusqlite::Connection::open(&path)?;
+    connection.pragma_update(None, "key", PASSWORD)?;
+    let public = B64.decode(initialized["public_key"].as_str().unwrap())?;
+    let alias_guard: String = connection.query_row(
+        "SELECT sql FROM sqlite_master WHERE name='pins_no_new_alias'",
+        [],
+        |r| r.get(0),
+    )?;
+    for case in ["changed", "missing", "alias"] {
+        connection.execute("DELETE FROM pins WHERE identity=?", [id(1)])?;
+        if case == "changed" {
+            connection.execute(
+                "INSERT INTO pins VALUES(?,?)",
+                rusqlite::params![
+                    id(1),
+                    SigningKey::from_bytes(&[72; 32]).verifying_key().to_bytes()
+                ],
+            )?;
+        }
+        if case == "alias" {
+            // Simulate pre-guard/corrupted stored aliases; normal writes already reject these.
+            connection.execute_batch("DROP TRIGGER pins_no_new_alias")?;
+            connection.execute(
+                "INSERT INTO pins VALUES(?,?)",
+                rusqlite::params![id(1), public],
+            )?;
+            connection.execute(
+                "INSERT INTO pins VALUES(?,?)",
+                rusqlite::params![id(2), public],
+            )?;
+        }
+        assert!(
+            cmd(
+                &native,
+                json!({"op":"sign","payload":B64.encode(b"self pin test")})
+            )
+            .is_err(),
+            "ordinary native sign must reject {case}"
+        );
+        assert!(
+            store.create_local_root_authority().is_err(),
+            "root creation bypassed {case} self pin"
+        );
+        assert!(
+            store.initial_local_root_roster().is_err(),
+            "root roster signing bypassed {case} self pin"
+        );
+        assert!(
+            store.local_root_public().is_err(),
+            "root status bypassed {case} self pin"
+        );
+        connection.execute("DELETE FROM pins WHERE identity=?", [id(2)])?;
+        connection.execute("INSERT INTO pins VALUES(?,?) ON CONFLICT(identity) DO UPDATE SET public_key=excluded.public_key",rusqlite::params![id(1),public])?;
+        if case == "alias" {
+            connection.execute_batch(&alias_guard)?;
+        }
+        assert_eq!(store.create_local_root_authority()?, root);
+        assert_eq!(store.initial_local_root_roster()?, roster);
+    }
     Ok(())
 }

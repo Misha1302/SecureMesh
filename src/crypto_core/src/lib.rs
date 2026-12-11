@@ -435,6 +435,10 @@ fn trusted_device_signing_public(db: &Connection, expected: &str) -> Result<[u8;
     let (owner, _) = trusted_handoff_owner(db)?;
     ensure!(owner == expected, "trusted device changed");
     let public = B64.decode(meta(db, "public")?)?;
+    ensure!(
+        pinned_key(db, expected)?.as_deref() == Some(public.as_slice()),
+        "KEY_CHANGED_REJECTED"
+    );
     let p = Provider {
         crypto: RustCrypto::default(),
         storage: SqliteStorageProvider::new(db),
