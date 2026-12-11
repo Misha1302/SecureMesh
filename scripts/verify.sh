@@ -28,8 +28,10 @@ check profile-wal-recovery python3 tests/crypto/profile_wal_recovery.py
 check profile-release-gate python3 tests/quality/profile_release.py
 check crypto python3 tests/crypto/process_spike.py
 check device-roster python3 tests/crypto/device_roster.py
+check smoke-readiness python3 tests/quality/smoke_readiness.py
 check smoke python3 tests/integration/smoke.py
 check delivery .local/venv/bin/python tests/integration/delivery.py
+check message-reactions .local/venv/bin/python tests/integration/message_reactions.py
 check envelope-budget .local/venv/bin/python tests/integration/envelope_budget.py
 check credential-versions .local/venv/bin/python tests/integration/credential_versions.py
 check account-usernames .local/venv/bin/python tests/integration/account_usernames.py
