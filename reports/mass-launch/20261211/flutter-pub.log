@@ -1,0 +1,9 @@
+
+┌─────────────────────────────────────────────────────────┐
+│ A new version of Flutter is available!                  │
+│                                                         │
+│ To update to the latest version, run "flutter upgrade". │
+└─────────────────────────────────────────────────────────┘
+Resolving dependencies in `apps/client_flutter`...
+Downloading packages...
+Failed to update packages.

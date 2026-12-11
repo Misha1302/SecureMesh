@@ -1,0 +1,13 @@
+Test API ready after 8.3s; prior probes: {'ConnectionRefusedError': 27}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/message_reactions.py", line 92, in <module>
+    main()
+    ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/message_reactions.py", line 47, in main
+    reaction = db.call('reaction_queue', group=group, id=str(uuid.uuid4()), target=target, emoji='❤️')
+               ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/crypto/process_spike.py", line 32, in call
+    assert p.returncode == 0, f'{op}: {p.stderr}'
+           ^^^^^^^^^^^^^^^^^
+AssertionError: reaction_queue: CRYPTO_OR_STORE_REJECTED
+

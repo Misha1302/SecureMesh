@@ -1,0 +1,4 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart
+00:00 +0: edit failure retains replacement and retry waits for persistence
+00:04 +1: cancel and blank edits never invoke the durable writer
+00:05 +2: All tests passed!

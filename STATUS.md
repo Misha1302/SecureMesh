@@ -1,3 +1,11 @@
+## Текущая проверка — 2026-12-11
+
+Изолированные bootstrap/demo/smoke выполнены. Зашифрованные реакции, правки и удаления текста объединены: 95 тестов ядра/PQ-лаборатории прошли (4 явно пропущены); отдельная проверка подписей ML-DSA Rust↔.NET также прошла. Проверены 33 Flutter-теста и настоящий API с перезапуском/потерей ACK. GPRS: 1 200 текстов на ранней сборке без потерь; на обновлённом ядре отдельный сценарий пяти ожидающих действий пережил обрыв, перезапуск и потерю ACK. Полный verify и Android-сборка выполняются. Все ограничения и области действия свидетельств сохранены, `PRODUCTION_APPROVED=false`. [Checkpoint](reports/mass-launch/20261211/CHECKPOINT.md).
+
+## Active execution — 2026-12-11
+
+`PRODUCTION_APPROVED=false`; `PUBLIC_LAUNCH_READY=false`. Baseline `d5f8978` is preserved in a new isolated integration worktree. Original working changes are untouched. The failed historical Linux job consists of three incomplete acceptance groups, not permission to weaken them. Source requirements on main were already synchronized despite different ancestry. Current command receipts are under `reports/mass-launch/20261211/`; new work is not yet qualified.
+
 # SecureMesh — состояние проекта
 
 Подписанный владельцем Remove для ранее подтверждённого связанного устройства останавливает передачу в этой группе сразу после локальной проверки. Эпоха и курсор меняются при последующей обработке журнала. На ядре `fb3b17f` три независимых профиля прошли сценарий с ранним отзывом, сохранением сообщения, повтором, сменой эпохи и отказом в чтении будущего сообщения бывшему участнику. [Испытание раннего отзыва](reports/evidence/integration-20261204/detached-recovery.md)

@@ -1,0 +1,23 @@
+ Container sm_mass_launch_20261211-netem-b-1 Starting 
+ Container sm_mass_launch_20261211-netem-a-1 Starting 
+ Container sm_mass_launch_20261211-netem-b-1 Started 
+ Container sm_mass_launch_20261211-netem-a-1 Started 
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Test API ready after 3.1s; prior probes: {'ConnectionRefusedError': 11}
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10001 is big. Consider r2q change.
+Warning: sch_htb: quantum of class 10010 is small. Consider r2q change.
+Warning: sch_htb: quantum of class 10020 is small. Consider r2q change.
+ Container sm_mass_launch_20261211-netem-b-1 Stopping 
+ Container sm_mass_launch_20261211-netem-a-1 Stopping 
+ Container sm_mass_launch_20261211-netem-a-1 Stopped 
+ Container sm_mass_launch_20261211-netem-b-1 Stopped 

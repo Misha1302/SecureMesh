@@ -1,0 +1,3 @@
+Resolving dependencies in `apps/client_flutter`...
+Because securemesh_client depends on audioplayers 6.8.1 which doesn't match any versions, version solving failed.
+Failed to update packages.

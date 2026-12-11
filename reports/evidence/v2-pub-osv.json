@@ -1,7 +1,7 @@
 {
   "endpoint": "https://api.osv.dev/v1/querybatch",
   "documentation": "https://google.github.io/osv.dev/post-v1-querybatch/",
-  "lock_sha256": "8d2d239bfe45fa298a275607d02074604126775cb5ba23835372c3fdf665f9b9",
+  "lock_sha256": "983dcd897ee2068be80bad06b65afdd1139d2556f53cf331c70fa684779c5de3",
   "packages": [
     {
       "package": {

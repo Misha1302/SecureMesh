@@ -1,0 +1,12 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.35s
+     Running tests/pq_interop_lab.rs (.local/validation-target/debug/deps/pq_interop_lab-eee0b546cc708ed7)
+
+running 1 test
+ML-DSA-44: public=1312 signature=2420 cross-verified in both directions
+ML-DSA-65: public=1952 signature=3309 cross-verified in both directions
+ML-DSA-87: public=2592 signature=4627 cross-verified in both directions
+test openmls_signatures_interoperate_with_platform_mldsa ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 4.53s
+
