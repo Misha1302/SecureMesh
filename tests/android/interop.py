@@ -20,6 +20,7 @@ from android_ui import chat_diagnostics, composer_button, swipe_reply, type_chal
 from android_ui import PACKAGE, PROFILE, adb, tap, text_node, type_field, wait_node
 from attachments import attachments
 from video_capture import capture
+from message_actions import exercise_actions
 
 
 def setup_android(store):
@@ -69,14 +70,17 @@ def exchange(root, phase):
         'peerKey': peer.public, 'trustConfirmed': True,
     })
     report = Path(os.environ['RUNNER_TEMP']) / 'android-interop-evidence'
-    if phase == 'video':
-        report /= 'video-api35'
+    if phase in ('video', 'actions'):
+        report /= 'video-api35' if phase == 'video' else 'message-actions'
     report.mkdir(mode=0o700, parents=True, exist_ok=True)
-    apk = Path(os.environ['RUNNER_TEMP']) / 'android-candidate/app-release.apk'
+    apk = Path(os.environ.get('SECUREMESH_TEST_APK', str(
+        Path(os.environ['RUNNER_TEMP']) / 'android-candidate/app-release.apk')))
     with apk.open('rb') as artifact:
         digest = hashlib.file_digest(artifact, 'sha256').hexdigest()
     evidence = {
         'apkSha256': digest,
+        'apkBuildMode': os.environ.get('APK_BUILD_MODE', 'release'),
+        'physicalDeviceQualification': False,
         'apkSourceCommit': os.environ['APK_SOURCE_SHA'],
         'apkSourceRun': os.environ['APK_SOURCE_RUN'],
         'androidApi': adb('shell', 'getprop', 'ro.build.version.sdk').strip(),
@@ -92,6 +96,11 @@ def exchange(root, phase):
         capture(root, report, peer, linux['session']['accessToken'], group, d, lambda: setup_android(phone))
         return
     setup_android(phone)
+    if phase == 'actions':
+        results = exercise_actions(peer, linux['session']['accessToken'], group, d)
+        (report / 'interop.json').write_text(json.dumps({**evidence, **results}, indent=2) + '\n')
+        print('PASS: installed Android UI reaction/edit/delete decrypted by native peer; draft retained.')
+        return
     challenge = 'Android' + secrets.token_hex(12)
     response = 'Linux' + secrets.token_hex(12)
     fixture = dict(database=str(peer.path), passphrase=peer.password,
@@ -138,7 +147,7 @@ def exchange(root, phase):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('phase', choices=('files', 'video'))
+    parser.add_argument('phase', choices=('files', 'video', 'actions'))
     phase = parser.parse_args().phase
     selector = Path(__file__).with_name('emulator-serial.sh')
     os.environ['ANDROID_SERIAL'] = subprocess.check_output(['bash', selector], text=True).strip()

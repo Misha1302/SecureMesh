@@ -65,7 +65,7 @@ for pid in $pids; do
 done
 DEVICE
 fi
-apk="$RUNNER_TEMP/android-candidate/app-release.apk"
+apk="${SECUREMESH_TEST_APK:-$RUNNER_TEMP/android-candidate/app-release.apk}"
 remote=/data/local/tmp/securemesh-interop.apk
 for attempt in 1 2; do
   printf 'Uploading release APK (attempt %s)\n' "$attempt"
