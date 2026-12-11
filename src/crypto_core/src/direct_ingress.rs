@@ -2,6 +2,10 @@
 //! Store only its authenticated metadata alongside the existing encrypted history.
 use super::*;
 
+// Bound unreconciled off-server delivery, independently of total chat history.
+// Accepted messages are retained until authenticated journal reconciliation.
+const MAX_PENDING_MESSAGES: i64 = 256;
+
 // A contiguous MLS self-update can legitimately replace queued ciphertext after
 // another transport delivered it. Authenticate the replacement before consuming
 // the new sender generation and retain the original local history and timestamp.
@@ -135,6 +139,13 @@ pub(super) fn receive(
         let receipt = direct_receipts::issue(db, provider, group, peer, epoch, id, &raw)?;
         return Ok(json!({"duplicate":true,"deviceReceipt":receipt}));
     }
+    // Backpressure before consuming an MLS generation. Exact authenticated
+    // duplicates above remain ACK-able at capacity, including after restart.
+    let pending: i64 = db.query_row("SELECT count(*) FROM direct_pending", [], |r| r.get(0))?;
+    ensure!(
+        pending < MAX_PENDING_MESSAGES,
+        "direct reconciliation backlog full"
+    );
     let event = execute(
         db,
         provider,

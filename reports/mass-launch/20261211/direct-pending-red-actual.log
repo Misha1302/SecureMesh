@@ -1,0 +1,22 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-relay-custody/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.25s
+     Running tests/direct_pending_bound.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/direct_pending_bound-d773d33f663eaf3a)
+
+running 1 test
+test full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart ... FAILED
+
+failures:
+
+---- full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart stdout ----
+
+thread 'full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart' (1070631) panicked at tests/direct_pending_bound.rs:29:53:
+called `Result::unwrap_err()` on an `Ok` value: "{\"deviceReceipt\":\"AQAAAAAAAAABNjIzOGFiZGEtYmQwZC00Mzc2LTk4NTUtNTFkZGQ2OWEzZmYxYjArLCE06N2INZEbdnzBvdHCyBfvzXYZDZ/qgtZBe4uXXAcM+DoE+hp0Ktr3iudaZPPeFYX/DcnkmxnN+lRtBw==\",\"received\":true}"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.85s
+
+error: test failed, to rerun pass `--test direct_pending_bound`

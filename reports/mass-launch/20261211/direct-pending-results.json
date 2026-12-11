@@ -1,0 +1,31 @@
+{
+  "baseRevision": "f1078cc4b6b0ecc72025e129ef07596cd169db37",
+  "sourceState": "uncommitted bound plus regression at execution",
+  "platform": "Linux native Rust/OpenMLS/SQLCipher component",
+  "cargo": "cargo 1.94.1 (29ea6fb6a 2026-03-24)",
+  "rustc": "rustc 1.94.1 (e408947bf 2026-03-25)",
+  "sourceSha256": {
+    "src/crypto_core/src/direct_ingress.rs": "20841a379006c4222f120405bc321646cf1e1b57e2dfa44196209b1e2e4828d4",
+    "src/crypto_core/tests/direct_pending_bound.rs": "7a1556a4693a3de65f54190f43f08876ad910ca12a0bf82fa9642624d9f00a00",
+    "src/crypto_core/Cargo.lock": "ccd6c139c68fdc37304bf09c9bfdc8032d377bcb9c93bc9fb9004b3626741fd3"
+  },
+  "focusedBinarySha256": "93ba44dff570d1a1b14dcfd8835d082969aaf04e81fbd0a0db85ab7b4a0dfba2",
+  "actualRed": {
+    "exitCode": 101,
+    "log": "direct-pending-red-actual.log",
+    "expectedFailure": "257th message unexpectedly accepted by f1078cc direct_ingress.rs"
+  },
+  "finalRegression": {
+    "exitCode": 0,
+    "log": "direct-pending-regressions.log",
+    "passed": 7,
+    "ignored": 0
+  },
+  "initialFixtureFailures": [
+    "direct-pending-red.log",
+    "direct-pending-green.log",
+    "direct-pending-fixture-diagnostic.log",
+    "direct-pending-green-fixture-fixed.log"
+  ],
+  "productionApproved": false
+}
