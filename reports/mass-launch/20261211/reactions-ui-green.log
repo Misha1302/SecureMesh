@@ -75,3 +75,7 @@ FileSystemException: writeFrom failed, path = '/tmp/flutter_tools.AASNWB/flutter
   dart:isolate-patch/isolate_patch.dart 127:13     _runPendingImmediateCallback
   dart:isolate-patch/isolate_patch.dart 193:5      _RawReceivePort._handleMessage
   
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart

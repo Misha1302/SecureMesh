@@ -1,0 +1,44 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.83s
+     Running tests/conversation_drafts.rs (.local/validation-target/debug/deps/conversation_drafts-798482c8ae07028b)
+
+running 2 tests
+test drafts_survive_reopen_and_are_consumed_by_the_queue_transaction ... ok
+test replacing_session_tokens_preserves_queued_ciphertext_across_reopen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+     Running tests/journal_controls.rs (.local/validation-target/debug/deps/journal_controls-709a65cebe26e8e4)
+
+running 4 tests
+test own_action_echo_requires_peer_prefix_before_settling_outbox ... ok
+test supported_action_does_not_authorize_ephemeral_call_control_in_same_prefix ... ok
+test reordered_compacted_reactions_do_not_block_attested_text_recovery ... ok
+test terminal_delete_before_original_and_later_edits_survives_prefix_recovery ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.18s
+
+     Running tests/message_mutations.rs (.local/validation-target/debug/deps/message_mutations-f822478b30b99758)
+
+running 4 tests
+test edit_revisions_reorder_without_delete_and_media_is_not_mutable ... ok
+test reordered_delete_before_edits_and_source_is_terminal_and_late_reply_is_safe ... ok
+test queued_mutation_rekeys_after_restart_and_drains_without_text_receipt ... ok
+test edits_and_deletes_project_every_local_reader_and_survive_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests/nearby_peer.rs (.local/validation-target/debug/deps/nearby_peer-85405d96e1bf50be)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.02s
+
+     Running tests/reaction_retry_review.rs (.local/validation-target/debug/deps/reaction_retry_review-9e7c714dd0097fae)
+
+running 1 test
+test exact_reaction_retry_survives_remote_terminal_delete ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+

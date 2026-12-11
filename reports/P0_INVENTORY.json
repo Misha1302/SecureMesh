@@ -3,7 +3,7 @@
   "source_sha256": {
     "01_TZ_PRODUCT_RU.md": "sha256:a0c75ea56eb36f99c566f2f7971b098439829e2a686b666a3cc4e26b2231cc10",
     "06_ROADMAP_RU.md": "sha256:3c0544773cd7c5a2b106382c78ad4ceb8509458157be02687c7aadfb8a769ced",
-    "PLAN.md": "sha256:29c87faf28c871e69ee39c1930cd8df7c172bed463f3ef2e6dfab14fd9da6550",
+    "PLAN.md": "sha256:33c724cda228964762d1aa3fe3ceca66dba9f7ed25a662d448becf5834e99741",
     "checks/ACCEPTANCE_MATRIX.csv": "sha256:6f6e471dbfdeb04daf2a6efa7ff1d9e380bd13f789961038b855eeb8169b5c47",
     "docs/KEY_TRANSPARENCY_TZ_RU.md": "sha256:24d77ee9258fc67144519a12675c7e6e67b0b4a26f510a5e71949a2ca152337a",
     "docs/P0_PASSWORDLESS_CONTINUATION_RU.md": "sha256:9da5352e2950051116e5dc7b30b432bf07f5b3dddc15db93efeb1d96aa184959",
@@ -27,7 +27,7 @@
     "docs/quality/profiles/AT006_OPERATOR_SURFACES_RU.md": "sha256:a78c50686c7bb9b624e8750121da937e91ec7e29cedf5233873b078ebd48ed1a",
     "docs/quality/profiles/AT023_SUPPLY_CHAIN_RU.md": "sha256:5b007cbbe41bcb1c96410df34886801c24e9834f71243a7a8f017250a1d1adaa",
     "docs/quality/profiles/REPLACEMENT_HOST_RESTORE_RU.md": "sha256:590bdfbe1abcef1113c793e57888d614094cf3f2d264b35a581cda51b740bd42",
-    "reports/NATIVE_2G_REPORT.md": "sha256:b80fd501c759f365df4d8dabdb073d7d56d734120095f97f2af32e0ffbbaa3a8",
+    "reports/NATIVE_2G_REPORT.md": "sha256:00fd69526effa0861e9b05673e853a580f68a3b5bd44dc908897aa80f02d6e7f",
     "reports/evidence/android-biometric-api35-20261202.json": "sha256:632172f8b861bff7ce8026ee7e651f76520465342fad97df8a41ab9dc2461ef2",
     "reports/evidence/crypto-final.txt": "sha256:b622d814faae64ae386e6599054306b9fe239754f2d522bc9dfd13fef92851a0",
     "reports/evidence/db-recovery.txt": "sha256:fba48df769a321ad7c68ac2ce5662a215353f537790390be7bcbcb3e01ec1aa9",

@@ -150,6 +150,10 @@ WSS byte counters cover application framing, not TLS/network overhead or an exac
 if android:
     print('\n'.join(rows))
 else:
+    text += f'\nValidation checkout: `{head}`. A successful older measurement does not qualify changed source or binaries.\n'
+    if failures:
+        text += '\nObserved reasons for failing this candidate gate:\n\n'
+        text += '\n'.join('- ' + failure for failure in failures) + '\n'
     (root / 'reports/NATIVE_2G_REPORT.md').write_text(text)
 for failure in failures:
     print(failure)

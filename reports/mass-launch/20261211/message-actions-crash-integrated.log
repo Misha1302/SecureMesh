@@ -1,0 +1,1 @@
+{"outcome": "PASS", "actual_sigabrt_count": 9, "cases": [{"action": "reaction_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}, {"action": "edit_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}, {"action": "delete_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}]}

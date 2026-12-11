@@ -1,0 +1,43 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.49s
+     Running tests/call_signals.rs (src/crypto_core/target/debug/deps/call_signals-08e6bdbca82e0687)
+
+running 4 tests
+test two_pinned_devices_gate_and_exchange_typed_signals_without_chat_history ... ok
+test offer_received_after_relock_is_consumed_without_reviving_consent ... ok
+test observed_revocation_stops_active_call_and_old_invite_retry_across_handles ... ok
+test expiry_unlock_and_membership_changes_remove_pending_control_state ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+
+     Running tests/direct_pending_bound.rs (src/crypto_core/target/debug/deps/direct_pending_bound-d773d33f663eaf3a)
+
+running 1 test
+test full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 38.17s
+
+     Running tests/message_mutations.rs (src/crypto_core/target/debug/deps/message_mutations-f822478b30b99758)
+
+running 4 tests
+test edit_revisions_reorder_without_delete_and_media_is_not_mutable ... ok
+test reordered_delete_before_edits_and_source_is_terminal_and_late_reply_is_safe ... ok
+test queued_mutation_rekeys_after_restart_and_drains_without_text_receipt ... ok
+test edits_and_deletes_project_every_local_reader_and_survive_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+     Running tests/nearby_peer.rs (src/crypto_core/target/debug/deps/nearby_peer-85405d96e1bf50be)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s
+
+     Running tests/relay_custody.rs (src/crypto_core/target/debug/deps/relay_custody-c8d498daaa5f104f)
+
+running 1 test
+test relay_custody_nonmembers_reopen_and_only_endpoint_receipt_confirms_delivery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.61s
+
