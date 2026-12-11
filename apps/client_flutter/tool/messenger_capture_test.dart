@@ -117,6 +117,11 @@ class FixtureStore extends Fake implements NativeClient {
       });
     }
     if (op == 'peer_key_status') return jsonEncode({'status': 'matches'});
+    // The client pushes the directory's message-block state on every refresh; the core
+    // answers {} whenever there is no trusted handoff owner (nearby.rs). The fixture has
+    // no such owner, so it must answer the same way instead of throwing, otherwise every
+    // refresh fails and the capture renders the offline banner and usernames.
+    if (op == 'observe_message_blocks') return '{}';
     if (op == 'lock' || op == 'profile_put' || op == 'mark_seen') return '{}';
     throw StateError('Unexpected fixture command $op');
   }
