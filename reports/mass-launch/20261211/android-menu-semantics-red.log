@@ -1,0 +1,98 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-dossier/apps/client_flutter/test/conversation_android_menu_test.dart
+00:00 +0: Android message tap exposes reaction menu above retained composer
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: contains 'React with Fire emoji'
+  Actual: 'SemanticsNode#0\n'
+            ' │ Rect.fromLTRB(0.0, 0.0, 412.0, 732.0)\n'
+            ' │\n'
+            ' └─SemanticsNode#1\n'
+            '   │ Rect.fromLTRB(0.0, 0.0, 412.0, 732.0)\n'
+            '   │ textDirection: ltr\n'
+            '   │\n'
+            '   └─SemanticsNode#2\n'
+            '     │ Rect.fromLTRB(0.0, 0.0, 412.0, 732.0)\n'
+            '     │ sortKey: OrdinalSortKey#8c38e(order: 0.0)\n'
+            '     │\n'
+            '     └─SemanticsNode#3\n'
+            '       │ Rect.fromLTRB(0.0, 0.0, 412.0, 732.0)\n'
+            '       │ flags: scopesRoute\n'
+            '       │\n'
+            '       ├─SemanticsNode#4\n'
+            '       │ │ Rect.fromLTRB(0.0, 596.0, 412.0, 684.0)\n'
+            '       │ │\n'
+            '       │ └─SemanticsNode#8\n'
+            '       │   │ Rect.fromLTRB(0.0, 0.0, 412.0, 88.0)\n'
+            '       │   │ flags: hasImplicitScrolling\n'
+            '       │   │ scrollIndex: 0\n'
+            '       │   │ scrollExtentMin: 0.0\n'
+            '       │   │ scrollPosition: 0.0\n'
+            '       │   │ scrollExtentMax: 0.0\n'
+            '       │   │\n'
+            '       │   └─SemanticsNode#5\n'
+            '       │     │ Rect.fromLTRB(8.0, 4.0, 404.0, 82.0)\n'
+            '       │     │ tags: RenderViewport.twoPane\n'
+            '       │     │ label: "Thu, Jan 1"\n'
+            '       │     │ textDirection: ltr\n'
+            '       │     │ indexInParent: 0\n'
+            '       │     │\n'
+            '       │     └─SemanticsNode#6\n'
+            '       │       │ Rect.fromLTRB(82.3, 46.0, 396.0, 78.0)\n'
+            '       │       │ actions: longPress, tap\n'
+            '       │       │ flags: hasSelectedState\n'
+            '       │       │ traversalParentIdentifier: _OverlayPortalState#7208f\n'
+            '       │       │ label:\n'
+            '       │       │   "Your message. Accepted by server. Device delivery is\n'
+            '       │       │   unconfirmed\n'
+            '       │       │   Original text"\n'
+            '       │       │ textDirection: ltr\n'
+            '       │       │\n'
+            '       │       ├─SemanticsNode#10\n'
+            '       │       │   Rect.fromLTRB(0.0, 0.0, 412.0, 732.0)\n'
+            '       │       │   traversalChildIdentifier: _OverlayPortalState#7208f\n'
+            '       │       │\n'
+            '       │       └─SemanticsNode#7\n'
+            '       │           Rect.fromLTRB(202.3, 5.0, 304.8, 27.0)\n'
+            '       │           actions: focus, tap\n'
+            '       │           flags: isFocusable\n'
+            '       │           traversalParentIdentifier: _OverlayPortalState#8afb8\n'
+            '       │           label: "3:16 AM"\n'
+            '       │           tooltip: "Message actions"\n'
+            '       │           textDirection: ltr\n'
+            '       │\n'
+            '       └─SemanticsNode#9\n'
+            '           Rect.fromLTRB(0.0, 684.0, 412.0, 732.0)\n'
+            '           actions: focus, moveCursorBackwardByCharacter,\n'
+            '             moveCursorBackwardByWord, tap\n'
+            '           flags: isTextField, hasEnabledState, isEnabled, isFocusable\n'
+            '           value: "Unsent draft"\n'
+            '           textDirection: ltr\n'
+            '           text selection: [12, 12]\n'
+            '           currentValueLength: 12\n'
+            '           inputType: text\n'
+            ''
+   Which: does not contain 'React with Fire emoji'
+
+When the exception was thrown, this was the stack:
+#4      main.<anonymous closure> (file:///home/micodiy/SecureMesh/.local/mass-launch-dossier/apps/client_flutter/test/conversation_android_menu_test.dart:69:9)
+<asynchronous suspension>
+#5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+<asynchronous suspension>
+#6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1968:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/micodiy/SecureMesh/.local/mass-launch-dossier/apps/client_flutter/test/conversation_android_menu_test.dart line 69
+The test description was:
+  Android message tap exposes reaction menu above retained composer
+════════════════════════════════════════════════════════════════════════════════════════════════════
+00:01 +0 -1: Android message tap exposes reaction menu above retained composer [E]
+  Test failed. See exception logs above.
+  The test description was: Android message tap exposes reaction menu above retained composer
+  
+00:01 +0 -1: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch-dossier/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer

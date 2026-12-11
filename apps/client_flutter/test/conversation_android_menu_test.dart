@@ -14,52 +14,69 @@ void main() {
       addTearDown(scroll.dispose);
       addTearDown(draft.dispose);
       final reactions = <String>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.android),
-          home: Scaffold(
-            body: Column(
-              children: [
-                Expanded(
-                  child: ConversationTimeline(
-                    messages: const [
-                      {
-                        'id': 'target',
-                        'sender': 'self',
-                        'group': 'chat',
-                        'own': true,
-                        'text': 'Original text',
-                        'status': 'delivered',
-                        'localTimeMs': 1000000,
-                      },
-                    ],
-                    scroll: scroll,
-                    tr: (_, en) => en,
-                    replyPreview: (_, _) => '',
-                    attachment: (_, _, _) => const SizedBox(),
-                    onReply: (_, _) {},
-                    onReaction: (_, _, emoji) => reactions.add(emoji),
-                    onEdit: (_, _, _) {},
-                    onDelete: (_, _) {},
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.android),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(
+                    child: ConversationTimeline(
+                      messages: const [
+                        {
+                          'id': 'target',
+                          'sender': 'self',
+                          'group': 'chat',
+                          'own': true,
+                          'text': 'Original text',
+                          'status': 'delivered',
+                          'localTimeMs': 1000000,
+                        },
+                      ],
+                      scroll: scroll,
+                      tr: (_, en) => en,
+                      replyPreview: (_, _) => '',
+                      attachment: (_, _, _) => const SizedBox(),
+                      onReply: (_, _) {},
+                      onReaction: (_, _, emoji) => reactions.add(emoji),
+                      onEdit: (_, _, _) {},
+                      onDelete: (_, _) {},
+                      onPin: (_, _) async {},
+                      onSave: (_) async {},
+                    ),
                   ),
-                ),
-                TextField(controller: draft),
-              ],
+                  TextField(controller: draft),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.byType(TextField));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Original text'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('React with Fire emoji'), findsOneWidget);
-      expect(find.text('Edit message'), findsOneWidget);
-      await tester.tap(find.byTooltip('React with Fire emoji'));
-      await tester.pumpAndSettle();
-      expect(reactions, ['🔥']);
-      expect(draft.text, 'Unsent draft');
-      expect(tester.takeException(), isNull);
+        );
+        await tester.tap(find.byType(TextField));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Original text'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('React with Fire emoji'), findsOneWidget);
+        final tree = tester
+            .binding
+            .renderViews
+            .single
+            .owner!
+            .semanticsOwner!
+            .rootSemanticsNode!
+            .toStringDeep();
+        expect(tree, contains('React with Fire emoji'));
+        expect(tree, contains('Edit message'));
+        expect(find.text('Edit message'), findsOneWidget);
+        await tester.tap(find.byTooltip('React with Fire emoji'));
+        await tester.pumpAndSettle();
+        expect(reactions, ['🔥']);
+        expect(draft.text, 'Unsent draft');
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

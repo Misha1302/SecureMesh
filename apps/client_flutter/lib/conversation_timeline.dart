@@ -1280,7 +1280,13 @@ class _MessageBackdropState extends State<_MessageBackdrop> {
         ),
       ),
     ),
-    child: widget.builder(controller),
+    // Keep the shade and menu portal traversal identities on separate nodes.
+    // Merging them drops the menu actions from Android accessibility.
+    child: Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: widget.builder(controller),
+    ),
   );
 }
 
