@@ -125,7 +125,7 @@ impl Store {
         Self::pinned_roster_on(&self.db, &self.owner, &self.vrf_key, account)
     }
 
-    fn pinned_roster_on(
+    pub(super) fn pinned_roster_on(
         db: &Connection,
         owner: &str,
         vrf: &[u8; 32],
@@ -453,7 +453,7 @@ impl Store {
             .context("both bound roster proofs required at current checkpoint")
     }
 
-    fn roster_at(
+    pub(super) fn roster_at(
         db: &Connection,
         owner: &str,
         client: &crate::Client,

@@ -310,6 +310,8 @@ fn record(
     Ok(Advancement::AlreadyCommitted)
 }
 
+mod groups;
+pub use groups::GroupRosterProof;
 mod names;
 mod rosters;
 pub use rosters::{
