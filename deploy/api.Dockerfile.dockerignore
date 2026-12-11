@@ -9,3 +9,7 @@
 !src/crypto_core/src/**
 !src/crypto_core/profile_migrations/**
 !deploy/api-healthcheck.sh
+!src/key_directory/Cargo.toml
+!src/key_directory/Cargo.lock
+!src/key_directory/src/**
+!src/key_directory/vendor/**

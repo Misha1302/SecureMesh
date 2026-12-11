@@ -41,6 +41,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<Verifi
 builder.Services.AddSingleton<Delivery>();
 builder.Services.AddSingleton<PublicKeyPackageValidator>();
 builder.Services.AddSingleton(new CallRelay(builder.Configuration));
+builder.Services.AddSingleton<PublicFoundingValidator>();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode=429;
@@ -118,6 +119,7 @@ app.MapDeviceTrust();
 app.MapSecurityEmail();
 app.MapRoster();
 app.MapMlsDirectory();
+app.MapGroupFoundingPending();
 Delivery.MapDelivery(app);
 app.MapStream();
 CallRelay.Map(app);

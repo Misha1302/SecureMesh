@@ -1,7 +1,10 @@
 FROM rust:1.94.1-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS crypto
 WORKDIR /src/crypto_core
 COPY src/crypto_core/ ./
-RUN cargo build --locked --release --jobs 3 --bin securemesh-crypto
+ARG CARGO_BUILD_JOBS=1
+RUN cargo build --locked --release --jobs ${CARGO_BUILD_JOBS} --bin securemesh-crypto
+COPY src/key_directory/ /src/key_directory/
+RUN CARGO_TARGET_DIR=/src/crypto_core/target cargo build --locked --release --jobs ${CARGO_BUILD_JOBS} --manifest-path /src/key_directory/Cargo.toml --bin founding_public
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS build
 # Official .NET 10 release metadata supplies this SDK digest. Target: linux/amd64.
@@ -16,7 +19,7 @@ RUN /sdk/dotnet restore --locked-mode src/SecureMesh.Api && /sdk/dotnet publish 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
 WORKDIR /app
 COPY --chmod=0555 deploy/api-healthcheck.sh ./healthcheck
-ENV ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://+:8080 KeyPackageValidator=/app/securemesh-crypto StateDirectory=/state
+ENV ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://+:8080 KeyPackageValidator=/app/securemesh-crypto FoundingValidator=/app/founding_public StateDirectory=/state
 USER 1654:1654
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=6s --start-period=45s CMD ["/app/healthcheck"]
@@ -26,7 +29,9 @@ ENTRYPOINT ["dotnet", "/app/SecureMesh.Api.dll"]
 # The local-toolchain target accepts only the locked release outputs.
 FROM runtime AS prebuilt
 COPY --from=provided / /app/
+RUN test -x /app/founding_public
 
 FROM runtime AS application
 COPY --from=build /output/ ./
 COPY --from=crypto /src/crypto_core/target/release/securemesh-crypto ./securemesh-crypto
+COPY --from=crypto /src/crypto_core/target/release/founding_public ./founding_public

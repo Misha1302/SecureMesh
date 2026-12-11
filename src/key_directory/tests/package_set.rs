@@ -16,6 +16,12 @@ use securemesh_key_directory::{
 };
 use std::path::Path;
 
+// These independent fixtures assert exact authorization errors while sharing
+// NativeClient's process-wide unlock registry. Registry contention deliberately
+// returns WouldBlock before authorization. Serialize fixtures, not the explicit
+// writer/contention exercises inside each fixture.
+static FIXTURE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 const ACCOUNT: &str = "00000000-0000-4000-8000-000000000001";
 const D1: &str = "00000000-0000-4000-8000-000000000002";
 const D2: &str = "00000000-0000-4000-8000-000000000003";
@@ -78,6 +84,7 @@ fn assert_set(set: &VerifiedPackageSet, checkpoint: Checkpoint, version: u64, id
 
 #[tokio::test]
 async fn exact_active_package_set_is_verified_at_one_pinned_checkpoint() -> Result<()> {
+    let _fixture = FIXTURE_LOCK.lock().expect("package fixture lock poisoned");
     let root = SigningKey::from_bytes(&[21; 32]);
     let tree = Directory::<WhatsAppV1Configuration, _, _>::new(
         StorageManager::new_no_cache(AsyncInMemoryDatabase::new()),
@@ -306,6 +313,7 @@ async fn detached_revocation_applies_before_protected_handoff_and_survives_reope
 }
 
 async fn queued_dm_trial(revoke: bool) -> Result<()> {
+    let _fixture = FIXTURE_LOCK.lock().expect("package fixture lock poisoned");
     use serde_json::json;
     const PEER: &str = "00000000-0000-4000-8000-000000000099";
     const MSG: &str = "00000000-0000-4000-8000-000000000010";

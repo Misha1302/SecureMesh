@@ -24,4 +24,5 @@ fi
 if [[ ${1:-} == --services-only ]]; then exit 0; fi
 dotnet restore src/SecureMesh.Api
 cargo build --locked --manifest-path src/crypto_core/Cargo.toml
+cargo build --locked --manifest-path src/key_directory/Cargo.toml --bin founding_public
 echo 'Bootstrap complete. Use make demo.'

@@ -373,34 +373,9 @@ pub fn join_founding_in_transaction(
                 .any(|l| *l == offered_package.binding && l.device == own),
         "Welcome differs from local founding offer"
     );
+    verify_founding_public(expected, prepared)?;
     let p = provider(tx);
-    let creator = expected
-        .members
-        .iter()
-        .find(|m| m.device == expected.creator)
-        .context("missing creator")?;
-    use openmls_traits::crypto::OpenMlsCrypto;
-    p.crypto().verify_signature(
-        SignatureScheme::ED25519,
-        &statement(prepared)?,
-        &creator.key,
-        &prepared.signature,
-    )?;
     let welcome = suite_policy::welcome(&prepared.welcome)?;
-    let actual: BTreeSet<_> = welcome
-        .secrets()
-        .iter()
-        .map(|s| s.new_member().as_slice().to_vec())
-        .collect();
-    let refs: BTreeSet<_> = prepared
-        .leases
-        .iter()
-        .map(|l| l.reference.to_vec())
-        .collect();
-    ensure!(
-        welcome.secrets().len() == refs.len() && actual == refs,
-        "Welcome recipient references differ"
-    );
     let state_key = format!("founding-joined:{}", expected.group);
     let encoded = serde_json::to_string(prepared)?;
     if let Some(old) = tx
@@ -427,5 +402,51 @@ pub fn join_founding_in_transaction(
     let group = StagedWelcome::new_from_welcome(&p, &config, welcome, None)?.into_group(&p)?;
     exact_group(tx, &group, expected)?;
     set_meta(tx, &state_key, &encoded)?;
+    Ok(())
+}
+
+/// Public structural/signature validation only. The caller must independently
+/// authenticate the expected audience; this does not verify account-root/KT consent.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn verify_founding_public(
+    expected: &FoundingContext,
+    prepared: &FoundingPrepared,
+) -> Result<()> {
+    ensure!(prepared.context == *expected, "founding context differs");
+    leases(expected, &prepared.leases)?;
+    ensure!(
+        prepared.welcome.len() <= 32768
+            && prepared.commit.len() <= 32768
+            && prepared.signature.len() == 64,
+        "invalid founding wire size"
+    );
+    let crypto = RustCrypto::default();
+    let creator = expected
+        .members
+        .iter()
+        .find(|m| m.device == expected.creator)
+        .context("missing creator")?;
+    use openmls_traits::crypto::OpenMlsCrypto;
+    crypto.verify_signature(
+        SignatureScheme::ED25519,
+        &statement(prepared)?,
+        &creator.key,
+        &prepared.signature,
+    )?;
+    let welcome = suite_policy::welcome(&prepared.welcome)?;
+    let actual: BTreeSet<_> = welcome
+        .secrets()
+        .iter()
+        .map(|s| s.new_member().as_slice().to_vec())
+        .collect();
+    let refs: BTreeSet<_> = prepared
+        .leases
+        .iter()
+        .map(|l| l.reference.to_vec())
+        .collect();
+    ensure!(
+        welcome.secrets().len() == refs.len() && actual == refs,
+        "Welcome recipient references differ"
+    );
     Ok(())
 }

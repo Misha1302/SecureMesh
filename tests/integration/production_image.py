@@ -111,6 +111,11 @@ chown -R 1654:1654 /fixture
         reference = json.loads(docker("exec","-i",api,"/app/securemesh-crypto","--validate-keypackage",
                                       data=json.dumps(dict(keypackage=package,identity=identity,public_key=public))))
         assert len(base64.b64decode(reference["reference"],validate=True)) == 32
+        assert docker("exec",api,"printenv","FoundingValidator") == "/app/founding_public"
+        rejected=subprocess.run(["docker","exec","-i",api,"/app/founding_public"],
+                                input="{}",text=True,capture_output=True,timeout=10)
+        assert rejected.returncode==1 and not rejected.stdout.strip()
+        assert rejected.stderr.strip()=="PUBLIC_FOUNDING_REJECTED"
         if previous:
             docker("stop",api)
             start(previous)

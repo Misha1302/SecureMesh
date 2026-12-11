@@ -23,6 +23,7 @@ check crypto-build cargo build --locked --manifest-path src/crypto_core/Cargo.to
 # Discover integration targets from Cargo, including newly added storage contracts.
 check native-crypto-tests cargo test --locked --manifest-path src/crypto_core/Cargo.toml
 check key-directory-proofs cargo test --locked --manifest-path src/key_directory/Cargo.toml
+check founding-public-validator cargo build --locked --manifest-path src/key_directory/Cargo.toml --bin founding_public
 check reordered-delivery python3 tests/crypto/reordered_delivery.py
 check profile-wal-recovery python3 tests/crypto/profile_wal_recovery.py
 check message-action-crash python3 tests/crypto/message_actions_crash.py
@@ -58,6 +59,7 @@ check security-email .local/venv/bin/python tests/integration/security_email.py
 check profile-text .local/venv/bin/python tests/integration/profile_text.py
 check contact-blocks .local/venv/bin/python tests/integration/contact_blocks.py
 check mls-directory .local/venv/bin/python tests/integration/directory.py
+check group-pending-server .local/venv/bin/python tests/integration/group_founding_pending.py
 check public-channels .local/venv/bin/python tests/integration/public_channels.py
 check channel-comments .local/venv/bin/python tests/integration/channel_comments.py
 check restore-v2 .local/venv/bin/python tests/integration/restore_v2.py
