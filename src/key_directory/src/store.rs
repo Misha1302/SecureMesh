@@ -310,6 +310,7 @@ fn record(
     Ok(Advancement::AlreadyCommitted)
 }
 
+mod group_invitations;
 mod groups;
 pub use groups::GroupRosterProof;
 mod names;

@@ -90,6 +90,7 @@ pub fn encode_consistency(proof: &AppendOnlyProof) -> Result<Vec<u8>> {
 }
 
 pub mod contact;
+pub mod group_invitation;
 pub mod store;
 pub mod writer;
 

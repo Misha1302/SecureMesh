@@ -1,0 +1,10 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-invitation/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.89s
+     Running tests/group_invitations.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_invitations-8227c90c7ccc88d5)
+
+running 2 tests
+test roles_canonical_sets_and_lifetime_are_bounded ... ok
+test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.86s
+

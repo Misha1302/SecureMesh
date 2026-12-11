@@ -1,0 +1,13 @@
+   Compiling akd_core v0.13.0+securemesh.1 (/home/micodiy/SecureMesh/.local/mass-launch-security-invitation/src/key_directory/vendor/akd_core)
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-invitation/src/crypto_core)
+   Compiling akd v0.13.0
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-invitation/src/key_directory)
+error[E0599]: no method named `advance` found for mutable reference `&mut Witness` in the current scope
+   --> tests/group_invitations.rs:314:22
+    |
+314 |         votes.push(w.advance(k, head, next, &consistency).await?);
+    |                      ^^^^^^^ method not found in `&mut Witness`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `securemesh-key-directory` (test "group_invitations") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
