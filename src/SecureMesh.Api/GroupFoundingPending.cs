@@ -19,7 +19,7 @@ public static class GroupFoundingPending
         app.MapPost("/v1/group-foundings/{invitation:guid}/lease",Lease);
         app.MapPost("/v1/group-foundings/{invitation:guid}/establish-pending",Establish);
     }
-    private static async Task<byte[]> Load(NpgsqlConnection c,Guid invitation,Actor actor,CancellationToken ct)
+    internal static async Task<byte[]> Load(NpgsqlConnection c,Guid invitation,Actor actor,CancellationToken ct)
     {
         await using var q=Sql.Cmd(c,"""
             SELECT f.transcript FROM group_foundings f JOIN group_founding_members m ON m.invitation=f.invitation
@@ -29,7 +29,7 @@ public static class GroupFoundingPending
     }
     // Account locks use the same canonical order as contact blocking/recovery.
     // They precede invitation, device and KeyPackage locks in every operation.
-    private static async Task LockAudience(NpgsqlConnection c,Actor actor,FoundingInspection f,CancellationToken ct)
+    internal static async Task LockAudience(NpgsqlConnection c,Actor actor,FoundingInspection f,CancellationToken ct)
     {
         var accounts=f.Devices.Select(d=>d.Account).Distinct().Order().ToArray();
         await using(var q=Sql.Cmd(c,"SELECT id FROM users WHERE id=ANY($1) AND verified ORDER BY id FOR UPDATE",accounts))
@@ -50,7 +50,7 @@ public static class GroupFoundingPending
         await using(var q=Sql.Cmd(c,"SELECT $1::timestamptz>statement_timestamp()",DateTimeOffset.FromUnixTimeSeconds(f.Expires)))
             if(await q.ExecuteScalarAsync(ct) is not true)throw new ApiError(409,"FOUNDING_EXPIRED");
     }
-    private static async Task LockRequest(NpgsqlConnection c,FoundingInspection f,byte[] transcript,CancellationToken ct)
+    internal static async Task LockRequest(NpgsqlConnection c,FoundingInspection f,byte[] transcript,CancellationToken ct)
     {
         await using var q=Sql.Cmd(c,"SELECT transcript,creator,group_id FROM group_foundings WHERE invitation=$1 AND expires_at>statement_timestamp() FOR UPDATE",f.Invitation);
         await using var r=await q.ExecuteReaderAsync(ct);
@@ -64,7 +64,7 @@ public static class GroupFoundingPending
         // audience first so account deletion cannot invert offer/founding locks.
         await using var c=await db.OpenConnectionAsync(ct);
         var candidates=new List<Guid>();
-        await using(var q=Sql.Cmd(c,"SELECT f.invitation FROM group_foundings f JOIN devices d ON d.id=f.creator WHERE d.user_id=$1 AND f.expires_at<=statement_timestamp() ORDER BY f.expires_at,f.invitation LIMIT 8",actor.UserId))
+        await using(var q=Sql.Cmd(c,"SELECT f.invitation FROM group_foundings f JOIN devices d ON d.id=f.creator WHERE d.user_id=$1 AND f.expires_at<=statement_timestamp() AND NOT EXISTS(SELECT 1 FROM group_activations a WHERE a.invitation=f.invitation) ORDER BY f.expires_at,f.invitation LIMIT 8",actor.UserId))
         await using(var r=await q.ExecuteReaderAsync(ct))while(await r.ReadAsync(ct))candidates.Add(r.GetGuid(0));
         foreach(var invitation in candidates)
         {
@@ -75,7 +75,7 @@ public static class GroupFoundingPending
             await using(var q=Sql.Cmd(c,"SELECT id FROM users WHERE id=ANY($1) ORDER BY id FOR UPDATE",accounts.ToArray()))
                 await q.ExecuteNonQueryAsync(ct);
             await Sql.LockTrustedDeliverySession(c,actor,ct);
-            await using(var q=Sql.Cmd(c,"SELECT f.invitation FROM group_foundings f JOIN devices d ON d.id=f.creator WHERE f.invitation=$1 AND d.user_id=$2 AND f.expires_at<=statement_timestamp() FOR UPDATE OF f",invitation,actor.UserId))
+            await using(var q=Sql.Cmd(c,"SELECT f.invitation FROM group_foundings f JOIN devices d ON d.id=f.creator WHERE f.invitation=$1 AND d.user_id=$2 AND f.expires_at<=statement_timestamp() AND NOT EXISTS(SELECT 1 FROM group_activations a WHERE a.invitation=f.invitation) FOR UPDATE OF f",invitation,actor.UserId))
                 if(await q.ExecuteScalarAsync(ct) is null){await tx.CommitAsync(ct);continue;}
             // Invitations/audiences are immutable. Recheck the set after locks in
             // case a deletion or a different proposal occupied a previously read ID.
@@ -96,6 +96,8 @@ public static class GroupFoundingPending
         await PruneExpired(db,actor,ct);
         await using var c=await db.OpenConnectionAsync(ct);await using var tx=await c.BeginTransactionAsync(ct);
         await LockAudience(c,actor,f,ct);
+        await using(var q=Sql.Cmd(c,"SELECT 1 FROM conversations WHERE id=$1 UNION ALL SELECT 1 FROM group_activations WHERE invitation=$2",f.Group,f.Invitation))
+            if(await q.ExecuteScalarAsync(ct) is not null)throw new ApiError(409,"FOUNDING_ALREADY_ACTIVE");
         await using(var q=Sql.Cmd(c,"SELECT transcript FROM group_foundings WHERE invitation=$1 OR group_id=$2 FOR UPDATE",f.Invitation,f.Group))
         {
             if(await q.ExecuteScalarAsync(ct) is byte[] old)
@@ -107,7 +109,7 @@ public static class GroupFoundingPending
         // A recipient has not consented merely because another account named
         // it in a proposal. Charge proposal storage only to its authenticated owner.
         // Separately pruned expired ledgers do not erase package reservations.
-        await using(var q=Sql.Cmd(c,"SELECT count(*) FROM group_foundings f JOIN devices d ON d.id=f.creator WHERE d.user_id=$1",actor.UserId))
+        await using(var q=Sql.Cmd(c,"SELECT count(*) FROM group_foundings f JOIN devices d ON d.id=f.creator WHERE d.user_id=$1 AND NOT EXISTS(SELECT 1 FROM group_activations a WHERE a.invitation=f.invitation)",actor.UserId))
             if((long)(await q.ExecuteScalarAsync(ct))!>=64)throw new ApiError(429,"FOUNDING_LIMIT");
         foreach(var account in f.Devices.Select(d=>d.Account).Distinct().Order())
         {
@@ -164,7 +166,7 @@ public static class GroupFoundingPending
         await using(var q=Sql.Cmd(c,"INSERT INTO group_founding_offers VALUES($1,$2,$3,$4)",invitation,actor.DeviceId,reference,input.LeaseId))await q.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);return Results.Created($"/v1/group-foundings/{invitation}/offer",new{reference=Convert.ToBase64String(reference),lease=input.LeaseId,pending=true});
     }
-    private static async Task<List<object>> CompleteOffers(NpgsqlConnection c,FoundingInspection f,CancellationToken ct)
+    internal static async Task<List<object>> CompleteOffers(NpgsqlConnection c,FoundingInspection f,CancellationToken ct)
     {
         var expected=f.Devices.Where(d=>d.Device!=f.Creator).ToDictionary(d=>d.Device);var rows=new List<object>();
         await using var q=Sql.Cmd(c,"""

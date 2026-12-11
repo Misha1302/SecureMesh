@@ -45,6 +45,9 @@ public sealed class Delivery(NpgsqlDataSource db, IDataProtectionProvider protec
         var digest=SHA256.HashData(input.Ciphertext);
         await using var c=await db.OpenConnectionAsync(ct);
         await using var tx=await c.BeginTransactionAsync(ct);
+        // Group activation has its own full-audience gate; DM behavior is unchanged.
+        var activatedGroup=await GroupFoundingActivation.LockForDelivery(c,actor,input.ConversationId,ct);
+        if(activatedGroup && (input.EnvelopeKind!=1 || input.MlsEpoch!=1))throw new ApiError(409,"GROUP_CONTROL_UNSUPPORTED");
         // Take the account lock before conversation and device locks; recovery uses it exclusively.
         await Sql.LockTrustedDeliverySession(c,actor,ct);
         long epoch,seq; bool removed;

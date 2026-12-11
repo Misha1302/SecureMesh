@@ -68,3 +68,36 @@ pub unsafe extern "C" fn securemesh_kt_handoff_v1(
     .ok()
     .is_some_and(|r| r.is_ok()) as i32
 }
+
+/// Separate epoch-one text gate; the existing DM ABI retains its two-leaf policy.
+#[no_mangle]
+pub unsafe extern "C" fn securemesh_kt_group_handoff_v1(
+    token: Buffer,
+    attempt: Buffer,
+    write: extern "C" fn() -> i32,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| -> Result<()> {
+        let envelope = serde_json::from_str(attempt.text(256 * 1024)?)?;
+        Store::handoff_queued_group(token.text(36)?, &envelope, || {
+            ensure!(write() == 1, "transport rejected write");
+            Ok(())
+        })
+    }))
+    .ok()
+    .is_some_and(|r| r.is_ok()) as i32
+}
+
+/// Adopt an immutable all-device certificate against already persisted local
+/// receipt/admission and fresh current cached root/KT evidence.
+#[no_mangle]
+pub unsafe extern "C" fn securemesh_kt_group_activate_v1(
+    token: Buffer,
+    certificate: Buffer,
+) -> i32 {
+    catch_unwind(|| -> Result<()> {
+        let activation = serde_json::from_str(certificate.text(512 * 1024)?)?;
+        Store::attached_accept_founding_activation(token.text(36)?, &activation)
+    })
+    .ok()
+    .is_some_and(|r| r.is_ok()) as i32
+}

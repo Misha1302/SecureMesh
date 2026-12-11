@@ -301,7 +301,9 @@ impl NativeClient {
 
 // Trusted Rust orchestration only; not exposed through Flutter JSON dispatch.
 pub use crate::founding_admission::{
-    join_founding_in_transaction, offer_founding_in_transaction, prepare_founding_in_transaction,
-    verify_founding_public, FoundingContext, FoundingLease, FoundingMember, FoundingPackage,
-    FoundingPrepared,
+    founding_prepared_hash, founding_receipt_in_transaction, join_founding_in_transaction,
+    local_founding_activation_members, offer_founding_in_transaction,
+    prepare_founding_in_transaction, verify_founding_activation_public, verify_founding_public,
+    verify_founding_receipt_public, FoundingActivation, FoundingContext, FoundingLease,
+    FoundingMember, FoundingPackage, FoundingPrepared, FoundingReceipt,
 };

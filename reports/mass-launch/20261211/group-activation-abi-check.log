@@ -1,0 +1,2 @@
+PASS: group activate/group handoff and unchanged DM handoff exported.
+PASS: final public validator malformed input exits1 PUBLIC_FOUNDING_REJECTED.

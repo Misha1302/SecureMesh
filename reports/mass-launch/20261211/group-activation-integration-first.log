@@ -1,0 +1,12 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 32.29s
+     Running tests/group_activation_server.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_activation_server-bd3f354aca4bf100)
+
+running 1 test
+test real_group_activation_and_guarded_text ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.82s
+
+Test API ready after 11.9s; prior probes: {'ConnectionRefusedError': 37, 'TimeoutError': 1}
+Test API ready after 4.5s; prior probes: {'ConnectionRefusedError': 12}
+Test API ready after 3.4s; prior probes: {'ConnectionRefusedError': 11}

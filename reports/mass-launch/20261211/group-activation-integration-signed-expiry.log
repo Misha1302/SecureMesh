@@ -1,0 +1,18 @@
+Test API ready after 1.6s; prior probes: {'ConnectionRefusedError': 5}
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+error[E0616]: field `expires` of struct `FoundingInvitation` is private
+   --> tests/group_activation_server.rs:486:21
+    |
+486 |         <= proposal.expires
+    |                     ^^^^^^^ private field
+
+For more information about this error, try `rustc --explain E0616`.
+error: could not compile `securemesh-key-directory` (test "group_activation_server") due to 1 previous error
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_activation.py", line 120, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_activation.py", line 112, in main
+    if child.returncode:raise subprocess.CalledProcessError(child.returncode,command)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subprocess.CalledProcessError: Command '['cargo', 'test', '--locked', '--offline', '--manifest-path', 'src/key_directory/Cargo.toml', '--test', 'group_activation_server', '--', '--ignored', '--test-threads=1']' returned non-zero exit status 101.

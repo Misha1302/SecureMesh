@@ -450,3 +450,207 @@ pub fn verify_founding_public(
     );
     Ok(())
 }
+
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FoundingReceipt {
+    pub group: String,
+    pub invitation: String,
+    pub prepared_hash: [u8; 32],
+    pub device: String,
+    pub epoch: u64,
+    pub signature: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FoundingActivation {
+    pub prepared: FoundingPrepared,
+    pub receipts: Vec<FoundingReceipt>,
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+pub fn founding_prepared_hash(prepared: &FoundingPrepared) -> Result<[u8; 32]> {
+    Ok(Sha256::digest(serde_json::to_vec(prepared)?).into())
+}
+fn receipt_statement(receipt: &FoundingReceipt) -> Result<Vec<u8>> {
+    let body = serde_json::to_vec(&(
+        &receipt.group,
+        &receipt.invitation,
+        receipt.prepared_hash,
+        &receipt.device,
+        receipt.epoch,
+    ))?;
+    Ok([
+        b"SecureMesh/group-founding/join-receipt/v1\0".as_slice(),
+        Sha256::digest(body).as_slice(),
+    ]
+    .concat())
+}
+
+/// The creator's real batch Add or a recipient's real join must already be
+/// saved in this same transaction. Generic signing cannot access this domain.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn founding_receipt_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
+    context_expected: &FoundingContext,
+    prepared: &FoundingPrepared,
+) -> Result<FoundingReceipt> {
+    let own = context(tx, context_expected)?;
+    verify_founding_public(context_expected, prepared)?;
+    let p = provider(tx);
+    exact_group(
+        tx,
+        &load_group(&p, &context_expected.group)?,
+        context_expected,
+    )?;
+    let state = if own == context_expected.creator {
+        "founding-prepared"
+    } else {
+        "founding-joined"
+    };
+    ensure!(
+        meta(tx, &format!("{state}:{}", context_expected.group))?
+            == serde_json::to_string(prepared)?,
+        "founding receipt requires exact completed local admission"
+    );
+    let mut receipt = FoundingReceipt {
+        group: context_expected.group.clone(),
+        invitation: context_expected.invitation.clone(),
+        prepared_hash: founding_prepared_hash(prepared)?,
+        device: own,
+        epoch: 1,
+        signature: vec![],
+    };
+    let key = format!("founding-receipt:{}", context_expected.group);
+    if let Some(old) = tx
+        .query_row("SELECT value FROM app_meta WHERE key=?", [&key], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()?
+    {
+        let old: FoundingReceipt = serde_json::from_str(&old)?;
+        verify_founding_receipt_public(prepared, &old)?;
+        ensure!(
+            old.device == receipt.device,
+            "founding receipt owner changed"
+        );
+        return Ok(old);
+    }
+    let signer = SignatureKeyPair::read(
+        p.storage(),
+        &B64.decode(meta(tx, "public")?)?,
+        SUITE.signature_algorithm(),
+    )
+    .context("founding signer missing")?;
+    receipt.signature = signer
+        .sign(&receipt_statement(&receipt)?)
+        .map_err(|_| anyhow!("founding receipt signature failed"))?;
+    set_meta(tx, &key, &serde_json::to_string(&receipt)?)?;
+    Ok(receipt)
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+pub fn verify_founding_receipt_public(
+    prepared: &FoundingPrepared,
+    receipt: &FoundingReceipt,
+) -> Result<()> {
+    ensure!(
+        receipt.group == prepared.context.group
+            && receipt.invitation == prepared.context.invitation
+            && receipt.epoch == 1
+            && receipt.prepared_hash == founding_prepared_hash(prepared)?
+            && receipt.signature.len() == 64,
+        "founding receipt binding differs"
+    );
+    canonical(&receipt.device)?;
+    let member = prepared
+        .context
+        .members
+        .iter()
+        .find(|m| m.device == receipt.device)
+        .context("founding receipt sender absent")?;
+    use openmls_traits::crypto::OpenMlsCrypto;
+    RustCrypto::default().verify_signature(
+        SignatureScheme::ED25519,
+        &receipt_statement(receipt)?,
+        &member.key,
+        &receipt.signature,
+    )?;
+    Ok(())
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+pub fn verify_founding_activation_public(activation: &FoundingActivation) -> Result<()> {
+    verify_founding_public(&activation.prepared.context, &activation.prepared)?;
+    ensure!(
+        activation.receipts.len() == activation.prepared.context.members.len()
+            && activation
+                .receipts
+                .windows(2)
+                .all(|p| p[0].device < p[1].device),
+        "incomplete founding receipts"
+    );
+    for (receipt, member) in activation
+        .receipts
+        .iter()
+        .zip(&activation.prepared.context.members)
+    {
+        ensure!(
+            receipt.device == member.device,
+            "founding receipt audience differs"
+        );
+        verify_founding_receipt_public(&activation.prepared, receipt)?;
+    }
+    Ok(())
+}
+
+/// Recover a completed local formation even after its invitation expires. The
+/// immutable saved admission and already persisted own receipt are mandatory;
+/// the directory caller must still check fresh current account/roster policy.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn local_founding_activation_members(
+    tx: &rusqlite::Transaction<'_>,
+    activation: &FoundingActivation,
+) -> Result<Vec<api::DispatchMember>> {
+    verify_founding_activation_public(activation)?;
+    let (own, _) = trusted_handoff_owner(tx)?;
+    let own_key = B64.decode(meta(tx, "public")?)?;
+    ensure!(
+        pinned_key(tx, &own)?.as_deref() == Some(own_key.as_slice()),
+        "KEY_CHANGED_REJECTED"
+    );
+    let prepared = &activation.prepared;
+    let c = &prepared.context;
+    let state = if own == c.creator {
+        "founding-prepared"
+    } else {
+        "founding-joined"
+    };
+    ensure!(
+        meta(tx, &format!("{state}:{}", c.group))? == serde_json::to_string(prepared)?,
+        "activation differs from completed local admission"
+    );
+    let own_receipt: FoundingReceipt =
+        serde_json::from_str(&meta(tx, &format!("founding-receipt:{}", c.group))?)?;
+    ensure!(
+        activation
+            .receipts
+            .iter()
+            .any(|r| r == &own_receipt && r.device == own),
+        "own atomic join receipt absent"
+    );
+    let p = provider(tx);
+    let group = load_group(&p, &c.group)?;
+    exact_group(tx, &group, c)?;
+    Ok(group
+        .members()
+        .map(|m| {
+            let credential = BasicCredential::try_from(m.credential.clone())?;
+            Ok(api::DispatchMember {
+                device_id: std::str::from_utf8(credential.identity())?.into(),
+                signing_key: m.signature_key.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?)
+}

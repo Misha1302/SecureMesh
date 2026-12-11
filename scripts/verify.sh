@@ -60,6 +60,7 @@ check profile-text .local/venv/bin/python tests/integration/profile_text.py
 check contact-blocks .local/venv/bin/python tests/integration/contact_blocks.py
 check mls-directory .local/venv/bin/python tests/integration/directory.py
 check group-pending-server .local/venv/bin/python tests/integration/group_founding_pending.py
+check group-activation-server .local/venv/bin/python tests/integration/group_founding_activation.py
 check public-channels .local/venv/bin/python tests/integration/public_channels.py
 check channel-comments .local/venv/bin/python tests/integration/channel_comments.py
 check restore-v2 .local/venv/bin/python tests/integration/restore_v2.py

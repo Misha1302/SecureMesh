@@ -4,7 +4,8 @@ use crate::group_invitation::FoundingInvitation;
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use securemesh_crypto::api::{
-    verify_founding_public, FoundingContext, FoundingMember, FoundingPrepared,
+    verify_founding_activation_public, verify_founding_public, verify_founding_receipt_public,
+    FoundingActivation, FoundingContext, FoundingMember, FoundingPrepared, FoundingReceipt,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -57,6 +58,28 @@ pub fn inspect(input: &str) -> Result<Value> {
             .collect::<Vec<_>>());
         display["preparedCanonical"] = json!(canonical);
         display["creatorSignatureValid"] = json!(true);
+        if !request["receipts"].is_null() {
+            let receipts: Vec<FoundingReceipt> =
+                serde_json::from_value(request["receipts"].clone())?;
+            ensure!(
+                receipts.len() <= prepared.context.members.len()
+                    && receipts.windows(2).all(|p| p[0].device < p[1].device),
+                "invalid receipt set"
+            );
+            for receipt in &receipts {
+                verify_founding_receipt_public(&prepared, receipt)?;
+            }
+            display["receipts"] = json!(receipts
+                .iter()
+                .map(|r| Ok(json!({"device":r.device,
+                "canonical":serde_json::to_string(r)?})))
+                .collect::<Result<Vec<Value>>>()?);
+            if receipts.len() == prepared.context.members.len() {
+                let activation = FoundingActivation { prepared, receipts };
+                verify_founding_activation_public(&activation)?;
+                display["activationCanonical"] = json!(serde_json::to_string(&activation)?);
+            }
+        }
     }
     Ok(display)
 }

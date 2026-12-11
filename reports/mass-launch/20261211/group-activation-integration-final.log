@@ -1,0 +1,13 @@
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/group_activation_server.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_activation_server-bd3f354aca4bf100)
+
+running 1 test
+test real_group_activation_and_guarded_text ... Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 188.23s
+
+
+EXIT_CODE=0

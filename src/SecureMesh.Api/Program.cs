@@ -120,6 +120,7 @@ app.MapSecurityEmail();
 app.MapRoster();
 app.MapMlsDirectory();
 app.MapGroupFoundingPending();
+app.MapGroupFoundingActivation();
 Delivery.MapDelivery(app);
 app.MapStream();
 CallRelay.Map(app);

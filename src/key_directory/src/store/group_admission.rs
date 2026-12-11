@@ -4,7 +4,9 @@ use crate::{contact::DeviceAddress, group_invitation::FoundingInvitation, witnes
 use anyhow::{ensure, Result};
 use rusqlite::{params, Transaction, TransactionBehavior};
 use securemesh_crypto::api::{self, FoundingContext, FoundingMember};
-pub use securemesh_crypto::api::{FoundingPackage, FoundingPrepared};
+pub use securemesh_crypto::api::{
+    FoundingActivation, FoundingPackage, FoundingPrepared, FoundingReceipt,
+};
 
 pub struct FoundingPackageEvidence {
     pub account: String,
@@ -148,7 +150,9 @@ impl Store {
             }
             let mut raw: Vec<_> = packages.iter().map(|p| p.package.clone()).collect();
             raw.sort_by(|a, b| a.binding.device.cmp(&b.binding.device));
-            api::prepare_founding_in_transaction(tx, context, &raw)
+            let prepared = api::prepare_founding_in_transaction(tx, context, &raw)?;
+            api::founding_receipt_in_transaction(tx, context, &prepared)?;
+            Ok(prepared)
         })
     }
     /// Current consent/proofs are rechecked on every call, including exact retries.
@@ -159,8 +163,30 @@ impl Store {
         proofs: &[GroupRosterProof],
         prepared: &FoundingPrepared,
     ) -> Result<()> {
+        self.join_founding_group_with_receipt(group, policy, proofs, prepared)
+            .map(|_| ())
+    }
+    pub fn join_founding_group_with_receipt(
+        &self,
+        group: &str,
+        policy: &Policy,
+        proofs: &[GroupRosterProof],
+        prepared: &FoundingPrepared,
+    ) -> Result<FoundingReceipt> {
         self.founding_operation(group, policy, proofs, |tx, _, context| {
-            api::join_founding_in_transaction(tx, context, prepared)
+            api::join_founding_in_transaction(tx, context, prepared)?;
+            api::founding_receipt_in_transaction(tx, context, prepared)
+        })
+    }
+    pub fn founding_join_receipt(
+        &self,
+        group: &str,
+        policy: &Policy,
+        proofs: &[GroupRosterProof],
+        prepared: &FoundingPrepared,
+    ) -> Result<FoundingReceipt> {
+        self.founding_operation(group, policy, proofs, |tx, _, context| {
+            api::founding_receipt_in_transaction(tx, context, prepared)
         })
     }
 }

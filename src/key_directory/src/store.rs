@@ -322,5 +322,8 @@ mod freshness;
 #[cfg(test)]
 mod tests;
 
+mod group_activation;
 mod group_admission;
-pub use group_admission::{FoundingPackage, FoundingPackageEvidence, FoundingPrepared};
+pub use group_admission::{
+    FoundingActivation, FoundingPackage, FoundingPackageEvidence, FoundingPrepared, FoundingReceipt,
+};
