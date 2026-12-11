@@ -79,12 +79,41 @@ def main():
         proof = db.call('cursor', group=group, receiptAfter=0).get('deliveryReceipt')
         assert proof is not None, 'Durable journal receipt must survive non-text application events'
         assert b'Private reaction target' not in base64.b64decode(first['ciphertext'])
+        # Only the original author device can edit/delete the target. Each
+        # operation remains an opaque kind-1 envelope with durable retry.
+        db.call('edit_queue', reject=True, group=group, id=str(uuid.uuid4()),
+                target=target, text='Unauthorized replacement')
+        edit = da.call('edit_queue', group=group, id=str(uuid.uuid4()),
+                       target=target, text='Edited private target')
+        assert edit in da.call('outbox')['messages']
+        d.request('/v1/messages', d.envelope(edit, group), token=at)
+        d.sync(da, at, group)
+        d.sync(db, bt, group)
+        changed = next(m for m in db.call('timeline', group=group)['messages'] if m['id'] == first['id'])
+        assert changed['edited'] and changed['text'] == 'Edited private target'
+        assert not db.call('search_history', group=group, query='Private reaction target')['messages']
+        assert db.call('search_history', group=group, query='Edited private target')['messages']
+        deletion = da.call('delete_queue', group=group, id=str(uuid.uuid4()), target=target)
+        assert deletion in da.call('outbox')['messages']
+        saved_delete = d.request('/v1/messages', d.envelope(deletion, group), token=at)
+        server.restart()
+        duplicate_delete = d.request('/v1/messages', d.envelope(deletion, group), token=at)
+        assert duplicate_delete['alreadyCommitted'] and duplicate_delete['serverSequence'] == saved_delete['serverSequence']
+        d.sync(da, at, group, limit=1)
+        d.sync(db, bt, group, limit=1)
+        deleted = next(m for m in db.call('timeline', group=group)['messages'] if m['id'] == first['id'])
+        assert deleted['deleted'] and deleted['text'] == ''
+        assert not db.call('search_history', group=group, query='Edited private target')['messages']
+        da.call('edit_queue', reject=True, group=group, id=str(uuid.uuid4()),
+                target=target, text='Cannot resurrect deleted text')
+        assert db.call('cursor', group=group)['seq'] == 6
+        assert not da.call('outbox')['messages']
         print(json.dumps({
             'result': 'PASS', 'scope': 'Linux process/API reaction integration, not platform qualification',
-            'journal_events': 4, 'visible_messages': 2,
+            'journal_events': 6, 'visible_messages': 2,
             'binary_sha256': hashlib.sha256(d.Device.call.__globals__['BIN'].read_bytes()).hexdigest(),
             'checks': ['offline-persistence', 'lost-ack-retry', 'server-restart', 'unauthorized-sender',
-                       'encrypted-reaction', 'remove', 'no-action-bubble', 'subsequent-text', 'durable-receipt'],
+                       'encrypted-reaction', 'remove', 'no-action-bubble', 'subsequent-text', 'durable-receipt', 'author-only-edit', 'delete-retry', 'search-projection', 'no-resurrection'],
         }, ensure_ascii=False))
 
 
