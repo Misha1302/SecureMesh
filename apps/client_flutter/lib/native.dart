@@ -1714,10 +1714,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
-  Future<void> send({
-    ({String id, String sender, String emoji})? quickReply,
-  }) async {
-    final text = quickReply?.emoji ?? composer.text.trim();
+  Future<void> send() async {
+    final text = composer.text.trim();
     final epoch = generation;
     final group = profile?['group'] as String?;
     final active = drafts;
@@ -1735,11 +1733,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       sendError = null;
     });
     try {
-      if (quickReply == null) {
-        await active.enqueue(group, messageId());
-      } else {
-        await active.enqueueEmojiReply(group, messageId(), quickReply);
-      }
+      await active.enqueue(group, messageId());
       persisted = true;
       if (epoch != generation || profile?['group'] != group) return;
       unawaited(pump());
@@ -1760,6 +1754,60 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       }
     } finally {
       if (mounted && epoch == generation) setState(() => sending = false);
+    }
+  }
+
+  Future<void> react(String id, String sender, String emoji) async {
+    final epoch = generation;
+    final view = chatView;
+    final group = profile?['group'] as String?;
+    final active = drafts;
+    if (sending ||
+        group == null ||
+        active == null ||
+        !active.readyFor(group) ||
+        profile?['trustConfirmed'] != true) {
+      return;
+    }
+    var persisted = false;
+    setState(() {
+      sending = true;
+      sendError = null;
+    });
+    try {
+      await active.enqueueReaction(group, messageId(), (
+        id: id,
+        sender: sender,
+        emoji: emoji,
+      ));
+      persisted = true;
+      if (!mounted ||
+          generation != epoch ||
+          chatView != view ||
+          profile?['group'] != group) {
+        return;
+      }
+      unawaited(pump());
+      await reload();
+    } catch (_) {
+      if (mounted &&
+          generation == epoch &&
+          chatView == view &&
+          profile?['group'] == group) {
+        setState(
+          () => sendError = persisted
+              ? tr(
+                  'Реакция в очереди. Не удалось обновить экран.',
+                  'Reaction is queued. The view could not refresh.',
+                )
+              : tr(
+                  'Реакция не сохранена. Проверьте ключи и повторите.',
+                  'Reaction was not saved. Check your keys and retry.',
+                ),
+        );
+      }
+    } finally {
+      if (mounted && generation == epoch) setState(() => sending = false);
     }
   }
 
@@ -3288,15 +3336,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       }
                     : null,
                 attachment: attachmentMessage,
-                onEmojiReply:
+                onReaction:
                     !sending &&
                         profile?['trustConfirmed'] == true &&
                         drafts?.readyFor(profile?['group'] as String?) == true
-                    ? (id, sender, emoji) => unawaited(
-                        send(
-                          quickReply: (id: id, sender: sender, emoji: emoji),
-                        ),
-                      )
+                    ? (id, sender, emoji) => unawaited(react(id, sender, emoji))
                     : null,
                 onReply:
                     !sending &&

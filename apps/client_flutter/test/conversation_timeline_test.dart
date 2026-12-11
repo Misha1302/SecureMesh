@@ -249,50 +249,94 @@ void main() {
     }),
   );
 
+  testWidgets('long press opens reactions and sends the selected emoji once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final replies = <(String, String, String)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationTimeline(
+            messages: [message(1), message(2, own: true)],
+            scroll: scroll,
+            replyPreview: (_, _) => '',
+            attachment: (_, _, _) => const SizedBox(),
+            tr: en,
+            onReply: null,
+            onReaction: (id, sender, emoji) => replies.add((id, sender, emoji)),
+          ),
+        ),
+      ),
+    );
+    final bubble = find.text('message 1');
+    await tester.longPress(bubble);
+    await tester.pumpAndSettle();
+    final heart = find.byTooltip('React with Heart emoji');
+    final shade = find.byKey(const ValueKey('message-menu-shade'));
+    expect(tester.getSize(shade), const Size(320, 640));
+    expect(heart, findsOneWidget);
+    expect(tester.getRect(heart).left, inInclusiveRange(0, 320));
+    expect(
+      tester.getRect(find.text('Select')).bottom,
+      lessThanOrEqualTo(tester.getRect(bubble).top),
+    );
+    await tester.tap(find.byTooltip('More reactions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('React with Thanks emoji'));
+    await tester.pumpAndSettle();
+    expect(replies, [('id1', 'peer', '🙏')]);
+    expect(heart, findsNothing);
+    expect(shade, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'long press opens anchored quick replies and sends the selected emoji once',
+    'reaction chips toggle only this device and respect disabled trust',
     (tester) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
-      final replies = <(String, String, String)>[];
-      await tester.pumpWidget(
+      final changes = <(String, String, String)>[];
+      final row = message(1)
+        ..['reactionsPending'] = true
+        ..['reactions'] = [
+          {'emoji': '👍', 'count': 2, 'own': true},
+          {'emoji': '❤️', 'count': 1, 'own': false},
+        ];
+      Future<void> show(bool enabled) => tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ConversationTimeline(
-              messages: [message(1), message(2, own: true)],
+              messages: [row],
               scroll: scroll,
               replyPreview: (_, _) => '',
               attachment: (_, _, _) => const SizedBox(),
               tr: en,
               onReply: null,
-              onEmojiReply: (id, sender, emoji) =>
-                  replies.add((id, sender, emoji)),
+              onReaction: enabled
+                  ? (id, sender, emoji) => changes.add((id, sender, emoji))
+                  : null,
             ),
           ),
         ),
       );
-      final bubble = find.text('message 1');
-      await tester.longPress(bubble);
-      await tester.pumpAndSettle();
-      final heart = find.byTooltip('Reply with Heart emoji');
-      final shade = find.byKey(const ValueKey('message-menu-shade'));
-      expect(tester.getSize(shade), const Size(320, 640));
-      expect(heart, findsOneWidget);
-      expect(tester.getRect(heart).left, inInclusiveRange(0, 320));
-      expect(
-        tester.getRect(find.text('Select')).bottom,
-        lessThanOrEqualTo(tester.getRect(bubble).top),
-      );
-      await tester.tap(find.byTooltip('More emoji replies'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Reply with Thanks emoji'));
-      await tester.pumpAndSettle();
-      expect(replies, [('id1', 'peer', '🙏')]);
-      expect(heart, findsNothing);
-      expect(shade, findsNothing);
+      await show(true);
+      expect(find.text('👍 2'), findsOneWidget);
+      expect(find.byTooltip('Reaction change queued'), findsOneWidget);
+      expect(find.text('❤️ 1'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove your reaction 👍'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('React with ❤️'));
+      await tester.pump();
+      expect(changes, [('id1', 'peer', ''), ('id1', 'peer', '❤️')]);
+      await show(false);
+      await tester.tap(find.text('👍 2'));
+      await tester.pump();
+      expect(changes.length, 2);
       expect(tester.takeException(), isNull);
     },
   );

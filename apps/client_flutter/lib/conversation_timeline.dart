@@ -42,7 +42,7 @@ class ConversationTimeline extends StatefulWidget {
     required this.replyPreview,
     required this.attachment,
     required this.onReply,
-    this.onEmojiReply,
+    this.onReaction,
     this.onOlder,
     this.onRetryQueue,
     this.onCopyToDraft,
@@ -57,7 +57,7 @@ class ConversationTimeline extends StatefulWidget {
   final String Function(String, String) replyPreview;
   final Widget Function(BuildContext, String, Map<String, dynamic>) attachment;
   final void Function(String, String)? onReply;
-  final void Function(String id, String sender, String emoji)? onEmojiReply;
+  final void Function(String id, String sender, String emoji)? onReaction;
   final TranslateMarkup tr;
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
@@ -392,7 +392,8 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final colors = Theme.of(ctx).colorScheme;
     final selectedHere = selected.contains(key);
     final (statusIcon, statusLabel) = _deliveryStatus(m['status'], tr);
-    final held = own && (m['status'] == 'held' || m['status'] == 'local_pending');
+    final held =
+        own && (m['status'] == 'held' || m['status'] == 'local_pending');
     final canReply = !held && widget.onReply != null;
     final text = copyable(m);
     final platform = Theme.of(ctx).platform;
@@ -490,14 +491,22 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                   consumeOutsideTap: true,
                   alignmentOffset: const Offset(0, 3),
                   menuChildren: [
-                    if (!held && widget.onEmojiReply != null)
+                    if (!held && widget.onReaction != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 5),
-                        child: _EmojiReplies(
+                        child: _EmojiReactions(
                           tr: tr,
                           color: menuColor,
-                          onReply: (emoji) =>
-                              widget.onEmojiReply?.call(key.$2, key.$1, emoji),
+                          onReply: (emoji) => widget.onReaction?.call(
+                            key.$2,
+                            key.$1,
+                            (m['reactions'] as List? ?? const []).any(
+                                  (r) =>
+                                      r['emoji'] == emoji && r['own'] == true,
+                                )
+                                ? ''
+                                : emoji,
+                          ),
                         ),
                       ),
                     Material(
@@ -754,6 +763,60 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                     tr: tr,
                                     selectable: !touchMenu,
                                     onContextMenu: openMenu,
+                                  ),
+                                if (m['reactions'] case final List reactions)
+                                  Wrap(
+                                    spacing: 4,
+                                    children: [
+                                      if (m['reactionsPending'] == true)
+                                        Tooltip(
+                                          message: tr(
+                                            'Изменение реакции в очереди',
+                                            'Reaction change queued',
+                                          ),
+                                          child: Icon(
+                                            Icons.schedule,
+                                            size: 18,
+                                            semanticLabel: tr(
+                                              'Изменение реакции в очереди',
+                                              'Reaction change queued',
+                                            ),
+                                          ),
+                                        ),
+                                      for (final reaction in reactions)
+                                        if (reaction case {
+                                          'emoji': String emoji,
+                                          'count': int count,
+                                          'own': bool mine,
+                                        })
+                                          Tooltip(
+                                            message: mine
+                                                ? tr(
+                                                    'Убрать свою реакцию $emoji',
+                                                    'Remove your reaction $emoji',
+                                                  )
+                                                : tr(
+                                                    'Реакция $emoji',
+                                                    'React with $emoji',
+                                                  ),
+                                            child: FilterChip(
+                                              label: Text('$emoji $count'),
+                                              selected: mine,
+                                              showCheckmark: false,
+                                              onSelected:
+                                                  held ||
+                                                      widget.onReaction ==
+                                                          null ||
+                                                      selected.isNotEmpty
+                                                  ? null
+                                                  : (_) => widget.onReaction!(
+                                                      key.$2,
+                                                      key.$1,
+                                                      mine ? '' : emoji,
+                                                    ),
+                                            ),
+                                          ),
+                                    ],
                                   ),
                               ],
                             ),
@@ -1183,8 +1246,8 @@ class _TimelineResizePhysics extends ScrollPhysics {
   }
 }
 
-class _EmojiReplies extends StatefulWidget {
-  const _EmojiReplies({
+class _EmojiReactions extends StatefulWidget {
+  const _EmojiReactions({
     required this.tr,
     required this.color,
     required this.onReply,
@@ -1193,10 +1256,10 @@ class _EmojiReplies extends StatefulWidget {
   final Color color;
   final ValueChanged<String> onReply;
   @override
-  State<_EmojiReplies> createState() => _EmojiRepliesState();
+  State<_EmojiReactions> createState() => _EmojiReactionsState();
 }
 
-class _EmojiRepliesState extends State<_EmojiReplies> {
+class _EmojiReactionsState extends State<_EmojiReactions> {
   bool expanded = false;
 
   @override
@@ -1231,7 +1294,7 @@ class _EmojiRepliesState extends State<_EmojiReplies> {
               SizedBox.square(
                 dimension: 48,
                 child: IconButton(
-                  tooltip: tr('Ответить эмодзи «$ru»', 'Reply with $en emoji'),
+                  tooltip: tr('Реакция «$ru»', 'React with $en emoji'),
                   icon: ExcludeSemantics(
                     child: Text(
                       emoji,
@@ -1255,8 +1318,8 @@ class _EmojiRepliesState extends State<_EmojiReplies> {
               dimension: 48,
               child: IconButton(
                 tooltip: expanded
-                    ? tr('Свернуть эмодзи', 'Fewer emoji replies')
-                    : tr('Ещё эмодзи', 'More emoji replies'),
+                    ? tr('Свернуть эмодзи', 'Fewer reactions')
+                    : tr('Ещё реакции', 'More reactions'),
                 icon: Icon(
                   expanded
                       ? Icons.keyboard_arrow_up_rounded

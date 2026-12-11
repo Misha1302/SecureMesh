@@ -124,19 +124,19 @@ class ConversationDrafts {
     }
   }
 
-  /// Queues a separate encrypted reply without consuming an existing draft.
-  Future<void> enqueueEmojiReply(
+  /// Queues an encrypted reaction without consuming an existing text or reply draft.
+  Future<void> enqueueReaction(
     String group,
     String id,
     ({String id, String sender, String emoji}) reply,
   ) async {
     if (!readyFor(group)) throw StateError('Draft is unavailable');
     await _ordered(
-      () => command('queue', {
+      () => command('reaction_queue', {
         'group': group,
         'id': id,
-        'text': reply.emoji,
-        'replyTo': {'id': reply.id, 'sender': reply.sender},
+        'emoji': reply.emoji,
+        'target': {'id': reply.id, 'sender': reply.sender},
       }),
     );
   }

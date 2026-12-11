@@ -102,7 +102,7 @@ void main() {
   );
 
   test(
-    'an emoji reply uses a separate queue entry and preserves the active draft',
+    'an encrypted reaction preserves the active text and reply draft',
     () async {
       final controller = TextEditingController();
       final commands = <(String, Map<String, dynamic>)>[];
@@ -116,23 +116,23 @@ void main() {
             : {};
       }, () => fail('write failed'));
       await drafts.select('A');
-      await drafts.enqueueEmojiReply('A', 'new-id', (
+      await drafts.enqueueReaction('A', 'new-id', (
         id: 'latest',
         sender: 'peer',
         emoji: '👍',
       ));
-      expect(commands.last.$1, 'queue');
+      expect(commands.last.$1, 'reaction_queue');
       expect(commands.last.$2, {
         'group': 'A',
         'id': 'new-id',
-        'replyTo': {'id': 'latest', 'sender': 'peer'},
-        'text': '👍',
+        'target': {'id': 'latest', 'sender': 'peer'},
+        'emoji': '👍',
       });
       expect(controller.text, 'existing draft');
       expect(drafts.reply, (id: 'earlier', sender: 'me'));
       await drafts.close();
       await expectLater(
-        drafts.enqueueEmojiReply('A', 'after-lock', (
+        drafts.enqueueReaction('A', 'after-lock', (
           id: 'latest',
           sender: 'peer',
           emoji: '👍',
