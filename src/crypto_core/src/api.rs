@@ -104,6 +104,21 @@ pub fn with_directory_profile<T>(
     action(db)
 }
 
+/// Enqueue exactly one cached opaque relay frame under live local policy.
+/// The callback must be synchronous/nonblocking, cannot reenter the profile,
+/// and receives the checked bytes directly. Any uncertain write consumes an
+/// attempt durably; success means only enqueue, never endpoint delivery.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn handoff_relay_custody(
+    token: &str,
+    id: &str,
+    enqueue: impl FnOnce(&[u8]) -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    with_directory_profile(token, |db| {
+        crate::relay_custody::handoff::send(db, id, enqueue)
+    })
+}
+
 /// Execute a checked local transport enqueue while holding the profile writer
 /// lock. The callback must return synchronously, without reentering the store
 /// or waiting for the transport.

@@ -2,6 +2,8 @@
 //! transport authority, delivery confirmation, or right to advance a journal.
 use super::*;
 
+pub(crate) mod handoff;
+
 const MAX_FRAME: usize = 4096;
 const MAX_ROWS: i64 = 256;
 const MAX_BYTES: i64 = 1024 * 1024;

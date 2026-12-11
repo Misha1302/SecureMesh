@@ -1,0 +1,41 @@
+{
+  "baseCommit": "180583d76bd8e7334bda67a6883c5a947e88b268",
+  "scope": "typed Rust local custody ready-transport handoff; no full DTN/platform claim",
+  "productionApproved": false,
+  "files": {
+    "src/crypto_core/src/api.rs": "36569b75e7ef303cda009dc22f3d49fc6166e9c6b8061910ef3837b8d6a7ea58",
+    "src/crypto_core/src/relay_custody.rs": "db37605d1977619229115500bf884823d7971bb6512a083e51aef0b5843675a9",
+    "src/crypto_core/src/relay_custody/handoff.rs": "8a9e9a318c51a60778525ff403915308c821b858c08ff07e2f50596e51e5a566",
+    "src/crypto_core/Cargo.lock": "ccd6c139c68fdc37304bf09c9bfdc8032d377bcb9c93bc9fb9004b3626741fd3",
+    "src/crypto_core/tests/relay_custody.rs": "4f0b3b288b69d6b9d6ca0bbb5ee348996c1973659d121614599bc986e816d6c8",
+    "src/crypto_core/tests/nearby_peer.rs": "8e9ee1d472534a8dea4c787deb6a0499fcf69dadad926c17623314a04de63f74",
+    "src/crypto_core/tests/direct_pending_bound.rs": "7a1556a4693a3de65f54190f43f08876ad910ca12a0bf82fa9642624d9f00a00"
+  },
+  "testedBinarySha256": {
+    "/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/securemesh_crypto-1a123426a418814e": "e6b51c50c19b5cda7500aed49213415f6de816a78b81b7b9f408c63bc49eb406",
+    "/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/direct_pending_bound-d773d33f663eaf3a": "2b918ff3e29f7a28b2ac38b547c86966e88278ca1e856a414c1358d6a6a46dd8",
+    "/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/nearby_peer-85405d96e1bf50be": "d8638c828c141db1dc936f4374c198c155ab7987f5d65b5fa23873b295e24254",
+    "/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/relay_custody-c8d498daaa5f104f": "a0bdb073d7f3f94830667fd9ea991ec3310018b70212bf288fc4557681f14900"
+  },
+  "outcomes": {
+    "finalUnit": {
+      "passed": 7,
+      "failed": 0,
+      "subprocessChildEntryIncluded": true,
+      "actualSigabrtChildren": 4
+    },
+    "finalIntegration": {
+      "passed": 3,
+      "failed": 0,
+      "exitCode": 0
+    },
+    "initialCombinedMutation": {
+      "exitCode": 101,
+      "failed": 2
+    },
+    "lastClockMutation": {
+      "exitCode": 101,
+      "failed": 1
+    }
+  }
+}
