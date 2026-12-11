@@ -322,3 +322,12 @@ pub use crate::founding_admission::{
     verify_founding_receipt_public, FoundingActivation, FoundingContext, FoundingLease,
     FoundingMember, FoundingPackage, FoundingPrepared, FoundingReceipt,
 };
+
+/// Trusted native device-key possession, not an account-root authorization.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn trusted_device_signing_public(
+    tx: &rusqlite::Transaction<'_>,
+    expected: &str,
+) -> anyhow::Result<[u8; 32]> {
+    crate::trusted_device_signing_public(tx, expected)
+}

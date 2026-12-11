@@ -80,9 +80,21 @@ impl Store {
         policy: &crate::witness::Policy,
         proofs: &[GroupRosterProof],
     ) -> Result<(FoundingInvitation, uuid::Uuid)> {
+        self.check_founding_proposal_on(tx, signed_invitation, Some(acceptances), policy, proofs)
+    }
+
+    pub(super) fn check_founding_proposal_on(
+        &self,
+        tx: &Transaction<'_>,
+        signed_invitation: &[u8],
+        acceptances: Option<&[Vec<u8>]>,
+        policy: &crate::witness::Policy,
+        proofs: &[GroupRosterProof],
+    ) -> Result<(FoundingInvitation, uuid::Uuid)> {
         let invite = FoundingInvitation::parse(signed_invitation)?;
         ensure!(
-            acceptances.len() == invite.audience.len() && proofs.len() == invite.audience.len(),
+            acceptances.is_none_or(|a| a.len() == invite.audience.len())
+                && proofs.len() == invite.audience.len(),
             "incomplete founding evidence"
         );
         ensure!(
@@ -94,7 +106,7 @@ impl Store {
             "oversized founding proofs"
         );
         ensure!(
-            acceptances.iter().all(|a| a.len() <= 256),
+            acceptances.is_none_or(|items| items.iter().all(|a| a.len() <= 256)),
             "oversized acceptance"
         );
         securemesh_crypto::api::require_trusted_handoff_owner(&tx, &self.owner)?;
@@ -143,14 +155,19 @@ impl Store {
                         current == audience.devices,
                         "founding audience differs from active roster"
                     );
-                    local_active |=
-                        audience.account == local && current.iter().any(|d| d.0 == owner);
+                    if audience.account == local {
+                        let actual =
+                            securemesh_crypto::api::trusted_device_signing_public(tx, &self.owner)?;
+                        local_active = current.iter().any(|d| d.0 == owner && d.1 == actual);
+                    }
                     let (root, _) =
                         Self::pinned_roster_on(&tx, &self.owner, &self.vrf_key, audience.account)?;
                     if audience.account == invite.inviter_account {
                         invite.verify_signature(signed_invitation, &root)?;
                     }
-                    invite.verify_acceptance(&acceptances[index], audience.account, &root)?;
+                    if let Some(acceptances) = acceptances {
+                        invite.verify_acceptance(&acceptances[index], audience.account, &root)?;
+                    }
                 }
                 ensure!(
                     proof_map.is_empty() && local_active,

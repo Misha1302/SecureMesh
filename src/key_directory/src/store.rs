@@ -327,3 +327,5 @@ mod group_admission;
 pub use group_admission::{
     FoundingActivation, FoundingPackage, FoundingPackageEvidence, FoundingPrepared, FoundingReceipt,
 };
+
+mod root_authority;

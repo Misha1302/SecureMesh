@@ -1,0 +1,39 @@
+   Compiling akd_core v0.13.0+securemesh.1 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory/vendor/akd_core)
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/crypto_core)
+   Compiling akd v0.13.0
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 50.83s
+     Running tests/group_invitations.rs (.local/root-target/debug/deps/group_invitations-4b9c07ecea6d6ff2)
+
+running 2 tests
+test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
+test roles_canonical_sets_and_lifetime_are_bounded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.45s
+
+     Running tests/root_authority.rs (.local/root-target/debug/deps/root_authority-3a83fa5d0daba436)
+
+running 1 test
+test local_root_bootstrap_reopen_exact_signing_and_fail_closed ... 2026-12-11 16:49:06.549: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:49:06.550: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:49:06.550: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 16:49:07.741: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:49:07.741: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:49:07.741: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 16:49:08.808: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:49:08.808: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:49:08.808: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+FAILED
+
+failures:
+
+---- local_root_bootstrap_reopen_exact_signing_and_fail_closed stdout ----
+Error: invalid invitation lifetime
+
+
+failures:
+    local_root_bootstrap_reopen_exact_signing_and_fail_closed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.43s
+
+error: test failed, to rerun pass `--test root_authority`

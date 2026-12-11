@@ -430,6 +430,28 @@ fn trusted_handoff_owner(db: &Connection) -> Result<(String, Value)> {
     Ok((identity, profile))
 }
 
+/// Return the trusted local device key only after proving the stored signer matches it.
+fn trusted_device_signing_public(db: &Connection, expected: &str) -> Result<[u8; 32]> {
+    let (owner, _) = trusted_handoff_owner(db)?;
+    ensure!(owner == expected, "trusted device changed");
+    let public = B64.decode(meta(db, "public")?)?;
+    let p = Provider {
+        crypto: RustCrypto::default(),
+        storage: SqliteStorageProvider::new(db),
+    };
+    let signer = SignatureKeyPair::read(p.storage(), &public, SUITE.signature_algorithm())
+        .context("missing device signer")?;
+    let challenge = b"SecureMesh/local-root/device-possession/v1\0";
+    let proof = signer
+        .sign(challenge)
+        .map_err(|_| anyhow!("device signer unavailable"))?;
+    p.crypto()
+        .verify_signature(SUITE.signature_algorithm(), challenge, &public, &proof)?;
+    public
+        .try_into()
+        .map_err(|_| anyhow!("invalid device public key"))
+}
+
 pub(crate) fn check_standard_handoff(db: &Connection, attempt: &Value) -> Result<()> {
     trusted_handoff_owner(db)?;
     let p = Provider {

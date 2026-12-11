@@ -1,0 +1,26 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/crypto_core)
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.92s
+     Running unittests src/lib.rs (.local/root-target/debug/deps/securemesh_key_directory-05a4dca0e0876310)
+
+running 1 test
+test store::root_authority::tests::entropy_and_storage_failures_do_not_leave_authority ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.75s
+
+     Running tests/root_authority.rs (.local/root-target/debug/deps/root_authority-3a83fa5d0daba436)
+
+running 1 test
+test local_root_bootstrap_reopen_exact_signing_and_fail_closed ... 2026-12-11 16:52:32.265: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:52:32.265: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:52:32.265: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 16:52:33.066: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:52:33.066: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:52:33.066: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 16:52:33.799: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:52:33.799: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:52:33.799: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 12.47s
+

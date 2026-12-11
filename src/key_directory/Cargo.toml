@@ -17,6 +17,7 @@ async-trait = "=0.1.92"
 serde_json = "=1.0.157"
 sha2 = "=0.10.9"
 zeroize = "=1.9.2"
+getrandom = "=0.4.3"
 akd = { version = "=0.13.0", default-features = false, features = ["public_auditing", "whatsapp_v1", "serde_serialization"] }
 anyhow = "=1.0.104"
 protobuf = "=3.7.2"
