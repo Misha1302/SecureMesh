@@ -160,13 +160,24 @@ markqvist/Reticulum                    |                  1.6.2 | 2026-12-02 | a
 
 Вывод вскрыл два расхождения: (1) документация Meshtastic помечена «Version: 2.8», а последний релиз прошивки — `v2.7.26` (24.06.2026), значит 2.8 — версия документации, не подтверждённый релиз (`NOT_VERIFIED` для прошивки); (2) `briar/briar` на GitHub отдаёт 404 — версия 1.5.24 подтверждена только сайтом проекта.
 
-Объём и метки по готовому файлу (python-счётчик `\S+`):
+Метки в разделах A–E (разделы с фактами; строка определений и этот блок исключены):
 
 ```
-words: 2471
-AUDITED_OR_STANDARD 4
-DOCUMENTED 9
-VENDOR_CLAIM 10
-NOT_VERIFIED 15
-NO_MEASURED_DATA 4
+python3 - <<'PY'
+import re, pathlib
+lines = pathlib.Path('MARKET_RESEARCH.md').read_text().splitlines()
+body = "\n".join(lines[9:88])          # разделы A–E
+for lvl in ('AUDITED_OR_STANDARD','DOCUMENTED','VENDOR_CLAIM','NOT_VERIFIED','NO_MEASURED_DATA'):
+    print(lvl, len(re.findall(r'`'+lvl+r'`', body)))
+PY
+AUDITED_OR_STANDARD 2
+DOCUMENTED 7
+VENDOR_CLAIM 8
+NOT_VERIFIED 11
+NO_MEASURED_DATA 2
 ```
+
+Всего помеченных утверждений — 30. Более ранний подсчёт по всему файлу давал
+4/9/10/15/4: он захватывал строку определений, сам этот блок и упоминания меток
+в разделах «Пробелы» и «Проверки», то есть считал и себя тоже. Числа выше
+воспроизводятся приведённой командой.

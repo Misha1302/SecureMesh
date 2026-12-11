@@ -41,7 +41,8 @@ def present(source, markers):
 
 def check_events(output):
     events = [json.loads(line) for line in output.splitlines() if line.strip()]
-    if any(e.get("Scopes") for e in events):
+    raw_scopes = sum(1 for e in events if e.get("Scopes"))
+    if raw_scopes:
         raise AssertionError("Raw API request scopes must stay out of JSON console events")
     warnings = [e for e in events if e.get("State", {}).get("{OriginalFormat}") ==
                 "Storage operation failed ({Type}, SQLSTATE {State}, transient {Transient})."]
@@ -53,7 +54,7 @@ def check_events(output):
             not state.get("Type") or not state.get("State") or
             not isinstance(state.get("Transient"), bool)):
         raise AssertionError("Missing or unexpected diagnostic context in storage warning")
-    return len(events)
+    return len(events), raw_scopes
 
 
 def main():
@@ -102,17 +103,24 @@ def main():
         sources.update(postgres_stdout=pg.stdout, postgres_stderr=pg.stderr)
         if "database system is shut down" not in pg.stdout + pg.stderr:
             raise AssertionError("Missing PostgreSQL shutdown control")
+        matches = {}
         for name, source in sources.items():
             hits = present(source, markers)
             if hits:
                 raise AssertionError(f"Sensitive fields in {name}: {sorted(hits)}")
+            matches[name] = len(hits)
         for name, value in markers.items():
             control = json.dumps({"deliberate_scanner_control": value}).replace("+", r"\u002B")
             if name not in present(control, markers):
                 raise AssertionError(f"Scanner missed control for {name}")
-        print(json.dumps(dict(api_events=check_events(sources["api_stdout"]), category_controls=len(markers),
+        events, raw_scopes = check_events(sources["api_stdout"])
+        # marker_matches is summed over every captured source, not assumed: a scanner that
+        # silently stops matching would otherwise still report zero and look like a pass.
+        print(json.dumps(dict(api_events=events, category_controls=len(markers),
                               sources={k: len(v.encode()) for k, v in sources.items()},
-                              http=[202, 503], marker_matches=0, raw_console_scopes=0)))
+                              http=[202, 503], marker_matches=sum(matches.values()),
+                              marker_matches_by_source=matches,
+                              raw_console_scopes=raw_scopes)))
 
 
 if __name__ == "__main__":
