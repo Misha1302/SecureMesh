@@ -1,3 +1,14 @@
+## Текущий следующий срез — 2026-12-11
+
+- Локальный API image180583d проверен: nonroot/read-only, полный ledger включаяTURN001/group201, packaged public validator, healthfalse. После group202 повторить соответствующие image/migration проверки; ничего не развёртывать.
+- Закончить device receipts → atomic activation → отдельный trusted group text dispatch; сохранить запрет неподдержанных group controls/rekey и прежние DM ограничения.
+- Интегрировать выполненные DirectMedia teardown/deadline и реальные opt-in Whisper проверки; client timer не равен hard server TURN expiry.
+- Интегрировать Android focus barrier и полный FAIL/FAIL/PASS cold-run отчёт без ослабления60s timeout; installed actions PASS остаётся отдельным свидетельством.
+- Закрыть typed custody handoff: долговечная попытка до side effect, повторная проверка consent/trust/expiry под writer guard, callback-zero отрицательные сценарии.
+- Проверить account-root provisioning/signing dependency для настоящего Flutter group formation; не заменять подписи серверным доверием или DM fallback.
+- После изменённых runtime компонентов повторить необходимые regression/qualification на одном зафиксированном кандидате; предыдущий quiet GPRS повтор не заменяет исходныйFAIL и отсутствующийseed41.
+- Physical Android/iOS/Linux/Windows, полный асинхронный DTN, групповой rekey/UX, PQ и независимые аудиты остаются обязательными; PRODUCTION_APPROVED=false.
+
 ## Mass launch execution — 2026-12-11
 
 Active worktree: `.local/mass-launch` under the original repository; branch `mass-launch/integration-20261211`, baseline `d5f89787b63055036c0d47c3ddf757e8188b5f89`. Current owner instructions supersede the historical standing-approval clause: `PRODUCTION_APPROVED=false`.

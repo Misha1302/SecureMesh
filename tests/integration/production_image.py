@@ -83,9 +83,9 @@ chown -R 1654:1654 /fixture
             sql("INSERT INTO users(id,username,email,password_hash,display_name) VALUES (gen_random_uuid(),'upgrade_fixture','fixture@example.invalid','synthetic-disabled','Upgrade fixture')")
             docker("stop",old)
         api = start(image)
+        after = sql(ledger).splitlines()
+        assert after == MIGRATIONS, "image migration ledger differs from required schema"
         if previous:
-            after = sql(ledger).splitlines()
-            assert after == MIGRATIONS
             assert sql("SELECT display_name FROM users WHERE username='upgrade_fixture'") == "Upgrade fixture"
         port = int(docker("port",api,"8080/tcp").rsplit(":",1)[1])
         def request(path, headers):

@@ -1,0 +1,28 @@
+{
+  "observedAt": "2026-12-11T13:46:00.914424+00:00",
+  "sourceCommit": "180583d76bd8e7334bda67a6883c5a947e88b268",
+  "image": "sha256:742fcfab60678932dea2160ab02ccb83d36d5d741f50723d27903c5cedfb374d",
+  "buildCommand": "CARGO_BUILD_JOBS=1 bash deploy/build-api-image.sh sm-mass-launch-api:20261211-groups-turn",
+  "buildExitCode": 0,
+  "buildLog": "integrated-api-image-build.log",
+  "testCommand": "SECUREMESH_SUBNET=10.239.212.0/28 python3 tests/integration/production_image.py sm-mass-launch-api:20261211-groups-turn",
+  "testExitCode": 0,
+  "testLog": "integrated-api-image-test.log",
+  "runtimeHashes": {
+    "/app/SecureMesh.Api.dll": "e0b72996cf079294630ddeda3f747cbe0c8d9e58b3ff901ab3314865cfc1bd8b",
+    "/app/securemesh-crypto": "f6209e65aa7c78526be784191bf0c903bb26c50a38a62215edb09f41996b188c",
+    "/app/founding_public": "e241ef9093f42464f49dacb6ac55405a16cfe8f532c81dd30f398ae5aec554b9",
+    "/app/healthcheck": "34828778c739020256bb59342af5823f0e04f85731b37940672580372f58d0ad"
+  },
+  "inputHashes": {
+    "deploy/api.Dockerfile": "096b4490b168351eb32a2bf72f9678418c7f1c6150c9f7cb31d1f321482bc2ff",
+    "deploy/build-api-image.sh": "f26cecdd5ca4dd3f7c23710d2f958364878c242c5155ddc1baa0f22135d786d9",
+    "tests/integration/production_image.py": "83bf7da650ef4be929ad674ad7b2fa66b87123418bca433d2064f24b86112e14",
+    "tests/integration/migration_ledger.py": "e877372b2948e55d2c7a228b5093ba6d994088daec36c001e4c6f75009557a3d",
+    "src/crypto_core/Cargo.lock": "ccd6c139c68fdc37304bf09c9bfdc8032d377bcb9c93bc9fb9004b3626741fd3",
+    "src/key_directory/Cargo.lock": "9a8b577b6e77b3210dd50183483745495e473a590ee3a4b315ebc67408705f22"
+  },
+  "testDelta": "Fresh-image path now also checks the exact full migration ledger; runtime source remained 180583d throughout build.",
+  "scope": "Local synthetic fresh PostgreSQL; nonroot readonly runtime; exact migration ledger; native MLS KeyPackage generation/validation; founding verifier executable rejects invalid input with exact expected code; proxy/auth and liveness false. No upgrade rollback or production deployment claim.",
+  "PRODUCTION_APPROVED": false
+}

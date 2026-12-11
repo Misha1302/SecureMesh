@@ -1,0 +1,1 @@
+PASS sha256:742fcfab60678932dea2160ab02ccb83d36d5d741f50723d27903c5cedfb374d: read-only nonroot API, runtime-only database and mail secrets, migration, native MLS KeyPackage generated and validated, proxy/auth, healthcheck
