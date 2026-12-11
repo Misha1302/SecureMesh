@@ -9,7 +9,7 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` (upstream не настроен, ничего не опубликовано) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммиты этой программы | `5a3719d`, `a55cd69`, `9757ddf`, `40b79a9` |
+| Коммиты этой программы | `5a3719d`, `a55cd69`, `9757ddf`, `cf35570` |
 | Launch-флаг | `PRODUCTION_APPROVED=false` (см. конфликт требований) |
 
 ## Артефакты
@@ -35,7 +35,7 @@
 | P0-индекс не мог быть зелёным | проверялся до того, как `verify` перезапишет квитанцию с UTC-штампом | индекс обновляется после генераторов и перепроверяется; подмена индекса ловится |
 | DM handoff | `dart: command not found`, затем неверная библиотека (`crypto` вместо `key_directory`) | `reports/evidence/directory-handoff.txt` — полный PASS |
 | Сеть 0/6 | все 6 прогонов относились к другому checkout | **6/6 PASS**, `reports/NATIVE_2G_REPORT.md` |
-| Flutter-тесты падали от квоты `/tmp` | tmpfs 7.7 ГБ, общий с чужими задачами | `TMPDIR` внутри проекта; `reports/evidence/flutter-layout.txt` — 223 passed / 4 skipped |
+| Flutter-тесты «падали» в ручном прогоне | на самом деле tmpfs `/tmp` был переполнен чужими задачами; гейт `verify` уже экспортирует `TMPDIR=.local/tmp` (`verify.sh:12-13`, с коммита `596e80d`), поэтому в самом гейте проблемы не было | `reports/evidence/flutter-layout.txt` — 223 passed / 4 skipped (4 — opt-in Whisper) |
 
 ## Что честно НЕ сделано
 
@@ -58,7 +58,7 @@ python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
 ## Откат
 
 ```sh
-git revert 40b79a9 9757ddf a55cd69 5a3719d
+git revert cf35570 9757ddf a55cd69 5a3719d
 ```
 
 Все четыре коммита независимы, публичный API не меняют, чужие worktree не затронуты.
