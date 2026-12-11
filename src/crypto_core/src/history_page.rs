@@ -55,15 +55,28 @@ pub(super) fn read(db: &Connection, req: &Value) -> Result<Value> {
             )
         }
     };
+    // Legacy snapshots and standalone text archives predate mutation projections.
+    // Fall back only if the schema itself is absent, never on a view/read error.
+    let mutations: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='message_mutations' AND type='table')",[],|r|r.get(0))?;
+    let own_table = if mutations {
+        "authored_display"
+    } else {
+        "authored"
+    };
+    let incoming_table = if mutations {
+        "incoming_display"
+    } else {
+        "incoming"
+    };
     let mut page = Vec::new();
-    for (table, limit, is_own) in [("authored", own, true), ("incoming", incoming, false)] {
+    for (table, limit, is_own) in [(own_table, own, true), (incoming_table, incoming, false)] {
         if limit == 0 {
             continue;
         }
         // Both table names are fixed literals. Only display fields cross the bridge.
         let sql = format!("SELECT {LOCAL_MS} AS ms,rowid,id,
             CASE WHEN json_type(event,'$.text')='text' THEN json_extract(event,'$.text') END,
-            CASE WHEN json_type(event,'$.attachment.name')='text' THEN json_extract(event,'$.attachment.name') END FROM {table}
+            CASE WHEN json_type(event,'$.attachment.name')='text' THEN json_extract(event,'$.attachment.name') END,json_extract(event,'$.edited'),json_extract(event,'$.deleted') FROM {table}
             WHERE group_id=?1 AND rowid<=?2 AND ({LOCAL_MS},rowid,?3)<(?4,?5,?6)
             ORDER BY ms DESC,rowid DESC LIMIT ?7");
         let mut statement = db.prepare(&sql)?;
@@ -82,7 +95,7 @@ pub(super) fn read(db: &Connection, req: &Value) -> Result<Value> {
             let value = json!({"id":row.get::<_,String>(2)?,"own":is_own,
                 "text":row.get::<_,Option<String>>(3)?.unwrap_or_default(),
                 "attachmentName":row.get::<_,Option<String>>(4)?,
-                "localTimeMs":(ms>0).then_some(ms)});
+                "localTimeMs":(ms>0).then_some(ms),"edited":row.get::<_,Option<bool>>(5)?.unwrap_or(false),"deleted":row.get::<_,Option<bool>>(6)?.unwrap_or(false)});
             page.push(((ms, local_row, is_own), value));
         }
     }

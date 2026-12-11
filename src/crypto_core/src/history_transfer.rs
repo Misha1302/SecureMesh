@@ -109,6 +109,10 @@ fn visit_text(
         {
             continue;
         }
+        let mutated: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM message_mutations WHERE group_id=? AND target=? AND actor=?)",params![group,s(&v,"id")?,s(&v,"sender")?],|r|r.get(0))?;
+        if mutated {
+            continue;
+        }
         let text = Text {
             seq: row.get(0)?,
             id: row.get(1)?,
@@ -508,6 +512,7 @@ mod tests {
             CREATE TABLE incoming(group_id,id,event); CREATE TABLE authored(group_id,id,event);
             CREATE TABLE outgoing(group_id,id,status); CREATE TABLE local_cursors(group_id,seq);",
         )?;
+        message_mutations::schema(&db)?;
         db.execute("INSERT INTO local_cursors VALUES('g',9)", [])?;
         assert_eq!(admission_seq(&db, "g")?, 9);
         for (seq, id, extra) in [
@@ -540,6 +545,19 @@ mod tests {
             assert!(text_rows(&db, "g", 13).is_err());
             db.execute("DELETE FROM incoming WHERE id='control'", [])?;
         }
+        db.execute(
+            "INSERT INTO message_mutations VALUES('g','action','one','s',1,0,'edited','{}',0)",
+            [],
+        )?;
+        assert!(
+            text_rows(&db, "g", 13).is_err(),
+            "mutated original must not be copied without authenticated mutation history"
+        );
+        db.execute("UPDATE message_mutations SET deleted=1,text=''", [])?;
+        assert!(
+            text_rows(&db, "g", 13).is_err(),
+            "deleted original must not be copied"
+        );
         Ok(())
     }
 }

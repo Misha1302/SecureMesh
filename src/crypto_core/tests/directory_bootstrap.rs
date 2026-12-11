@@ -1886,3 +1886,90 @@ fn queued_reaction_does_not_deadlock_verified_revocation_recovery() {
     drop(candidate);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn queued_mutation_does_not_deadlock_verified_revocation_recovery() {
+    let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let open = |name| {
+        NativeClient::open(
+            dir.join(name).to_str().unwrap().into(),
+            "reaction-recovery-test-passphrase".into(),
+        )
+        .unwrap()
+    };
+    let owner = open("owner");
+    let candidate = open("candidate");
+    let observer = open("observer");
+    let (actor, target, group, stage) =
+        add_fixture_with_observer(&owner, &candidate, Some(&observer));
+    for client in [&owner, &observer] {
+        let identity = call(client, &json!({"op":"identity"}));
+        call(
+            client,
+            &json!({"op":"profile_put","profile":{"deviceId":identity["identity"],"trustState":"DEVICE_TRUSTED"}}),
+        );
+    }
+
+    let packet = |t: &Value| json!({"op":"ingest","group":group,"id":t["id"],"seq":t["seq"],"epoch":t["epoch"],"sender":t["committer"],"kind":3,"ciphertext":t["commit"],"rosterTransition":t});
+    let add = call(&owner, &stage);
+    call(&owner, &packet(&add));
+    call(&observer, &packet(&add));
+    let source = call(
+        &owner,
+        &json!({"op":"queue","group":group,"id":Uuid::new_v4().to_string(),"text":"reaction source"}),
+    );
+    let mut source_packet = source.clone();
+    source_packet["op"] = json!("ingest");
+    source_packet["sender"] = json!(actor);
+    source_packet["seq"] = json!(2);
+    call(&owner, &source_packet);
+    call(&observer, &source_packet);
+    let message_target = json!({"id":source["id"],"sender":actor});
+    let pending = call(
+        &owner,
+        &json!({"op":"edit_queue","group":group,"id":Uuid::new_v4().to_string(),"target":message_target,"text":"recovered edit"}),
+    );
+    call(
+        &owner,
+        &json!({"op":"record_device_revocation_intent","actor":actor,"devices":[target]}),
+    );
+    call(
+        &owner,
+        &json!({"op":"remember_device_revocations","actor":actor,"devices":[target]}),
+    );
+    let recovery =
+        call(&owner, &json!({"op":"roster_stage_recovery","group":group}))["transition"].clone();
+    assert!(
+        recovery.is_object(),
+        "pending reaction stranded Remove behind an empty control list"
+    );
+    assert_eq!(recovery["seq"], 3);
+    call(
+        &observer,
+        &json!({"op":"roster_authorize_recovery","transition":recovery}),
+    );
+    call(&owner, &packet(&recovery));
+    call(&observer, &packet(&recovery));
+    let out = call(&owner, &json!({"op":"outbox","dispatch":true}));
+    let resumed = out["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == pending["id"])
+        .unwrap();
+    assert!(resumed["epoch"].as_u64().unwrap() > pending["epoch"].as_u64().unwrap());
+    let mut received = resumed.clone();
+    received["op"] = json!("ingest");
+    received["sender"] = json!(actor);
+    received["seq"] = json!(4);
+    call(&observer, &received);
+    assert_eq!(
+        call(&observer, &json!({"op":"timeline","group":group}))["messages"][0]["text"],
+        "recovered edit"
+    );
+    drop(owner);
+    drop(observer);
+    drop(candidate);
+    fs::remove_dir_all(dir).unwrap();
+}

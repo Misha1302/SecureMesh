@@ -58,11 +58,11 @@ pub(super) fn search(
     // row ids, so their merged order is not a server delivery order.
     let mut sql = db.prepare(
         "SELECT rowid AS local_id,id,1 AS own,json_extract(event,'$.text') AS body
-         FROM authored WHERE group_id=?1 AND json_type(event,'$.text')='text'
+         FROM authored_display WHERE group_id=?1 AND json_type(event,'$.text')='text' AND coalesce(json_extract(event,'$.deleted'),0)=0
          AND (?2 IS NULL OR (json_type(event,'$.localTimeMs')='integer' AND json_extract(event,'$.localTimeMs') >= ?2 AND json_extract(event,'$.localTimeMs') < ?3))
          UNION ALL
          SELECT rowid AS local_id,id,0 AS own,json_extract(event,'$.text') AS body
-         FROM incoming WHERE group_id=?1 AND json_type(event,'$.text')='text'
+         FROM incoming_display WHERE group_id=?1 AND json_type(event,'$.text')='text' AND coalesce(json_extract(event,'$.deleted'),0)=0
          AND (?2 IS NULL OR (json_type(event,'$.localTimeMs')='integer' AND json_extract(event,'$.localTimeMs') >= ?2 AND json_extract(event,'$.localTimeMs') < ?3))
          ORDER BY local_id DESC",
     )?;

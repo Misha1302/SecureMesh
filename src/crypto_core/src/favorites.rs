@@ -44,9 +44,9 @@ pub(super) fn list(db: &Connection, req: &Value) -> Result<Value> {
     };
     let mut q = db.prepare("SELECT f.position,f.group_id,f.own,f.message_id,coalesce(a.event,i.event)
         FROM message_favorites f
-        LEFT JOIN authored a ON f.own=1 AND a.group_id=f.group_id AND a.id=f.message_id
-        LEFT JOIN incoming i ON f.own=0 AND i.group_id=f.group_id AND i.id=f.message_id
-        WHERE f.position<? AND (a.id IS NOT NULL OR i.id IS NOT NULL) ORDER BY f.position DESC LIMIT ?")?;
+        LEFT JOIN authored_display a ON f.own=1 AND a.group_id=f.group_id AND a.id=f.message_id
+        LEFT JOIN incoming_display i ON f.own=0 AND i.group_id=f.group_id AND i.id=f.message_id
+        WHERE f.position<? AND (a.id IS NOT NULL OR i.id IS NOT NULL) AND coalesce(json_extract(coalesce(a.event,i.event),'$.deleted'),0)=0 ORDER BY f.position DESC LIMIT ?")?;
     let mut rows = q.query(params![before, PAGE as i64 + 1])?;
     let mut items = Vec::new();
     let mut next = None;
@@ -58,6 +58,9 @@ pub(super) fn list(db: &Connection, req: &Value) -> Result<Value> {
         }
         position = Some(row.get::<_, i64>(0)?);
         let event: Value = serde_json::from_str(&row.get::<_, String>(4)?)?;
+        if event["deleted"] == true {
+            continue;
+        }
         items.push(
             json!({"group":row.get::<_,String>(1)?,"own":row.get::<_,bool>(2)?,
             "id":row.get::<_,String>(3)?,"text":event["text"].as_str().unwrap_or_default(),
@@ -68,9 +71,13 @@ pub(super) fn list(db: &Connection, req: &Value) -> Result<Value> {
 }
 
 fn require_message(db: &Connection, group: &str, id: &str, own: bool) -> Result<()> {
-    let source = if own { "authored" } else { "incoming" };
+    let source = if own {
+        "authored_display"
+    } else {
+        "incoming_display"
+    };
     let present: bool = db.query_row(
-        &format!("SELECT EXISTS(SELECT 1 FROM {source} WHERE group_id=? AND id=?)"),
+        &format!("SELECT EXISTS(SELECT 1 FROM {source} WHERE group_id=? AND id=? AND coalesce(json_extract(event,'$.deleted'),0)=0)"),
         params![group, id],
         |r| r.get(0),
     )?;
@@ -104,9 +111,9 @@ pub(super) fn pinned(db: &Connection, group: &str) -> Result<Option<Value>> {
     let result = db
         .query_row(
             "SELECT p.message_id,p.own,coalesce(a.event,i.event) FROM chat_message_pin p
-        LEFT JOIN authored a ON p.own=1 AND a.group_id=p.group_id AND a.id=p.message_id
-        LEFT JOIN incoming i ON p.own=0 AND i.group_id=p.group_id AND i.id=p.message_id
-        WHERE p.group_id=? AND (a.id IS NOT NULL OR i.id IS NOT NULL)",
+        LEFT JOIN authored_display a ON p.own=1 AND a.group_id=p.group_id AND a.id=p.message_id
+        LEFT JOIN incoming_display i ON p.own=0 AND i.group_id=p.group_id AND i.id=p.message_id
+        WHERE p.group_id=? AND (a.id IS NOT NULL OR i.id IS NOT NULL) AND coalesce(json_extract(coalesce(a.event,i.event),'$.deleted'),0)=0",
             [group],
             |r| {
                 Ok((
@@ -117,6 +124,9 @@ pub(super) fn pinned(db: &Connection, group: &str) -> Result<Option<Value>> {
             },
         )
         .optional()?;
+    let result = result.filter(|(_, _, raw)| {
+        serde_json::from_str::<Value>(raw).is_ok_and(|v| v["deleted"] != true)
+    });
     result.map(|(id,own,raw)|{
         let event:Value=serde_json::from_str(&raw)?;
         Ok(json!({"group":group,"id":id,"own":own,"text":event["text"].as_str().unwrap_or_default(),

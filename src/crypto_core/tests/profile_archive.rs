@@ -34,6 +34,11 @@ fn closed_snapshot_projects_history_without_touching_identity_or_queue() {
         [],
     )
     .unwrap();
+    // A real pre-mutation snapshot has no projection schema and is read-only.
+    db.execute_batch(
+        "DROP VIEW authored_display; DROP VIEW incoming_display; DROP TABLE message_mutations;",
+    )
+    .unwrap();
     drop(db);
     let before = std::fs::read(path).unwrap();
     let read = |args: Value| -> Value {

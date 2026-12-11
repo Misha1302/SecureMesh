@@ -145,7 +145,7 @@ pub(super) fn receive(
         event["id"] == id
             && event["text"].is_string()
             && event.get("attachment").is_none()
-            && event["type"] != "call_control",
+            && event.get("type").is_none(),
         "expected text"
     );
     db.execute(

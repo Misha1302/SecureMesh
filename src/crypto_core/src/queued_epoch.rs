@@ -36,7 +36,7 @@ pub(super) fn record_recovery_remove(db: &Connection, gid: &str, old: u64, new: 
         "UPDATE outgoing SET status='queued' WHERE group_id=?1 AND status='held' AND seq IS NULL
          AND json_extract(envelope,'$.epoch') BETWEEN ?2 AND ?3
          AND json_extract(envelope,'$.kind')=1 AND EXISTS (
-             SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id UNION ALL SELECT 1 FROM message_reactions r WHERE r.group_id=?1 AND r.id=outgoing.id AND r.own=1)",
+             SELECT 1 FROM authored a WHERE a.group_id=?1 AND a.id=outgoing.id UNION ALL SELECT 1 FROM message_reactions r WHERE r.group_id=?1 AND r.id=outgoing.id AND r.own=1 UNION ALL SELECT 1 FROM message_mutations m WHERE m.group_id=?1 AND m.id=outgoing.id AND m.own=1)",
         params![gid, i64::try_from(start)?, i64::try_from(old)?],
     )?;
     Ok(())
@@ -89,7 +89,7 @@ pub(super) fn refresh(
         // Rebuild only locally authored content, including authenticated reaction events.
         let raw: Option<String> = db
             .query_row(
-                "SELECT event FROM authored WHERE group_id=?1 AND id=?2 UNION ALL SELECT event FROM message_reactions WHERE group_id=?1 AND id=?2 AND own=1",
+                "SELECT event FROM authored WHERE group_id=?1 AND id=?2 UNION ALL SELECT event FROM message_reactions WHERE group_id=?1 AND id=?2 AND own=1 UNION ALL SELECT event FROM message_mutations WHERE group_id=?1 AND id=?2 AND own=1",
                 params![gid, id],
                 |r| r.get(0),
             )
@@ -99,7 +99,9 @@ pub(super) fn refresh(
             continue;
         };
         let original: Value = serde_json::from_str(&raw)?;
-        let mut payload = if message_actions::is_action(&original) {
+        let mut payload = if message_actions::is_action(&original)
+            || message_mutations::is_action(&original)
+        {
             original.clone()
         } else {
             json!({"group":gid,"id":id,"sender":s(&original,"sender")?,"text":s(&original,"text")?})

@@ -19,6 +19,7 @@ mod history_transfer;
 mod journal_bundle;
 mod local_pending;
 mod message_actions;
+mod message_mutations;
 mod nearby;
 mod onboarding;
 #[cfg(all(test, feature = "pq-interop-lab"))]
@@ -306,6 +307,10 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
         params![group, id, sender], |r| r.get(0),
     )?;
     ensure!(found, "reply target not in this conversation");
+    ensure!(
+        !message_mutations::deleted(db, group, id, sender)?,
+        "reply target deleted"
+    );
     Ok(Some(json!({"id":id,"sender":sender})))
 }
 
@@ -811,6 +816,7 @@ fn execute_with_journal(
             }
             Ok(json!({}))
         }
+        "edit_queue" | "delete_queue" => message_mutations::queue(db, p, &signer, &identity, req),
         "reaction_queue" => message_actions::queue(db, p, &signer, &identity, req),
         "reaction_summary" => message_actions::summary(db, s(req, "group")?, &req["target"]),
         "queue" | "attachment_queue" => {
@@ -943,6 +949,9 @@ fn execute_with_journal(
                     );
                     if calls::is_control(&event) {
                         return calls::receive(db, &g, gid, &identity, &sender_id, &event);
+                    }
+                    if message_mutations::is_action(&event) {
+                        return message_mutations::receive(db, &event, false);
                     }
                     if message_actions::is_action(&event) {
                         return message_actions::receive(db, &event, false);
@@ -1254,8 +1263,9 @@ fn execute_with_journal(
             Ok(json!({"messages":values,"localPendingCount":local_pending::count(db)?}))
         }
         "history" => {
-            let mut q = db
-                .prepare("SELECT event FROM incoming WHERE group_id=? ORDER BY rowid LIMIT 1000")?;
+            let mut q = db.prepare(
+                "SELECT event FROM incoming_display WHERE group_id=? ORDER BY rowid LIMIT 1000",
+            )?;
             let rows = q.query_map([s(req, "group")?], |r| r.get::<_, String>(0))?;
             let values = rows
                 .map(|r| Ok(attachments::view(serde_json::from_str::<Value>(&r?)?)))
@@ -1369,7 +1379,7 @@ fn execute_with_journal(
                 AND json_extract(r.envelope,'$.id')=o.id
                 AND json_extract(r.envelope,'$.sender')=json_extract(a.event,'$.sender')
                 AND (EXISTS (SELECT 1 FROM device_confirmations c WHERE c.group_id=r.group_id AND c.seq>=r.seq)
-                    OR EXISTS (SELECT 1 FROM device_suffix_confirmations c WHERE c.group_id=r.group_id AND c.floor<r.seq AND c.seq>=r.seq))) FROM authored a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
+                    OR EXISTS (SELECT 1 FROM device_suffix_confirmations c WHERE c.group_id=r.group_id AND c.floor<r.seq AND c.seq>=r.seq))) FROM authored_display a JOIN outgoing o ON o.group_id=a.group_id AND o.id=a.id WHERE a.group_id=? ORDER BY a.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -1402,7 +1412,7 @@ fn execute_with_journal(
             // among pending messages with no server sequence in the stable sort.
             entries.reverse();
             let first_incoming = entries.len();
-            let mut q=db.prepare("SELECT i.event,(SELECT min(r.seq) FROM received r WHERE r.group_id=i.group_id AND json_extract(r.envelope,'$.id')=i.id),i.rowid FROM incoming i WHERE i.group_id=? ORDER BY i.rowid DESC LIMIT ?")?;
+            let mut q=db.prepare("SELECT i.event,(SELECT min(r.seq) FROM received r WHERE r.group_id=i.group_id AND json_extract(r.envelope,'$.id')=i.id),i.rowid FROM incoming_display i WHERE i.group_id=? ORDER BY i.rowid DESC LIMIT ?")?;
             let rows = q.query_map(params![gid, limit + 1], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -1424,6 +1434,7 @@ fn execute_with_journal(
             }
             entries[first_incoming..].reverse();
             message_actions::decorate(db, gid, &mut entries)?;
+            message_mutations::decorate(db, gid, &mut entries)?;
             entries.sort_by_key(|event| {
                 (
                     event["seq"].as_i64().unwrap_or(i64::MAX),
@@ -1600,6 +1611,7 @@ pub(crate) fn open_store(path: &str, pass: &str) -> Result<Connection> {
     )?;
     history_page::create_indices(&db)?;
     message_actions::schema(&db)?;
+    message_mutations::schema(&db)?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS restored_history(
         group_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL,

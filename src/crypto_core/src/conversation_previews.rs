@@ -34,7 +34,31 @@ pub(super) fn list(db: &Connection) -> Result<Value> {
     let mut rows = q.query([])?;
     let mut previews = serde_json::Map::new();
     while let Some(r) = rows.next()? {
-        previews.insert(r.get(0)?, json!({"text":r.get::<_,String>(1)?, "own":r.get::<_,bool>(2)?, "localTimeMs":r.get::<_,i64>(3)?, "unread":r.get::<_,i64>(4)?}));
+        let group: String = r.get(0)?;
+        let own: bool = r.get(2)?;
+        let time: i64 = r.get(3)?;
+        let table = if own {
+            "authored_display"
+        } else {
+            "incoming_display"
+        };
+        let effective: Option<String> = db.query_row(&format!("SELECT event FROM {table} WHERE group_id=? AND json_extract(event,'$.localTimeMs')=? ORDER BY rowid DESC LIMIT 1"), params![group,time], |row|row.get(0)).optional()?;
+        let mut text: String = r.get(1)?;
+        if let Some(raw) = effective {
+            let event: Value = serde_json::from_str(&raw)?;
+            let body = event["text"].as_str().unwrap_or_default();
+            text = if event["deleted"] == true {
+                String::new()
+            } else if body.contains("||") {
+                "||".into()
+            } else {
+                body.chars().take(160).collect()
+            };
+        }
+        previews.insert(
+            group,
+            json!({"text":text, "own":own, "localTimeMs":time, "unread":r.get::<_,i64>(4)?}),
+        );
     }
     Ok(json!({"previews":previews}))
 }

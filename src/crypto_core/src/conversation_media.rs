@@ -20,8 +20,8 @@ pub(super) fn list(db: &Connection, req: &Value) -> Result<Value> {
     let cursor = &req["cursor"];
     let (own_max, incoming_max, before) = if cursor.is_null() {
         let (own, incoming) = db.query_row(
-            "SELECT (SELECT coalesce(max(rowid),0) FROM authored WHERE group_id=?1),
-                    (SELECT coalesce(max(rowid),0) FROM incoming WHERE group_id=?1)",
+            "SELECT (SELECT coalesce(max(rowid),0) FROM authored_display WHERE group_id=?1),
+                    (SELECT coalesce(max(rowid),0) FROM incoming_display WHERE group_id=?1)",
             [group],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
         )?;
@@ -54,8 +54,8 @@ pub(super) fn list(db: &Connection, req: &Value) -> Result<Value> {
     // local commit time. Historical events with no time use row/direction order.
     let mut statement = db.prepare(
         "WITH events AS (
-            SELECT rowid AS pos,id,1 AS own,event FROM authored WHERE group_id=?1 AND rowid<=?2
-            UNION ALL SELECT rowid AS pos,id,0 AS own,event FROM incoming WHERE group_id=?1 AND rowid<=?3
+            SELECT rowid AS pos,id,1 AS own,event FROM authored_display WHERE group_id=?1 AND rowid<=?2
+            UNION ALL SELECT rowid AS pos,id,0 AS own,event FROM incoming_display WHERE group_id=?1 AND rowid<=?3
          ), items AS (
             SELECT pos,id,own,
               CASE WHEN json_type(event,'$.localTimeMs')='integer' AND json_extract(event,'$.localTimeMs') BETWEEN 1 AND 8640000000000000 THEN json_extract(event,'$.localTimeMs') ELSE 0 END AS ms,
@@ -129,6 +129,7 @@ mod tests {
     fn cursor_is_scoped_and_stable_and_metadata_is_redacted() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE incoming(group_id TEXT,id TEXT,event TEXT); CREATE TABLE authored(group_id TEXT,id TEXT,event TEXT);").unwrap();
+        super::super::message_mutations::schema(&db).unwrap();
         let attach = json!({"attachment":{"name":"book.mp3","key":"secret","blobId":"b3ec393b-2da8-40de-9321-31d344cd2cfe","media":"file","size":128}});
         for i in 0..43 {
             db.execute(

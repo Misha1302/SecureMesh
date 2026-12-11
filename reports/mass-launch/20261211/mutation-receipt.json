@@ -1,0 +1,50 @@
+{
+  "component": "encrypted_text_mutations",
+  "productionApproved": false,
+  "exitCodes": {
+    "mutation-regressions-final.log": 0,
+    "mutation-focused-final.log": 0,
+    "mutation-roster-recovery.log": 0
+  },
+  "sha256": {
+    "src/crypto_core/src/api.rs": "d703abe6f8b0c6871eaeb0052a8c80a75e7d8c8961ac46cb94d4557ec166e7c5",
+    "src/crypto_core/src/attachments.rs": "2c3a610d5c84e5949eb6cd903fa579e1e98a135ba9b54b8983862ac310c68149",
+    "src/crypto_core/src/calls.rs": "bb24de0c4ea67d6e99f4424ffcced596555769f44cddd3113b6709bf3425a9d6",
+    "src/crypto_core/src/conversation_media.rs": "fb1bdd1881e8916f2797b88d50d90776550d29ac3ae026420e68b91ba0cc6464",
+    "src/crypto_core/src/conversation_previews.rs": "1fb3ad2741a6222ddf04846a6370b0ba049d8e0b5b76418371af9545272650c5",
+    "src/crypto_core/src/delivery_receipts.rs": "5a122ff29b509c846f91d42bf8c40c12699abbb146d4dfc886e07fbca60e23e3",
+    "src/crypto_core/src/direct_ingress.rs": "691b7dc5eb866758a71362cf1a5df0be21ba02bee543b0e0d431abee078ecfa4",
+    "src/crypto_core/src/direct_receipts.rs": "d42b1e1695d5cc46c9e2e8e32ab961dd85c790f57fcbd77c8ccabe5011e51901",
+    "src/crypto_core/src/directory.rs": "492f25ff60ad7400469be13d8018c0931c0c91e51f0c06806d4e1846e1e3b124",
+    "src/crypto_core/src/directory_handoff.rs": "83b4530c2ce80528aedc064cbc09271d986095287c276d3bb941f4e889629a83",
+    "src/crypto_core/src/enrollment.rs": "0f27b17511311e2ce10588c8eed54b340c0a2ed07fe995a5a59398bc8fde3104",
+    "src/crypto_core/src/favorites.rs": "57d260a19671f3454c650e93201b598f3f0a98cf2341c346ed7dc9bdd88b7aa1",
+    "src/crypto_core/src/frb_generated.rs": "be8fa96f98e6f631ab5d5b24d9d8c3d827659d5aa89f6f230de29569a3681fef",
+    "src/crypto_core/src/history_page.rs": "893bf3f3c2c7154c437339257227b76d3056ea8169d20b6f7da12d250c58d6d5",
+    "src/crypto_core/src/history_search.rs": "f58248993c907c19fe3761400c80774d73e8effd564925f697c09ff02d8b47de",
+    "src/crypto_core/src/history_transfer.rs": "e5b0ba5b7e9d4176e6001c538d76fa0743ff6d9ce270431c986465dd6fe0e7d8",
+    "src/crypto_core/src/journal_bundle.rs": "9ac543c1dd79bdffa2b14237390127dc0df16bf7dba5ec7298f7370950ddf0c7",
+    "src/crypto_core/src/lib.rs": "895096961b46f8ecbcb12d7526d7250d99f212728029c1158071985966675849",
+    "src/crypto_core/src/local_pending.rs": "423cc0dfa41bf81640b7e86bbb5f046912a120c195f346c9a720997d94a6b34b",
+    "src/crypto_core/src/main.rs": "3b3b04115a88ae064095b93bbaccaae694c4b5d048a6a05fc3babbbea43e002c",
+    "src/crypto_core/src/nearby.rs": "bc5684172a78a7249225685a02f13d89ba1aafe6e5c0b9164199ecd6f4275165",
+    "src/crypto_core/src/onboarding.rs": "28f3b8f1ffa27a39daffadc10f66922c14196bc568b5ce8d45f0d685e4ba2d16",
+    "src/crypto_core/src/pq_store_lab.rs": "5a6f394136497b65a45d41f866c2c329fc40b2a506ddb62dba17397284b7e9f8",
+    "src/crypto_core/src/profile_archive.rs": "becf754049bee067985c8fbb93ac0f2c7f2b5530df1a3f740c48f258d0ac840d",
+    "src/crypto_core/src/queued_epoch.rs": "d2403a4a5eefc855e5472d4ac837b346e17bea956c4fcfc0d5161de7544dc288",
+    "src/crypto_core/src/roster.rs": "25ddb6df2d9c834564704982417c3d59fda4ac04ac6153784b056325c6b67f7c",
+    "src/crypto_core/src/server_credential.rs": "516143ac188a75ea8959e79d4a8e90e976334da5704460aefbec777559c018c0",
+    "src/crypto_core/src/session.rs": "aa498d729bfb3bef999f216f30f7bb679e8cf3ae3885500c68752d5d2b0178e0",
+    "src/crypto_core/src/suite_policy.rs": "9e72ed048dea04e1d42b5e005604cf89721bc4a1b3453d209a2363e520a0f0d1",
+    "src/crypto_core/src/message_actions.rs": "d475fd9b8e8e9d6eb7616f587eb15d79afe5ed7aab705762a31e9a69231c4fed",
+    "src/crypto_core/src/message_mutations.rs": "425a76fe436d5d60abe7c5f1f99b5c85f4020ff55b5300f7406c1a8f84ab6747",
+    "src/crypto_core/tests/message_mutations.rs": "c5957849ac8bba765212060237f7c5214ce9a3277d34addae4512edeb248c79b",
+    "src/crypto_core/tests/directory_bootstrap.rs": "73e26e777c3c46e0295b3cc69e5aa14f80da53565b55c2323bc701258dfcaf48",
+    "src/crypto_core/tests/profile_archive.rs": "04ef18d0712d4f8c4cadb68788fcc95b5df22a397d610f5f1e0592e269dc7ff7"
+  },
+  "logs": {
+    "mutation-regressions-final.log": "694a2c5e6c28389378de80af7c005059b00c6f3e0af14e76a7f9bb418486a57c",
+    "mutation-focused-final.log": "8bbf13da2c5e59f0d8c3ae15dbbf73dff6eba8ce1adf67f94703a5b9f9951317",
+    "mutation-roster-recovery.log": "1b7b9e408d862ff7024c5d817f78b03450095ebd3ded57ab0392c572f3190587"
+  }
+}
