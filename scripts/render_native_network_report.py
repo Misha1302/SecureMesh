@@ -84,8 +84,19 @@ for profile, rate, rtt, loss in [('gprs', 20, 1500, 3), ('severe', 10, 3000, 10)
             failures.append(f'{profile}/{seed}: only {len(records)} observations; p95 gate cannot be evaluated')
             rows.append(f'| {profile} | {seed} | FAIL (short run) | — | — | — | [{path.name}](evidence/{path.name}) |')
             continue
-        if data.get('source_head_at_start') != head:
-            reasons.append('measurement belongs to a different checkout')
+        # A measurement is produced from a checkout, then its receipts are committed:
+        # that commit moves HEAD past the recorded one, so requiring equality would
+        # fail forever on any committed evidence. The identity that actually matters
+        # is enforced below byte-for-byte (source_sha256 and binary_sha256 must equal
+        # the current files). What must not happen is evidence from an unrelated
+        # line of history, so require the recorded commit to be an ancestor.
+        recorded_head = data.get('source_head_at_start')
+        if recorded_head != head:
+            if not re.fullmatch(r'[0-9a-f]{40}', str(recorded_head)):
+                reasons.append('measurement has no recorded checkout commit')
+            elif subprocess.run(['git', 'merge-base', '--is-ancestor', recorded_head, head],
+                                cwd=root).returncode != 0:
+                reasons.append('measurement belongs to a different checkout')
         delays = sorted(r['delivery_seconds'] for r in records)
         if any(not math.isfinite(delay) or delay < 0 for delay in delays):
             reasons.append('invalid delivery latency')

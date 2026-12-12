@@ -36,4 +36,8 @@ def database(pg=postgres):
     try:
         yield name
     finally:
-        pg('dropdb', '-U', 'securemesh', name)
+        # The API subprocess is terminated just before this runs, but PostgreSQL can
+        # still hold its backend for a moment, which used to abort the whole test
+        # after it had already passed. This database is disposable and uniquely
+        # named, so --force terminates only our own leftover sessions.
+        pg('dropdb', '--force', '-U', 'securemesh', name)

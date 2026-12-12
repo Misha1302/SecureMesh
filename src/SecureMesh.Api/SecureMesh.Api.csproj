@@ -5,6 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The SDK otherwise stamps the current git SHA into AssemblyInformationalVersion.
+         Nothing in the product reads it, but it makes every rebuild of an unchanged
+         tree produce a different binary, so a native measurement can never match the
+         candidate it is supposed to prove. Disable it so the build is reproducible. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Fido2" Version="4.3.3" />

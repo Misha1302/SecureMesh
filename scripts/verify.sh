@@ -20,6 +20,11 @@ check() {
     return 1
   fi
 }
+# The committed P0 index is a projection over receipts that this run is about to
+# rewrite with new UTC stamps. Validate the committed index first, while it still
+# describes the committed receipts: at the end of the run it must be refreshed, so
+# a check placed after the refresh would only compare the file with itself.
+check p0-inventory python3 tools/p0_inventory.py
 check bundle python3 tools/verify_bundle.py
 check requirements-inventory python3 tests/quality/requirements_inventory.py
 check nuget-audit dotnet restore src/SecureMesh.Api --locked-mode --force -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
@@ -114,11 +119,11 @@ check v2-acceptance-gate python3 scripts/check_v2_completion.py
 check v3-stage-controls python3 tests/quality/v3_completion.py
 check v3-acceptance-gate python3 scripts/check_v3_completion.py --stage full
 # The P0 index is a projection over receipts this run rewrites (each carries a UTC
-# stamp), so refresh it from the receipts just produced, then re-validate it. The
-# semantic invariants (unmapped requirement, missing artifact, PASS without receipt)
-# still fail loudly; the tamper control stays in the unit test.
+# stamp), so refresh it from the receipts just produced. The semantic invariants
+# (unmapped requirement, missing artifact, PASS without receipt) still fail loudly
+# in the refresh itself; the committed-index freshness was checked at the start.
+# The tamper control stays in the unit test.
 check p0-inventory-refresh python3 tools/p0_inventory.py --write
-check p0-inventory python3 tools/p0_inventory.py
 check p0-inventory-tests python3 tests/quality/p0_inventory.py
 
 if (( failures > 0 )); then
