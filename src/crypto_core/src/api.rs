@@ -84,9 +84,13 @@ pub fn with_directory_profile<T>(
     token: &str,
     action: impl FnOnce(&rusqlite::Connection) -> anyhow::Result<T>,
 ) -> anyhow::Result<T> {
+    // The registry lock only protects the handle map and is held for a few
+    // instructions. Treating contention on it as "profile busy" was wrong: any
+    // parallel test made an unrelated profile report a retryable write conflict.
+    // Contention that means anything must come from the profile lock below.
     let owner = DIRECTORY_CLIENTS
-        .try_lock()
-        .map_err(profile_lock_error)?
+        .lock()
+        .map_err(|_| anyhow::anyhow!("profile lock unavailable"))?
         .get(&uuid::Uuid::parse_str(token)?)
         .and_then(Weak::upgrade)
         .ok_or_else(|| anyhow::anyhow!("unknown unlock"))?;
@@ -336,3 +340,22 @@ pub fn trusted_device_signing_public(
 pub use crate::initial_publication::{
     initial_publication_in_transaction, initial_publication_statement, InitialRosterPublication,
 };
+
+#[cfg(test)]
+mod registry_contention_proof {
+    use super::*;
+    #[test]
+    fn registry_contention_must_not_look_like_a_busy_profile() {
+        let held = std::thread::spawn(|| {
+            let _guard = DIRECTORY_CLIENTS.lock().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        });
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let error = with_directory_profile("not-a-uuid", |_| Ok(())).unwrap_err();
+        held.join().unwrap();
+        assert!(
+            !profile_writer_busy(&error),
+            "registry contention reported as a busy profile: {error}"
+        );
+    }
+}
