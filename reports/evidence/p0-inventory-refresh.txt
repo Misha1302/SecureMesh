@@ -1,4 +1,4 @@
-UTC: 2026-12-11T20:37:07.657868+00:00
+UTC: 2026-12-12T06:26:54.692079+00:00
 Command: ['python3', 'tools/p0_inventory.py', '--write']
 reports/P0_INVENTORY.json matches its source registers. No qualification checks were executed.
 

@@ -1,5 +1,5 @@
-UTC: 2026-12-12T05:09:27.322979+00:00
+UTC: 2026-12-12T06:06:28.873980+00:00
 Command: ['cargo', 'build', '--locked', '--manifest-path', 'src/key_directory/Cargo.toml', '--bin', 'founding_public']
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
 
 Exit code: 0

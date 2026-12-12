@@ -1,6 +1,6 @@
-UTC: 2026-12-11T11:19:51.849350+00:00
+UTC: 2026-12-12T06:22:51.148415+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-remove-lost-ack']
-Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 PASS automatic Remove (remove-lost-ack): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
 
 Exit code: 0

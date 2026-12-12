@@ -1,6 +1,6 @@
-UTC: 2026-12-11T11:09:10.065245+00:00
+UTC: 2026-12-12T06:10:45.302636+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/enrollment_quota.py']
-Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
 Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 PASS: 32 real new enrollment issuances across expired-row cleanup; same pending request retry does not consume quota; 33rd denied by ENROLLMENT_LIMIT, including after API restart; next rolling-day window allows issuance; candidate stays pending. Expiry/window timestamps advanced only in an owned isolated DB; no mocked API/crypto.
 

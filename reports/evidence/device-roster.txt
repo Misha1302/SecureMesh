@@ -1,4 +1,4 @@
-UTC: 2026-12-11T11:05:11.387782+00:00
+UTC: 2026-12-12T06:07:21.069184+00:00
 Command: ['python3', 'tests/crypto/device_roster.py']
 PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
 

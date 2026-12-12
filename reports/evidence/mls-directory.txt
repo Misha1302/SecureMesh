@@ -1,4 +1,4 @@
-UTC: 2026-12-11T11:14:24.570924+00:00
+UTC: 2026-12-12T06:15:15.710726+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/directory.py']
 Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}

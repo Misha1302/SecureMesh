@@ -1,4 +1,4 @@
-UTC: 2026-12-11T11:04:46.782667+00:00
+UTC: 2026-12-12T06:06:29.099095+00:00
 Command: ['python3', 'tests/crypto/reordered_delivery.py']
 PASS: delayed oldest MLS envelope, later durable ACKs, repeated store reopen, exact-once receipt of all 12 messages
 

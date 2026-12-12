@@ -1,5 +1,5 @@
 {
-  "source_head": "ed674ea45fb528243cd8602d47a8890b15d03c53",
+  "source_head": "284416a89b86d5c4dc030e1b1eb1735f67e7b42a",
   "source_tree_dirty": true,
   "cases": [
     "server challenge purpose/ID/device/username substitutions denied before signing/login POST; zero server sessions",
@@ -8,7 +8,7 @@
     "expired saved session requests password with same key; SIGKILL after profile COMMIT reopens without another login",
     "wrong local passphrase denied; invalid initializer rolls back identity+journal; legacy initialized store remains compatible"
   ],
-  "production_approved": true,
+  "production_approved": false,
   "source_sha256": {
     "apps/client_flutter/lib/account_setup.dart": "dc7c1daaef9f69b686db691d23ff850a8f99af02c1e41f5611df75bb7ca1aa8d",
     "src/crypto_core/src/onboarding.rs": "28f3b8f1ffa27a39daffadc10f66922c14196bc568b5ce8d45f0d685e4ba2d16",

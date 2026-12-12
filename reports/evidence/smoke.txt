@@ -1,4 +1,4 @@
-UTC: 2026-12-11T11:05:16.301385+00:00
+UTC: 2026-12-12T06:07:36.367535+00:00
 Command: ['python3', 'tests/integration/smoke.py']
   SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
 
@@ -6,8 +6,8 @@ Build succeeded.
     0 Warning(s)
     0 Error(s)
 
-Time Elapsed 00:00:08.31
-time="2026-12-11T14:05:25+03:00" level=warning msg="Found orphan containers (sm_mass_launch_20261211-netem-b-1, sm_mass_launch_20261211-netem-a-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+Time Elapsed 00:00:00.70
+time="2026-12-12T09:07:37+03:00" level=warning msg="Found orphan containers (sm_mass_launch_20261211-netem-b-1, sm_mass_launch_20261211-netem-a-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
  Container sm_mass_launch_20261211-db-1 Running 
  Container sm_mass_launch_20261211-db-1 Waiting 
  Container sm_mass_launch_20261211-db-1 Healthy 

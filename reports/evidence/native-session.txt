@@ -1,8 +1,8 @@
-UTC: 2026-12-11T11:23:51.705845+00:00
+UTC: 2026-12-12T06:26:10.115895+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/native_session.py']
 PASS: eight actual concurrent Dart API calls share one rotating refresh; new tokens persisted in SQLCipher before use; closed session denied.
-Test API ready after 3.6s; prior probes: {'ConnectionRefusedError': 12}
-Test API ready after 3.2s; prior probes: {'ConnectionRefusedError': 11}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 PASS: SQLCipher journal survived client SIGKILL and API restart, expired access recovered once, eight callers share rotation.
 
 Exit code: 0

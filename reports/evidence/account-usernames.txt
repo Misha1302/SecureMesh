@@ -1,8 +1,8 @@
-UTC: 2026-12-11T11:07:02.765980+00:00
+UTC: 2026-12-12T06:09:00.053133+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/account_usernames.py']
-Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
 Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.6s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 PASS NET-T13 online subset: ASCII ownership, race, stable ID, legacy migration and retry.
 
 Exit code: 0

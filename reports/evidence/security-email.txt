@@ -1,7 +1,7 @@
-UTC: 2026-12-11T11:13:41.276029+00:00
+UTC: 2026-12-12T06:14:41.798359+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/security_email.py']
-Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 8}
-Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 PASS local Mailpit security notices, trusted opt-in, atomic queue, cooldown, provider cap and cancellation.
 
 Exit code: 0

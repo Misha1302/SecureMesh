@@ -1,6 +1,6 @@
-UTC: 2026-12-11T11:14:09.109184+00:00
+UTC: 2026-12-12T06:15:03.784909+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/contact_blocks.py']
-Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 8}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
 PASS contact blocks, signed-in owner isolation, pending requests, creation race, unblock, and retained MLS conversation.
 
 Exit code: 0

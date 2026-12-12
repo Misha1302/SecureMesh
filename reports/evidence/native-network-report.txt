@@ -1,11 +1,5 @@
-UTC: 2026-12-12T04:21:09.290148+00:00
+UTC: 2026-12-12T06:26:52.354305+00:00
 Command: ['python3', 'scripts/render_native_network_report.py']
-gprs/7: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-gprs/19: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-gprs/41: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-severe/7: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-severe/19: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-severe/41: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-Native network gate: 0/6 observed trials pass
+Native network gate: 6/6 observed trials pass
 
-Exit code: 1
+Exit code: 0

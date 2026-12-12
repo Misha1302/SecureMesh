@@ -1,6 +1,6 @@
-UTC: 2026-12-11T11:08:14.831930+00:00
+UTC: 2026-12-12T06:10:01.685717+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py']
-Test API ready after 2.0s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
 PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.
 PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
 
