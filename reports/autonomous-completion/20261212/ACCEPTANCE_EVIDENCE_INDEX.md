@@ -1,4 +1,4 @@
-# Acceptance / evidence index — кандидат `79a91b0`
+# Acceptance / evidence index — кандидат `c76b13b`
 
 Индекс собран из фактических матриц в дереве на 12 декабря 2026 и из прогона `make verify`, чьи квитанции лежат в `reports/evidence/`. Он не заменяет матрицы: каноническим остаётся статус AT/V2/V3, здесь — сводка и ссылки на реальные команды.
 
@@ -9,9 +9,9 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` |
 | HEAD до программы | `07477a24048f2c663702e895bfe02fb93641c588` |
-| HEAD после исправлений | `79a91b01f167deee222a4da9d16b52934a1c7683` |
+| HEAD после исправлений | `c76b13bf9cc9b82c9b325fd6050e1d752b6d5f0b` |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммитов от baseline | 87 |
+| Коммитов от baseline | 90 |
 | Опубликовано на remote | нет |
 
 ## Состояние приёмки (канонические матрицы, не процент готовности)

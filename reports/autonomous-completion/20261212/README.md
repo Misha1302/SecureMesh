@@ -9,7 +9,7 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` (upstream не настроен, ничего не опубликовано) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммиты этой программы | 8: `5a3719d`, `a55cd69`, `9757ddf`, `cf35570`, `4175d20`, `3a8b453`, `eb18f95`, `79a91b0` |
+| Коммиты этой программы | 11: `5a3719d`, `a55cd69`, `9757ddf`, `cf35570`, `4175d20`, `3a8b453`, `eb18f95`, `79a91b0`, `b467252`, `a4ef183`, `c76b13b` |
 | Launch-флаг | `PRODUCTION_APPROVED=false` (см. конфликт требований) |
 
 ## Артефакты
@@ -52,7 +52,7 @@
 
 ```sh
 cd /home/micodiy/SecureMesh/.local/mass-launch
-git log --oneline d5f8978..HEAD       # 83 коммита, последние 4 — этой программы
+git log --oneline d5f8978..HEAD       # 90 коммитов, последние 11 — этой программы
 set -a; source .env; set +a
 make verify                            # полный гейт
 python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
@@ -61,7 +61,7 @@ python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
 ## Откат
 
 ```sh
-git revert 79a91b0 eb18f95 3a8b453 4175d20 cf35570 9757ddf a55cd69 5a3719d
+git revert c76b13b a4ef183 b467252 79a91b0 eb18f95 3a8b453 4175d20 cf35570 9757ddf a55cd69 5a3719d
 ```
 
-Все восемь коммитов независимы, публичный API не меняют, чужие worktree не затронуты.
+Все 11 коммитов независимы, публичный API не меняют, чужие worktree не затронуты.
