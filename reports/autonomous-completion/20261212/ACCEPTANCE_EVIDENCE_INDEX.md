@@ -30,22 +30,24 @@
 87 групп; 84 exit 0; 3 отказа
 ```
 
-Замер сделан так: полный прогон на `a55cd69` дал 83/87 (четыре отказа). Затем
-`native-network-report` был перезамерен на этом кандидате — **6/6 trials pass** —
-и его квитанция зелёная. Оставшиеся три отказа замерены отдельно на `a55cd69` и
-не затрагиваются правками `9757ddf`/`79a91b0` (сеть и документы не меняют матрицы).
+Замер — полный прогон на `6fff234` (финальный коммит программы), вывод
+`/tmp/opencode/verify9.log`, квитанции в `reports/evidence/`. Три отказа — все
+содержательные гейты приёмки; ни одного отказа оснастки.
 
 | Группа | Квитанция | Причина | Закрывается локально? |
 |---|---|---|---|
-| `acceptance-gate` | `reports/evidence/acceptance-gate.txt` | 14 AT P0/P1 не PASS | нет — нужны физические устройства, аудит, admin-поверхности |
-| `v2-acceptance-gate` | `reports/evidence/v2-acceptance-gate.txt` | 17 сценариев V2 не PASS | нет — комбинированный chaos-профиль и платформы |
+| `acceptance-gate` | `reports/evidence/acceptance-gate.txt` | 14 AT P0/P1 не PASS (`AT-018:NOT_RUN`, `AT-021:INSUFFICIENT_EVIDENCE`, …) | нет — нужны физические устройства, аудит, admin-поверхности |
+| `v2-acceptance-gate` | `reports/evidence/v2-acceptance-gate.txt` | независимый аудит / owner public launch `BLOCKED`, `PRODUCTION_APPROVED=false` | нет — внешняя сторона |
 | `v3-acceptance-gate` | `reports/evidence/v3-acceptance-gate.txt` | 71 открытая строка V3 full | нет — iOS/Windows/аудит |
-| ~~`native-network-report`~~ | `reports/evidence/native-network-report.txt` | **было 0/6, стало 6/6 PASS** | **закрыто здесь** |
 
-Сравнение с прогоном до программы: было `80/86`, итоговый exit **2**, отказы
-начинались с 3-й группы и включали форматирование Rust, анализатор Flutter,
-устаревший P0-индекс и падение API на закрытом порту БД. Сейчас отказов оснастки
-нет ни одного: каждый оставшийся отказ — это содержательный критерий приёмки.
+Отдельно: `native-network-report` — **6/6 observed trials pass** на этом же
+кандидате (`reports/NATIVE_2G_REPORT.md`).
+
+Сравнение с прогоном до программы (`/tmp/opencode/verify_run.log`): прогон не дошёл
+до конца — 37 групп и **20 отказов**, включая падение API на закрытом порту БД
+(`smoke`, `delivery`, `linked_device`, `migrations`, `account_removal` и др.),
+`p0_inventory` и форматирование Rust. Числа «80/86» из более ранней редакции этого
+документа не подтверждены сохранившимся логом и здесь не используются.
 
 ## Дефекты квитанций, исправленные в этой программе
 
@@ -63,8 +65,11 @@
 | `verify.sh` не читал `.env` | все API-тесты бились в закрытый `127.0.0.1:55438`, API падал с `-6` | порты берутся из `.env` (`55611`/`51611`/`58611`) | `reports/evidence/smoke.txt`, `health-approval.txt`, `device-enrollment.txt` — exit 0 |
 | Форматирование `crypto_core` | `cargo fmt --check` exit 1, 2 файла | exit 0 | `reports/evidence/rust-format.txt` |
 | Анализатор Flutter | 4 замечания | `No issues found!` | `reports/evidence/flutter-check.txt` |
-| Устаревший P0-индекс | проверялся до того, как verify перезапишет квитанции, поэтому не мог быть зелёным | индекс обновляется после генераторов и перепроверяется | `p0-inventory.txt`, `p0-inventory-tests.txt` — exit 0 |
-| DM Dart handoff | `dart: command not found`, затем `Fixture did not open` | полный PASS: WSS/HTTPS записи, потеря ACK, отказ при блокировке | `reports/evidence/directory-handoff.txt` |
+| Устаревший P0-индекс | проверялся после `--write` в том же прогоне, то есть не мог упасть | коммитнутый индекс проверяется **в начале** прогона, `--write` — в конце; подмена индекса ловится (контроль 1 в `NEGATIVE_CONTROLS.md`) | `p0-inventory.txt`, `p0-inventory-tests.txt` — exit 0 |
+| DM Dart handoff | `dart: command not found`, затем `Fixture did not open` | полный PASS: WSS/HTTPS записи, потеря ACK, отказ при блокировке; в CI нет `.local/flutter` и `.env` — оба теперь необязательны | `reports/evidence/directory-handoff.txt` |
+| `linked_device` рвал прогон после PASS | `dropdb` без `--force` падал на ещё закрывавшемся backend | `dropdb --force` для собственной одноразовой БД | `reports/evidence/native-*.txt` |
+| `relay_custody` падал только в полном прогоне | `try_lock` на процессно-глобальном реестре отдавался как «профиль занят» | реестр берётся `lock()`; проверка профиля по-прежнему `try_lock` | `NEGATIVE_CONTROLS.md`, п. 5 |
+| Сборка API недетерминирована | git-SHA в `AssemblyInformationalVersion` **и** SourceLink в PDB; каждый коммит менял хеш DLL, гейт провенанса был невыполним | обе причины отключены и измерены; 4 сборки через 3 коммита — один хеш | `NEGATIVE_CONTROLS.md`, п. 6 |
 
 ## Где смотреть доказательства
 

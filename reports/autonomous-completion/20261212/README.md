@@ -33,9 +33,10 @@
 | `verify.sh` не читал `.env` | интеграционные фикстуры шли на порты по умолчанию (`55438`), а Compose публикует `55611`; API падал с `SIGABRT` | `reports/evidence/smoke.txt`, `health-approval.txt`, `device-enrollment.txt` — exit 0 |
 | Rust не проходил `fmt` | 2 файла в `crypto_core` | `reports/evidence/rust-format.txt` exit 0 |
 | Flutter analyzer | 4 замечания | `reports/evidence/flutter-check.txt` → `No issues found!` |
-| P0-индекс не мог быть зелёным | проверялся до того, как `verify` перезапишет квитанцию с UTC-штампом | индекс обновляется после генераторов и перепроверяется; подмена индекса ловится |
-| DM handoff | `dart: command not found`, затем неверная библиотека (`crypto` вместо `key_directory`) | `reports/evidence/directory-handoff.txt` — полный PASS |
-| Сеть 0/6 | все 6 прогонов относились к другому checkout | **6/6 PASS**, `reports/NATIVE_2G_REPORT.md` |
+| P0-индекс не мог быть зелёным | проверялся сразу после `--write`, то есть сравнивался с самим собой | коммитнутый индекс проверяется в начале прогона; подмена ловится |
+| DM handoff | `dart: command not found`, затем неверная библиотека (`crypto` вместо `key_directory`) | `reports/evidence/directory-handoff.txt` — полный PASS; в CI нет `.local/flutter` и `.env`, оба теперь необязательны |
+| Сеть 0/6 | замеры не совпадали с кандидатом: сборка DLL вшивала git-SHA, а затем и SourceLink — любой коммит менял хеш | **6/6 PASS** на `6fff234`, `reports/NATIVE_2G_REPORT.md`; детерминизм измерен (4 сборки через 3 коммита) |
+| Пересылка сообщений | отсутствовала во всех ветках | реализована: 6 unit + 3 MLS-интеграционных + 4 widget-теста, оба негативных контроля падают |
 | Flutter-тесты «падали» в ручном прогоне | на самом деле tmpfs `/tmp` был переполнен чужими задачами; гейт `verify` уже экспортирует `TMPDIR=.local/tmp` (`verify.sh:12-13`, с коммита `596e80d`), поэтому в самом гейте проблемы не было | `reports/evidence/flutter-layout.txt` — 223 passed / 4 skipped (4 — opt-in Whisper) |
 | Квитанция AT-021 не измеряла | `marker_matches` и `raw_console_scopes` печатались **литералами** `0` — квитанция выглядела бы зелёной и при сломанном сканере | `79a91b0`: оба счётчика вычисляются; негативный контроль «подсаженная канарейка → найдена» |
 | Команда скриншотов не работала | фикстура не отвечала на `observe_message_blocks` (появился в `17e607c`), `CryptoFailure` давал баннер и логины вместо имён | `3a8b453`: оба варианта проходят, 12/12 кадров совпали побайтово |
