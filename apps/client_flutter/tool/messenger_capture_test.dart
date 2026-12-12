@@ -562,6 +562,10 @@ void main() {
       await tester.longPress(find.text(conversation.last.$2));
       await tester.pumpAndSettle();
       expect(find.text('Выделить').hitTestable(), findsOneWidget);
+      // The committed frame silently stopped matching the product once forward
+      // shipped: the menu gained a row and nothing here noticed. Assert the row
+      // that the capture is supposed to prove, not only a row that predates it.
+      expect(find.text('Переслать').hitTestable(), findsOneWidget);
       await save('message-menu');
     }
     await tester.pumpWidget(const SizedBox());
