@@ -12,8 +12,8 @@ VERSION = "8.30.1"
 MERGE_NORMALIZATION_BASE = "bd04a37894733afd513e1ead6b9977582cdf429a"
 # Fingerprints reviewed through 44d320c (566 added over the 391 pinned at e94ca4c,
 # 0 removed). Scope, composition and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
-REVIEWED_COUNT = 957
-REVIEWED_FINGERPRINTS_SHA256 = "9d8f531a182a6405671aee45c6f6a875f5d596cb76c65bbba4f8bef44e671f88"
+REVIEWED_COUNT = 960
+REVIEWED_FINGERPRINTS_SHA256 = "e9ec618c621f387ff6d20a23e270ff2618c8ee5ab6b8829140b5929a47738509"
 
 
 def git(repo, *args):
@@ -44,7 +44,15 @@ def historical_findings(repo, findings, base, head):
             or git(repo, "merge-base", base, head) != base):
         return findings
 
-    return without_merge_copies(repo, findings, {merge: [head]})
+    # The checkout tree is head's tree, so the merge adds no byte of its own and
+    # every finding attributed to it is a re-report of a line head already has.
+    # Gitleaks anchors such a re-report to the merge's own diff against base, so
+    # its line numbers need not coincide with the introducing commit's; matching
+    # whole-file blobs therefore fails whenever any other line of that file was
+    # refreshed. Dropping the whole merge attribution is safe precisely because
+    # the trees are equal: the introducing commit is in head's history and is
+    # scanned on its own.
+    return [row for row in findings if row["Commit"] != merge]
 
 
 def without_merge_copies(repo, findings, candidates):
@@ -54,6 +62,29 @@ def without_merge_copies(repo, findings, candidates):
     @lru_cache(maxsize=None)
     def blob(commit, path):
         return git(repo, "rev-parse", "--verify", commit + ":" + path)
+
+    @lru_cache(maxsize=None)
+    def source_lines(commit, path):
+        # Raw bytes: `git()` strips whitespace, which would shift the columns a
+        # finding is anchored to on the first and last line of the file.
+        result = subprocess.run(["git", "-C", repo, "show", commit + ":" + path],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return result.stdout.split(b"\n") if result.returncode == 0 else None
+
+    def same_source(commit, row, old_commit, old):
+        # A merge copy is the same matched text at the same anchor, not the same
+        # whole-file blob. Refreshing an unrelated line of a report (a timestamp,
+        # another artifact's hash) must not turn every finding in that file into
+        # a new one: that made the documented single-argument run and the CI run
+        # disagree on the same tree.
+        for version_commit, version_row in ((commit, row), (old_commit, old)):
+            lines = source_lines(version_commit, version_row["File"])
+            line = version_row["StartLine"]
+            if lines is None or not 1 <= line <= len(lines):
+                return False
+        mine = source_lines(commit, row["File"])[row["StartLine"] - 1][row["StartColumn"] - 1:row["EndColumn"]]
+        theirs = source_lines(old_commit, old["File"])[old["StartLine"] - 1][old["StartColumn"] - 1:old["EndColumn"]]
+        return mine == theirs
 
     @lru_cache(maxsize=None)
     def ancestor(commit, parent):
@@ -72,7 +103,7 @@ def without_merge_copies(repo, findings, candidates):
             # A matching source must be in the history of the identical parent.
             # Strict ancestry also prevents two merge copies from proving each other.
             if any(ancestor(old["Commit"], parent) and
-                   blob(commit, row["File"]) == blob(old["Commit"], old["File"])
+                   same_source(commit, row, old["Commit"], old)
                    for parent in candidates[commit] for old in prior[location(row)]):
                 continue
         retained.append(row)
