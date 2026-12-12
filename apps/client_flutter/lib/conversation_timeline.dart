@@ -48,6 +48,8 @@ class ConversationTimeline extends StatefulWidget {
     this.onOlder,
     this.onRetryQueue,
     this.onCopyToDraft,
+    this.onForward,
+    this.senderLabel,
     this.onSave,
     this.onPin,
     this.pin,
@@ -66,6 +68,13 @@ class ConversationTimeline extends StatefulWidget {
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
   final void Function(String group, String text)? onCopyToDraft;
+  /// Asks the owner to forward one message to a conversation chosen by the user.
+  /// The callback receives the source identifier and author, never the body: the
+  /// core resolves the text from its own store so a forward cannot be rewritten.
+  final void Function(String id, String sender)? onForward;
+  /// Display name for a sender id, used to attribute a forward. The server never
+  /// supplies it, so an unknown id renders as an explicit placeholder.
+  final String Function(String sender)? senderLabel;
   final Map<String, dynamic>? pin;
   final Future<void> Function(Map item, bool pinned)? onPin;
   final Future<void> Function(List<dynamic> rows)? onSave;
@@ -611,6 +620,16 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                     widget.onReply?.call(key.$2, key.$1),
                                 child: Text(tr('Ответить', 'Reply')),
                               ),
+                            if (!held && !deleted && widget.onForward != null)
+                              MenuItemButton(
+                                autofocus: firstMenuAction(),
+                                leadingIcon: const Icon(
+                                  Icons.forward_to_inbox,
+                                ),
+                                onPressed: () =>
+                                    widget.onForward?.call(key.$2, key.$1),
+                                child: Text(tr('Переслать', 'Forward')),
+                              ),
                             if (text != null)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
@@ -796,6 +815,45 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                             ),
                                           ),
                                         ),
+                                      ),
+                                    ),
+                                if (!deleted)
+                                  if (m['forwardFrom'] case {
+                                    'id': String _,
+                                    'sender': String sender,
+                                  })
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 3,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.forward_to_inbox,
+                                            size: 13,
+                                            color: metaColor,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              tr(
+                                                'Переслано от ${widget.senderLabel?.call(sender) ?? sender}',
+                                                'Forwarded from ${widget.senderLabel?.call(sender) ?? sender}',
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(ctx)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    color: metaColor,
+                                                    fontWeight:
+                                                        FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                 if (deleted)

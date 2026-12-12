@@ -165,6 +165,9 @@ pub(super) fn prepare(db: &Connection, p: &Provider, signer: &SignatureKeyPair) 
             if let Some(reply) = original.get("replyTo") {
                 payload["replyTo"] = reply.clone();
             }
+            if let Some(reference) = original.get("forwardFrom") {
+                payload["forwardFrom"] = reference.clone();
+            }
             let message = group.create_message(p, signer, &serde_json::to_vec(&payload)?)?;
             let envelope = json!({"group":gid,"id":id,"epoch":current,"kind":1,"ciphertext":suite_policy::CIPHERTEXT.encode(&message.tls_serialize_detached()?)?});
             // Allocate dispatch order at the end of existing MLS generations.

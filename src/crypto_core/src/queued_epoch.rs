@@ -115,6 +115,9 @@ pub(super) fn refresh(
         if let Some(reply) = original.get("replyTo") {
             payload["replyTo"] = reply.clone();
         }
+        if let Some(reference) = original.get("forwardFrom") {
+            payload["forwardFrom"] = reference.clone();
+        }
         if original.get("attachment").is_some() {
             payload["attachment"] = attachments::descriptor(db, &gid, &id)?;
         }

@@ -301,6 +301,93 @@ fn local_reply(db: &Connection, group: &str, req: &Value) -> Result<Option<Value
     validated_reply(db, group, req, false)
 }
 
+// A forward names the author of the original, not its conversation. Copying the
+// source group would leak one conversation's identifier to a different audience,
+// and trusting a supplied body would let the forwarder rewrite history: the core
+// reads the text from its own store, and the marker only attributes it.
+fn local_forward(db: &Connection, req: &Value) -> Result<Option<(Value, String)>> {
+    let reference = &req["forwardFrom"];
+    if reference.is_null() {
+        return Ok(None);
+    }
+    let id = s(reference, "id")?;
+    let sender = s(reference, "sender")?;
+    uuid::Uuid::parse_str(id)?;
+    ensure!(
+        !sender.is_empty() && sender.len() <= 128,
+        "invalid forward sender"
+    );
+    // The source may live in another conversation, so it is looked up across every
+    // store this profile holds rather than inside the destination group. The three
+    // stores disagree on shape: authored/incoming keep a signed envelope as JSON,
+    // restored history keeps plain text in its body column. Both are normalised to
+    // (group, text, deleted) here so the caller never depends on which one answered.
+    //
+    // Display views, when present, are the same projection the timeline renders:
+    // forwarding an edited message must carry the text the user actually sees, and a
+    // later deletion must win over the body still stored in the envelope.
+    let projections: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='authored_display' AND type='view')",
+        [],
+        |r| r.get(0),
+    )?;
+    let mut candidates: Vec<(String, String, bool)> = Vec::new();
+    for table in ["authored", "incoming"] {
+        // Fixed table names only: this string never carries user input.
+        let name = if projections {
+            format!("{table}_display")
+        } else {
+            (*table).to_owned()
+        };
+        let row: Option<(String, String)> = db
+            .query_row(
+                &format!(
+                    "SELECT group_id,event FROM {name} WHERE id=?1
+                     AND json_extract(event,'$.sender')=?2 LIMIT 1"
+                ),
+                params![id, sender],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((group, event)) = row {
+            let event: Value = serde_json::from_str(&event)?;
+            candidates.push((
+                group,
+                event["text"].as_str().unwrap_or_default().to_owned(),
+                event["deleted"] == true,
+            ));
+        }
+    }
+    let restored: Option<(String, String)> = db
+        .query_row(
+            "SELECT group_id,body FROM restored_history WHERE id=?1 AND sender=?2 LIMIT 1",
+            params![id, sender],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if let Some((group, body)) = restored {
+        // Restored history predates mutation projections, so a deletion recorded
+        // after the transfer is checked separately instead of assumed absent.
+        let deleted = message_mutations::deleted(db, &group, id, sender)?;
+        candidates.push((group, body, deleted));
+    }
+    // A live copy wins over a deleted one; rejecting the whole request because some
+    // stale duplicate was tombstoned would block a legitimate forward.
+    let mut reason = "forward source is not on this device";
+    for (_, text, deleted) in candidates {
+        if deleted {
+            reason = "forward source was deleted for participants";
+            continue;
+        }
+        if text.is_empty() {
+            reason = "forward source has no text";
+            continue;
+        }
+        return Ok(Some((json!({"id":id,"sender":sender}), text)));
+    }
+    bail!(reason)
+}
+
 fn validated_reply(
     db: &Connection,
     group: &str,
@@ -939,18 +1026,24 @@ fn execute_with_journal(
                 ensure!(!quarantined, "group member quarantined");
                 check_group(db, &g)?;
             }
-            let text = match &attachment {
-                Some(info) => match info["caption"].as_str() {
+            let forward = local_forward(db, req)?;
+            let text = match (&forward, &attachment) {
+                // The stored original wins over any client-supplied body.
+                (Some((_, stored)), _) => stored.clone(),
+                (None, Some(info)) => match info["caption"].as_str() {
                     Some(caption) => format!("📎 {}\n{}", s(info, "name")?, caption),
                     None => format!("📎 {}", s(info, "name")?),
                 },
-                None => s(req, "text")?.to_owned(),
+                (None, None) => s(req, "text")?.to_owned(),
             };
             ensure!(text.chars().count() <= 4000, "text too large");
             let reply = local_reply(db, gid, req)?;
             let mut payload = json!({"id":id,"group":gid,"sender":identity,"text":text});
             if let Some(reference) = &reply {
                 payload["replyTo"] = reference.clone();
+            }
+            if let Some((reference, _)) = &forward {
+                payload["forwardFrom"] = reference.clone();
             }
             if let Some(info) = &attachment {
                 payload["attachment"] = info.clone();
@@ -1805,4 +1898,159 @@ fn selected_dispatch_row(db: &Connection, group: &str, message: &str) -> Result<
         }
     }
     bail!("message is outside the dispatch window")
+}
+
+// Forwarding reads from three stores that disagree on shape and on whether a
+// deletion has been applied. These tests pin the behaviour that made that
+// divergence a real defect: a restored-history row used to be read as JSON (it is
+// plain text in the body column), and a tombstoned copy used to be forwarded
+// because only the immutable envelope was consulted.
+#[cfg(test)]
+mod forward_tests {
+    use super::*;
+
+    fn store(with_projections: bool) -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE authored(group_id TEXT,id TEXT,event TEXT);
+             CREATE TABLE incoming(group_id TEXT,id TEXT,event TEXT);
+             CREATE TABLE restored_history(group_id TEXT,seq INTEGER,id TEXT,sender TEXT,
+               source TEXT,body TEXT,local_ms INTEGER);",
+        )
+        .unwrap();
+        message_mutations::schema(&db).unwrap();
+        if !with_projections {
+            // A legacy store predates the projection views; the reader must fall
+            // back to the raw envelopes instead of failing.
+            db.execute_batch("DROP VIEW authored_display; DROP VIEW incoming_display;")
+                .unwrap();
+        }
+        db
+    }
+
+    fn origin(id: &str) -> String {
+        format!(r#"{{"id":"{id}","sender":"alice","group":"AB","text":"shared","localTimeMs":7}}"#)
+    }
+
+    #[test]
+    fn restored_history_body_is_text_not_json() {
+        let db = store(true);
+        db.execute(
+            "INSERT INTO restored_history VALUES('AB',3,'8f1c2f6e-0a1b-4c2d-9e3f-111111111111','alice','device','restored text',7)",
+            [],
+        )
+        .unwrap();
+        let forward = local_forward(
+            &db,
+            &json!({"forwardFrom":{"id":"8f1c2f6e-0a1b-4c2d-9e3f-111111111111","sender":"alice"}}),
+        )
+        .unwrap()
+        .expect("restored copy must be forwardable");
+        assert_eq!(forward.1, "restored text");
+    }
+
+    #[test]
+    fn tombstoned_copy_is_not_forwarded() {
+        let db = store(true);
+        db.execute(
+            "INSERT INTO incoming VALUES('AB','8f1c2f6e-0a1b-4c2d-9e3f-222222222222',?)",
+            [origin("8f1c2f6e-0a1b-4c2d-9e3f-222222222222")],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO message_mutations VALUES('AB','a1','8f1c2f6e-0a1b-4c2d-9e3f-222222222222','alice',1,1,'','{}',0)",
+            [],
+        )
+        .unwrap();
+        // The envelope still holds the original text; the projection is what the
+        // user sees, and it says the message is gone.
+        let error = local_forward(
+            &db,
+            &json!({"forwardFrom":{"id":"8f1c2f6e-0a1b-4c2d-9e3f-222222222222","sender":"alice"}}),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("deleted"), "got: {error}");
+    }
+
+    #[test]
+    fn edited_copy_forwards_what_the_user_sees() {
+        let db = store(true);
+        db.execute(
+            "INSERT INTO incoming VALUES('AB','8f1c2f6e-0a1b-4c2d-9e3f-222222222222',?)",
+            [origin("8f1c2f6e-0a1b-4c2d-9e3f-222222222222")],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO message_mutations VALUES('AB','a1','8f1c2f6e-0a1b-4c2d-9e3f-222222222222','alice',2,0,'corrected','{}',0)",
+            [],
+        )
+        .unwrap();
+        let forward = local_forward(
+            &db,
+            &json!({"forwardFrom":{"id":"8f1c2f6e-0a1b-4c2d-9e3f-222222222222","sender":"alice"}}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(forward.1, "corrected");
+    }
+
+    #[test]
+    fn legacy_store_without_projections_still_forwards_live_text() {
+        let db = store(false);
+        db.execute(
+            "INSERT INTO incoming VALUES('AB','8f1c2f6e-0a1b-4c2d-9e3f-222222222222',?)",
+            [origin("8f1c2f6e-0a1b-4c2d-9e3f-222222222222")],
+        )
+        .unwrap();
+        let forward = local_forward(
+            &db,
+            &json!({"forwardFrom":{"id":"8f1c2f6e-0a1b-4c2d-9e3f-222222222222","sender":"alice"}}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(forward.1, "shared");
+    }
+
+    #[test]
+    fn a_live_duplicate_wins_over_a_tombstoned_one() {
+        let db = store(true);
+        // The same id in two conversations: one deleted, one still readable.
+        db.execute(
+            "INSERT INTO incoming VALUES('AB','8f1c2f6e-0a1b-4c2d-9e3f-222222222222',?)",
+            [origin("8f1c2f6e-0a1b-4c2d-9e3f-222222222222")],
+        )
+        .unwrap();
+        db.execute("INSERT INTO restored_history VALUES('CD',3,'8f1c2f6e-0a1b-4c2d-9e3f-222222222222','alice','d','alive',7)", [])
+            .unwrap();
+        db.execute(
+            "INSERT INTO message_mutations VALUES('AB','a1','8f1c2f6e-0a1b-4c2d-9e3f-222222222222','alice',1,1,'','{}',0)",
+            [],
+        )
+        .unwrap();
+        let forward = local_forward(
+            &db,
+            &json!({"forwardFrom":{"id":"8f1c2f6e-0a1b-4c2d-9e3f-222222222222","sender":"alice"}}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(forward.1, "alive");
+    }
+
+    #[test]
+    fn wrong_author_is_rejected_even_when_the_id_exists() {
+        let db = store(true);
+        db.execute(
+            "INSERT INTO incoming VALUES('AB','8f1c2f6e-0a1b-4c2d-9e3f-222222222222',?)",
+            [origin("8f1c2f6e-0a1b-4c2d-9e3f-222222222222")],
+        )
+        .unwrap();
+        let error = local_forward(
+            &db,
+            &json!({"forwardFrom":{"id":"8f1c2f6e-0a1b-4c2d-9e3f-222222222222","sender":"bob"}}),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("not on this device"), "got: {error}");
+    }
 }

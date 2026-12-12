@@ -211,6 +211,29 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   String get currentPeerLabel =>
       currentPeerDetails?.name ?? profile!['peerName'] as String;
 
+  /// Maps an authenticated sender id to a name this device already knows.
+  /// Nothing here is trusted from the wire: a forward's author id is verified by
+  /// the core, and the label comes from the local roster or the fallback.
+  String senderLabel(String sender) {
+    if (sender == profile?['deviceId']) {
+      return profile?['ownName'] as String? ?? unlockedLabel;
+    }
+    final verified = profile?['verifiedChats'] as Map?;
+    for (final entry in (verified ?? const {}).entries) {
+      final chat = entry.value;
+      if (chat is Map && chat['device'] == sender && chat['name'] is String) {
+        return chat['name'] as String;
+      }
+    }
+    final directory = directoryLabels;
+    for (final entry in directory.entries) {
+      if (entry.key.$2 == sender && entry.value.name != null) {
+        return entry.value.name!;
+      }
+    }
+    return sender;
+  }
+
   void updateDirectoryLabels(List<dynamic> rows) {
     if (!mounted || profile == null) return;
     final previous = currentPeerDetails;
@@ -1834,6 +1857,115 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       }
     } finally {
       if (mounted && generation == epoch) setState(() => sending = false);
+    }
+  }
+
+  /// Forwards one stored message into a conversation the user picks.
+  ///
+  /// Only the source coordinates travel to the core: it re-reads the body from
+  /// this device's store, so the forwarded text cannot be edited into a
+  /// misquote before it is queued. The destination may be a different group than
+  /// the one being read, so this deliberately does not touch the open profile.
+  Future<void> forwardMessage(String id, String sender) async {
+    final view = chatView;
+    final source = profile?['group'] as String?;
+    final dialogContext = navigator.currentContext;
+    if (dialogContext == null ||
+        profile?['trustConfirmed'] != true ||
+        sending ||
+        source == null) {
+      return;
+    }
+    final verified = profile?['verifiedChats'] as Map?;
+    final targets = <({String group, String name})>{
+      for (final entry in (verified ?? const {}).entries)
+        if (entry.key is String && entry.value is Map)
+          if ((entry.value as Map)['name'] is String)
+            (
+              group: entry.key as String,
+              name: (entry.value as Map)['name'] as String,
+            ),
+    }.toList()..sort((a, b) => a.name.compareTo(b.name));
+    if (targets.isEmpty) {
+      if (mounted) {
+        setState(
+          () => sendError = tr(
+            'Пересылать пока некуда: подтверждённых чатов нет.',
+            'Nothing to forward to yet: no verified chats.',
+          ),
+        );
+      }
+      return;
+    }
+    final choice = await showDialog<({String group, String name})>(
+      context: dialogContext,
+      builder: (dialog) => SimpleDialog(
+        title: Text(tr('Переслать в чат', 'Forward to chat')),
+        children: [
+          for (final target in targets)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, target),
+              child: Row(
+                children: [
+                  PeerAvatar(
+                    username: target.name,
+                    radius: 14,
+                    route: null,
+                    fetch: (route, {data}) => api(route, data: data),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      target.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(tr('Отмена', 'Cancel')),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted || view != chatView) return;
+    final epoch = generation;
+    setState(() {
+      sending = true;
+      sendError = null;
+    });
+    try {
+      await crypto('queue', {
+        'group': choice.group,
+        'id': messageId(),
+        'text': '',
+        'forwardFrom': {'id': id, 'sender': sender},
+      });
+      if (!mounted || epoch != generation) return;
+      unawaited(pump());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('Переслано в «${choice.name}»', 'Forwarded to “${choice.name}”'),
+            ),
+          ),
+        );
+      }
+    } on CryptoFailure {
+      if (mounted && epoch == generation) {
+        setState(
+          () => sendError = tr(
+            'Пересылка не сохранена: исходное сообщение недоступно на этом устройстве.',
+            'Forward was not saved: the original is unavailable on this device.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted && epoch == generation) setState(() => sending = false);
     }
   }
 
@@ -3506,6 +3638,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                         composerFocus.requestFocus();
                       }
                     : null,
+                onForward: !sending && profile?['trustConfirmed'] == true
+                    ? (id, sender) => unawaited(forwardMessage(id, sender))
+                    : null,
+                senderLabel: senderLabel,
                 tr: tr,
               ),
       ),

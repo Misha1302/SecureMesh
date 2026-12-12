@@ -77,7 +77,7 @@ fn visit_text(
     let unknown: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM (SELECT event FROM incoming WHERE group_id=?1
          UNION ALL SELECT event FROM authored WHERE group_id=?1) e, json_each(e.event) f
-         WHERE f.key NOT IN ('group','id','sender','text','localTimeMs','attachment','replyTo'))",
+         WHERE f.key NOT IN ('group','id','sender','text','localTimeMs','attachment','replyTo','forwardFrom'))",
         [group],
         |r| r.get(0),
     )?;
@@ -96,11 +96,13 @@ fn visit_text(
     while let Some(row) = rows.next()? {
         let v: Value = serde_json::from_str(&row.get::<_, String>(2)?)?;
         // Unknown retention, view-once, attachment, or mutation fields are excluded.
+        // forwardFrom is admitted so its text still copies, but the reference to a
+        // message in another conversation is deliberately not carried across devices.
         if !v.as_object().is_some_and(|o| {
             o.keys().all(|k| {
                 matches!(
                     k.as_str(),
-                    "id" | "sender" | "group" | "text" | "localTimeMs"
+                    "id" | "sender" | "group" | "text" | "localTimeMs" | "forwardFrom"
                 )
             })
         }) || v["group"] != group
@@ -501,6 +503,38 @@ mod tests {
         }
         let count: i64 = db.query_row("SELECT count(*) FROM restored_history", [], |r| r.get(0))?;
         assert_eq!(count, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn forwarded_key_survives_history_transfer() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(
+            "CREATE TABLE received(group_id,seq,envelope);
+            CREATE TABLE incoming(group_id,id,event); CREATE TABLE authored(group_id,id,event);
+            CREATE TABLE outgoing(group_id,id,status); CREATE TABLE local_cursors(group_id,seq);",
+        )?;
+        message_mutations::schema(&db)?;
+        db.execute("INSERT INTO local_cursors VALUES('g',9)", [])?;
+        // A forward carried into this conversation must not abort the pre-admission
+        // copy: an unknown key used to make every event in the group ineligible.
+        db.execute(
+            "INSERT INTO incoming VALUES('g','fwd',?)",
+            [
+                json!({"id":"fwd","sender":"s","group":"g","text":"forwarded",
+                    "forwardFrom":{"id":"origin","sender":"other"}})
+                .to_string(),
+            ],
+        )?;
+        db.execute(
+            "INSERT INTO received VALUES('g',10,?)",
+            [json!({"id":"fwd","sender":"s","kind":1}).to_string()],
+        )?;
+        // The reference itself is not copied: the target device only receives text.
+        let texts: Vec<Text> = serde_json::from_slice(&text_rows(&db, "g", 11)?)?;
+        assert_eq!(texts.len(), 1);
+        assert_eq!(texts[0].id, "fwd");
+        assert_eq!(texts[0].text, "forwarded");
         Ok(())
     }
 
