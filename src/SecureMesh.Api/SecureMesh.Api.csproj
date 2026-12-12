@@ -10,6 +10,12 @@
          tree produce a different binary, so a native measurement can never match the
          candidate it is supposed to prove. Disable it so the build is reproducible. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- SourceLink embeds the current commit into the portable PDB, and the PDB is
+         written into the assembly, so commits that touch no C# code still changed the
+         DLL hash. Verified: two builds across different commits were byte-identical
+         only with this off. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Fido2" Version="4.3.3" />
