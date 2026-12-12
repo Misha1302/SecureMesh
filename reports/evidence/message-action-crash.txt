@@ -1,0 +1,5 @@
+UTC: 2026-12-12T05:09:35.477927+00:00
+Command: ['python3', 'tests/crypto/message_actions_crash.py']
+{"outcome": "PASS", "actual_sigabrt_count": 9, "cases": [{"action": "reaction_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}, {"action": "edit_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}, {"action": "delete_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}]}
+
+Exit code: 0

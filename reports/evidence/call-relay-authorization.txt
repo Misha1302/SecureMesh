@@ -1,0 +1,8 @@
+UTC: 2026-12-12T05:15:56.965859+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/call_relay.py']
+Test API ready after 1.7s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+{"httpsApi": true, "temporaryCredentialMatchesCoturnRest": true, "pendingOutsiderRevokedDenied": true, "durableBudgetAndRestart": true, "invalidConfigurationRejectsStartup": true, "turnMediaTested": false, "productionApproved": false}
+
+Exit code: 0

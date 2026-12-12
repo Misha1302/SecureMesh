@@ -1,0 +1,14 @@
+UTC: 2026-12-12T05:19:21.432532+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/group_founding_pending.py']
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/group_pending_server.rs (src/key_directory/target/debug/deps/group_pending_server-aa9888a2965bd473)
+
+running 1 test
+test real_pending_server_establishment_without_delivery_authority ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.35s
+
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+
+Exit code: 0

@@ -1,0 +1,9 @@
+UTC: 2026-12-12T05:09:53.361689+00:00
+Command: ['python3', 'tests/crypto/message_action_boundaries.py']
+PASS deleted draft reference cleared, typing durable, invalid author rejected
+PASS Nearby edit_queue guard after_selection=False; server outbox preserved
+PASS Nearby edit_queue guard after_selection=True; server outbox preserved
+PASS Nearby delete_queue guard after_selection=False; server outbox preserved
+PASS Nearby delete_queue guard after_selection=True; server outbox preserved
+
+Exit code: 0

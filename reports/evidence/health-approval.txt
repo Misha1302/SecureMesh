@@ -1,0 +1,6 @@
+UTC: 2026-12-12T05:10:16.411509+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/health_approval.py']
+Test API ready after 3.0s; prior probes: {'ConnectionRefusedError': 11}
+PASS liveness does not grant production approval; actual isolated HTTPS API
+
+Exit code: 0
