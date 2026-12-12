@@ -27,7 +27,7 @@
     "docs/quality/profiles/AT006_OPERATOR_SURFACES_RU.md": "sha256:a78c50686c7bb9b624e8750121da937e91ec7e29cedf5233873b078ebd48ed1a",
     "docs/quality/profiles/AT023_SUPPLY_CHAIN_RU.md": "sha256:5b007cbbe41bcb1c96410df34886801c24e9834f71243a7a8f017250a1d1adaa",
     "docs/quality/profiles/REPLACEMENT_HOST_RESTORE_RU.md": "sha256:590bdfbe1abcef1113c793e57888d614094cf3f2d264b35a581cda51b740bd42",
-    "reports/NATIVE_2G_REPORT.md": "sha256:ee912d4fcc621569011eb39bc4e9cebca8069cf0737d256971711c1cd32cba1f",
+    "reports/NATIVE_2G_REPORT.md": "sha256:1c92c20d677c092dd5e6cb18f3b7af1fcd16a8d8d188ec785e6171f916255ddd",
     "reports/evidence/android-biometric-api35-20261202.json": "sha256:632172f8b861bff7ce8026ee7e651f76520465342fad97df8a41ab9dc2461ef2",
     "reports/evidence/crypto-final.txt": "sha256:b622d814faae64ae386e6599054306b9fe239754f2d522bc9dfd13fef92851a0",
     "reports/evidence/db-recovery.txt": "sha256:fba48df769a321ad7c68ac2ce5662a215353f537790390be7bcbcb3e01ec1aa9",
