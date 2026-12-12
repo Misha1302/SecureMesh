@@ -1,5 +1,11 @@
-UTC: 2026-12-11T22:24:41.373671+00:00
+UTC: 2026-12-12T00:41:04.316224+00:00
 Command: ['python3', 'scripts/render_native_network_report.py']
-Native network gate: 6/6 observed trials pass
+gprs/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+gprs/19: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+gprs/41: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+severe/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+severe/19: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+severe/41: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+Native network gate: 0/6 observed trials pass
 
-Exit code: 0
+Exit code: 1
