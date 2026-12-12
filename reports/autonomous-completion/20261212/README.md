@@ -17,7 +17,7 @@
 | Файл | Что внутри |
 |---|---|
 | `ACCEPTANCE_EVIDENCE_INDEX.md` | Исходные и итоговые статусы AT/V2/V3/SEC, ссылки на квитанции, что закрыто и чем |
-| `MARKET_RESEARCH.md` + `MARKET_RESEARCH_INDEX.md` | 16 конкурентов, источники с датами, уровни `DOCUMENTED`/`VENDOR_CLAIM`/`NOT_VERIFIED`, выборочная сверка |
+| `MARKET_RESEARCH.md` + `MARKET_RESEARCH_INDEX.md` | 18 продуктов + стек Reticulum, источники с датами, уровни `DOCUMENTED`/`VENDOR_CLAIM`/`NOT_VERIFIED`, выборочная сверка |
 | `COMPETITOR_FEATURE_MAP.md` | Что взято, улучшено, отвергнуто и почему; ссылки на файлы реализации; реальные пробелы |
 | `UX_DOSSIER.md` | Baseline/результат, скриншоты, сценарии, accessibility, ограничения |
 | `SECURITY_NETWORK_DOSSIER.md` | Криптопрофиль, advisory triage, реальные сетевые замеры, что не покрыто |

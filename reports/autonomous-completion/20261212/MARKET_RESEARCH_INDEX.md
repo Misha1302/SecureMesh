@@ -4,7 +4,7 @@
 
 ## Как получен
 
-Исследование выполнено отдельным агентом в чистом контексте по 16 продуктам: Telegram, WhatsApp, Signal, iMessage, Messenger, Viber, Threema, SimpleX, Session, Matrix/Element, Wire, Briar, Delta Chat, Jami, Discord, LINE/WeChat и стек Meshtastic/Reticulum. Источники — официальная документация, FAQ, спецификации (RFC 9420, RFC 9171, Matrix Spec v1.19), Google Play и GitHub API. Полный воспроизводимый stdout команд — в разделе «Проверки» первичного документа.
+Исследование выполнено отдельным агентом в чистом контексте по 18 продуктам плюс один стек протоколов: Telegram, WhatsApp, Signal, iMessage, Messenger, Viber, Threema, SimpleX, Session, Matrix/Element, Wire, Briar, Delta Chat, Jami, Discord, LINE, WeChat, Meshtastic и стек Reticulum (не мессенджер, а транспорт). Источники — официальная документация, FAQ, спецификации (RFC 9420, RFC 9171, Matrix Spec v1.19), Google Play и GitHub API. Полный воспроизводимый stdout команд — в разделе «Проверки» первичного документа.
 
 ## Уровни доказательности (как в первичном документе)
 
