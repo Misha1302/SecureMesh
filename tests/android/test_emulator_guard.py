@@ -11,7 +11,10 @@ from unittest.mock import patch
 
 ANDROID = Path(__file__).resolve().parent
 # The preflight only needs ADB; real server dependencies belong to the CI E2E job.
-with patch.dict(sys.modules, delivery=SimpleNamespace(Server=object),
+# `database()` must stay a real context manager: interop.main() enters it before
+# reaching the exchange, and every test here expects the run to stop earlier.
+with patch.dict(sys.modules, delivery=SimpleNamespace(Server=object,
+                                                     local_services=SimpleNamespace(database=contextlib.nullcontext)),
                 directory=SimpleNamespace(establish=None)):
     import interop
 
