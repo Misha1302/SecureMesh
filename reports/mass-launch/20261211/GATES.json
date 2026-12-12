@@ -1,11 +1,11 @@
 {
   "schema": "securemesh.launch-dossier.v1",
-  "observed_at": "2026-12-12T21:49:15.489037+00:00",
-  "baseline_commit": "49c43bf8ae89d688d2b7f38fe9cdf4c708490d38",
+  "observed_at": "2026-12-12T22:26:34.633449+00:00",
+  "baseline_commit": "975f0153f169ce1d3ab29ab29ad5d4f6f0260780",
   "scope": "Source and recorded gate consistency only; no app execution or external audit.",
   "consistency_is_qualification": false,
   "source_state": {
-    "scope": "tracked non-report files; visible untracked paths; gitlink index and dirty status",
+    "scope": "tracked non-report files except the secret-history gate; visible untracked paths; gitlink index and dirty status",
     "tracked_sha256": {
       ".compilationlab/archive-trace.json": "87a1d5944f100cafabece1804f86b0f3290c720ceb4329c533a2b99ae8092672",
       ".engineering/.gitignore": "41bd7fbbb1c2d1924df1bd4503540d5e03fc3209abcb6200b8a18e5f43494ec5",
@@ -991,7 +991,6 @@
       "tests/quality/profile_release.py": "a842984d2e91641ce991c08de25058aba3436bb6f5951bb125da3d2821941135",
       "tests/quality/profile_signatures.py": "d7d9f0c4939cd02832be0bdeee729e05073d9045f780d47b83c3c4b7c05b8863",
       "tests/quality/requirements_inventory.py": "509f4fc49f39beeeb5a0dedafaf419c1cd6abf7f2bcb5270b48b42f443c55481",
-      "tests/quality/secret_history.py": "959284abb64d492e5762454a349aa0f2cdec083dbe2198214e4bb009de8eaa8a",
       "tests/quality/smoke_readiness.py": "6f7754e6fda2943f21a4129bbb0db149c4ada041aed8562c672f21e3d82ea5ed",
       "tests/quality/v3_completion.py": "7fbe63ecda850ca84b167f1a4c9f9ed850e0bd7c2fa30b89012765c69321fe4b",
       "tests/quality/waiver_provenance.py": "d4bc546db0b46e7caddc7c490b0681f22f66af770ce5c3e1a3e9e1e741154cf7",
@@ -1118,7 +1117,7 @@
       "tools/check_profile_release.py": "75079312136a1ec2129f6a615bf81cd2bbbf4d7f056a24e963202bd6015b5940",
       "tools/check_requirements.py": "92322b91f9b0d19f7c35c57a085b96da5caa184207ba82df556a264ed3ddb905",
       "tools/inventory_pub_licenses.py": "49a34f35330cf67ef264bce9b850f28b47d4e0f440728de00abf7b667c284118",
-      "tools/launch_dossier.py": "29d795caa70698b6ec0571b7749baee51a39e6cb9f49aa241b6e76a9b71e235e",
+      "tools/launch_dossier.py": "c5a1da9eabe74d1ee11cdb135426d16af5db5084a99703893e75e37d5ff2194d",
       "tools/owner_dashboard.html": "c60dfe93f8d1c6efb8c5d52356bd39eb9ceccdfe49657ce8db2060284a29ee57",
       "tools/owner_dashboard.py": "9e770e603c4817b3ffc6dd693c87e7c215d58851115c89b6262eff568781a853",
       "tools/p0_inventory.py": "fbe5c075e5f0158256ba5fc35139ac87281c00887618a6b3c17384968d98bd24",
@@ -1128,7 +1127,7 @@
       "tools/run_codex_full_access.sh": "52449016dc1ca4d4d371b6bea8108a70ae0cfbdfe65b2c4d35438f37b9d29708",
       "tools/verify_bundle.py": "a11c6b302d4641ce6fb542e27b23d5e714892d409e73fd8cdcd8b63cc4fe7283"
     },
-    "status_porcelain_z": "",
+    "status_porcelain_z": "M  tools/launch_dossier.py\u0000",
     "untracked_paths": [],
     "gitlinks": [
       "160000 8bc9481bd1d63867081fab53b7a31eb94dfbbc1c 0\t.engineering/framework"
@@ -1298,7 +1297,7 @@
     "tools/check_profile_release.py": "75079312136a1ec2129f6a615bf81cd2bbbf4d7f056a24e963202bd6015b5940",
     "tools/check_requirements.py": "92322b91f9b0d19f7c35c57a085b96da5caa184207ba82df556a264ed3ddb905",
     "tools/inventory_pub_licenses.py": "49a34f35330cf67ef264bce9b850f28b47d4e0f440728de00abf7b667c284118",
-    "tools/launch_dossier.py": "29d795caa70698b6ec0571b7749baee51a39e6cb9f49aa241b6e76a9b71e235e",
+    "tools/launch_dossier.py": "c5a1da9eabe74d1ee11cdb135426d16af5db5084a99703893e75e37d5ff2194d",
     "tools/owner_dashboard.html": "c60dfe93f8d1c6efb8c5d52356bd39eb9ceccdfe49657ce8db2060284a29ee57",
     "tools/owner_dashboard.py": "9e770e603c4817b3ffc6dd693c87e7c215d58851115c89b6262eff568781a853",
     "tools/p0_inventory.py": "fbe5c075e5f0158256ba5fc35139ac87281c00887618a6b3c17384968d98bd24",

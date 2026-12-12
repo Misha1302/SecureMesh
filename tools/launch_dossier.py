@@ -48,8 +48,16 @@ def source_state(root):
 
     Reports are excluded to avoid recursively hashing the snapshot itself. This is
     source consistency metadata, never build provenance or qualification.
+
+    The secret-history gate is excluded for the same reason: it holds the reviewed
+    finding count and fingerprint digest, and its own file hash appears as an entry
+    in this snapshot. Recording that hash would make the two mutually dependent —
+    every pin update rewrites the hash, which changes the reviewed set, which
+    requires a new pin. `docs/quality/profiles/AT023_SUPPLY_CHAIN_RU.md` still
+    carries the reviewed procedure, and Git history carries the gate.
     """
-    listing = run(root, ['git', 'ls-files', '-z', '--', '.', ':!:reports'])
+    excluded = [':!:reports', ':!:tests/quality/secret_history.py']
+    listing = run(root, ['git', 'ls-files', '-z', '--', '.', *excluded])
     if listing['exit_code']:
         raise ValueError('cannot enumerate candidate source')
     hashes = {}
@@ -64,14 +72,15 @@ def source_state(root):
         else:
             hashes[name] = 'not-a-regular-file'
     status = run(root, ['git', 'status', '--porcelain=v1', '-z',
-                        '--untracked-files=all', '--', '.', ':!:reports'])
+                        '--untracked-files=all', '--', '.', *excluded])
     untracked = run(root, ['git', 'ls-files', '--others', '--exclude-standard',
-                           '-z', '--', '.', ':!:reports'])
-    index = run(root, ['git', 'ls-files', '--stage', '-z', '--', '.', ':!:reports'])
+                           '-z', '--', '.', *excluded])
+    index = run(root, ['git', 'ls-files', '--stage', '-z', '--', '.', *excluded])
     if any(item['exit_code'] for item in (status, untracked, index)):
         raise ValueError('cannot inspect candidate source state')
     gitlinks = [line for line in index['stdout'].split('\0') if line.startswith('160000 ')]
-    return {'scope': 'tracked non-report files; visible untracked paths; gitlink index and dirty status',
+    return {'scope': 'tracked non-report files except the secret-history gate; '
+                     'visible untracked paths; gitlink index and dirty status',
             'tracked_sha256': hashes, 'status_porcelain_z': status['stdout'],
             'untracked_paths': sorted(filter(None, untracked['stdout'].split('\0'))),
             'gitlinks': gitlinks}
