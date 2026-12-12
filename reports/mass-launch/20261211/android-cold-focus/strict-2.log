@@ -1,0 +1,29 @@
+Test API ready after 10.6s; prior probes: {'ConnectionRefusedError': 35}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/cold_unlock.py", line 96, in main
+    interop.setup_android(phone)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/interop.py", line 40, in setup_android
+    launch = adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/android_ui.py", line 18, in adb
+    raise TimeoutError(f'ADB {args[0]} timed out') from None
+TimeoutError: ADB shell timed out
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/cold_unlock.py", line 131, in <module>
+    main()
+    ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/cold_unlock.py", line 103, in main
+    for n in ui.snapshot():
+             ~~~~~~~~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/cold_unlock.py", line 64, in observed_snapshot
+    nodes = original_snapshot(*values, **options)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/android_ui.py", line 44, in snapshot
+    return list(ElementTree.fromstring(xml).iter('node'))
+                ~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/usr/lib64/python3.14/xml/etree/ElementTree.py", line 1363, in XML
+    return parser.close()
+           ~~~~~~~~~~~~^^
+xml.etree.ElementTree.ParseError: no element found: line 1, column 0

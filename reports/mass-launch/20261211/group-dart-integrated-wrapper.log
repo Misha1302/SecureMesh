@@ -1,0 +1,18 @@
+Generated: /home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/tmp.f83kdDQsvn/transport
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/group_activation_server.rs (src/key_directory/target/debug/deps/group_activation_server-db522862ac76d4df)
+
+running 1 test
+test real_group_activation_and_guarded_text ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 190.83s
+
+Test API ready after 3.6s; prior probes: {'ConnectionRefusedError': 13}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 3.2s; prior probes: {'ConnectionRefusedError': 11}
+cdbb305dfa3cad9a6b4954b68ae2a5234fef285035a3ef8da8b3a905c3bdebfa  /home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/tmp.f83kdDQsvn/transport
+e5eb30ea43a3350755e789184d520f8c9696438e016b4ac26dbb608bb4d94837  /home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/tmp.f83kdDQsvn/lib/libsecuremesh_crypto.so
+7b9d819e2c98eb2bbaf265a8be6e8476d825d9cf0991383780383f44cf89c4b4  /home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/tmp.f83kdDQsvn/profile/profile.db
+e014465468fbf97dd11eaa08898886924eff3bbc2506a9a5c97dcb46d3cc9dd4  /home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/tmp.f83kdDQsvn/profile/fixture.json
+175bee7f82dd5bf9f26c6178cad16363ea3e35899fecd05d69f63447b4c5448a  /home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/tmp.f83kdDQsvn/profile/fresh.bundle
+PASS: native group activation rejected incomplete certificate; exact queued ciphertext crossed WSS and HTTPS; changed retry, pending owner and locked profile wrote no bytes. No durable observer ACK.

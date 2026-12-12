@@ -1,0 +1,8 @@
+{
+  "sourceCommit": "151b0cccba7adbdb07a26a7f005576f5f73530c0",
+  "sourceTree": "1b55544e09013d48e919de0840c29548e631801a",
+  "sha256": "2f5bd1781b144e672916ddd3c8c7247681cb1a5e1db0682ada7ec55ed90ce25c",
+  "beforeAfterCopyUnchanged": true,
+  "buildReceipt": "/home/micodiy/SecureMesh/.local/mass-launch/reports/mass-launch/20261211/integrated-group-fixed-release-build.log",
+  "copiedArtifact": "/home/micodiy/SecureMesh/.local/mass-launch-android-kt/.local/android-kt/peer/securemesh-crypto"
+}

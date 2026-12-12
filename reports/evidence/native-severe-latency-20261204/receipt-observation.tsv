@@ -1,0 +1,3 @@
+utc	arm	elapsed_seconds	offered	received	cursor_inserts	cursor_updates	cursor_proofs_89_bytes
+2026-12-04T19:23:30Z	repeat-candidate	150.001494	200	124	2	15	2
+2026-12-04T19:32:33Z	repeat-baseline	150.001856	201	138	2	41	2

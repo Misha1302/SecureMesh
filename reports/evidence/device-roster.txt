@@ -1,0 +1,5 @@
+UTC: 2026-12-12T17:43:23.501712+00:00
+Command: ['python3', 'tests/crypto/device_roster.py']
+PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
+
+Exit code: 0

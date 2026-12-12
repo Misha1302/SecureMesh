@@ -1,0 +1,4 @@
+# Native verification and CI use the same Rust toolchain.
+[toolchain]
+channel = "1.94.1"
+profile = "minimal"

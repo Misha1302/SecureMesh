@@ -112,3 +112,43 @@ Working acceptance CSV in reports: ID, title, priority, status PASS|FAIL|NOT_RUN
 For each PR/feature: spec link -> fail-first test -> actual implementation -> exact commands/logs -> safety/perf diff -> peer review -> matrix updated. Keep explicit false for PRODUCTION_APPROVED until separate user authorization after independent audits, backup/restore/load/ops review. No automatic production deploy or real user data.
 
 Sources: Flutter integration test docs https://docs.flutter.dev/testing/integration-tests ; MLS protocol https://www.rfc-editor.org/rfc/rfc9420.html ; MLS architecture https://www.rfc-editor.org/rfc/rfc9750.html ; OWASP MASVS https://mas.owasp.org/MASVS/03-Using_the_MASVS/ ; Test pyramid https://martinfowler.com/articles/practical-test-pyramid.html ; Android power/background https://developer.android.com/training/monitoring-device-state/doze-standby ; Apple push constraints https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app .
+
+### Артефакты испытания NET-T01
+
+В обычной квитанции V3 укажите у JSON-артефакта теста с полями `path` и `sha256` роль `"role":"net-t01-runs"`. Валидатор объединяет прогоны из всех таких артефактов. В файле допускается один прогон или пакет. Ниже приведён пример формата для одной пары.
+
+```json
+{"schema":"securemesh.net-t01.v1","runs":[{
+  "phones":[{"platform":"android","kind":"physical-phone","ip_available":false},
+           {"platform":"ios","kind":"physical-phone","ip_available":false}],
+  "mode":"screen-lock","transports_used":["ble"],"manual_transfer_actions":0,
+  "already_trusted":true,"queued_out_of_range":true,"brought_into_range":true,
+  "accepted_ids":["test-001"],"stored_ids":["test-001"],"decrypted_ids":["test-001"]
+}]}
+```
+
+Запишите наблюдавшиеся условия для обоих телефонов и общий режим во время доставки. Включите все три пары Android/Android, Android/iOS и iOS/iOS в каждом режиме `foreground`, `background`, `screen-lock`. Счётчик ручных действий охватывает передачу и приём после начальной настройки. Массивы содержат события принятия в исходящую очередь, сохранения и расшифрования у получателя. Сохраняйте повторы в журнале, чтобы валидатор мог обнаружить повторную обработку. Внутри одного прогона каждое сообщение получает уникальный синтетический ID с префиксом `test-` и суффиксом из латинских букв, цифр, дефисов или подчёркиваний. Идентификаторы устройств и тексты сообщений для этой проверки не требуются. Квитанция и исходные материалы остаются предметом независимой проверки.
+
+### Артефакты транзитивной доставки NET-T03
+
+Уточнение NET-04 от 4 декабря требует испытаний с нулём, одним, двумя и более чем двумя посредниками. Для отметки `PASS` приложите к обычной квитанции V3 структурированные журналы с ролью `net-t03-runs`. Каждый файл содержит `{"schema":"securemesh.net-t03.v1","runs":[...]}`. Одна запись описывает сквозной путь одного поставленного в очередь сообщения. Ниже показан **пример формата** для одного посредника.
+
+```json
+{
+  "sender":"A", "recipient":"B", "client_instances":{"A":"lab-a","C":"lab-c","B":"lab-b","D":"lab-d"},
+  "message_id":"test-1", "inner_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "manual_transfer_actions":0, "endpoints_in_range":false,
+  "hops":[
+    {"from":"A","to":"C","contact_start":1,"contact_end":2,"transport":"ble","message_id":"test-1","inner_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {"from":"C","to":"B","contact_start":6,"contact_end":7,"transport":"ip","message_id":"test-1","inner_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+  ],
+  "relay_inspections":{"C":{"consented":true,"mls_member":false,"chat_keys_found":false,"plaintext_found":false,"decrypted":false,"restarted_at":4}},
+  "stored_ids":["test-1"], "decrypted_ids":["test-1"], "visible_ids":["test-1"],
+  "ack":{"issued_by":"B","message_id":"test-1","route":["B","D","A"],"authenticated":true,
+         "context_verified_by":"A","after_durable_ingest":true,"sender_delivered_before_ack":false,"sender_delivered_after_ack":true}
+}
+```
+
+Используйте лабораторные псевдонимы клиентов и их независимых экземпляров. `contact_start`, `contact_end` и необязательный `restarted_at` используют общую порядковую шкалу событий прогона. Для косвенной доставки зафиксируйте отсутствие прямого радиоконтакта A и B. На каждом переходе записывайте SHA-256 исходных байтов внутреннего OpenMLS PrivateMessage, его аутентифицированный ID и класс транспорта (`ble`, `wifi` или `ip`). Для каждого посредника приложите результаты инспекции его хранилища и проверки недоступности ключей чата. В совокупности трассы должны показывать перезапуск посредника между встречами, межтранспортный перенос и возврат конечного ACK по альтернативной цепочке. Для прямого пути укажите пустой объект `relay_inspections`. Запишите события сохранения, успешной расшифровки и отображения со стороны адресата без удаления дубликатов из журнала.
+
+Привяжите первичные журналы к той же квитанции через SHA-256. При независимой проверке сверяйте комплектность трасс с исходной очередью, расписание встреч, реальные экземпляры и свойства endpoint ACK. Сохраните также результаты повторных встреч, альтернативных путей, циклов, TTL, ограничений ресурсов и заполнения диска по NET-T03. Валидатор проверяет структуру и согласованность наблюдений. Испытания продукта получают статус только по реальному запуску.

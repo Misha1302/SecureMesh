@@ -1,0 +1,21 @@
+E........
+======================================================================
+ERROR: test_candidate_binding_scope_missing_or_changed_artifacts (__main__.ProfileReleaseTest.test_candidate_binding_scope_missing_or_changed_artifacts)
+----------------------------------------------------------------------
+OSError: [Errno 122] Disk quota exceeded
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/quality/profile_release.py", line 240, in test_candidate_binding_scope_missing_or_changed_artifacts
+    receipt.write_text(json.dumps(self.requirement_report(key, candidate)))
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/pathlib/__init__.py", line 809, in write_text
+    with self.open(mode='w', encoding=encoding, errors=errors, newline=newline) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 122] Disk quota exceeded
+
+----------------------------------------------------------------------
+Ran 9 tests in 3.499s
+
+FAILED (errors=1)

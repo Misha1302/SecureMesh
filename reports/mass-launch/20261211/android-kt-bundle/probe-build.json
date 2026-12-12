@@ -1,0 +1,19 @@
+{
+  "command": [
+    "flutter",
+    "build",
+    "apk",
+    "--debug",
+    "--no-pub",
+    "--target-platform=android-x64",
+    "--target=tool/android_kt_probe.dart"
+  ],
+  "cwd": "/home/micodiy/SecureMesh/.local/mass-launch-android-kt/apps/client_flutter",
+  "exitCode": 0,
+  "seconds": 821.539,
+  "sourceHead": "abba0a37b39f48c1bd46926aec67680a73fde221",
+  "cargoJobs": "1",
+  "trackedInputsUnchanged": true,
+  "apkSha256": "ae0e5aa14625012b4d8d89bc9e6e4f1cb1467d908165965ef7db4c96e310c253",
+  "apkPath": "/home/micodiy/SecureMesh/.local/mass-launch-android-kt/.local/android-kt/app-debug-kt-probe.apk"
+}

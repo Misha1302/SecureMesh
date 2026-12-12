@@ -1,0 +1,21 @@
+{
+  "command": [
+    "/home/micodiy/SecureMesh/.local/mass-launch/.local/venv/bin/python",
+    "-u",
+    "tests/chaos-2g/native_run.py",
+    "--profile",
+    "gprs",
+    "--seeds",
+    "19",
+    "--count",
+    "200",
+    "--output-dir",
+    "/home/micodiy/SecureMesh/.local/mass-launch/reports/mass-launch/20261211/gprs19-pressure-repro"
+  ],
+  "revision": "e736a3828b5f924a61c5da5dc6076d60837dffc1",
+  "startedUtc": "2026-12-11T12:47:02.597372+00:00",
+  "thresholdSeconds": 15,
+  "originalFailureRetained": "reports/evidence/native-netem-gprs-19-200.json",
+  "exitCode": 0,
+  "endedUtc": "2026-12-11T12:50:57.724512+00:00"
+}

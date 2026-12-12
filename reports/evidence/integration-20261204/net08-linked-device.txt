@@ -1,0 +1,55 @@
+NET-08 · Native signed delivery after a device is linked to an existing chat
+2026-12-04 UTC. Linux x86_64 on Fedora 43, two synthetic accounts and three
+independent SQLCipher/OpenMLS profiles. Isolated PostgreSQL 17 and Mailpit,
+loopback TLS API, Rust 1.94.1, .NET SDK 10.0.115, Python 3.14.10. The CLI
+opens a new SQLCipher connection in a new OS process for each operation.
+The candidate in this commit is based on 4bafed0010b641bded0e029b2f152a75d1c7c55d.
+The isolated Compose project used PostgreSQL 55538, SMTP 51128 and Mailpit 58128.
+
+Commands and observations
+- dotnet build src/SecureMesh.Api: exit 0, no warnings or errors.
+- cargo build -j 2 --locked --offline --manifest-path src/crypto_core/Cargo.toml:
+  exit 0.
+- cargo test -j 2 --lib --locked --offline --manifest-path src/crypto_core/Cargo.toml:
+  exit 0, 12 passed, including legacy prefix reconstruction and gap handling.
+- .local/venv/bin/python -u tests/integration/linked_device.py: exit 0.
+- .local/venv/bin/python -u tests/integration/linked_device.py --flutter-roster:
+  exit 0 with SECUREMESH_TEST_FLUTTER set to the installed Flutter SDK. Both
+  the Add and Remove pickers passed in the hosted Flutter test engine. The
+  same integration run verified proof generation, relay and timeline status
+  using the three native stores.
+- tests/integration/delivery.py via delivery.main() with delivery.BASE bound to
+  https://127.0.0.1:35148: exit 0. The default 5090 port was occupied by a
+  separate network trial. The two-device path covered original signed proofs,
+  durable and lost ACK retry, API restart, replay, concurrent retry and
+  authenticated cursor persistence.
+- Before the candidate run, the same hosted fixture and updated API with the
+  pre-change CLI reached the first post-Welcome delivery and returned no proof
+  for the linked device's durable cursor. The fixture exited 1 at that check.
+
+Trial matrix
+PASS  A third leaf admitted under a verified enrollment signs after the Welcome
+      floor. A precommit receiver abort leaves both message and proof unavailable
+      until successful re-ingest.
+PASS  HTTPS relays the linked device's signed proof to the opposite account and
+      omits it from sync for the linked sibling. The Rust verifier independently
+      rejects sibling, self, modified signature and stale epoch proofs.
+PASS  Live protobuf WSS processed ACK and sync pass the proof in both directions
+      between the linked device and the opposite account. Each sender's durable
+      timeline marks its own exact post-Welcome message as device_confirmed.
+PASS  A linked-device proof cannot confirm the other account's pre-Welcome
+      message or advance its unsigned contiguous-prefix cursor. A repeated
+      ACK succeeds and identical ingest is recognized as a duplicate.
+PASS  Revocation bars the linked device from HTTPS and future MLS decryption.
+      The removed signer cannot advance confirmation, prior verified statuses
+      remain visible, and the original pair resumes v1 prefix verification.
+NOT_RUN Previously admitted profiles are not backfilled with inferred ownership.
+        Without authenticated admission evidence, they continue using the
+        existing unsigned processed cursor behavior.
+NOT_RUN PWA, DTN/Tor path switching, physical phones and energy metrics.
+NOT_RUN AT-013 three-seed GPRS candidate rerun. Another SecureMesh network
+        qualification held the fixed netem fixture ports 15990/15991. These
+        loopback runs do not supply a new bandwidth or latency result.
+
+Related criteria: NET-08, NET-T05, NET-T07, AT-032, V2-07, V3-13.
+The broader NET-08/DTN gates retain their existing status.

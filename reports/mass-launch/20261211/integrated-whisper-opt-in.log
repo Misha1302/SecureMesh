@@ -1,0 +1,11 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: missing cached model or network sandbox disables transcription
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: cancellation during sandbox preflight never starts transcription
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: sweep removes only private scratch from a dead owner in this PID namespace
+Sweep transcription elapsed: 13286 ms
+00:13 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: configured local helper transcribes valid WAV in the isolated sandbox
+Silence transcription elapsed: 8499 ms
+00:22 +4: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_speech_test.dart
+00:22 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_speech_test.dart: real isolated Whisper recognizes synthetic English and removes scratch
+Synthetic English elapsed: 10774 ms; transcript: Hello world. This is a private message. Please send the message tomorrow.
+00:34 +5: All tests passed!

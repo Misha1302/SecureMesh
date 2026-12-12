@@ -1,0 +1,9 @@
+Test API ready after 1.9s; prior probes: {'ConnectionRefusedError': 6}
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests/group_pending_server.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_pending_server-20cc513fa6a1ad44)
+
+running 1 test
+test real_pending_server_establishment_without_delivery_authority ... Test API ready after 1.6s; prior probes: {'ConnectionRefusedError': 5}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.00s

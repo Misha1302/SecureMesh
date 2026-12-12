@@ -1,0 +1,1476 @@
+bash scripts/verify.sh
+UTC: 2026-12-11T14:36:07.525739+00:00
+Command: ['python3', 'tools/verify_bundle.py']
+SecureMesh brief verification OK — 24 files SHA-256 verified; 40 acceptance tests initialized NOT_RUN.
+NOTE: This verifies DOCUMENT INTEGRITY ONLY; app and security tests not performed.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:07.599522+00:00
+Command: ['python3', 'tests/quality/requirements_inventory.py']
+.............
+----------------------------------------------------------------------
+Ran 13 tests in 0.752s
+
+OK
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:08.489517+00:00
+Command: ['python3', 'tools/p0_inventory.py']
+reports/P0_INVENTORY.json matches its source registers. No qualification checks were executed.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:08.583955+00:00
+Command: ['python3', 'tests/quality/p0_inventory.py']
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.170s
+
+OK
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:08.843753+00:00
+Command: ['dotnet', 'restore', 'src/SecureMesh.Api', '--locked-mode', '--force', '-p:NuGetAudit=true', '-p:NuGetAuditMode=all', '-p:NuGetAuditLevel=low', '-warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905']
+  Determining projects to restore...
+  Restored /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/SecureMesh.Api.csproj (in 1.31 sec).
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:11.105126+00:00
+Command: ['dotnet', 'build', 'src/SecureMesh.Api', '--no-restore']
+  SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.93
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:17.236156+00:00
+Command: ['cargo', 'build', '--locked', '--manifest-path', 'src/crypto_core/Cargo.toml']
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.78s
+
+Exit code: 0
+
+UTC: 2026-12-11T14:36:29.123187+00:00
+Command: ['cargo', 'test', '--locked', '--manifest-path', 'src/crypto_core/Cargo.toml']
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.87s
+     Running unittests src/lib.rs (src/crypto_core/target/debug/deps/securemesh_crypto-1a123426a418814e)
+
+running 21 tests
+test relay_custody::handoff::tests::crash_child ... ok
+test nearby::tests::monotonic_deadline_and_epoch_bound_each_attempt ... ok
+test history_transfer::tests::import_rejects_an_authenticated_manifest_at_or_above_admission ... ok
+test onboarding::credential_tests::ambiguous_registration_preserves_fields_but_a_conclusive_rejection_allows_correction ... ok
+test suite_policy::tests::v1_objects_have_the_same_publish_and_receive_limits ... ok
+test roster::wire_tests::signs_only_control_lengths_the_relay_can_accept ... ok
+test history_transfer::tests::local_copy_excludes_attachments_replies_and_unknown_retention_semantics ... ok
+test suite_policy::tests::signed_legacy_capabilities_cannot_enable_another_suite ... ok
+test delivery_receipts::tests::old_prefix_backfill_is_bounded_and_stops_at_missing_sequences ... ok
+test suite_policy::tests::stored_group_must_meet_current_policy ... ok
+test conversation_media::tests::cursor_is_scoped_and_stable_and_metadata_is_redacted ... ok
+test profile_schema::tests::encrypted_profile_uses_fixed_sqlite_and_compatible_migrations ... ok
+test relay_custody::tests::bounded_clock_dedup_quota_and_atomic_rollback ... ok
+test message_mutations::tests::signed_wrong_author_reused_ids_and_direct_controls_are_rejected_atomically ... ok
+test relay_custody::handoff::tests::current_policy_and_corrupted_packet_never_invoke_callback ... ok
+test relay_custody::handoff::tests::writer_guard_excludes_another_profile_connection ... ok
+test relay_custody::handoff::tests::ready_socket_failure_reentry_and_reopen_keep_conservative_budget ... ok
+test relay_custody::handoff::tests::post_reservation_policy_bytes_and_expiry_races_consume_attempt_without_write ... ok
+test relay_custody::handoff::tests::actual_process_abort_preserves_only_committed_reservations ... ok
+test onboarding::credential_tests::argon2id_v2_matches_reference_with_exact_utf8_and_spacing ... ok
+test message_actions::tests::authenticated_sender_cannot_spoof_actor_or_project_a_wrong_target_author ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.34s
+
+     Running unittests src/main.rs (src/crypto_core/target/debug/deps/securemesh_crypto-b66cd8f823556abb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/at006_privacy.rs (src/crypto_core/target/debug/deps/at006_privacy-698a7657a5b668fe)
+
+running 3 tests
+test inspect_disposable_operator_snapshot ... ignored, private_blobs.py supplies two real MLS clients and an isolated operator snapshot
+test detects_base64_inside_escaped_json_log ... ok
+test detects_canaries_inside_larger_buffers ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/call_signals.rs (src/crypto_core/target/debug/deps/call_signals-08e6bdbca82e0687)
+
+running 4 tests
+test two_pinned_devices_gate_and_exchange_typed_signals_without_chat_history ... ok
+test observed_revocation_stops_active_call_and_old_invite_retry_across_handles ... ok
+test offer_received_after_relock_is_consumed_without_reviving_consent ... ok
+test expiry_unlock_and_membership_changes_remove_pending_control_state ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+
+     Running tests/conversation_drafts.rs (src/crypto_core/target/debug/deps/conversation_drafts-798482c8ae07028b)
+
+running 2 tests
+test drafts_survive_reopen_and_are_consumed_by_the_queue_transaction ... ok
+test replacing_session_tokens_preserves_queued_ciphertext_across_reopen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/direct_pending_bound.rs (src/crypto_core/target/debug/deps/direct_pending_bound-d773d33f663eaf3a)
+
+running 1 test
+test full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.87s
+
+     Running tests/directory_bootstrap.rs (src/crypto_core/target/debug/deps/directory_bootstrap-27f87a9559c7ad58)
+
+running 14 tests
+test observed_device_revocations_survive_restart_and_reject_repin ... ok
+test one_device_key_cannot_pin_two_device_ids_including_legacy_records ... ok
+test roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue ... ok
+test multiple_revoked_leaves_allow_only_removal_and_hold_private_writes ... ok
+test queued_mutation_does_not_deadlock_verified_revocation_recovery ... ok
+test queued_reaction_does_not_deadlock_verified_revocation_recovery ... ok
+test detached_recovery_quarantine_survives_competing_commit_and_epoch_catchup ... ok
+test past_epoch_recovery_quarantines_only_the_current_admission ... ok
+test legacy_ambiguous_candidate_blocks_add_retry_and_allows_explicit_removal ... ok
+test directory_checks_package_and_persists_the_accepted_context ... ok
+test text_composed_under_verified_revocation_is_local_until_canonical_remove ... ok
+test signed_recovery_quarantines_only_its_group_before_ordered_ingest ... ok
+test durable_add_converges_for_every_order_of_ack_echo_revocation_and_restart ... ok
+test linked_target_quarantines_its_own_sends_on_verified_detached_recovery ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.60s
+
+     Running tests/dispatch_snapshot.rs (src/crypto_core/target/debug/deps/dispatch_snapshot-f25dd8fb5169d329)
+
+running 10 tests
+test snapshot_is_current_and_handoff_callback_is_fail_closed_and_retryable ... ok
+test pending_commit_and_saved_rows_never_reach_enqueue_callback ... ok
+test sender_ratchet_window_matches_outbox_dispatch_eligibility ... ok
+test locked_handle_rejects_commands_and_dispatch_even_after_reopen ... ok
+test local_writers_serialize_only_for_the_bounded_enqueue_callback ... ok
+test observed_revocation_stops_preselected_writes_and_allows_removal ... ok
+test call_control_ciphertext_is_not_eligible_for_private_message_handoff ... ok
+test membership_advance_cannot_be_hidden_by_rewriting_outer_epoch ... ok
+test standard_handoff_orders_enqueue_and_durable_revocation_across_handles ... ok
+test standard_handoff_checks_current_owner_before_entering_ffi_callback ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+
+     Running tests/establish_handoff.rs (src/crypto_core/target/debug/deps/establish_handoff-c10da9e58deaf903)
+
+running 1 test
+test establish_enqueues_only_exact_current_welcome_and_never_after_revoke_or_lock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+     Running tests/favorites.rs (src/crypto_core/target/debug/deps/favorites-b47f648bd65046f6)
+
+running 1 test
+test saved_messages_use_original_local_rows_and_atomic_idempotent_selection ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+     Running tests/history_pages.rs (src/crypto_core/target/debug/deps/history_pages-53dd5fbecf9c9a4b)
+
+running 1 test
+test pages_survive_new_inserts_and_reopen_and_cover_old_rows_once ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+
+     Running tests/history_search.rs (src/crypto_core/target/debug/deps/history_search-f3bfa7f4c35db410)
+
+running 1 test
+test encrypted_history_search_reaches_old_rows_and_scopes_unicode_and_literal_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/journal_binding_audit.rs (src/crypto_core/target/debug/deps/journal_binding_audit-a1199f204e1ad65a)
+
+running 13 tests
+test commit_echo_cannot_be_downgraded_to_text_kind ... ok
+test accepted_self_update_page_preserves_membership ... ok
+test application_only_page_cannot_create_or_move_queued_epochs ... ok
+test text_cannot_be_upgraded_to_commit_kind ... ok
+test v2_suffix_proof_cannot_prove_full_prefix_and_moves_nothing ... ok
+test page_longer_than_signed_terminal_is_rejected_without_cursor_advance ... ok
+test peer_commit_page_is_rejected_by_shape_guard ... ok
+test rejected_page_leaves_no_receipt_rows_and_no_cursor ... ok
+test accepted_page_commits_only_terminal_bound_evidence ... ok
+test whole_page_shift_by_one_is_rejected_without_cursor_advance ... ok
+test verified_revocation_survives_rejected_valid_page ... ok
+test sender_switch_is_rejected_for_peer_and_own_text ... ok
+test mutated_epoch_field_is_rejected_and_cannot_move_state ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.48s
+
+     Running tests/journal_bundle.rs (src/crypto_core/target/debug/deps/journal_bundle-adbabc892ee63593)
+
+running 6 tests
+test genuine_remote_commit_receipt_is_outside_recovery_subset ... ok
+test verified_revocation_persists_and_disallows_even_genuine_page ... ok
+test genuine_attachment_receipt_does_not_expand_text_recovery_scope ... ok
+test disagreement_cannot_release_pending_update_or_settle_own_messages ... ok
+test continuation_proof_is_group_bound_and_keeps_prior_cursor_on_rejection ... ok
+test full_prefix_text_page_is_atomic_and_replayable ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+
+     Running tests/journal_controls.rs (src/crypto_core/target/debug/deps/journal_controls-709a65cebe26e8e4)
+
+running 4 tests
+test own_action_echo_requires_peer_prefix_before_settling_outbox ... ok
+test supported_action_does_not_authorize_ephemeral_call_control_in_same_prefix ... ok
+test terminal_delete_before_original_and_later_edits_survives_prefix_recovery ... ok
+test reordered_compacted_reactions_do_not_block_attested_text_recovery ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.36s
+
+     Running tests/local_pending_isolation.rs (src/crypto_core/target/debug/deps/local_pending_isolation-dab03491711c45fc)
+
+running 1 test
+test parked_group_does_not_block_other_group_delivery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+     Running tests/media_directory.rs (src/crypto_core/target/debug/deps/media_directory-237e7594eb5fdfcf)
+
+running 1 test
+test reopened_profiles_list_and_open_an_authenticated_attachment ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+     Running tests/message_mutations.rs (src/crypto_core/target/debug/deps/message_mutations-f822478b30b99758)
+
+running 4 tests
+test edit_revisions_reorder_without_delete_and_media_is_not_mutable ... ok
+test reordered_delete_before_edits_and_source_is_terminal_and_late_reply_is_safe ... ok
+test queued_mutation_rekeys_after_restart_and_drains_without_text_receipt ... ok
+test edits_and_deletes_project_every_local_reader_and_survive_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+     Running tests/message_reactions.rs (src/crypto_core/target/debug/deps/message_reactions-81e79991a1d02327)
+
+running 3 tests
+test queued_reaction_survives_self_update_and_journal_duplicate ... ok
+test later_remove_wins_even_when_received_before_add_and_target ... ok
+test reactions_are_encrypted_persistent_idempotent_and_not_timeline_messages ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+     Running tests/message_replies.rs (src/crypto_core/target/debug/deps/message_replies-a2967b4c6b645dc8)
+
+running 2 tests
+test opening_an_existing_two_column_draft_preserves_text ... ok
+test two_devices_exchange_reply_after_reopening_the_draft ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+
+     Running tests/nearby_android_air.rs (src/crypto_core/target/debug/deps/nearby_android_air-e55555aeb053b62e)
+
+running 1 test
+test authenticated_nearby_text_crosses_android_gatt ... ignored, requires the connected two-guest Android instrument in bridge mode
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/nearby_peer.rs (src/crypto_core/target/debug/deps/nearby_peer-85405d96e1bf50be)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.52s
+
+     Running tests/profile_archive.rs (src/crypto_core/target/debug/deps/profile_archive-7298b60de30c8ce1)
+
+running 6 tests
+2026-12-11 17:38:17.773: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:38:17.775: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:38:17.775: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test live_open_rejects_stronger_profile_before_running_schema_migrations ... ok
+test label_survives_reopen_in_vault_and_stale_import_cannot_replace_user_edit ... ok
+2026-12-11 17:38:19.179: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:38:19.179: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:38:19.179: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 17:38:19.300: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:38:19.300: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:38:19.300: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test closed_snapshot_projects_history_without_touching_identity_or_queue ... ok
+2026-12-11 17:38:19.354: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:38:19.354: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:38:19.354: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test interrupted_archive_copy_retries_without_changing_original_or_pending_message ... ok
+test separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost ... ok
+test archive_index_and_saved_page_cursor_require_a_supported_profile ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.28s
+
+     Running tests/reaction_retry_review.rs (src/crypto_core/target/debug/deps/reaction_retry_review-9e7c714dd0097fae)
+
+running 1 test
+test exact_reaction_retry_survives_remote_terminal_delete ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+     Running tests/relay_custody.rs (src/crypto_core/target/debug/deps/relay_custody-c8d498daaa5f104f)
+
+running 1 test
+test relay_custody_nonmembers_reopen_and_only_endpoint_receipt_confirms_delivery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.16s
+
+     Running tests/runtime_profile_policy.rs (src/crypto_core/target/debug/deps/runtime_profile_policy-df42508121f982db)
+
+running 1 test
+test live_handle_rechecks_mode_before_crypto_and_rolls_back_rejections ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+
+   Doc-tests securemesh_crypto
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+Exit code: 0
+
+UTC: 2026-12-11T14:38:27.536479+00:00
+Command: ['cargo', 'test', '--locked', '--manifest-path', 'src/key_directory/Cargo.toml']
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 10s
+     Running unittests src/lib.rs (src/key_directory/target/debug/deps/securemesh_key_directory-d15e2f7422b9f250)
+
+running 28 tests
+test store::tests::subprocess_worker ... ok
+test writer::initial::tests::crash_child ... ok
+test writer::dm_roster_wire::tests::wire_vector_and_frame_limits ... ok
+test contact::tests::record_roundtrip_uses_exact_ids_and_domain ... ok
+test witness::freshness_tests::stored_observations_have_a_bounded_unambiguous_encoding ... ok
+test witness::ledger::tests::observation_clock_survives_reopen_and_allows_same_second_retries ... ok
+test writer::tests::crash_worker ... ok
+test witness::freshness_tests::freshness_rejects_old_future_and_skewed_witness_times ... ok
+test witness::freshness_tests::freshness_requires_distinct_same_checkpoint_recent_signatures ... ok
+test roster::tests::signed_encodings_have_one_interpretation ... ok
+test witness::ledger::tests::observation_serializes_with_concurrent_durable_advance ... ok
+test store::root_authority::tests::entropy_and_storage_failures_do_not_leave_authority ... ok
+test store::freshness::tests::first_clock_anchor_migrates_legacy_local_time ... ok
+test store::freshness::tests::freshness_anchor_rejects_checkpoint_and_local_clock_rollback ... ok
+2026-12-11 17:39:39.733: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:39:39.733: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:39:39.733: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test store::freshness::tests::freshness_requires_enrolled_policy_and_persists_signed_current_head ... ok
+test writer::tests::lost_tree_metadata_cannot_initialize_a_replacement_directory ... ok
+test writer::tests::concurrent_writers_cannot_commit_two_successors_of_one_checkpoint ... ok
+test store::freshness::tests::roster_validation_must_finish_before_witness_evidence_expires ... ok
+test store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback ... ok
+test store::tests::incompatible_profile_or_checkpoint_schema_never_bootstraps ... ok
+test writer::initial::tests::concurrent_initial_intents_cannot_replace_the_committed_account_root ... ok
+2026-12-11 17:39:40.530: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:39:40.530: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:39:40.530: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+
+running 1 test
+
+running 1 test
+
+running 1 test
+
+running 1 test
+test store::freshness::tests::rejected_proof_and_expired_read_still_pin_forward_system_time ... ok
+test writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish ... ok
+test store::tests::durable_profile_cas_survives_process_loss_and_competing_valid_branches ... ok
+
+running 1 test
+test store::initial_publication::tests::actual_owner_intent_is_atomic_immutable_and_not_generic_signing ... ok
+test writer::initial::tests::process_abort_before_and_after_atomic_commit_recovers_exact_receipt ... ok
+test writer::tests::recover_publication_and_verify_detached_proofs ... ok
+test writer::initial::tests::initial_receipt_restart_and_detached_proofs_preserve_immutable_root ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.59s
+
+     Running unittests src/bin/founding_public.rs (src/key_directory/target/debug/deps/founding_public-e97f80a653af621c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kt-witness.rs (src/key_directory/target/debug/deps/kt_witness-bbc1a3b43fc983fa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/group_activation_server.rs (src/key_directory/target/debug/deps/group_activation_server-db522862ac76d4df)
+
+running 1 test
+test real_group_activation_and_guarded_text ... ignored, requires disposable HTTPS/PG registration and enrolled-device fixture
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/group_admission.rs (src/key_directory/target/debug/deps/group_admission-b6ec63c72da222d5)
+
+running 1 test
+test batch_add_four_devices_offer_binding_rollback_replay_and_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.88s
+
+     Running tests/group_invitations.rs (src/key_directory/target/debug/deps/group_invitations-d304adf7adb605ce)
+
+running 2 tests
+test roles_canonical_sets_and_lifetime_are_bounded ... ok
+test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.92s
+
+     Running tests/group_pending_server.rs (src/key_directory/target/debug/deps/group_pending_server-aa9888a2965bd473)
+
+running 1 test
+test real_pending_server_establishment_without_delivery_authority ... ignored, requires disposable HTTPS/PG registration and enrolled-device fixture
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/group_rosters.rs (src/key_directory/target/debug/deps/group_rosters-4ae59384a054cc63)
+
+running 7 tests
+test duplicate_device_owner_rejected ... ok
+test valid_account_proof_with_wrong_mls_key_rejected ... ok
+test missing_leaf_rejected ... ok
+test extra_leaf_rejected ... ok
+test duplicate_signing_key_owner_rejected ... ok
+test revoked_leaf_rejected ... ok
+test four_real_leaves_three_accounts_and_restart ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.31s
+
+     Running tests/names.rs (src/key_directory/target/debug/deps/names-6c26890716febeee)
+
+running 3 tests
+test durable_writer_publishes_and_serves_name_history_after_restart ... ok
+test names_require_paired_current_owner_claims_and_immutable_prior_identity ... ok
+test discovery_enforces_record_and_wire_history_limits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.74s
+
+     Running tests/package_set.rs (src/key_directory/target/debug/deps/package_set-d6591a44371ee2ca)
+
+running 3 tests
+test detached_revocation_applies_before_protected_handoff_and_survives_reopen ... ok
+test exact_active_package_set_is_verified_at_one_pinned_checkpoint ... ok
+test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.80s
+
+     Running tests/proofs.rs (src/key_directory/target/debug/deps/proofs-bdd368a9c714db15)
+
+running 1 test
+test verified_entries_follow_independently_pinned_checkpoints ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running tests/root_authority.rs (src/key_directory/target/debug/deps/root_authority-2e1b20e3fb3e02b6)
+
+running 3 tests
+test self_pin_quarantine_blocks_root_authority_even_with_native_signer ... ok
+2026-12-11 17:41:23.796: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:41:23.796: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:41:23.796: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test generation_never_repins_and_authority_survives_failed_binding_changes ... ok
+2026-12-11 17:41:24.500: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:41:24.500: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:41:24.500: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 17:41:25.137: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:41:25.137: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:41:25.137: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test local_root_bootstrap_reopen_exact_signing_and_fail_closed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.36s
+
+     Running tests/rosters.rs (src/key_directory/target/debug/deps/rosters-a58882e11237d7e1)
+
+running 1 test
+test durable_signed_history_and_revocation_survive_reopen_and_retry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.75s
+
+     Running tests/witness_cli.rs (src/key_directory/target/debug/deps/witness_cli-ecf834e3be975766)
+
+running 1 test
+test operator_and_client_reopen_separate_ledgers_and_exchange_public_votes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.91s
+
+     Running tests/witnesses.rs (src/key_directory/target/debug/deps/witnesses-5bf401a134da9f33)
+
+running 4 tests
+test witness_child ... ok
+test directory_key_cannot_occupy_a_witness_slot ... ok
+
+running 1 test
+
+running 1 test
+test three_distinct_pinned_signers_bind_the_entire_transition ... ok
+test two_valid_forks_cannot_both_receive_one_witness_vote_and_client_refuses_downgrade ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+     Running unittests examples/directory.rs (src/key_directory/target/debug/examples/directory-5b89503a613c1730)
+
+running 3 tests
+test tests::stdin_rejects_oversize_short_nul_and_invalid_utf8 ... ok
+2026-12-11 17:41:46.919: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 17:41:46.919: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 17:41:46.919: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test tests::stdin_preserves_the_complete_native_credential_including_final_lf ... ok
+test tests::directory_proof_matches_real_native_keypackage_only_at_expected_address ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+   Doc-tests securemesh_key_directory
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+Exit code: 0
+
+UTC: 2026-12-11T14:41:48.759370+00:00
+Command: ['cargo', 'build', '--locked', '--manifest-path', 'src/key_directory/Cargo.toml', '--bin', 'founding_public']
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.53s
+
+Exit code: 0
+
+UTC: 2026-12-11T14:41:49.366191+00:00
+Command: ['python3', 'tests/crypto/reordered_delivery.py']
+PASS: delayed oldest MLS envelope, later durable ACKs, repeated store reopen, exact-once receipt of all 12 messages
+
+Exit code: 0
+
+UTC: 2026-12-11T14:41:58.033665+00:00
+Command: ['python3', 'tests/crypto/profile_wal_recovery.py']
+PASS: plaintext WAL control; live and killed SQLCipher store; committed draft reopened
+
+Exit code: 0
+
+UTC: 2026-12-11T14:41:58.737717+00:00
+Command: ['python3', 'tests/crypto/message_actions_crash.py']
+{"outcome": "PASS", "actual_sigabrt_count": 9, "cases": [{"action": "reaction_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}, {"action": "edit_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}, {"action": "delete_queue", "aborts": 3, "receiver_cursor": 3, "visible_rows": 2, "exact_retry": true}]}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:42:21.758364+00:00
+Command: ['python3', 'tests/crypto/message_action_boundaries.py']
+PASS deleted draft reference cleared, typing durable, invalid author rejected
+PASS Nearby edit_queue guard after_selection=False; server outbox preserved
+PASS Nearby edit_queue guard after_selection=True; server outbox preserved
+PASS Nearby delete_queue guard after_selection=False; server outbox preserved
+PASS Nearby delete_queue guard after_selection=True; server outbox preserved
+
+Exit code: 0
+
+UTC: 2026-12-11T14:42:37.379181+00:00
+Command: ['python3', 'tests/quality/profile_release.py']
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.785s
+
+OK
+
+Exit code: 0
+
+UTC: 2026-12-11T14:42:38.324420+00:00
+Command: ['python3', 'tests/crypto/process_spike.py']
+PASS: independent keys; Welcome; two-process Unicode message; add/remove/rekey; revoked member denied; replay rejected; pinned key substitution rejected; SQLCipher wrong key denied; durable immutable outbox; process abort rollback; restart decrypt.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:42:52.189919+00:00
+Command: ['python3', 'tests/crypto/device_roster.py']
+PASS: three independent stores, enrollment signatures, scoped roster consent, transaction rollback, future-only Welcome, and revoked leaf exclusion.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:42:57.725556+00:00
+Command: ['python3', 'tests/quality/smoke_readiness.py']
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.226s
+
+OK
+
+Exit code: 0
+
+UTC: 2026-12-11T14:42:58.182985+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/health_approval.py']
+Test API ready after 6.2s; prior probes: {'ConnectionRefusedError': 23}
+PASS liveness does not grant production approval; actual isolated HTTPS API
+
+Exit code: 0
+
+UTC: 2026-12-11T14:43:06.738306+00:00
+Command: ['python3', 'tests/integration/smoke.py']
+  SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.43
+time="2026-12-11T17:43:10+03:00" level=warning msg="Found orphan containers (sm_mass_launch_20261211-netem-b-1, sm_mass_launch_20261211-netem-a-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container sm_mass_launch_20261211-db-1 Running 
+ Container sm_mass_launch_20261211-db-1 Waiting 
+ Container sm_mass_launch_20261211-db-1 Healthy 
+PASS: API build; real PostgreSQL readiness; EF migration; restart and migration idempotence.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:43:16.825236+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/delivery.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; signed HTTP receipts survive restart/retry; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:43:48.771503+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/message_reactions.py']
+Test API ready after 2.6s; prior probes: {'ConnectionRefusedError': 9}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+{"result": "PASS", "scope": "Linux process/API reaction integration, not platform qualification", "journal_events": 6, "visible_messages": 2, "binary_sha256": "e4a9150bb78c59d9beea9097a43ba221ca63b4ceedac3e94dff272d27f2007b3", "checks": ["offline-persistence", "lost-ack-retry", "server-restart", "unauthorized-sender", "encrypted-reaction", "remove", "no-action-bubble", "subsequent-text", "durable-receipt", "author-only-edit", "delete-retry", "search-projection", "no-resurrection"]}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:44:12.313574+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/envelope_budget.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+[{"utf8": 100, "app": 486, "tls_upload": 516}, {"utf8": 100, "app": 486, "tls_upload": 516}, {"utf8": 100, "app": 486, "tls_upload": 516}]
+
+Exit code: 0
+
+UTC: 2026-12-11T14:44:21.022263+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/credential_versions.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: v1/v2 credential isolation, v2 same-device reauthentication and durable MLS outbox delivery.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:44:40.203182+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/account_usernames.py']
+Test API ready after 2.2s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS NET-T13 online subset: ASCII ownership, race, stable ID, legacy migration and retry.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:44:51.989759+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/queued_invitations.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 2.6s; prior probes: {'ConnectionRefusedError': 9}
+PASS NET-T13 queued subset: reassignment, restart, original account/device and explicit new recipient.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:45:04.225952+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/session_inactivity.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: inactivity policy, explicit activity, HTTPS/WSS expiry, refresh and replay, same-device v1 reauthentication
+
+Exit code: 0
+
+UTC: 2026-12-11T14:45:11.767759+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/epochs.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS mixed epochs: 15 distinct queued texts decrypted, 1 bounded preparation window(s).
+PASS native offline text, reply and decryptable attachment preserved at epoch 4, accepted old message reconciled once.
+PASS: two real MLS commits race at epoch 1; exactly one accepted; lost ACK retry preserves commit; winner merges only after durable save; loser discards confirmed-rejected pending commit, processes winner, rebases at epoch 2; both clients resume encrypted text at epoch 3 with contiguous cursors. Group membership workflow remains separate.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:45:41.745826+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/enrollment.py']
+Test API ready after 2.6s; prior probes: {'ConnectionRefusedError': 9}
+PASS: pending login isolation; retired signing key rejected for a new device ID; independent device keys; owner/key-bound two-device signatures; pinned approver and explicit confirmation; durable immutable approval retry; activation proof only after local grant verification; invalid activation/proof/substitution/account/replay/expiry/IDOR/self-approval/race/revoked-approver denied; no automatic MLS/history access. This test covers the enrollment API and device proofs.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:46:06.558276+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py']
+Test API ready after 2.6s; prior probes: {'ConnectionRefusedError': 9}
+PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:46:38.549498+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-unsaved']
+Test API ready after 2.5s; prior probes: {'ConnectionRefusedError': 8}
+PASS revoked pending Add (unsaved): exact redacted reconciliation, no phantom Welcome, original chat usable.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:46:53.484102+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/roster_contention.py']
+Test API ready after 3.1s; prior probes: {'ConnectionRefusedError': 11}
+PASS simultaneous owner Adds, one durable winner, losing rollback, lost ACK, replay and resumed MLS text
+
+Exit code: 0
+
+UTC: 2026-12-11T14:47:09.885338+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/enrollment_quota.py']
+Test API ready after 2.4s; prior probes: {'ConnectionRefusedError': 8}
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS: 32 real new enrollment issuances across expired-row cleanup; same pending request retry does not consume quota; 33rd denied by ENROLLMENT_LIMIT, including after API restart; next rolling-day window allows issuance; candidate stays pending. Expiry/window timestamps advanced only in an owned isolated DB; no mocked API/crypto.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:47:28.065224+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/migrations.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: 43 EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:47:38.850580+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/account_removal.py']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/account_removal_hosted_test.dart
+00:00 +0: Remove the open account from native Settings (variant: TargetPlatform.linux)
+00:03 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/account_removal_hosted_test.dart
+00:00 +0: Remove the open account from native Settings (variant: TargetPlatform.linux)
+00:03 +1: All tests passed!
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: fresh verified password and trusted session; verified example.org synthetic account; wrong password, pending device and disabled deployment denied; concurrent idempotent removal; server restart; credentials, device grants, identity, contacts, private media, staged uploads and owned channels gone; original peer SQLCipher history and server replay intact; old conversation writes denied, already-open owner socket rejected, peer replay and published media retained, unfinished reservations released.
+PASS: native Settings removal with available keyring, SQLCipher file removed, previous session rejected and saved credential state verified.
+PASS: native Settings removal with unavailable keyring, SQLCipher file removed, previous session rejected and saved credential state verified.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:48:37.323004+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/conversation_message_blocks.py']
+Test API ready after 2.8s; prior probes: {'ConnectionRefusedError': 10}
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS established message blocks, concurrent gate, HTTPS/WSS, stable ACK, MLS resume and history
+
+Exit code: 0
+
+UTC: 2026-12-11T14:48:56.649241+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/call_relay.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+{"httpsApi": true, "temporaryCredentialMatchesCoturnRest": true, "pendingOutsiderRevokedDenied": true, "durableBudgetAndRestart": true, "invalidConfigurationRejectsStartup": true, "turnMediaTested": false, "productionApproved": false}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:49:22.621539+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/private_blobs.py']
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running tests/at006_privacy.rs (src/crypto_core/target/debug/deps/at006_privacy-698a7657a5b668fe)
+
+running 3 tests
+test detects_base64_inside_escaped_json_log ... ok
+test detects_canaries_inside_larger_buffers ... ok
+test inspect_disposable_operator_snapshot ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.17s
+
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 2.0s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.2s; prior probes: {'ConnectionRefusedError': 7}
+PASS: two separate Dart VMs used SessionBlobs, native SQLCipher FFI and HTTPS; restarted both transfers at 32768; original plaintext digest verified.
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS: independent SQLCipher clients; signed MLS conversation; 4 MiB file and PNG; TLS mid-chunk disconnect + server restart, resumed upload and range download across client restart, staged quota, dedup/conflict, membership, sender removal; actual pg_dump/restore and original recipient decryption; restart/crash recovery; altered ciphertext rejected; plaintext restored exactly.
+PASS AT-006 fixture: recipient text and attachment verified; logical dump, staged prefix, served encrypted object and API console checked for four client markers including the actual media key.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:50:58.096238+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/verification_email_queue.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 4.9s; prior probes: {'ConnectionRefusedError': 18}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Passed local verification email outage, restart, retry, token, resend and shared hourly budget checks.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:51:30.131032+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/account_recovery.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS: real Postgres/Mailpit recovery token, single use, access/refresh revocation, stale challenge removal, read-only SQLCipher history with the old store passphrase, pending sync denied, and fresh MLS ciphertext rejected before and after separate two-key enrollment.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:51:46.792895+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/delivery_recovery_serialization.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS delivery-before-reset, reset-before-HTTP/WSS send/sync/ack, and no invalid delivery writes.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:51:59.059236+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/security_email.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS local Mailpit security notices, trusted opt-in, atomic queue, cooldown, provider cap and cancellation.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:52:13.582105+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/profile_text.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Profile visibility, legacy updates, optimistic concurrency and peer access passed over HTTPS
+
+Exit code: 0
+
+UTC: 2026-12-11T14:52:24.749016+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/contact_blocks.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS contact blocks, signed-in owner isolation, pending requests, creation race, unblock, and retained MLS conversation.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:52:38.208256+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/directory.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS: real OpenMLS public KeyPackage validation; credential/key/signature substitution denied; trusted publication; explicit recipient consent; atomic one-use lease/race/idempotency; signed recipient-scoped Welcome; legacy bootstrap disabled; crash before local join COMMIT recovers; redelivery cannot roll back MLS; TLS two-way ciphertext delivery and membership IDOR; late bootstrap ACK retry after lease expiry; expired offer replacement without lease renewal; no private keys in server helper.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:52:59.957573+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/group_founding_pending.py']
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/group_pending_server.rs (src/key_directory/target/debug/deps/group_pending_server-aa9888a2965bd473)
+
+running 1 test
+test real_pending_server_establishment_without_delivery_authority ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 46.78s
+
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+Test API ready after 2.9s; prior probes: {'ConnectionRefusedError': 10}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:53:59.346085+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/group_founding_activation.py']
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running tests/group_activation_server.rs (src/key_directory/target/debug/deps/group_activation_server-db522862ac76d4df)
+
+running 1 test
+test real_group_activation_and_guarded_text ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 188.33s
+
+Test API ready after 2.4s; prior probes: {'ConnectionRefusedError': 8}
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 4.2s; prior probes: {'ConnectionRefusedError': 15}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:57:22.135312+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/public_channels.py']
+Test API ready after 2.8s; prior probes: {'ConnectionRefusedError': 10}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+PASS public channel ACL, idempotency, edit timestamps, reactions, deletion race, Unicode and feed pagination.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:57:37.104512+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/channel_comments.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS restricted comments, retries, keyset pagination, moderation, concurrent revocation and independent posts, quotas and post deletion
+
+Exit code: 0
+
+UTC: 2026-12-11T14:57:48.700969+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/restore_v2.py']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+PASS: complete migration history, consented KeyPackage/Welcome DM and durable message/outbox restored into an isolated database; API login/session/DM listing and original SQLCipher/OpenMLS recipient decrypt/cursor/receipt work. Restored profile privacy and block settings, restricted channel post/comment access and retry identities; original source was an isolated fixture.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:02.698589+00:00
+Command: ['bash', '-c', 'bash scripts/install-age.sh && exec .local/venv/bin/python tests/integration/replacement_host_restore.py']
+age: error: no identity matched any of the recipients
+age: report unexpected or unhelpful errors at https://filippo.io/age/report
+age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tampered with
+age: report unexpected or unhelpful errors at https://filippo.io/age/report
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.4s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+PASS: wrong identity and corrupt tail rejected before SQL/key installation; previous cursor, encrypted attachment and deduplication survived recipient-encrypted restore; pre-write rollback and post-write recovery to a third cluster preserved acknowledged seq 3 and the signed refresh receipt.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:29.740292+00:00
+Command: ['python3', 'scripts/scan_secrets.py']
+Scanned 2107 tracked/unignored text files for PEM private keys, AWS access-key IDs and GitHub PAT patterns. Findings: 0. Scope is limited to these patterns.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:30.764800+00:00
+Command: ['python3', 'tools/audit_pub_osv.py']
+Queried 112 locked public Pub packages; known-affected Pub positive control detected; packages with reported advisories: 0. This is feed scope, not security approval.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:34.355203+00:00
+Command: ['cargo', 'fmt', '--manifest-path', 'src/crypto_core/Cargo.toml', '--', '--check']
+Diff in /home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core/src/api.rs:333:
+ }
+ 
+ // Typed initial directory publication; never a generic device/root signer.
+-pub use crate::initial_publication::{InitialRosterPublication, initial_publication_statement, initial_publication_in_transaction};
++pub use crate::initial_publication::{
++    initial_publication_in_transaction, initial_publication_statement, InitialRosterPublication,
++};
+ 
+Diff in /home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core/src/lib.rs:1:
+-mod initial_publication;
+-mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
++mod frb_generated;
++mod initial_publication; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
+ // Local client process. No server keys, no plaintext fallback, no crypto primitives.
+ pub mod api;
+ mod attachments;
+
+Exit code: 1
+
+UTC: 2026-12-11T14:58:34.760463+00:00
+Command: ['.local/security/bin/cargo-audit', 'audit', '--file', 'src/crypto_core/Cargo.lock', '--db', '.local/advisory-db', '--json']
+{"database":{"advisory-count":1641,"last-commit":"9af89d8dc6de67777f9d58b78106c8add835ea2b","last-updated":"2026-12-11T09:57:40+01:00"},"lockfile":{"dependency-count":304},"settings":{"target_arch":[],"target_os":[],"severity":null,"ignore":[],"informational_warnings":["unmaintained","unsound","notice"]},"vulnerabilities":{"found":false,"count":0,"list":[]},"warnings":{"unmaintained":[{"kind":"unmaintained","package":{"name":"proc-macro-error2","version":"2.0.1","source":"registry+https://github.com/rust-lang/crates.io-index","checksum":"11ec05c52be0a07b08061f7dd003e7d7092e0472bc731b4af7bb1ef876109802","dependencies":[{"name":"proc-macro-error-attr2","version":"2.0.0","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"proc-macro2","version":"1.0.107","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"quote","version":"1.0.47","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"syn","version":"2.0.119","source":"registry+https://github.com/rust-lang/crates.io-index"}],"replace":null},"advisory":{"id":"RUSTSEC-2026-0173","package":"proc-macro-error2","title":"proc-macro-error2 is unmaintained","description":"The author of `proc-macro-error2` has [confirmed](https://github.com/GnomedDev/proc-macro-error-2/issues/17#issuecomment-4643215473) that the crate is no longer maintained and recommends that users migrate away from it.\n\n`proc-macro-error2` was originally created as a maintained fork of [`proc-macro-error`](https://crates.io/crates/proc-macro-error) (see [RUSTSEC-2024-0370](https://rustsec.org/advisories/RUSTSEC-2024-0370)). Both the original crate and this fork are now unmaintained.\n\n## Possible Alternative(s)\n\n- [manyhow](https://crates.io/crates/manyhow)\n- [proc-macro2-diagnostics](https://github.com/SergioBenitez/proc-macro2-diagnostics)","date":"2026-06-07","aliases":[],"related":[],"collection":"crates","categories":[],"keywords":[],"cvss":null,"informational":"unmaintained","references":[],"source":null,"url":"https://github.com/GnomedDev/proc-macro-error-2/issues/17","withdrawn":null,"license":"CC0-1.0","expect-deleted":false},"affected":null,"versions":{"patched":[],"unaffected":[]}}]}}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:37.252767+00:00
+Command: ['.local/security/bin/cargo-audit', 'audit', '--file', 'src/browser_crypto/Cargo.lock', '--db', '.local/advisory-db', '--no-fetch', '--json']
+{"database":{"advisory-count":1641,"last-commit":null,"last-updated":null},"lockfile":{"dependency-count":187},"settings":{"target_arch":[],"target_os":[],"severity":null,"ignore":[],"informational_warnings":["unmaintained","unsound","notice"]},"vulnerabilities":{"found":false,"count":0,"list":[]},"warnings":{"unmaintained":[{"kind":"unmaintained","package":{"name":"proc-macro-error2","version":"2.0.1","source":"registry+https://github.com/rust-lang/crates.io-index","checksum":"11ec05c52be0a07b08061f7dd003e7d7092e0472bc731b4af7bb1ef876109802","dependencies":[{"name":"proc-macro-error-attr2","version":"2.0.0","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"proc-macro2","version":"1.0.107","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"quote","version":"1.0.47","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"syn","version":"2.0.119","source":"registry+https://github.com/rust-lang/crates.io-index"}],"replace":null},"advisory":{"id":"RUSTSEC-2026-0173","package":"proc-macro-error2","title":"proc-macro-error2 is unmaintained","description":"The author of `proc-macro-error2` has [confirmed](https://github.com/GnomedDev/proc-macro-error-2/issues/17#issuecomment-4643215473) that the crate is no longer maintained and recommends that users migrate away from it.\n\n`proc-macro-error2` was originally created as a maintained fork of [`proc-macro-error`](https://crates.io/crates/proc-macro-error) (see [RUSTSEC-2024-0370](https://rustsec.org/advisories/RUSTSEC-2024-0370)). Both the original crate and this fork are now unmaintained.\n\n## Possible Alternative(s)\n\n- [manyhow](https://crates.io/crates/manyhow)\n- [proc-macro2-diagnostics](https://github.com/SergioBenitez/proc-macro2-diagnostics)","date":"2026-06-07","aliases":[],"related":[],"collection":"crates","categories":[],"keywords":[],"cvss":null,"informational":"unmaintained","references":[],"source":null,"url":"https://github.com/GnomedDev/proc-macro-error-2/issues/17","withdrawn":null,"license":"CC0-1.0","expect-deleted":false},"affected":null,"versions":{"patched":[],"unaffected":[]}}]}}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:37.361540+00:00
+Command: ['.local/security/bin/cargo-audit', 'audit', '--file', 'src/key_directory/Cargo.lock', '--db', '.local/advisory-db', '--no-fetch', '--json']
+{"database":{"advisory-count":1641,"last-commit":null,"last-updated":null},"lockfile":{"dependency-count":330},"settings":{"target_arch":[],"target_os":[],"severity":null,"ignore":[],"informational_warnings":["unmaintained","unsound","notice"]},"vulnerabilities":{"found":false,"count":0,"list":[]},"warnings":{"unmaintained":[{"kind":"unmaintained","package":{"name":"proc-macro-error2","version":"2.0.1","source":"registry+https://github.com/rust-lang/crates.io-index","checksum":"11ec05c52be0a07b08061f7dd003e7d7092e0472bc731b4af7bb1ef876109802","dependencies":[{"name":"proc-macro-error-attr2","version":"2.0.0","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"proc-macro2","version":"1.0.107","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"quote","version":"1.0.47","source":"registry+https://github.com/rust-lang/crates.io-index"},{"name":"syn","version":"2.0.119","source":"registry+https://github.com/rust-lang/crates.io-index"}],"replace":null},"advisory":{"id":"RUSTSEC-2026-0173","package":"proc-macro-error2","title":"proc-macro-error2 is unmaintained","description":"The author of `proc-macro-error2` has [confirmed](https://github.com/GnomedDev/proc-macro-error-2/issues/17#issuecomment-4643215473) that the crate is no longer maintained and recommends that users migrate away from it.\n\n`proc-macro-error2` was originally created as a maintained fork of [`proc-macro-error`](https://crates.io/crates/proc-macro-error) (see [RUSTSEC-2024-0370](https://rustsec.org/advisories/RUSTSEC-2024-0370)). Both the original crate and this fork are now unmaintained.\n\n## Possible Alternative(s)\n\n- [manyhow](https://crates.io/crates/manyhow)\n- [proc-macro2-diagnostics](https://github.com/SergioBenitez/proc-macro2-diagnostics)","date":"2026-06-07","aliases":[],"related":[],"collection":"crates","categories":[],"keywords":[],"cvss":null,"informational":"unmaintained","references":[],"source":null,"url":"https://github.com/GnomedDev/proc-macro-error-2/issues/17","withdrawn":null,"license":"CC0-1.0","expect-deleted":false},"affected":null,"versions":{"patched":[],"unaffected":[]}}]}}
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:37.568682+00:00
+Command: ['bash', 'tests/integration/linux_keyring_migration.sh']
+PASS: SIGKILL before and after Secret Service enrollment, identical retry, binding conflicts, SQLCipher history and queued ciphertext, independent removal and manual unlock.
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/linux_keyring_unlock_hosted_test.dart
+00:00 +0: enroll, reopen and forget a legacy vault through the Linux unlock screen (variant: TargetPlatform.linux)
+Shell: 2026-12-11 17:58:49.411: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+Shell: 2026-12-11 17:58:49.411: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+Shell: 2026-12-11 17:58:49.411: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+00:08 +1: All tests passed!
+
+Exit code: 0
+
+UTC: 2026-12-11T14:58:55.025560+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-unsaved', '--flutter-guard']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/linked_roster_hosted_test.dart
+00:00 +0: (setUpAll)
+00:00 +0: a second unlocked profile can revoke before the TLS body is queued
+00:00 +1: (tearDownAll)
+00:00 +1: All tests passed!
+Test API ready after 6.1s; prior probes: {'ConnectionRefusedError': 23}
+PASS revoked pending Add (unsaved): exact redacted reconciliation, no phantom Welcome, original chat usable.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:59:16.128333+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-automatic']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS automatic Remove (automatic): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:59:31.900633+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-approved-delayed']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS automatic Remove (approved-delayed): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T14:59:53.316367+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-controls-accepted']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS automatic Remove (controls-accepted): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:00:10.805627+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-rekey-absent']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS automatic Remove (rekey-absent): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:00:31.415922+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-detached-notice']
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS automatic Remove (detached-notice): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:00:58.544929+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-add-lost-ack']
+Test API ready after 2.5s; prior probes: {'ConnectionRefusedError': 8}
+PASS automatic Remove (add-lost-ack): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:01:19.760116+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-remove-lost-ack']
+Test API ready after 5.3s; prior probes: {'ConnectionRefusedError': 17}
+PASS automatic Remove (remove-lost-ack): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:01:48.341393+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-contention']
+Test API ready after 3.6s; prior probes: {'ConnectionRefusedError': 13}
+PASS automatic Remove (contention): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:02:08.014551+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/linked_device.py', '--flutter-notice']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/peer_revocation_notice_hosted_test.dart
+00:00 +0: a peer reopens the chat and acknowledges the verified device removal (variant: TargetPlatform.linux)
+00:02 +1: All tests passed!
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:02:40.608016+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/native_history_transfer.py', '--flutter']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/linked_history_hosted_test.dart
+00:00 +0: (setUpAll)
+00:00 +0: exchange files through the linked history screen using real enrolled profiles
+00:08 +1: (tearDownAll)
+00:08 +1: All tests passed!
+Test API ready after 3.4s; prior probes: {'ConnectionRefusedError': 12}
+PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+PASS linked history: two authenticated own devices, peer denied, wrong key, corruption, precommit process death, durable retry, separate timeline and live revocation.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:03:22.434943+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/native_account_recovery.py']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/account_recovery_hosted_test.dart
+00:00 +0: normal native sign-in can reset the account without opening a profile
+00:03 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/same_device_signin_hosted_test.dart
+00:00 +0: same-device sign-in reuses the saved profile across password reset and logout
+00:20 +1: All tests passed!
+Test API ready after 2.0s; prior probes: {'ConnectionRefusedError': 7}
+PASS native password reset, same-device sign-in and logout, retained SQLCipher identity/outbox and pending enrollment for a new key.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:04:13.866550+00:00
+Command: ['bash', '-c', 'cd apps/client_flutter && PUB_CACHE="$PWD/../../.local/pub-cache" ../../.local/flutter/bin/dart pub deps --json > ../../reports/evidence/v2-pub-deps.json']
+
+Exit code: 0
+
+UTC: 2026-12-11T15:04:14.415942+00:00
+Command: ['python3', 'tools/inventory_pub_licenses.py']
+Retained actual license text for 112/112 hosted Pub packages. SPDX/legal compatibility review remains incomplete.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:04:14.742637+00:00
+Command: ['bash', '-c', 'FLUTTER_SUPPRESS_ANALYTICS=true PUB_CACHE="$PWD/.local/pub-cache" .local/flutter/bin/flutter analyze --no-pub apps/client_flutter']
+Analyzing client_flutter...                                     
+
+   info • Unnecessary use of multiple underscores. Try using '_' • apps/client_flutter/test/conversation_android_menu_test.dart:40:42 • unnecessary_underscores
+   info • Don't invoke 'print' in production code. Try using a logging framework • apps/client_flutter/test/voice_transcription_speech_test.dart:58:7 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • apps/client_flutter/test/voice_transcription_test.dart:92:7 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • apps/client_flutter/test/voice_transcription_test.dart:125:7 • avoid_print
+
+4 issues found. (ran in 8.5s)
+
+Exit code: 1
+
+UTC: 2026-12-11T15:04:25.323465+00:00
+Command: ['bash', '-c', 'cd apps/client_flutter && FLUTTER_SUPPRESS_ANALYTICS=true PUB_CACHE="$(pwd)/../../.local/pub-cache" ../../.local/flutter/bin/flutter test --no-pub test']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_reauthentication_test.dart: replacement tokens remain unavailable until durable persistence
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +6: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +7: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +8: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +9: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:00 +10: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:02 +11: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
+00:04 +12: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:05 +13: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:05 +14: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:06 +15: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
+00:07 +16: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
+00:07 +17: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:07 +18: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:07 +19: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:07 +20: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:08 +21: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:08 +22: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:08 +23: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:10 +24: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:11 +25: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:11 +26: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:11 +27: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +28: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +29: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +30: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:14 +31: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:15 +32: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:15 +33: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:17 +34: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:17 +35: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:17 +36: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:17 +37: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:18 +38: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:18 +39: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:19 +40: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:20 +41: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:20 +42: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:20 +43: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:21 +44: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:21 +45: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:21 +46: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:21 +47: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +48: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +49: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +50: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +51: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +52: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +53: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +54: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +55: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +56: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +57: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +58: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +59: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +60: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +61: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +62: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:24 +63: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:24 +64: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:24 +65: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:25 +66: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:26 +67: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/display_name_test.dart: Settings load and update the optional public label
+00:26 +68: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/display_name_test.dart: Settings load and update the optional public label
+00:26 +69: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/display_name_test.dart: Settings load and update the optional public label
+00:27 +70: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/earlier_history_test.dart: older pages can retry a failed read and return to the previous page
+00:27 +71: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:28 +72: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:29 +73: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:29 +74: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:30 +75: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/history_search_test.dart: new input invalidates old results; private previews require a reveal
+00:30 +76: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:30 +77: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:30 +78: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:30 +79: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:31 +80: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:31 +81: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:32 +82: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:32 +83: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:32 +84: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:32 +85: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:32 +86: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:32 +87: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:33 +88: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:33 +89: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:33 +90: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:34 +91: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/linked_roster_test.dart: account trust cannot substitute for conversation consent
+00:34 +92: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
+00:34 +93: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
+00:35 +94: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
+00:35 +95: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
+00:36 +96: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
+00:36 +97: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/nearby_support_test.dart: reads capabilities on demand and preserves an unknown value
+00:36 +98: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/nearby_support_test.dart: reads capabilities on demand and preserves an unknown value
+00:36 +99: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: registration and login fit 320 dp, support EN and reject empty inputs before network
+00:36 +100: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: registration and login fit 320 dp, support EN and reject empty inputs before network
+00:37 +101: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: registration and login fit 320 dp, support EN and reject empty inputs before network
+00:37 +102: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: registration and login fit 320 dp, support EN and reject empty inputs before network
+00:37 +103: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:38 +104: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:38 +105: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +106: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +107: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +108: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +109: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +110: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +111: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +112: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:40 +113: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +114: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +115: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +116: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +117: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +118: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +119: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +120: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +121: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +122: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:41 +123: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:41 +124: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_biometrics_test.dart: only selected profile enables unlock; forget reloads status
+00:41 +125: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:41 +126: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:41 +127: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:41 +128: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:41 +129: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:42 +130: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:42 +131: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:42 +132: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:42 +133: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +134: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +135: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +136: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +137: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +138: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +139: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +140: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:44 +141: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:44 +142: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:45 +143: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:45 +144: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:45 +145: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:45 +146: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:47 +147: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +148: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:48 +149: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:48 +150: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:48 +151: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:48 +152: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:48 +153: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +154: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +155: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +156: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +157: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +158: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +159: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:49 +160: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +161: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:50 +162: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:50 +163: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:50 +164: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:50 +165: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:50 +166: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:51 +167: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:52 +168: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:52 +169: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:53 +170: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:54 +171: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:54 +172: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:54 +173: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:54 +174: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:54 +175: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
+00:55 +176: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
+00:55 +177: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:55 +178: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:56 +179: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:56 +180: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +181: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +182: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +183: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +184: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +185: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +186: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +187: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +188: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +189: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +190: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +191: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +192: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +193: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +194: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +195: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +196: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +197: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +198: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +199: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +200: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+00:59 +201: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+00:59 +202: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +203: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:00 +204: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:00 +205: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:00 +206: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:00 +207: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:00 +208: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:00 +209: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:01 +210: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:01 +210: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: cancellation during sandbox preflight never starts transcription
+  Skip: Opt-in: requires cached Whisper base model and Linux sandbox tools.
+01:01 +210 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:01 +210 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: sweep removes only private scratch from a dead owner in this PID namespace
+  Skip: Opt-in: requires cached Whisper base model and Linux sandbox tools.
+01:01 +210 ~2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:01 +210 ~2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: configured local helper transcribes valid WAV in the isolated sandbox
+  Skip: Opt-in: requires cached Whisper base model and Linux sandbox tools.
+01:01 +210 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:01 +211 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:01 +212 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy-off-page consent
+01:01 +213 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:01 +213 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_speech_test.dart: real isolated Whisper recognizes synthetic English and removes scratch
+  Skip: Opt-in: requires verified cached Whisper base, sandbox, espeak-ng and ffmpeg.
+01:01 +213 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:01 +214 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:02 +215 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:02 +216 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:02 +217 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:02 +218 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:02 +219 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:02 +220 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:03 +221 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:03 +222 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:04 +223 ~4: All tests passed!
+
+Exit code: 0
+
+UTC: 2026-12-11T15:05:42.145301+00:00
+Command: ['python3', 'tests/crypto/native_lock_ui.py']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
+00:06 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
+00:07 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock in history
+00:08 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock during back navigation
+00:09 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on hidden during unlock
+00:10 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: (tearDownAll)
+00:10 +5: All tests passed!
+
+Exit code: 0
+
+UTC: 2026-12-11T15:05:59.494379+00:00
+Command: ['python3', 'tests/integration/tls_timeout.py']
+PASS: trusted HTTPS, untrusted certificate rejection, and bounded client exit after a late TLS handshake
+
+Exit code: 0
+
+UTC: 2026-12-11T15:06:02.418496+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/native_transport.py']
+PASS: native Standard WSS and HTTPS enqueue guard; a second SQLCipher handle revoked a peer after preflight and no private frame or fallback was released; uncertain enqueue did not fall back; guarded epoch refresh, lost-ACK idempotence and verified peer receipts for all 11 delivered IDs.
+Test API ready after 8.1s; prior probes: {'ConnectionRefusedError': 29}
+Fault proxy dropped real TLS-decoded transport bytes: 648
+PASS: native child terminated within 45 seconds including lost close frames; no hanging process accepted as success.
+Fault proxy observed modes: ['badupgrade', 'blocked', 'halfopen', 'lostack', 'malformed', 'pass']
+
+Exit code: 0
+
+UTC: 2026-12-11T15:06:39.735521+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/native_session.py']
+PASS: eight actual concurrent Dart API calls share one rotating refresh; new tokens persisted in SQLCipher before use; closed session denied.
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 2.0s; prior probes: {'ConnectionRefusedError': 7}
+PASS: SQLCipher journal survived client SIGKILL and API restart, expired access recovered once, eight callers share rotation.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:06:55.341898+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/onboarding_recovery.py']
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 6}
+PASS: server challenge purpose/ID/device/username substitutions denied before signing/login POST; zero server sessions
+PASS: lost accepted login reply + SIGKILL + wrong-password retry preserves same trusted key and one server device
+PASS: durable session + SIGKILL resumes without password/new login; foreign binding and pre-COMMIT abort rejected; pending device remains private-data denied
+PASS: expired saved session requests password with same key; SIGKILL after profile COMMIT reopens without another login
+PASS: wrong local passphrase denied; invalid initializer rolls back identity+journal; legacy initialized store remains compatible
+
+Exit code: 0
+
+UTC: 2026-12-11T15:07:39.591480+00:00
+Command: ['python3', 'scripts/render_network_report.py']
+Rendered 6 completed full-size network trials; missing trials are not synthesized.
+
+Exit code: 0
+
+UTC: 2026-12-11T15:07:39.647002+00:00
+Command: ['python3', 'tests/quality/native_trial_provenance.py']
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.009s
+
+OK
+
+Exit code: 0
+
+UTC: 2026-12-11T15:07:39.744721+00:00
+Command: ['python3', 'scripts/render_native_network_report.py']
+gprs/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+gprs/19: successful native process exit not confirmed, measurement belongs to a different checkout, p95 exceeds unchanged 15-second gate, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+gprs/41: measurement belongs to a different checkout, measured source differs from current candidate: apps/client_flutter/lib/delivery_client.dart, measured source differs from current candidate: apps/client_flutter/lib/session.dart, measured source differs from current candidate: apps/client_flutter/lib/transport.dart, measured source differs from current candidate: apps/client_flutter/tool/network_trial.dart, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so, binary set differs between trials
+severe/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/19: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/41: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+Native network gate: 0/6 observed trials pass
+
+Exit code: 1
+
+UTC: 2026-12-11T15:07:40.472863+00:00
+Command: ['python3', 'tools/check_completion.py']
+Requirement definitions agree: AT 40, V2 20, V3 44 + 37 addenda, SEC 22. Product outcomes are checked separately.
+Completion NOT REACHED: 14 P0/P1 tests not PASS; examples: AT-018:NOT_RUN, AT-020:NOT_RUN, AT-021:INSUFFICIENT_EVIDENCE, AT-023:INSUFFICIENT_EVIDENCE, AT-025:NOT_RUN, AT-026:NOT_RUN, AT-027:NOT_RUN, AT-028:NOT_RUN
+
+Exit code: 1
+
+UTC: 2026-12-11T15:07:40.591625+00:00
+Command: ['python3', 'scripts/check_v2_completion.py']
+V2 functional scenarios not PASS: 17; V2-02:NOT_RUN, V2-03:NOT_RUN, V2-04:NOT_RUN, V2-05:NOT_RUN, V2-06:NOT_RUN, V2-08:NOT_RUN, V2-09:NOT_RUN, V2-10:NOT_RUN, V2-11:NOT_RUN, V2-12:NOT_RUN, V2-13:NOT_RUN, V2-14:NOT_RUN, V2-15:NOT_RUN, V2-16:NOT_RUN, V2-17:NOT_RUN, V2-18:NOT_RUN, V2-19:NOT_RUN
+Independent audit/owner public launch gate: BLOCKED. PRODUCTION_APPROVED=false.
+
+Exit code: 1
+
+UTC: 2026-12-11T15:07:40.652542+00:00
+Command: ['python3', 'tests/quality/v3_completion.py']
+......
+----------------------------------------------------------------------
+Ran 6 tests in 1.290s
+
+OK
+
+Exit code: 0
+
+UTC: 2026-12-11T15:07:42.031680+00:00
+Command: ['python3', 'scripts/check_v3_completion.py', '--stage', 'full']
+Requirement definitions agree: AT 40, V2 20, V3 44 + 37 addenda, SEC 22. Product outcomes are checked separately.
+V3 full: 71 open. V3-01=NOT_RUN, V3-02=NOT_RUN, V3-03=NOT_RUN, V3-04=NOT_RUN, V3-05=NOT_RUN, V3-06=NOT_RUN, V3-07=NOT_RUN, V3-08=NOT_RUN, V3-10=NOT_RUN, V3-12=NOT_RUN, V3-14=NOT_RUN, V3-15=NOT_RUN, V3-16=NOT_RUN, V3-17=NOT_RUN, V3-18=NOT_RUN, V3-19=NOT_RUN, V3-20=NOT_RUN, V3-21=NOT_RUN, V3-22=NOT_RUN, V3-23=NOT_RUN, V3-24=NOT_RUN, V3-25=NOT_RUN, V3-26=NOT_RUN, V3-30=NOT_RUN, V3-31=NOT_RUN, V3-32=NOT_RUN, V3-33=NOT_RUN, V3-34=NOT_RUN, V3-36=NOT_RUN, V3-38=BLOCKED, V3-40=NOT_RUN, V3-41=NOT_RUN, V3-42=NOT_RUN, V3-43=NOT_RUN, V3-44=NOT_RUN, PQ-01=NOT_RUN, PQ-02=NOT_RUN, PQ-03=NOT_RUN, PQ-04=NOT_RUN, PQ-05=NOT_RUN, PQ-06=NOT_RUN, NET-T01=NOT_RUN, NET-T02=NOT_RUN, NET-T03=NOT_RUN, NET-T04=NOT_RUN, NET-T05=NOT_RUN, NET-T06=NOT_RUN, NET-T07=NOT_RUN, NET-T08=NOT_RUN, NET-T09=NOT_RUN, NET-T10=NOT_RUN, NET-T11=NOT_RUN, NET-T12=NOT_RUN, NET-T13=NOT_RUN, NET-T14=NOT_RUN, NET-T15=NOT_RUN, NET-T16=NOT_RUN, NET-T17=NOT_RUN, NET-T18=NOT_RUN, NET-T19=NOT_RUN, NET-T20=NOT_RUN, NET-T21=NOT_RUN, NET-T22=NOT_RUN, NET-T23=NOT_RUN, NET-T24=NOT_RUN, PQ-08=NOT_RUN, PQ-09=NOT_RUN, PQ-10=NOT_RUN, PQ-11=NOT_RUN, PQ-12=NOT_RUN, PQ-13=NOT_RUN
+
+Exit code: 1
+
+Verification failed: 6 check groups failed; see reports/evidence.
+make: *** [Makefile:43: verify] Error 1

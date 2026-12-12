@@ -1,0 +1,133 @@
+{
+  "base": "90e073bb5ceaa7f927df2900930737539c694023",
+  "product_patch": "c22ef10",
+  "test_extension": "2b6e1c0",
+  "scope": "Selected local PWA commands and redacted program output. See BEFORE_AFTER_COMPARISON.md for retries and environment.",
+  "results": [
+    {
+      "test": "baseline-transport",
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit_code": 0,
+      "observation": "Browser messenger transport passed with real WASM"
+    },
+    {
+      "test": "starvation-red",
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit_code": 1,
+      "observation": "0 quiet-recipient rows after four cycles; expected 1"
+    },
+    {
+      "test": "fairness-permutations",
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit_code": 0,
+      "observation": "Browser messenger transport passed with real WASM"
+    },
+    {
+      "test": "wasm-native",
+      "command": "node src/browser_crypto/tests/interop.mjs",
+      "exit_code": 0,
+      "observation": "WASM/native MLS interoperability passed in both initiation and messaging directions"
+    },
+    {
+      "test": "recovery",
+      "command": "python tests/pwa/recovery_browser.py",
+      "exit_code": 0,
+      "observation": "Chromium PWA recovery reset a v2 credential, invalidated the previous session, and left the clean device pending independent trust"
+    },
+    {
+      "test": "history",
+      "command": "python tests/pwa/history_search_browser.py",
+      "exit_code": 0,
+      "observation": "PASS real MLS history search across timeline pages, offline, new delivery, draft, deselection and lock"
+    },
+    {
+      "test": "contact-pause",
+      "command": "python tests/pwa/contact_blocks_browser.py",
+      "exit_code": 0,
+      "observation": "PASS browser block scope, lost mutation response, stale peer reply, existing delivery, lock and scoped CORS unblock"
+    },
+    {
+      "test": "message-pause",
+      "command": "python tests/pwa/message_blocks_browser.py",
+      "exit_code": 0,
+      "observation": "PASS Chromium explicit established message pause, stored history, queued rejection and resume"
+    },
+    {
+      "test": "profile-link",
+      "command": "python tests/pwa/profile_links_browser.py",
+      "exit_code": 0,
+      "observation": "PASS shared profile discovery across lock, same-page navigation, explicit consent and clipboard fallback"
+    },
+    {
+      "test": "install",
+      "command": "python tests/pwa/install_desktop.py STAGED_PACKAGE",
+      "exit_code": 0,
+      "observation": "PASS desktop Chromium installed the PWA and launched the vault and guide offline in standalone mode"
+    },
+    {
+      "test": "release-integrity",
+      "command": "python tests/pwa/sw_release.py STAGED_PACKAGE",
+      "exit_code": 0,
+      "observation": "PASS PWA release integrity, atomic install, rollback, and waiting activation"
+    },
+    {
+      "test": "photo-chromium",
+      "command": "python tests/pwa/native_photo_browser.py --browser chromium",
+      "exit_code": 0,
+      "observation": "Private photo interoperability over TLS in both directions and preview cleanup (chromium).\nLost upload and message responses recovered with byte-identical retries."
+    },
+    {
+      "test": "photo-firefox",
+      "command": "python tests/pwa/native_photo_browser.py --browser firefox",
+      "exit_code": 0,
+      "observation": "Private photo interoperability over TLS in both directions and preview cleanup (firefox)."
+    },
+    {
+      "test": "photo-webkit",
+      "command": "python tests/pwa/native_photo_browser.py --browser webkit",
+      "exit_code": 0,
+      "observation": "Private photo interoperability over TLS in both directions and preview cleanup (webkit)."
+    },
+    {
+      "test": "full-browser-before-lock-chromium",
+      "command": "python tests/pwa/live_browser.py --browser chromium",
+      "exit_code": 0,
+      "observation": "Two isolated chromium profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit\nAn offline page reload preserved the queued message and next draft until reconnect\nPrivate fixture canaries were absent from the captured API and two browser context logs\nA fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data"
+    },
+    {
+      "test": "full-browser-before-lock-firefox",
+      "command": "python tests/pwa/live_browser.py --browser firefox",
+      "exit_code": 0,
+      "observation": "Two isolated firefox profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit\nAn offline page reload preserved the queued message and next draft until reconnect\nPrivate fixture canaries were absent from the captured API and two browser context logs\nA fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data"
+    },
+    {
+      "test": "webkit-draft-contention",
+      "command": "python tests/pwa/live_browser.py --browser webkit",
+      "exit_code": 1,
+      "observation": "Draft writer contention assertions and offline restart checks passed; recipient did not display queued message within 20s after reconnect. Complete browser release gate not satisfied."
+    },
+    {
+      "test": "final-live-chromium",
+      "revision": "e5840099a166253cfed239e0ee295047735a0cd6",
+      "command": "python tests/pwa/live_browser.py --browser chromium",
+      "exit_code": 0,
+      "observation": "Two isolated chromium profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit An offline page reload preserved the queued message and next draft until reconnect Private fixture canaries were absent from the captured API and two browser context logs A fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data"
+    },
+    {
+      "test": "final-live-firefox",
+      "revision": "e5840099a166253cfed239e0ee295047735a0cd6",
+      "command": "python tests/pwa/live_browser.py --browser firefox",
+      "exit_code": 0,
+      "observation": "Two isolated firefox profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit An offline page reload preserved the queued message and next draft until reconnect Private fixture canaries were absent from the captured API and two browser context logs A fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data"
+    },
+    {
+      "test": "final-live-webkit",
+      "revision": "e5840099a166253cfed239e0ee295047735a0cd6",
+      "command": "python tests/pwa/live_browser.py --browser webkit",
+      "exit_code": 0,
+      "observation": "Two isolated webkit profiles exchanged verified MLS text through live .NET, PostgreSQL, and Mailpit An offline page reload preserved the queued message and next draft until reconnect Private fixture canaries were absent from the captured API and two browser context logs A fresh browser opened an encrypted history archive and rejected wrong passwords, tampering, and identity data"
+    }
+  ],
+  "qualification": "Local selection. Pre-dependency-update WASM SHA-256 25a5906172edb6aaeb1a6f5027d88c4aa5dd791c016ce64a1d059d9ef04d83e7; current full-engine gate INSUFFICIENT_EVIDENCE.",
+  "final_wasm_sha256": "0e98a231d7864f2919d74ecf9142e27246b78460955c8b1d3f04f4ffcff2903f"
+}

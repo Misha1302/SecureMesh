@@ -1,0 +1,23 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/crypto_core)
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.80s
+     Running tests/root_authority.rs (.local/root-target/debug/deps/root_authority-3a83fa5d0daba436)
+
+running 1 test
+test self_pin_quarantine_blocks_root_authority_even_with_native_signer ... FAILED
+
+failures:
+
+---- self_pin_quarantine_blocks_root_authority_even_with_native_signer stdout ----
+Error: device key already pinned
+
+Caused by:
+    Error code 1811: constraint failed
+
+
+failures:
+    self_pin_quarantine_blocks_root_authority_even_with_native_signer
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.56s
+
+error: test failed, to rerun pass `--test root_authority`

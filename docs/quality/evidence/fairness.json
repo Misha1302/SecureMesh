@@ -1,0 +1,8 @@
+{
+  "product_revision": "b5f5e4526509dbc9a228ab72f7e3dc0ad6d02a4c",
+  "command": "node tests/pwa/messenger_transport.mjs",
+  "exit_code": 0,
+  "observation": "Browser messenger transport passed with real WASM",
+  "scope": "real browser WASM, synthetic transport, multiple conversations",
+  "wasm_sha256": "0e98a231d7864f2919d74ecf9142e27246b78460955c8b1d3f04f4ffcff2903f"
+}

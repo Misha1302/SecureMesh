@@ -1,0 +1,16 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-groups/src/crypto_core)
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-groups/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.44s
+     Running tests/group_rosters.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_rosters-e6de2d3143e313d1)
+
+running 7 tests
+test missing_leaf_rejected ... ok
+test extra_leaf_rejected ... ok
+test valid_account_proof_with_wrong_mls_key_rejected ... ok
+test duplicate_signing_key_owner_rejected ... ok
+test revoked_leaf_rejected ... ok
+test duplicate_device_owner_rejected ... ok
+test four_real_leaves_three_accounts_and_restart ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.34s
+

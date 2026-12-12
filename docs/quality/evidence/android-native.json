@@ -1,0 +1,60 @@
+{
+  "source_equivalence": "apps/client_flutter/lib and src/crypto_core at c22ef10ad1fcc1922ea1be73cfb8ac1a318aef5c",
+  "artifact": {
+    "target": "Android x86_64 debug APK",
+    "sha256": "d51ce43c57134b9331eea9a3963272c805e149f13950f29d13191b3012859530",
+    "flutter": "3.50.0",
+    "rust": "1.100.0",
+    "android_ndk": "28.2.13676358",
+    "api_origin": "https://localhost:5090",
+    "command": "flutter build apk --debug --no-pub --target-platform android-x64 --dart-define=SECUREMESH_API_ORIGIN=https://localhost:5090",
+    "cold_run": {
+      "status": "BLOCKED",
+      "process_exit": 124,
+      "timeout_seconds": 600
+    },
+    "warm_run": {
+      "status": "PASS",
+      "process_exit": 0,
+      "gradle_elapsed_seconds": 41.1
+    }
+  },
+  "launch": {
+    "runtime": "disposable Google APIs emulator, Android API 35, x86_64, Linux KVM, no physical device",
+    "entry": "com.example.securemesh_client/.MainActivity",
+    "first_attempt": "Android system Pixel Launcher showed an ANR; target onboarding tree not established",
+    "repeat": {
+      "status": "PASS",
+      "process_exit": 0,
+      "oracle": "installed APK started and its own package contained a sign-in or onboarding label in the accessibility tree"
+    }
+  },
+  "merged_manifest": {
+    "command": "apkanalyzer manifest print app-debug.apk",
+    "application_debuggable": true,
+    "explicit_allowBackup": false,
+    "explicit_fullBackupContent": false,
+    "explicit_dataExtractionRules": false,
+    "physical_backup_restore": "NOT_RUN"
+  },
+  "android_linux_interop": {
+    "status": "BLOCKED",
+    "fixture": "tests/android/interop.py files",
+    "sender_receiver": "Android Flutter debug APK on API 35 emulator and Linux Dart native delivery controller + Rust FFI; subsequent file phase requires a Linux desktop release bundle",
+    "api_port": 5157,
+    "postgres_port": 56539,
+    "mailpit_http_port": 59039,
+    "mailpit_smtp_port": 52039,
+    "isolated_fixture_changes": "Remapped only the loopback ports in delivery.py and interop.py; supplied the identified debug APK as the lab candidate. Test-provisioned profiles and test TLS root. Independent authenticated Xvfb in the retry.",
+    "attempts": [
+      "Initial run reached verified synthetic-account and MLS setup, then failed before the first profile-chooser action: adb shell uiautomator dump timed out after 30s.",
+      "Reprovisioning the previously used disposable emulator encountered an existing fixture CA staging directory.",
+      "After retaining the previous staging directory separately, the last run recorded APK upload during fixture setup. Session became unavailable when the execution environment changed. No terminal exit or delivery evidence persisted."
+    ],
+    "android_to_linux_decrypt": "NOT_RUN",
+    "linux_to_android_ui": "NOT_RUN",
+    "receipts": "NOT_RUN",
+    "files": "NOT_RUN",
+    "cleanup": "After interruption docker ps confirmed no QA Android PG, Mailpit or Xvfb container remained."
+  }
+}

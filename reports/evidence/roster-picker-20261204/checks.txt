@@ -1,0 +1,21 @@
+Implementation 46bdcde. Linux x86_64 Flutter test engine at 390 × 844; real loopback TLS API, PostgreSQL, three independent SQLCipher/OpenMLS profiles.
+add.png and remove.png capture the normal AccountHub chat menu consent dialogs. Material icons, Roboto and application light theme loaded. Fixture data only.
+Eligibility requires a trusted device on the same account, independently verified activated certificate from the current approving device, available MLS membership slot and fresh enrollment (5 minutes). Removing a device uses the revoked account device and locally pinned current roster. Older API versions use the selected device plus a manually supplied enrollment locator. Physical cross-platform UI and adding a previously trusted device after the certificate expires remain open.
+
+dotnet build src/SecureMesh.Api --no-restore (exit 0)
+    0 Warning(s)
+    0 Error(s)
+
+python tests/integration/enrollment.py (exit 0)
+PASS: account activation, approval and owner-scoped enrollment lookup. Pending and non-approving sessions cannot discover the activated enrollment through the device list.
+
+python tests/integration/linked_device.py --flutter-roster (exit 0)
+00:08 +1: All tests passed!
+00:05 +1: All tests passed!
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+
+flutter test --no-pub test/linked_roster_test.dart test/device_tile_test.dart (exit 0)
+00:03 +5: All tests passed!
+
+flutter analyze --no-pub (exit 0)
+No issues found! (ran in 6.1s)

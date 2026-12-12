@@ -1,0 +1,23 @@
+python3 tests/integration/smoke.py
+  SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:17.25
+ Container sm_mass_launch_20261211-db-1 Running 
+ Container sm_mass_launch_20261211-db-1 Waiting 
+ Container sm_mass_launch_20261211-db-1 Healthy 
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/smoke.py", line 69, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/smoke.py", line 19, in main
+    check_restart(database)
+    ~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/integration/smoke.py", line 45, in check_restart
+    else: raise RuntimeError(f'readiness timeout; inspect {logfile}')
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: readiness timeout; inspect /home/micodiy/SecureMesh/.local/mass-launch/.local/api-smoke-c5kazn9q.log
+make: *** [Makefile:38: smoke] Error 1

@@ -1,0 +1,122 @@
+Source commit: 77dbf25f5865c75865f4a3dd88cd6be1ed82d56e
+Rust toolchain: 1.94.1, Linux x86_64
+Command: cargo +1.94.1 test --locked --manifest-path src/key_directory/Cargo.toml
+Exit code: 0
+Local checkout and build-directory prefixes are abbreviated.
+
+   Compiling securemesh-key-directory v0.1.0 ($CHECKOUT/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 45s
+     Running unittests src/lib.rs ($CARGO_TARGET_DIR/debug/deps/securemesh_key_directory-0c858cde44fc5498)
+
+running 17 tests
+test writer::tests::crash_worker ... ok
+test store::tests::subprocess_worker ... ok
+test contact::tests::record_roundtrip_uses_exact_ids_and_domain ... ok
+test witness::freshness_tests::stored_observations_have_a_bounded_unambiguous_encoding ... ok
+test witness::ledger::tests::observation_serializes_with_concurrent_durable_advance ... ok
+test witness::freshness_tests::freshness_rejects_old_future_and_skewed_witness_times ... ok
+test roster::tests::signed_encodings_have_one_interpretation ... ok
+test witness::freshness_tests::freshness_requires_distinct_same_checkpoint_recent_signatures ... ok
+test store::freshness::tests::first_clock_anchor_migrates_legacy_local_time ... ok
+test store::freshness::tests::freshness_anchor_rejects_checkpoint_and_local_clock_rollback ... ok
+2026-12-02 13:55:46.231: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-02 13:55:46.231: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-02 13:55:46.231: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test store::freshness::tests::freshness_requires_enrolled_policy_and_persists_signed_current_head ... ok
+test writer::tests::lost_tree_metadata_cannot_initialize_a_replacement_directory ... ok
+test store::tests::incompatible_profile_or_checkpoint_schema_never_bootstraps ... ok
+test writer::tests::concurrent_writers_cannot_commit_two_successors_of_one_checkpoint ... ok
+2026-12-02 13:55:47.490: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-02 13:55:47.490: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-02 13:55:47.490: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+
+running 1 test
+test store::freshness::tests::rejected_proof_and_expired_read_still_pin_forward_system_time ... ok
+
+running 1 test
+
+running 1 test
+
+running 1 test
+
+running 1 test
+test store::tests::durable_profile_cas_survives_process_loss_and_competing_valid_branches ... ok
+test writer::tests::recover_publication_and_verify_detached_proofs ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.88s
+
+     Running unittests src/bin/kt-witness.rs ($CARGO_TARGET_DIR/debug/deps/kt_witness-7d0214b82c59d3ee)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/names.rs ($CARGO_TARGET_DIR/debug/deps/names-8e283080837ef2f8)
+
+running 3 tests
+test durable_writer_publishes_and_serves_name_history_after_restart ... ok
+test names_require_paired_current_owner_claims_and_immutable_prior_identity ... ok
+test discovery_enforces_record_and_wire_history_limits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.78s
+
+     Running tests/package_set.rs ($CARGO_TARGET_DIR/debug/deps/package_set-412e14c7f7af4fe7)
+
+running 1 test
+test exact_active_package_set_is_verified_at_one_pinned_checkpoint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.68s
+
+     Running tests/proofs.rs ($CARGO_TARGET_DIR/debug/deps/proofs-8fc26b553b09fc34)
+
+running 1 test
+test verified_entries_follow_independently_pinned_checkpoints ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+
+     Running tests/rosters.rs ($CARGO_TARGET_DIR/debug/deps/rosters-bbec4887d59a3cd9)
+
+running 1 test
+test durable_signed_history_and_revocation_survive_reopen_and_retry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.25s
+
+     Running tests/witness_cli.rs ($CARGO_TARGET_DIR/debug/deps/witness_cli-fc01e7df21b41b61)
+
+running 1 test
+test operator_and_client_reopen_separate_ledgers_and_exchange_public_votes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.50s
+
+     Running tests/witnesses.rs ($CARGO_TARGET_DIR/debug/deps/witnesses-161b86ad186a1ea0)
+
+running 4 tests
+test witness_child ... ok
+
+running 1 test
+
+running 1 test
+test directory_key_cannot_occupy_a_witness_slot ... ok
+test three_distinct_pinned_signers_bind_the_entire_transition ... ok
+test two_valid_forks_cannot_both_receive_one_witness_vote_and_client_refuses_downgrade ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.11s
+
+     Running unittests examples/directory.rs ($CARGO_TARGET_DIR/debug/examples/directory-a66ce0d208103c51)
+
+running 3 tests
+test tests::stdin_rejects_oversize_short_nul_and_invalid_utf8 ... ok
+2026-12-02 13:56:42.354: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-02 13:56:42.354: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-02 13:56:42.354: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test tests::stdin_preserves_the_complete_native_credential_including_final_lf ... ok
+test tests::directory_proof_matches_real_native_keypackage_only_at_expected_address ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+
+   Doc-tests securemesh_key_directory
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

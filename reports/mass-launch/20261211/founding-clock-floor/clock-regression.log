@@ -1,0 +1,14 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.73s
+     Running unittests src/lib.rs (.local/root-target/debug/deps/securemesh_key_directory-05a4dca0e0876310)
+
+running 6 tests
+test store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback ... ok
+test store::freshness::tests::first_clock_anchor_migrates_legacy_local_time ... ok
+test store::freshness::tests::freshness_anchor_rejects_checkpoint_and_local_clock_rollback ... ok
+test store::freshness::tests::freshness_requires_enrolled_policy_and_persists_signed_current_head ... ok
+test store::freshness::tests::rejected_proof_and_expired_read_still_pin_forward_system_time ... ok
+test store::freshness::tests::roster_validation_must_finish_before_witness_evidence_expires ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 4.48s
+

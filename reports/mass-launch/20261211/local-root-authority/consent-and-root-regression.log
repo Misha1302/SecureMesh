@@ -1,0 +1,27 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.85s
+     Running tests/group_invitations.rs (.local/root-target/debug/deps/group_invitations-4b9c07ecea6d6ff2)
+
+running 2 tests
+test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
+test roles_canonical_sets_and_lifetime_are_bounded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.14s
+
+     Running tests/root_authority.rs (.local/root-target/debug/deps/root_authority-3a83fa5d0daba436)
+
+running 2 tests
+test generation_never_repins_and_authority_survives_failed_binding_changes ... ok
+test local_root_bootstrap_reopen_exact_signing_and_fail_closed ... 2026-12-11 16:52:01.572: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:52:01.572: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:52:01.572: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 16:52:02.292: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:52:02.292: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:52:02.292: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 16:52:03.137: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 16:52:03.137: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 16:52:03.137: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.99s
+

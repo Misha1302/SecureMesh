@@ -1,0 +1,9 @@
+{
+  "stage": "installed APK hash preflight before app journey",
+  "exitCode": 1,
+  "observed": "adb: device 'emulator-5586' not found",
+  "priorBootAndInstall": "completed successfully; background emulator exited with owning tool shell",
+  "appJourneyStarted": false,
+  "correction": "keep emulator in its own foreground tool session, then repeat fresh boot and provisioning",
+  "productionApproved": false
+}

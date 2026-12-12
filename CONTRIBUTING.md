@@ -2,7 +2,37 @@
 
 ## Как ориентироваться в проекте
 
-Сквозной сценарий SecureMesh — отправить зашифрованный текст, пережить обрыв связи и доставить сообщение из локальной очереди. Интерфейс и транспорт находятся в `apps/client_flutter/lib/`, MLS и очередь SQLCipher — в `src/crypto_core/`, HTTP/WebSocket API и миграции PostgreSQL — в `src/SecureMesh.Api/`. Формат сетевых кадров задан в `contracts/wire.proto`. При изменении контракта проверяйте отправителя и получателя. Границы работ и порядок чтения ТЗ описаны в [AGENTS.md](AGENTS.md).
+Сквозной сценарий SecureMesh — отправить зашифрованный текст, пережить обрыв связи и доставить сообщение из локальной очереди. Интерфейс и транспорт находятся в `apps/client_flutter/lib/`, MLS и очередь SQLCipher — в `src/crypto_core/`, HTTP/WebSocket API и миграции PostgreSQL — в `src/SecureMesh.Api/`. Формат сетевых кадров задан в `contracts/runtime/wire.proto`. При изменении контракта проверяйте отправителя и получателя. Границы работ и порядок чтения ТЗ описаны в [AGENTS.md](AGENTS.md).
+
+## Методология разработки
+
+В новой рабочей копии выполните из корня проекта:
+
+```sh
+git submodule update --init .engineering/framework
+bash scripts/engineering-pin.sh
+python3 -B .engineering/framework/scripts/init_project.py --project . --check
+```
+
+Правила в `AGENTS.md` направляют обычные задачи к подходящему методу. Например, для проверки доставки после обрыва запустите `bash scripts/engineering-route.sh test-audit`. Результат укажет метод, навык и правило SecureMesh для проверки очереди. Профили standard-product, production-critical и high-security вместе с проектными правилами заданы в [конфигурации](.engineering/project.json).
+
+### Обновление CompilationLab
+
+Для воспроизводимости SecureMesh хранит ревизию в Git и отключает автоматическую смену версии между сеансами. Для разового обновления в отдельной чистой ветке проверьте изменения upstream `main` и зафиксируйте полный ожидаемый SHA в `FRAMEWORK_COMMIT`. В поверхностной копии подмодуля сначала загрузите историю командой `git -C .engineering/framework fetch --unshallow origin main`.
+
+```sh
+set -e
+bash scripts/engineering-pin.sh
+python3 -B .engineering/framework/scripts/update_project.py --project . --enable
+python3 -B .engineering/framework/scripts/update_project.py --project . --disable
+test "$(git -C .engineering/framework rev-parse HEAD)" = "${FRAMEWORK_COMMIT:?}"
+git diff --submodule=log
+git add .engineering/framework
+bash scripts/engineering-pin.sh
+python3 -B .engineering/framework/scripts/init_project.py --project . --check
+```
+
+Включите изменённый gitlink, lock, управляемый блок инструкций и изменения конфигурации в один PR. CI проверяет установку и восемь маршрутов.
 
 ## Локальная разработка
 
@@ -25,3 +55,12 @@
 ## Коммиты и pull request
 
 Описывайте одно связное изменение в коммите. В истории приняты короткие заголовки с глаголом, например `Restore the frozen brief checksum`. В PR укажите затронутый сценарий, способ проверки и оставшиеся ограничения. Для изменения интерфейса приложите снимок с синтетическими данными. Храните тестовые пароли и ключи вне Git. Статус выпуска ведите отдельно от результатов локальных тестов.
+
+## P0 coverage
+
+The [P0 inventory](reports/P0_INVENTORY.json) indexes owner requirements, related
+acceptance rows, existing code and fixtures. Follow each row to its original
+register for the recorded outcome and receipt. After changing a source, working
+register or referenced receipt, regenerate with
+`python3 tools/p0_inventory.py --write` and review the diff. Run `python3 tools/p0_inventory.py` to check the
+snapshot and `python3 tests/quality/p0_inventory.py` for the regression controls.

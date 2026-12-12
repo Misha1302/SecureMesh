@@ -1,5 +1,8 @@
-UTC: 2026-11-19T06:01:39.488434+00:00
+UTC: 2026-12-12T17:52:12.645415+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/epochs.py']
+Test API ready after 7.8s; prior probes: {'ConnectionRefusedError': 26}
+PASS mixed epochs: 15 distinct queued texts decrypted, 1 bounded preparation window(s).
+PASS native offline text, reply and decryptable attachment preserved at epoch 4, accepted old message reconciled once.
 PASS: two real MLS commits race at epoch 1; exactly one accepted; lost ACK retry preserves commit; winner merges only after durable save; loser discards confirmed-rejected pending commit, processes winner, rebases at epoch 2; both clients resume encrypted text at epoch 3 with contiguous cursors. Group membership workflow remains separate.
 
 Exit code: 0

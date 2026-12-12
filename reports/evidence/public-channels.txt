@@ -1,0 +1,7 @@
+UTC: 2026-12-12T18:27:55.240993+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/public_channels.py']
+Test API ready after 9.6s; prior probes: {'ConnectionRefusedError': 32}
+Test API ready after 8.3s; prior probes: {'ConnectionRefusedError': 27}
+PASS public channel ACL, idempotency, edit timestamps, reactions, deletion race, Unicode and feed pagination.
+
+Exit code: 0

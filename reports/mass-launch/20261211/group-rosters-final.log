@@ -1,0 +1,14 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-groups/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.33s
+     Running tests/group_rosters.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_rosters-e6de2d3143e313d1)
+
+running 6 tests
+test extra_leaf_rejected ... ok
+test missing_leaf_rejected ... ok
+test duplicate_device_owner_rejected ... ok
+test duplicate_signing_key_owner_rejected ... ok
+test revoked_leaf_rejected ... ok
+test four_real_leaves_three_accounts_and_restart ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.13s
+

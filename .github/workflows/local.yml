@@ -1,22 +1,190 @@
 name: local-checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: candidate-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
-  linux:
+  binaries:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: dtolnay/rust-toolchain@1.93.1
+      - uses: dtolnay/rust-toolchain@1.94.1
+      - run: dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true
+      - name: Compare key-directory sources with the pinned AKD distribution
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://static.crates.io/crates/akd_core/akd_core-0.13.0.crate -o "$RUNNER_TEMP/akd_core.crate"
+          python3 tests/quality/akd_vendor.py "$RUNNER_TEMP/akd_core.crate"
+          python3 tests/quality/akd_vendor_regression.py "$RUNNER_TEMP/akd_core.crate"
+      - run: cargo build --locked --manifest-path src/crypto_core/Cargo.toml
+      - name: Trace interrupted archive recovery through the pinned framework
+        run: |
+          python3 -m venv "$RUNNER_TEMP/archive-trace"
+          "$RUNNER_TEMP/archive-trace/bin/pip" install -r .engineering/framework/requirements-trace.txt
+          "$RUNNER_TEMP/archive-trace/bin/python" tests/quality/archive_trace.py
+          python3 tests/quality/profile_signatures.py
+          python3 tests/quality/requirements_inventory.py
+      - name: Check P0 coverage against current owner sources and working receipts
+        run: |
+          python3 tools/p0_inventory.py
+          python3 tests/quality/p0_inventory.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-recovery-receipt
+          path: .local/quality/archive-trace-receipt.json
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Measure readiness across an isolated PostgreSQL restart
+        run: |
+          docker pull 'postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994'
+          python3 tests/integration/readiness_recovery.py
+      - name: Check API and PostgreSQL diagnostics on registration and storage failure
+        run: python3 tests/integration/diagnostic_secrecy.py
+      - name: Check blocked and revoked attachment writes against the running API
+        run: |
+          bash scripts/bootstrap.sh --services-only
+          .local/venv/bin/python tests/integration/conversation_message_blocks.py
+      - name: Exercise roster recovery and concurrent changes
+        run: |
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test directory_bootstrap --test establish_handoff --test dispatch_snapshot --test call_signals
+          .local/venv/bin/python tests/integration/roster_contention.py
+          .local/venv/bin/python tests/integration/linked_device.py --reconcile-unsaved
+      - name: Preserve the same executables for all six measurements
+        run: |
+          tar -czf "$RUNNER_TEMP/netem-runtime.tgz" src/SecureMesh.Api/bin/Debug/net10.0 \
+            src/crypto_core/target/debug/securemesh-crypto src/crypto_core/target/debug/libsecuremesh_crypto.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netem-runtime
+          path: ${{ runner.temp }}/netem-runtime.tgz
+          retention-days: 1
+      - name: Exercise upstream draft hybrid MLS in the isolated lab profile
+        run: |
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --test pq_interop_lab -- --nocapture
+          cargo test --locked --manifest-path src/crypto_core/Cargo.toml --features pq-interop-lab --lib pq_store_lab
+  direct-call:
+    needs: binaries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: netem-runtime
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/netem-runtime.tgz"
+      - name: Verify bidirectional DTLS-SRTP media on loopback through MLS signaling
+        run: |
+          python3 -m venv "$RUNNER_TEMP/call-test"
+          "$RUNNER_TEMP/call-test/bin/pip" install aiortc==1.17.2
+          "$RUNNER_TEMP/call-test/bin/python" tests/integration/direct_call.py
+  netem:
+    needs: binaries
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        profile: [severe, gprs]
+        seed: [7, 19, 41]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove checked-in measurements before setup
+        run: rm -f reports/evidence/native-netem-{gprs,severe}-{7,19,41}-200.json reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-open-7-10.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: netem-runtime
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/netem-runtime.tgz"
+      - run: bash scripts/bootstrap.sh --services-only
+      - run: bash scripts/install-flutter.sh
+      - name: Measure actual encrypted traffic
+        env:
+          PROFILE: ${{ matrix.profile }}
+          SEED: ${{ matrix.seed }}
+        run: |
+          .local/venv/bin/python tests/chaos-2g/native_run.py --profile "$PROFILE" --seeds "$SEED" --count 200
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-${{ matrix.profile }}-${{ matrix.seed }}
+          path: reports/evidence/native-netem-${{ matrix.profile }}-${{ matrix.seed }}-200.json
+          if-no-files-found: error
+      - name: Compete with a real private upload on the GPRS link
+        if: matrix.profile == 'gprs' && matrix.seed == 7
+        run: .local/venv/bin/python tests/chaos-2g/native_run.py --media-priority --seeds 7
+      - if: always() && matrix.profile == 'gprs' && matrix.seed == 7
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-media-priority
+          path: reports/evidence/native-netem-media-gprs-7-2.json
+          if-no-files-found: error
+      - name: Recover text and a private upload after a lost durable ACK and combined EDGE and service outages
+        if: matrix.profile == 'severe' && matrix.seed == 7
+        run: .local/venv/bin/python tests/chaos-2g/native_run.py --outage --crash-services --ack-media --seeds 7
+      - if: always() && matrix.profile == 'severe' && matrix.seed == 7
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-edge-outage-crash
+          path: reports/evidence/native-netem-edge-outage-crash-ack-media-rekey-open-7-10.json
+          if-no-files-found: error
+      - if: always()
+        run: make down
+  linux:
+    needs: netem
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Discard historical trial files before collecting this run
+        run: rm -f reports/evidence/native-netem-{gprs,severe}-{7,19,41}-200.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trial-*
+          merge-multiple: true
+          path: reports/evidence
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: dtolnay/rust-toolchain@1.94.1
+        with:
+          components: rustfmt
       - run: make bootstrap
+      - run: bash scripts/install-flutter.sh
+      - run: cargo install cargo-audit --version 0.23.0 --locked --root .local/security
+      - name: Install the disposable Secret Service for native account removal
+        run: sudo apt-get update && sudo apt-get install -y dbus-daemon gnome-keyring libsecret-tools
+      - name: Exercise Flutter passkey settings with a real browser authenticator
+        run: |
+          dotnet build src/SecureMesh.Api -p:RestoreLockedMode=true
+          .local/venv/bin/pip install playwright==1.57.0
+          .local/venv/bin/playwright install --with-deps chromium
+          SECUREMESH_TEST_FLUTTER="$PWD/.local/flutter/bin/flutter" \
+            SECUREMESH_TEST_PLAYWRIGHT_PYTHON="$PWD/.local/venv/bin/python" \
+            .local/venv/bin/python tests/integration/native_passkeys.py
       - run: make verify
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: evidence
-          path: reports/evidence
+          path: |
+            reports/evidence
+            reports/NATIVE_2G_REPORT.md
       - if: always()
         run: make down

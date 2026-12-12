@@ -1,0 +1,7 @@
+{
+  "sourceCommit": "f346838b008adbe6656648df9a94ef84ec8b4f24",
+  "archive": ".local/verification-archives/before-full-verify-f346838b008a.tar.gz",
+  "sha256": "e130e8160599ab055f428b3388ef725ef8e358c36bdee46b1d70b4f5b3c43254",
+  "trackedFiles": 602,
+  "purpose": "Preserve pre-run evidence before scripts/record.py overwrites its working receipts; no test result implied."
+}

@@ -1,0 +1,5 @@
+UTC: 2026-12-12T18:53:12.325967+00:00
+Command: ['python3', 'tests/integration/tls_timeout.py']
+PASS: trusted HTTPS, untrusted certificate rejection, and bounded client exit after a late TLS handshake
+
+Exit code: 0

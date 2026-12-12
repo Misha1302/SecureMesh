@@ -1,0 +1,3 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.40s
+  Executable tests/group_activation_server.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_activation_server-bd3f354aca4bf100)

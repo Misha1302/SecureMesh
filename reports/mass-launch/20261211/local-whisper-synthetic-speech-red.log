@@ -1,0 +1,16 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_speech_test.dart
+00:00 +0: real isolated Whisper recognizes synthetic English and removes scratch
+Synthetic English elapsed: 197 ms; transcript: 
+00:03 +0 -1: real isolated Whisper recognizes synthetic English and removes scratch [E]
+  Expected: contains all of ['private', 'message', 'tomorrow']
+    Actual: Set:[]
+     Which: has too few elements (0 < 3)
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/voice_transcription_speech_test.dart 65:7      main.<fn>
+  
+00:03 +0 -1: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_speech_test.dart: real isolated Whisper recognizes synthetic English and removes scratch

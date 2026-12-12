@@ -1,0 +1,12 @@
+Analyzing client_flutter...                                     
+
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/lib/message_edit_dialog.dart:38:7 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/lib/message_edit_dialog.dart:48:9 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/lib/native.dart:925:9 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/lib/native.dart:1864:11 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/lib/native.dart:3105:9 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/test/conversation_mutation_drafts_test.dart:20:11 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/test/conversation_reaction_async_test.dart:167:11 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • apps/client_flutter/test/message_edit_dialog_test.dart:23:19 • curly_braces_in_flow_control_structures
+
+8 issues found. (ran in 9.5s)

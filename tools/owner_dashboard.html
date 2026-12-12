@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecureMesh · Контроль разработки</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#171d1b;background:#f5fbf7;font:16px/1.5 Roboto,system-ui,sans-serif}
+header,main{max-width:76rem;margin:auto;padding:2rem clamp(1rem,4vw,4rem)}header{border-bottom:2px solid #026b5d}
+h1{font-size:clamp(2rem,4vw,3rem);line-height:1.13;margin:.5rem 0}h2{font-size:1.45rem;margin:0 0 .7rem}
+header p,section p{color:#3f4946}header strong{display:block;color:#83351d}main{padding-top:0}
+section{padding:1.75rem 0;border-bottom:1px solid #bec9c5;min-width:0}a{color:#035e52;text-underline-offset:.2em}
+.scroll{overflow:auto;margin:.6rem 0 1rem}table{width:100%;border-collapse:collapse;font-size:.92rem}
+th{text-align:left;background:#e3eae6}td,th{padding:.55rem .7rem;vertical-align:top;border-bottom:1px solid #bec9c5;overflow-wrap:anywhere}
+details{border-top:1px solid #bec9c5}summary{cursor:pointer;padding:.65rem .1rem;font-weight:600}li+li{margin-top:.4rem}
+@media(max-width:600px){table{min-width:36rem}section:first-child>.scroll:first-of-type table{min-width:0}section:first-child>.scroll:first-of-type :is(td,th){padding:.4rem;font-size:.81rem}header,main{padding-left:1rem;padding-right:1rem}}
+</style>
+<header><span>SecureMesh</span><h1>Контроль разработки</h1><strong>{{approval}}</strong>
+<p>Кандидат {{revision}} · Снимок {{generated}}</p></header><main>{{sections}}</main></html>

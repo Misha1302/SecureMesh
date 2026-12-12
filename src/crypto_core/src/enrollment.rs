@@ -9,6 +9,7 @@ struct Request {
     device: String,
     key: Vec<u8>,
     id: String,
+    expires: u64,
     raw: Vec<u8>,
 }
 
@@ -51,6 +52,7 @@ fn parse(req: &Value) -> Result<Request> {
         device: parts[2].to_owned(),
         key,
         id: parts[4].to_owned(),
+        expires,
         raw,
     })
 }
@@ -84,6 +86,10 @@ pub(super) fn execute(
             // A locally verified certificate retry is not a new trust decision.
             // It recovers a lost activation ACK even after the challenge expired.
             if saved["request"] == *req {
+                ensure!(
+                    pinned_key(db, s(req, "approver")?)?.is_some(),
+                    "approver key unavailable"
+                );
                 return Ok(saved["result"].clone());
             }
         }
@@ -140,6 +146,10 @@ pub(super) fn execute(
                             && saved["candidate_signature"] == req["candidate_signature"],
                         "grant changed"
                     );
+                    ensure!(
+                        pin_status(db, &request.device, &request.key)? == "matches",
+                        "KEY_CHANGED_REJECTED"
+                    );
                     return Ok(saved);
                 }
                 ensure!(old == fingerprint, "grant changed");
@@ -167,11 +177,7 @@ pub(super) fn execute(
                 approver != identity && uuid::Uuid::parse_str(approver)?.to_string() == approver,
                 "invalid approver"
             );
-            let key: Vec<u8> = db.query_row(
-                "SELECT public_key FROM pins WHERE identity=?",
-                [approver],
-                |r| r.get(0),
-            )?;
+            let key = pinned_key(db, approver)?.context("approver key unavailable")?;
             let proof = bytes(req, "candidate_signature")?;
             p.crypto().verify_signature(
                 SignatureScheme::ED25519,
@@ -207,21 +213,48 @@ pub(super) fn execute(
     }
 }
 
-fn execute_pin(db: &Connection, identity: &str, key: &[u8]) -> Result<()> {
-    let old = db
-        .query_row(
-            "SELECT public_key FROM pins WHERE identity=?",
-            [identity],
-            |r| r.get::<_, Vec<u8>>(0),
-        )
-        .optional()?;
+pub(super) fn execute_pin(db: &Connection, identity: &str, key: &[u8]) -> Result<()> {
     ensure!(
-        old.as_ref().is_none_or(|old| old == key),
-        "device key changed"
+        pin_status(db, identity, key)? != "changed",
+        "KEY_CHANGED_REJECTED"
     );
     db.execute(
         "INSERT OR IGNORE INTO pins VALUES(?,?)",
         params![identity, key],
     )?;
     Ok(())
+}
+
+/// Verify the original request, the pinned existing group member's grant, and
+/// the independent candidate's activation signature. A server trust flag is never consulted.
+pub(super) fn verify_roster_certificate(
+    p: &Provider,
+    req: &Value,
+    approver_key: &[u8],
+) -> Result<(Vec<u8>, u64)> {
+    let request = parse(req)?;
+    ensure!(request.device == s(req, "device")?, "wrong candidate");
+    let proof = bytes(req, "candidate_signature")?;
+    let approver = s(req, "approver")?;
+    let grant = bytes(req, "grant_signature")?;
+    p.crypto()
+        .verify_signature(SignatureScheme::ED25519, &request.raw, &request.key, &proof)?;
+    p.crypto().verify_signature(
+        SignatureScheme::ED25519,
+        &grant_payload(approver, &request.raw, &proof),
+        approver_key,
+        &grant,
+    )?;
+    let activation = format!(
+        "SecureMesh/enrollment-activate/v1\n{}\n{}",
+        request.id,
+        B64.encode(grant)
+    );
+    p.crypto().verify_signature(
+        SignatureScheme::ED25519,
+        activation.as_bytes(),
+        &request.key,
+        &bytes(req, "activation_signature")?,
+    )?;
+    Ok((request.key, request.expires))
 }

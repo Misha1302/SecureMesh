@@ -1,0 +1,75 @@
+NET-13.1 / NET-T17 / SEC-02 / SEC-04; native component evidence
+Linux x86_64 Fedora 43; rustc 1.94.1; Flutter ab2912035e160d9cad6306df307576da6128ebdb, Dart 3.14.0
+Native source 94a3cdac154b3665a93f942cc90b2c0764313be7
+Hosted debug library SHA256 4788de44247a66efa71d1bee054b53d2d23021cb7419f99f43cf6cdf62d71c5e
+The native lock harness uses synthetic SQLCipher stores and OS lock events in the hosted Linux Flutter tester. External storage, OS backups, physical hardware and memory forensics require separate qualification. Legacy labels migrate when their profile is unlocked; inaccessible or corrupt originals remain on disk with a warning. A deleted file can survive in old backups.
+
+Source: 5184055e3bf2f47ab7d224b702d4a3aaab75b86f
+Command: flutter test --no-pub test/profile_files_test.dart
+Exit code: 0
+00:00 +0: loading /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/test/profile_files_test.dart
+00:00 +0: locked picker ignores legacy alias and unrelated files
+00:00 +1: migration retries after failure and deletes only after durable save
+00:00 +2: rejects invalid legacy input before saving
+00:00 +3: removes abandoned staging name without importing unrelated files
+00:00 +4: ignores a linked labels directory
+00:01 +5: All tests passed!
+
+Source: 94a3cdac154b3665a93f942cc90b2c0764313be7
+Command: cargo test --locked --manifest-path src/crypto_core/Cargo.toml --test profile_archive --test nearby_peer --test call_signals
+Exit code: 0
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh-all-endpoint/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.21s
+     Running tests/call_signals.rs (.local/label-target/debug/deps/call_signals-3bbd819f54e45db1)
+
+running 3 tests
+test two_pinned_devices_gate_and_exchange_typed_signals_without_chat_history ... ok
+test offer_received_after_relock_is_consumed_without_reviving_consent ... ok
+test expiry_unlock_and_membership_changes_remove_pending_control_state ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.63s
+
+     Running tests/nearby_peer.rs (.local/label-target/debug/deps/nearby_peer-ad87d0779100847f)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.95s
+
+     Running tests/profile_archive.rs (.local/label-target/debug/deps/profile_archive-08bfee885b9876ff)
+
+running 6 tests
+2026-12-04 19:05:13.525: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 19:05:13.525: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 19:05:13.525: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test live_open_rejects_stronger_profile_before_running_schema_migrations ... ok
+test label_survives_reopen_in_vault_and_stale_import_cannot_replace_user_edit ... ok
+2026-12-04 19:05:17.412: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 19:05:17.413: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 19:05:17.413: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-04 19:05:18.494: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 19:05:18.494: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 19:05:18.494: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test closed_snapshot_projects_history_without_touching_identity_or_queue ... ok
+2026-12-04 19:05:19.235: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-04 19:05:19.235: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-04 19:05:19.235: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test interrupted_archive_copy_retries_without_changing_original_or_pending_message ... ok
+test separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost ... ok
+test archive_index_and_saved_page_cursor_require_a_supported_profile ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.08s
+
+
+Source: 94a3cdac154b3665a93f942cc90b2c0764313be7
+Command: python3 tests/crypto/native_lock_ui.py
+Exit code: 0
+00:00 +0: loading /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/vault_lock_hosted_test.dart
+00:00 +0: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/archive_lock_hosted_test.dart: (setUpAll)
+00:01 +0: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
+00:28 +1: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
+00:34 +2: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock in history
+00:34 +3: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock during back navigation
+00:39 +4: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on hidden during unlock
+00:42 +5: /home/micodiy/SecureMesh-all-endpoint/apps/client_flutter/integration/archive_lock_hosted_test.dart: (tearDownAll)
+00:42 +5: All tests passed!

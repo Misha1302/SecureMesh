@@ -1,0 +1,28 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart: late reads cannot expose the previous recipient and edits survive switching
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart: reply selection follows the encrypted draft and is consumed on enqueue
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart: an encrypted reaction preserves the active text and reply draft
+00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_drafts_test.dart: queue completion preserves edits made in flight and lock drains pending saves
+00:01 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:02 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:02 +6: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:02 +7: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:02 +8: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:18 +9: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:26 +10: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: unavailable quote preserves selection and reading position
+00:29 +11: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: touch swipe stages a reply only after deliberate leftward release
+00:30 +12: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: keyboard enters and dismisses the focused message menu (variant: TargetPlatform.linux)
+00:31 +13: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: keyboard enters and dismisses the focused message menu (variant: TargetPlatform.windows)
+00:32 +14: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: long press opens reactions and sends the selected emoji once
+00:32 +15: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: reaction chips toggle only this device and respect disabled trust
+00:33 +16: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: secondary click on message text opens its actions (variant: TargetPlatform.linux)
+00:33 +17: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: secondary click on message text opens its actions (variant: TargetPlatform.windows)
+00:34 +18: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: local day groups, delivery evidence, reply and selection
+00:35 +19: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: retry acts on the durable queue and disappears after server ACK
+00:36 +20: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: new incoming messages preserve the reader position and supply a jump target
+00:39 +21: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: narrowing a conversation keeps its bottom or the reader’s own scroll position (variant: TargetPlatform.linux)
+00:40 +22: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: narrowing a conversation keeps its bottom or the reader’s own scroll position (variant: TargetPlatform.windows)
+00:42 +23: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: dragging a split divider keeps the newest lazily built message in view
+00:44 +24: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: short histories sit above the composer in light and dark
+00:44 +25: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: 320dp leaves room for multiline input, attachment actions and keyboard send
+00:48 +26: All tests passed!

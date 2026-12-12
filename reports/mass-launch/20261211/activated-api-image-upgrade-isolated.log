@@ -1,0 +1,2 @@
+PASS upgrade 42 to 43 migrations and restart of previous binary; synthetic account retained
+PASS sha256:f2abdc0a7d0878f755553adaf6d5fffb7b85e6d18dd328590df0d60bf9363045: read-only nonroot API, runtime-only database and mail secrets, migration, native MLS KeyPackage generated and validated, proxy/auth, healthcheck

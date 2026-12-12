@@ -1,0 +1,14 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-custody-handoff/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.31s
+     Running unittests src/lib.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/securemesh_crypto-1a123426a418814e)
+
+running 6 tests
+test relay_custody::handoff::tests::actual_process_abort_preserves_only_committed_reservations ... ok
+test relay_custody::handoff::tests::crash_child ... ok
+test relay_custody::handoff::tests::current_policy_and_corrupted_packet_never_invoke_callback ... ok
+test relay_custody::handoff::tests::post_reservation_policy_bytes_and_expiry_races_consume_attempt_without_write ... ok
+test relay_custody::handoff::tests::ready_socket_failure_reentry_and_reopen_keep_conservative_budget ... ok
+test relay_custody::handoff::tests::writer_guard_excludes_another_profile_connection ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 6.80s
+

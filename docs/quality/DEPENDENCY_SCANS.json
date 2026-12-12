@@ -1,0 +1,168 @@
+{
+  "rustsec": {
+    "snapshot_http_date": "2026-11-29T21:34:56Z",
+    "source": "https://codeload.github.com/RustSec/advisory-db/tar.gz/refs/heads/main",
+    "snapshot_commit": "ea5dfbd1213db9152043a034f2838f9cbf7a2585",
+    "download_sha256": "e2a77bd0038d3cd8e7a2bf56f8c79d6664465f0d8828bdacb73678ddfee6c6c7",
+    "tool": "cargo-audit 0.23.0",
+    "retrieval_verified_files": 1608,
+    "verification": "Fetched immutable codeload archive for the embedded git commit; all regular-file paths and contents matched the branch archive.",
+    "locks_before_update": [
+      {
+        "lock": "src/crypto_core/Cargo.lock",
+        "sha256": "f5488a62047ed10503a285c2ad1a6add335a141b93ade2f83ecf01848cb75bd3",
+        "exit_code": 1,
+        "dependency_count": 295,
+        "vulnerabilities": [
+          {
+            "id": "RUSTSEC-2026-0620",
+            "package": "curve25519-dalek",
+            "version": "5.0.0",
+            "patched": [
+              ">=5.1.0"
+            ]
+          }
+        ],
+        "warnings": [
+          {
+            "kind": "unmaintained",
+            "id": "RUSTSEC-2026-0173",
+            "package": "proc-macro-error2",
+            "version": "2.0.1"
+          }
+        ]
+      },
+      {
+        "lock": "src/browser_crypto/Cargo.lock",
+        "sha256": "b0c6b589bf83f4983258c851ca9fb0378bc629796e7e72391adbde8a385fc45c",
+        "exit_code": 1,
+        "dependency_count": 187,
+        "vulnerabilities": [
+          {
+            "id": "RUSTSEC-2026-0620",
+            "package": "curve25519-dalek",
+            "version": "5.0.0",
+            "patched": [
+              ">=5.1.0"
+            ]
+          }
+        ],
+        "warnings": [
+          {
+            "kind": "unmaintained",
+            "id": "RUSTSEC-2026-0173",
+            "package": "proc-macro-error2",
+            "version": "2.0.1"
+          }
+        ]
+      },
+      {
+        "lock": "src/key_directory/Cargo.lock",
+        "sha256": "7dd2971b4bda6a965312084457b5702cac83eddc07eb07729d4f5fc211243400",
+        "exit_code": 1,
+        "dependency_count": 342,
+        "vulnerabilities": [
+          {
+            "id": "RUSTSEC-2026-0620",
+            "package": "curve25519-dalek",
+            "version": "4.1.3",
+            "patched": [
+              ">=5.1.0"
+            ]
+          },
+          {
+            "id": "RUSTSEC-2026-0620",
+            "package": "curve25519-dalek",
+            "version": "5.0.0",
+            "patched": [
+              ">=5.1.0"
+            ]
+          }
+        ],
+        "warnings": [
+          {
+            "kind": "unmaintained",
+            "id": "RUSTSEC-2026-0173",
+            "package": "proc-macro-error2",
+            "version": "2.0.1"
+          }
+        ]
+      }
+    ],
+    "locks_after_update": [
+      {
+        "lock": "src/crypto_core/Cargo.lock",
+        "sha256": "f9a3926e970672e5b7407ba2349caa5fb77d53fa696dfb79d4fc2cd16c04c75c",
+        "exit_code": 0,
+        "dependency_count": 295,
+        "vulnerabilities": [],
+        "warnings": [
+          {
+            "kind": "unmaintained",
+            "id": "RUSTSEC-2026-0173",
+            "package": "proc-macro-error2",
+            "version": "2.0.1"
+          }
+        ]
+      },
+      {
+        "lock": "src/browser_crypto/Cargo.lock",
+        "sha256": "0163065c2506b50d7f8c9236eecd6889c49c27e1e3244d9461c1f87ee75c9046",
+        "exit_code": 0,
+        "dependency_count": 187,
+        "vulnerabilities": [],
+        "warnings": [
+          {
+            "kind": "unmaintained",
+            "id": "RUSTSEC-2026-0173",
+            "package": "proc-macro-error2",
+            "version": "2.0.1"
+          }
+        ]
+      },
+      {
+        "lock": "src/key_directory/Cargo.lock",
+        "sha256": "1b4d1cc91056ef7f77ddb496fd4dcf58855e2c3ef70593ca6b24ffb26edbd34b",
+        "exit_code": 1,
+        "dependency_count": 342,
+        "vulnerabilities": [
+          {
+            "id": "RUSTSEC-2026-0620",
+            "package": "curve25519-dalek",
+            "version": "4.1.3",
+            "patched": [
+              ">=5.1.0"
+            ]
+          }
+        ],
+        "warnings": [
+          {
+            "kind": "unmaintained",
+            "id": "RUSTSEC-2026-0173",
+            "package": "proc-macro-error2",
+            "version": "2.0.1"
+          }
+        ]
+      }
+    ]
+  },
+  "pub_osv": {
+    "endpoint": "https://api.osv.dev/v1/querybatch",
+    "lock_sha256": "6933fd9238eeff6ee65d7df3bb31b07e40960981c782cd65e2aa74f277f7461d",
+    "exit_code": 0,
+    "hosted_packages": 112,
+    "packages_with_findings": 0,
+    "control": {
+      "package": {
+        "name": "archive",
+        "ecosystem": "Pub"
+      },
+      "version": "3.3.6",
+      "vulnerabilities": [
+        "GHSA-9v85-q87q-g4vg",
+        "GHSA-r285-q736-9v95"
+      ]
+    },
+    "response_report_sha256": "ab3b036d8e28cb85805553c006e672beb9017950baea5900547cbae893be557f"
+  }
+}

@@ -100,13 +100,15 @@ class FaultProxy:
 
 def main():
     d.BASE='https://127.0.0.1:5097'
-    with d.Server(),tempfile.TemporaryDirectory(prefix='securemesh-native-transport-',dir=d.ROOT/'.local') as tmp:
+    with d.local_services.database() as database,d.Server(database=database),tempfile.TemporaryDirectory(prefix='securemesh-native-transport-',dir=d.ROOT/'.local') as tmp:
         try:
             with d.Server(legacy_bootstrap=False):
                 raise AssertionError('Second fixture attached to an existing API')
         except RuntimeError as error:
             assert str(error)=='TEST_API_PORT_IN_USE_5097'
         root=Path(tmp);a,b=[d.account(root) for _ in range(2)]
+        for account in (a, b):
+            account['device'].call('profile_put', profile=account['session'])
         da,db=a['device'],b['device'];da.pin(db);db.pin(da)
         group=str(uuid.uuid4());da.call('create',group=group)
         welcome=da.call('add',group=group,keypackage=db.call('keypackage')['keypackage']);db.call('join',group=group,welcome=welcome['welcome'])

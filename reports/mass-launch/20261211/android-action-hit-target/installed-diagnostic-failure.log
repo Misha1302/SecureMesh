@@ -1,0 +1,35 @@
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Peer projection stage confirmed: 1
+Action target tap: ('693', '1589')
+Peer projection stage confirmed: 2
+Action target tap: ('693', '1529')
+Await exact action button: ('Изменить текст', 'Edit message')
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/.local/android-final/diagnose_actions.py", line 43, in <module>
+    runpy.run_path('tests/android/interop.py',run_name='__main__')
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen runpy>", line 294, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "tests/android/interop.py", line 189, in <module>
+    main()
+    ~~~~^^
+  File "tests/android/interop.py", line 180, in main
+    exchange(Path(tmp), phase)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "tests/android/interop.py", line 101, in exchange
+    results = exercise_actions(peer, linux['session']['accessToken'], group, d)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/.local/android-final/diagnose_actions.py", line 25, in diagnose
+    try:return original(*a,**kw)
+               ~~~~~~~~^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/message_actions.py", line 80, in exercise_actions
+    tap(exact_button('Изменить текст', 'Edit message'))
+        ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/.local/android-final/diagnose_actions.py", line 20, in button_stage
+    return original_button(*a,**kw)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/message_actions.py", line 19, in exact_button
+    return wait_node('action button', lambda n: n.get('enabled') == 'true' and
+                     any(n.get(k, '') in values for k in ('text', 'content-desc')))
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/android_ui.py", line 35, in wait_node
+    raise RuntimeError(f'No Android UI element for {description}')
+RuntimeError: No Android UI element for action button

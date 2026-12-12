@@ -1,0 +1,40 @@
+Test API ready after 2.4s; prior probes: {'ConnectionRefusedError': 8}
+Diagnostic activity launch: Starting: Intent { cmp=com.example.securemesh_client/.MainActivity }
+Status: ok
+Activity: com.example.securemesh_client/.MainActivity
+ThisTime: 6892
+TotalTime: 47222
+WaitTime: 7040
+Complete
+
+Diagnostic: peer projection confirmed
+Diagnostic: menu tap through emulator finger events
+UI hierchary dumped to: /sdcard/actions-failure.xml
+/sdcard/actions-failure.xml: 1 file pulled, 0 skipped. 0.2 MB/s (8237 bytes in 0.041s)
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/.local/android-actions/diagnose_actions.py", line 47, in <module>
+    runpy.run_path('tests/android/interop.py',run_name='__main__')
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen runpy>", line 294, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "tests/android/interop.py", line 189, in <module>
+    main()
+    ~~~~^^
+  File "tests/android/interop.py", line 180, in main
+    exchange(Path(tmp), phase)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "tests/android/interop.py", line 101, in exchange
+    results = exercise_actions(peer, linux['session']['accessToken'], group, d)
+  File "/home/micodiy/SecureMesh/.local/mass-launch/.local/android-actions/diagnose_actions.py", line 37, in diagnostic
+    return original(*args,**kwargs)
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/android/message_actions.py", line 73, in exercise_actions
+    tap(text_node('Реакция «Огонь»', 'React with Fire emoji'))
+        ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/android/android_ui.py", line 96, in text_node
+    return wait_node('expected text', lambda node: any(
+        label in ' '.join(node.get(k, '') for k in ('text', 'content-desc', 'hint', 'tooltip-text', 'tooltip'))
+        for label in labels), timeout)
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/android/android_ui.py", line 35, in wait_node
+    raise RuntimeError(f'No Android UI element for {description}')
+RuntimeError: No Android UI element for expected text

@@ -1,0 +1,33 @@
+{
+  "base": "d5f89787b63055036c0d47c3ddf757e8188b5f89",
+  "branch": "codex/mass-launch-message-actions",
+  "scope": "modified worktree, native Rust/OpenMLS/SQLCipher component only",
+  "source_sha256": {
+    "src/crypto_core/src/lib.rs": "b7bcd15c522bb2ce6e1175dc841290bfc02b920afb924f1a00021e9b0234baf1",
+    "src/crypto_core/src/message_actions.rs": "d475fd9b8e8e9d6eb7616f587eb15d79afe5ed7aab705762a31e9a69231c4fed",
+    "src/crypto_core/src/queued_epoch.rs": "8a6977eb981eb2e54404ef136dd1283c7621e3ee560869da518f609a56b87bb9",
+    "src/crypto_core/src/roster.rs": "b43f18e6f9349a123b4051c73863362158f7be908954454962a43778b3e1e910",
+    "src/crypto_core/tests/message_reactions.rs": "cc292cc46735c8b3d624f050279bed958a8d6e0d56084f2047899a7f09e426f5",
+    "src/crypto_core/tests/directory_bootstrap.rs": "3063368fc5b82d334f7be0ef86e34a38af5c4861a1f3374b6780630e74b06090",
+    "src/crypto_core/Cargo.lock": "d63e132d52586c4ed9f1ed551b06eb6173ab1e6ca1b60f5ca6df6a21f336cd7d"
+  },
+  "checks": [
+    {
+      "log": "reaction-core-unit-final.log",
+      "sha256": "73379538d1fa2c41c213167c3369c0347b98692143730e6484669064210f97e7",
+      "exit_code": 0
+    },
+    {
+      "log": "reaction-integration.log",
+      "sha256": "0374e59a59b2286172ef2c011e9e36863c3fda233348e202a4e4e33876c53f25",
+      "exit_code": 0
+    },
+    {
+      "log": "reaction-roster-recovery.log",
+      "sha256": "5f35ec098026b1cdb9ae55f6b74ff25f21ed8e9f5ffb92cfd03ea01bbbfc892d",
+      "exit_code": 0
+    }
+  ],
+  "external_audit": false,
+  "public_launch_ready": false
+}

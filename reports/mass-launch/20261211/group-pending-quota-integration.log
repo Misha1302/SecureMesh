@@ -1,0 +1,10 @@
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.67s
+     Running tests/group_pending_server.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_pending_server-20cc513fa6a1ad44)
+
+running 1 test
+test real_pending_server_establishment_without_delivery_authority ... Test API ready after 3.5s; prior probes: {'ConnectionRefusedError': 11}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 137.29s

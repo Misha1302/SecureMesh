@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, Read, Write};
+use zeroize::Zeroizing;
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--validate-keypackage") {
         let result = (|| -> anyhow::Result<String> {
@@ -27,8 +28,10 @@ fn main() {
         let path = std::env::args()
             .nth(1)
             .ok_or_else(|| anyhow::anyhow!("DB path required"))?;
-        let mut input = String::new();
-        io::stdin().take(262145).read_to_string(&mut input)?;
+        let mut input = Zeroizing::new(String::new());
+        io::stdin()
+            .take(securemesh_crypto::MAX_LOCAL_COMMAND_BYTES as u64 + 1)
+            .read_to_string(&mut input)?;
         securemesh_crypto::execute_json(&path, &input)
     })();
     match result {
@@ -46,23 +49,33 @@ fn serve() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("path required"))?;
     let stdin = io::stdin();
     let mut reader = stdin.lock();
-    let mut first = String::new();
-    reader.by_ref().take(262145).read_line(&mut first)?;
-    let first: serde_json::Value = serde_json::from_str(&first)?;
-    let pass = first["passphrase"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("passphrase required"))?;
-    let client = securemesh_crypto::api::NativeClient::open(path, pass.to_owned())
-        .map_err(anyhow::Error::msg)?;
+    #[derive(serde::Deserialize)]
+    struct Unlock {
+        passphrase: String,
+    }
+    let client = {
+        let mut first = Zeroizing::new(String::new());
+        reader.by_ref().take(262145).read_line(&mut first)?;
+        anyhow::ensure!(first.len() <= 262144, "unlock request too large");
+        let unlock: Unlock = serde_json::from_str(&first)?;
+        securemesh_crypto::api::NativeClient::open(path, unlock.passphrase)
+            .map_err(anyhow::Error::msg)?
+    };
     println!("{{\"unlocked\":true}}");
     io::stdout().flush()?;
     loop {
         let mut line = String::new();
-        let n = reader.by_ref().take(262145).read_line(&mut line)?;
+        let n = reader
+            .by_ref()
+            .take(securemesh_crypto::MAX_LOCAL_COMMAND_BYTES as u64 + 1)
+            .read_line(&mut line)?;
         if n == 0 {
             break;
         }
-        anyhow::ensure!(line.len() <= 262144, "input too large");
+        anyhow::ensure!(
+            line.len() <= securemesh_crypto::MAX_LOCAL_COMMAND_BYTES,
+            "input too large"
+        );
         match client.execute(line) {
             Ok(value) => println!("{value}"),
             Err(_) => println!("{{\"error\":\"CRYPTO_OR_STORE_REJECTED\"}}"),

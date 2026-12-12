@@ -1,0 +1,76 @@
+..EEFFFF
+======================================================================
+ERROR: test_extra_receipt_paths_rejected_without_reading_them (__main__.Provenance.test_extra_receipt_paths_rejected_without_reading_them)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 53, in test_extra_receipt_paths_rejected_without_reading_them
+    self.assertTrue(self.check())
+                    ~~~~~~~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 29, in check
+    return current_linux_provenance(self.root, self.sources, self.binaries)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/scripts/native_trial_provenance.py", line 22, in current_linux_provenance
+    if any(hashlib.sha256((root / name).read_bytes()).hexdigest() != digest
+       ^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/scripts/native_trial_provenance.py", line 22, in <genexpr>
+    if any(hashlib.sha256((root / name).read_bytes()).hexdigest() != digest
+                          ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib64/python3.14/pathlib/__init__.py", line 777, in read_bytes
+    with self.open(mode='rb', buffering=0) as f:
+         ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/pathlib/__init__.py", line 771, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/must-not-read-this-unknown-artifact'
+
+======================================================================
+ERROR: test_malformed_inventory_and_digests_rejected (__main__.Provenance.test_malformed_inventory_and_digests_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 62, in test_malformed_inventory_and_digests_rejected
+    self.assertTrue(current_linux_provenance(self.root, bad, self.binaries))
+                    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/scripts/native_trial_provenance.py", line 23, in current_linux_provenance
+    for name, digest in sources.items()):
+                        ^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'items'
+
+======================================================================
+FAIL: test_missing_current_artifact_rejected (__main__.Provenance.test_missing_current_artifact_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 58, in test_missing_current_artifact_rejected
+    self.assertTrue(self.check())
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: [] is not true
+
+======================================================================
+FAIL: test_omitted_source_and_binary_rejected (__main__.Provenance.test_omitted_source_and_binary_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 47, in test_omitted_source_and_binary_rejected
+    self.assertTrue(self.check())
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: [] is not true
+
+======================================================================
+FAIL: test_same_receipt_hashes_cannot_qualify_replaced_current_binary (__main__.Provenance.test_same_receipt_hashes_cannot_qualify_replaced_current_binary) (name='src/crypto_core/target/debug/libsecuremesh_crypto.so')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 40, in test_same_receipt_hashes_cannot_qualify_replaced_current_binary
+    self.assertTrue(self.check())
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: [] is not true
+
+======================================================================
+FAIL: test_same_receipt_hashes_cannot_qualify_replaced_current_binary (__main__.Provenance.test_same_receipt_hashes_cannot_qualify_replaced_current_binary) (name='src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/quality/native_trial_provenance.py", line 40, in test_same_receipt_hashes_cannot_qualify_replaced_current_binary
+    self.assertTrue(self.check())
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: [] is not true
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.007s
+
+FAILED (failures=4, errors=2)

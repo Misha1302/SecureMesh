@@ -1,0 +1,13 @@
+UTC: 2026-12-12T18:46:48.586245+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/native_history_transfer.py', '--flutter']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/linked_history_hosted_test.dart
+00:00 +0: (setUpAll)
+00:01 +0: exchange files through the linked history screen using real enrolled profiles
+00:29 +1: (tearDownAll)
+00:29 +1: All tests passed!
+Test API ready after 12.1s; prior probes: {'ConnectionRefusedError': 42}
+PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+PASS linked history: two authenticated own devices, peer denied, wrong key, corruption, precommit process death, durable retry, separate timeline and live revocation.
+
+Exit code: 0

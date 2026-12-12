@@ -1,0 +1,17 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-directory-publisher/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.27s
+     Running unittests src/lib.rs (/home/micodiy/SecureMesh/.local/mass-launch-directory-target/debug/deps/securemesh_key_directory-20054632fa2f215f)
+
+running 7 tests
+test store::initial_publication::tests::actual_owner_intent_is_atomic_immutable_and_not_generic_signing ... ok
+test writer::initial::tests::concurrent_initial_intents_cannot_replace_the_committed_account_root ... ok
+test writer::initial::tests::crash_child ... ok
+test writer::initial::tests::initial_receipt_restart_and_detached_proofs_preserve_immutable_root ... ok
+test writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish ... ok
+test writer::initial::tests::process_abort_before_and_after_atomic_commit_recovers_exact_receipt ... ok
+test writer::tests::lost_tree_metadata_cannot_initialize_a_replacement_directory ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 10.95s
+
+
+EXIT_CODE=0

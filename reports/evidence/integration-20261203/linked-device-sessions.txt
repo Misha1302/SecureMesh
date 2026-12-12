@@ -1,0 +1,13 @@
+Scope V3-11 and part of V3-13. Detached checkout 8c4e0a774b7e87de4a2d4c3e6f06c12627b640ab.
+Linux x86_64. Local TLS API, disposable PostgreSQL database, two synthetic accounts and three independently initialized SQLCipher/OpenMLS profiles. The CLI starts a fresh process for each operation. Each device signs a fresh login challenge after device admission.
+Command: .local/venv/bin/python tests/integration/linked_device.py
+Exit code: 0
+
+Test API ready after 4.5s; prior probes: {'ConnectionRefusedError': 14}
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+
+Assertions in tests/integration/linked_device.py:
+* All three stores report the same three distinct device public keys at epoch 2.
+* The later device sees only post-admission ciphertext. Its message appears on both original devices; both devices of the first account receive the other account's reply. Redelivery of each processed envelope is idempotent.
+* A pre-revocation message committed by the server, with its reply and sync echo withheld, causes a position conflict for Remove. After contiguous sync, a new approved Remove commits once despite a repeated request. The separate unsent text remains held locally. The removed device is denied future API access and cannot decrypt the surviving pair's new message.
+* Administrative UI confirmation, system key stores and independent cryptographic audit have separate acceptance criteria.

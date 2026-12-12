@@ -1,0 +1,28 @@
+{
+  "observedAt": "2026-12-11T13:58:38.431733+00:00",
+  "nativeBuildSource": "fb48bbe2cb026f17d5acef01bf0fd2f8a7eded1d",
+  "exitCode": 0,
+  "log": "group-dart-handoff-first.log",
+  "scope": "Real production Dart WSS/HTTPS transport code and actual native group ABI, synthetic loopback TLS observer. Observer does not acknowledge durable storage or decrypt; separate full group fixture verifies actual API sync/decryption.",
+  "sourceHashes": {
+    "apps/client_flutter/lib/linux_directory_handoff.dart": "c1b13405c44cde8b170b6239f8194e95ee95fafa5f99bc29ea129025d578c717",
+    "apps/client_flutter/tool/group_transport_trial.dart": "9606a53bb76e79cfe20d5222febab17e75fa402ac8e6538f28f827369b38aeb6",
+    "apps/client_flutter/lib/http_api.dart": "327e506f6b4efeaab5829d8d3f8925de94afbf1dd4a749dfadae6fced76079c4",
+    "apps/client_flutter/lib/transport.dart": "751fc6ba27946a2e2a86b4d2dd51538f773673d7e18a028f1a91659d9bb63dad",
+    "src/key_directory/src/linux_handoff.rs": "701f8b2224cdcd9774977d3bf503cb772211a8f70bac86286f3158dd04e1d597",
+    "src/key_directory/src/store/group_activation.rs": "ff8a73c08441459a26005e94bf7eab08f239cdc830846962aa2198d3290eefae",
+    "src/key_directory/src/store/group_invitations.rs": "570fd0b52fb04844dc33de4936cbba49a908a23d3595f5fb2891b6b855281351",
+    "src/crypto_core/src/api.rs": "3246539016e6a1af2b560014dd127a16daa02b570bf67cc0f1dc6940e0024db7"
+  },
+  "binaryHashes": {
+    ".local/group-transport/bin/trial": "cdbb305dfa3cad9a6b4954b68ae2a5234fef285035a3ef8da8b3a905c3bdebfa",
+    ".local/group-transport/bin/lib/libsecuremesh_crypto.so": "63f88ca1cc2c83bb08906f69e31cae4bd2058eb570f3c39de2565058a00d04dc"
+  },
+  "immutableFixtureHashes": {
+    "fixture.json": "430d9ed6693a4fb91fcf86bb31ae5d45c60c53ea61d10853969e1ef50a3e1ed1",
+    "fresh.bundle": "fe5b2f9986544504839e18844f4e414002e4eecc752a60f2dd411298157619fb",
+    "stale.bundle": "815dc266d4b12287c8fc13d45a1b4778cb4040ad36c814759b75a760b1aa678f"
+  },
+  "knownPendingFixes": "Independent review found final invitation clock sample persistence and root self-pin parity gaps; this transport fixture does not test those cases. Fixes and affected integrated retests pending.",
+  "PRODUCTION_APPROVED": false
+}

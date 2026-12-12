@@ -1,0 +1,126 @@
+{
+  "revision": "e5840099a166253cfed239e0ee295047735a0cd6",
+  "backend_sha256": "0daef0995e8c377c815b247d591f360674b3fde0ba4890d5cc37d9ed16af328c",
+  "ordinary_runs": [
+    {
+      "samples": [
+        {
+          "concurrency": 1,
+          "count": 32,
+          "errors": 0,
+          "requests_per_second": 564.96,
+          "latency_ms": {
+            "p50": 1.18,
+            "p95": 3.54,
+            "p99": 7.66
+          }
+        },
+        {
+          "concurrency": 4,
+          "count": 32,
+          "errors": 0,
+          "requests_per_second": 1380.45,
+          "latency_ms": {
+            "p50": 1.94,
+            "p95": 10.91,
+            "p99": 11.1
+          }
+        }
+      ],
+      "live_during_outage": 200,
+      "ready_during_outage": 503,
+      "ready_after_restart": 200,
+      "recovery_seconds": 0.708
+    },
+    {
+      "samples": [
+        {
+          "concurrency": 1,
+          "count": 32,
+          "errors": 0,
+          "requests_per_second": 707.38,
+          "latency_ms": {
+            "p50": 1.22,
+            "p95": 1.81,
+            "p99": 4.27
+          }
+        },
+        {
+          "concurrency": 4,
+          "count": 32,
+          "errors": 0,
+          "requests_per_second": 660.29,
+          "latency_ms": {
+            "p50": 4.85,
+            "p95": 13.39,
+            "p99": 14.26
+          }
+        }
+      ],
+      "live_during_outage": 200,
+      "ready_during_outage": 503,
+      "ready_after_restart": 200,
+      "recovery_seconds": 0.456
+    },
+    {
+      "samples": [
+        {
+          "concurrency": 1,
+          "count": 32,
+          "errors": 0,
+          "requests_per_second": 659.44,
+          "latency_ms": {
+            "p50": 1.11,
+            "p95": 1.81,
+            "p99": 10.32
+          }
+        },
+        {
+          "concurrency": 4,
+          "count": 32,
+          "errors": 0,
+          "requests_per_second": 2016.87,
+          "latency_ms": {
+            "p50": 1.54,
+            "p95": 6.32,
+            "p99": 6.52
+          }
+        }
+      ],
+      "live_during_outage": 200,
+      "ready_during_outage": 503,
+      "ready_after_restart": 200,
+      "recovery_seconds": 0.467
+    }
+  ],
+  "constrained_pool_and_idle_worker": {
+    "samples": [
+      {
+        "concurrency": 1,
+        "count": 32,
+        "errors": 0,
+        "requests_per_second": 625.16,
+        "latency_ms": {
+          "p50": 1.21,
+          "p95": 1.94,
+          "p99": 8.17
+        }
+      },
+      {
+        "concurrency": 4,
+        "count": 32,
+        "errors": 0,
+        "requests_per_second": 1426.67,
+        "latency_ms": {
+          "p50": 2.24,
+          "p95": 3.86,
+          "p99": 9.89
+        }
+      }
+    ],
+    "live_during_outage": 200,
+    "ready_during_outage": 503,
+    "ready_after_restart": 200,
+    "recovery_seconds": 0.43
+  }
+}

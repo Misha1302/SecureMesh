@@ -1,0 +1,7 @@
+UTC: 2026-12-12T17:51:08.392283+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/queued_invitations.py']
+Test API ready after 6.9s; prior probes: {'ConnectionRefusedError': 23}
+Test API ready after 7.2s; prior probes: {'ConnectionRefusedError': 24}
+PASS NET-T13 queued subset: reassignment, restart, original account/device and explicit new recipient.
+
+Exit code: 0

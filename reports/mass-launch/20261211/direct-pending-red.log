@@ -1,0 +1,31 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-relay-custody/src/crypto_core)
+warning: constant `MAX_PENDING_MESSAGES` is never used
+ --> src/direct_ingress.rs:7:7
+  |
+7 | const MAX_PENDING_MESSAGES: i64 = 256;
+  |       ^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `securemesh-crypto` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.56s
+     Running tests/direct_pending_bound.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/direct_pending_bound-d773d33f663eaf3a)
+
+running 1 test
+test full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart ... FAILED
+
+failures:
+
+---- full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart stdout ----
+
+thread 'full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart' (1011977) panicked at tests/direct_pending_bound.rs:9:63:
+called `Result::unwrap()` on an `Err` value: "CRYPTO_OR_STORE_REJECTED"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    full_direct_backlog_preserves_duplicate_ack_and_rejected_generation_across_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+
+error: test failed, to rerun pass `--test direct_pending_bound`

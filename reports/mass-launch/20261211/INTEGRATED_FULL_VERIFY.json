@@ -1,0 +1,15 @@
+{
+  "sourceCommit": "07477a24048f2c663702e895bfe02fb93641c588",
+  "command": [
+    "make",
+    "verify"
+  ],
+  "startedUtc": "2026-12-11T14:36:07.484064+00:00",
+  "cargoBuildJobs": 1,
+  "cargoTargetDir": "unset: each manifest default graph",
+  "status": "FAIL",
+  "log": "integrated-full-verify.log",
+  "exitCode": 2,
+  "elapsedSeconds": 1894.678,
+  "completedUtc": "2026-12-11T15:07:42.162405+00:00"
+}

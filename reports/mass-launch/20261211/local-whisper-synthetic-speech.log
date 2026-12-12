@@ -1,0 +1,4 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-turn-lifecycle/apps/client_flutter/test/voice_transcription_speech_test.dart
+00:00 +0: real isolated Whisper recognizes synthetic English and removes scratch
+Synthetic English elapsed: 64656 ms; transcript: Hello world. This is a private message. Please send the message tomorrow.
+01:07 +1: All tests passed!

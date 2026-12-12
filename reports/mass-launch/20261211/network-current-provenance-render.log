@@ -1,0 +1,7 @@
+gprs/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+gprs/19: successful native process exit not confirmed, measurement belongs to a different checkout, p95 exceeds unchanged 15-second gate, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+gprs/41: measurement belongs to a different checkout, measured source differs from current candidate: apps/client_flutter/lib/delivery_client.dart, measured source differs from current candidate: apps/client_flutter/lib/session.dart, measured source differs from current candidate: apps/client_flutter/lib/transport.dart, measured source differs from current candidate: apps/client_flutter/tool/network_trial.dart, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so, binary set differs between trials
+severe/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/19: measurement belongs to a different checkout, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/41: measurement belongs to a different checkout, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+Native network gate: 0/6 observed trials pass

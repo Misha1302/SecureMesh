@@ -1,0 +1,19 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-relay-custody/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.95s
+     Running tests/message_mutations.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/message_mutations-f822478b30b99758)
+
+running 4 tests
+test edit_revisions_reorder_without_delete_and_media_is_not_mutable ... ok
+test reordered_delete_before_edits_and_source_is_terminal_and_late_reply_is_safe ... ok
+test queued_mutation_rekeys_after_restart_and_drains_without_text_receipt ... ok
+test edits_and_deletes_project_every_local_reader_and_survive_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests/nearby_peer.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/nearby_peer-85405d96e1bf50be)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.33s
+

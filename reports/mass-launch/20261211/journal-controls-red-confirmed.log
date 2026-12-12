@@ -1,0 +1,22 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-journal/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.67s
+     Running tests/journal_controls.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/journal_controls-dfb3b1f284ec39bf)
+
+running 1 test
+test reordered_compacted_reactions_do_not_block_attested_text_recovery ... FAILED
+
+failures:
+
+---- reordered_compacted_reactions_do_not_block_attested_text_recovery stdout ----
+
+thread 'reordered_compacted_reactions_do_not_block_attested_text_recovery' (4147308) panicked at tests/journal_controls.rs:12:77:
+"journal_bundle_import" rejected: CRYPTO_OR_STORE_REJECTED
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    reordered_compacted_reactions_do_not_block_attested_text_recovery
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.92s
+
+error: test failed, to rerun pass `--test journal_controls`

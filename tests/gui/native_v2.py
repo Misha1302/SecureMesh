@@ -10,8 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.parse
-import urllib.request
 import uuid
 from pathlib import Path
 
@@ -31,7 +29,7 @@ class NativeGui:
         self.server=d.Server(legacy_bootstrap=False).__enter__()
         username='gui_'+uuid.uuid4().hex[:16]
         self.values=dict(badusername=username+'_x',invalidcontact='x',username=username,email=username+'@securemesh.test',password=secrets.token_urlsafe(24),localpass=secrets.token_urlsafe(24),endpoint='https://127.0.0.1:5088',text='Настоящий GUI: регистрация, Welcome и шифрование',reply='Ответ второго независимого клиента',queued='Очередь GUI переживает SIGKILL без сети')
-        command=['docker','run','-d','--rm','--name',self.name,'--network','securemesh_default','--security-opt','label=disable','--user',f'{os.getuid()}:{os.getgid()}','-v',f'{ROOT}:{ROOT}','-w',str(ROOT),'-e','DISPLAY=:98','-e','GDK_BACKEND=x11','-e','LIBGL_ALWAYS_SOFTWARE=1','-e','UPSTREAM_HOST=10.239.238.1','-e',f'SECUREMESH_CRYPTO_LIB={ROOT}/src/crypto_core/target/debug/libsecuremesh_crypto.so','-e',f'SECUREMESH_CERT_FILE={ROOT}/.local/tls.pem','-e',f'SECUREMESH_PROFILE_DIRECTORY={self.root}/profiles','securemesh-linux-builder:local','bash','-c',f'ulimit -c 0; umask 077; Xvfb :98 -screen 0 1280x900x24 -nolisten tcp > {self.root}/xvfb.log 2>&1 & python3 tests/gui/forward.py & exec apps/client_flutter/build/linux/x64/debug/bundle/securemesh_client > >(python3 tests/redact_ui_log.py > {self.root}/app.log) 2>&1']
+        command=['docker','run','-d','--rm','--name',self.name,'--network','securemesh_default','--security-opt','label=disable','--user',f'{os.getuid()}:{os.getgid()}','-v',f'{ROOT}:{ROOT}','-w',str(ROOT),'-e','DISPLAY=:98','-e','SECUREMESH_API_ORIGIN=https://127.0.0.1:5088','-e','GDK_BACKEND=x11','-e','LIBGL_ALWAYS_SOFTWARE=1','-e','UPSTREAM_HOST=10.239.238.1','-e',f'SECUREMESH_CRYPTO_LIB={ROOT}/src/crypto_core/target/debug/libsecuremesh_crypto.so','-e',f'SECUREMESH_CERT_FILE={ROOT}/.local/tls.pem','-e',f'SECUREMESH_PROFILE_DIRECTORY={self.root}/profiles','securemesh-linux-builder:local','bash','-c',f'ulimit -c 0; umask 077; Xvfb :98 -screen 0 1280x900x24 -nolisten tcp > {self.root}/xvfb.log 2>&1 & python3 tests/gui/forward.py & exec apps/client_flutter/build/linux/x64/debug/bundle/securemesh_client > >(python3 tests/redact_ui_log.py > {self.root}/app.log) 2>&1']
         subprocess.run(command,check=True,stdout=subprocess.DEVNULL)
         self.command=command
         self.run('bash','-c','clang tests/gui/clipboard.c -o .local/gui-clipboard $(pkg-config --cflags --libs gtk+-3.0)')
@@ -91,10 +89,7 @@ class NativeGui:
         if 'fill' in command:
             field=command['fill']
             if field=='verification':
-                url='http://127.0.0.1:58028/api/v1/search?query='+urllib.parse.quote('to:'+self.values['email'])
-                with urllib.request.urlopen(url) as r:messages=json.load(r)['messages']
-                assert len(messages)==1
-                with urllib.request.urlopen('http://127.0.0.1:58028/api/v1/message/'+messages[0]['ID']) as r:value=json.load(r)['Text'].strip()
+                value=d.verification_token(self.values['email'])
             elif field=='path':value=str(self.account()[0].path)
             else:value=self.values[field]
             self.type(value)
@@ -122,7 +117,8 @@ class NativeGui:
             requests=d.request('/v1/chat-requests',token=self.peer['session']['accessToken'])
             request=next(r for r in requests if r['senderDevice']==self.device.identity)
             self.peer['device'].pin(self.device)
-            kp=self.peer['device'].call('keypackage')['keypackage']
+            self.peer['device'].call('directory_consent',invitation=request['id'],sender=self.device.identity,senderKey=self.device.public,username=request['username'],confirmed=True)
+            kp=self.peer['device'].call('directory_consent_package',invitation=request['id'])['keypackage']
             d.request('/v1/crypto/keypackages',dict(payload=kp),token=self.peer['session']['accessToken'],expected=201)
             d.request(f"/v1/chat-requests/{request['id']}/accept",{},token=self.peer['session']['accessToken'],expected=204)
             print('Peer independently pinned GUI device, published real KeyPackage and accepted request.',flush=True)

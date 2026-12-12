@@ -1,0 +1,56 @@
+{
+  "sourceCommit": "07477a24048f2c663702e895bfe02fb93641c588",
+  "nativeProfile": "debug",
+  "librarySha256": "8a5c6f525f016c2453a6b555a173462c3cf36b71e295998c62c852f1fad7681e",
+  "commands": [
+    {
+      "argv": [
+        "/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/dart",
+        "compile",
+        "exe",
+        "tool/directory_transport_trial.dart",
+        "-o",
+        "/home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/dm-current-_ggq9wxs/transport"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+        "-addext",
+        "subjectAltName=IP:127.0.0.1",
+        "-keyout",
+        "/home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/dm-current-_ggq9wxs/tls.key",
+        "-out",
+        "/home/micodiy/SecureMesh/.local/mass-launch/.local/tmp/dm-current-_ggq9wxs/tls.pem"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        "src/key_directory/Cargo.toml",
+        "--test",
+        "package_set",
+        "queued_dm"
+      ],
+      "exitCode": 101
+    }
+  ],
+  "scope": "Merged shared loader, actual native DM verification and TLS/WSS observer; not release performance qualification.",
+  "exitCode": 101,
+  "elapsedSeconds": 13.639
+}

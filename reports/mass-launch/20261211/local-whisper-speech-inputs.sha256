@@ -1,0 +1,5 @@
+38d9fdd5f07c6e9caa12cf0c99e1bea3a16d250d022b9823c4db20efae8fe851  apps/client_flutter/lib/voice_transcription.dart
+ee74e0ebd302c86219b70feae941952951ade36ddcfab8b02ca026b6d77079c3  apps/client_flutter/test/voice_transcription_speech_test.dart
+581bd8c4f5ab733cec9ae67534dbb8caa0fd2d53a0fff4fbbb64a84a123ccf7f  /usr/bin/espeak-ng
+ae661042d6fd1577dffb87ccd08341ae952245dd63d1e5277d2c7d4651fc38f4  /usr/bin/ffmpeg
+ed3a0b6b1c0edf879ad9b11b1af5a0e6ab5db9205f891f668f8b0e6c6326e34e  /home/micodiy/.cache/whisper/base.pt

@@ -1,0 +1,54 @@
+{
+  "sourceAtCoreBuild": "dbdd8b5",
+  "coreBuild": {
+    "exitCode": 0,
+    "log": "integrated-relay-groups-build.log"
+  },
+  "coreTests": {
+    "exitCode": 0,
+    "passed": 11,
+    "log": "integrated-relay-groups-tests.log"
+  },
+  "actualSigabrt": {
+    "exitCode": 0,
+    "count": 3,
+    "log": "integrated-relay-custody-crash.log"
+  },
+  "flutterSuite": {
+    "exitCode": 0,
+    "passed": 220,
+    "skipped": 3,
+    "log": "integrated-flutter-suite.log",
+    "skipReason": "opt-in cached local Whisper tests; being investigated separately"
+  },
+  "productionApproved": false,
+  "mergedTestSource": "8502b8eb79e9a53fcab877d8435a5e144a4eae4e",
+  "postMergeTests": {
+    "androidFocus": {
+      "passed": 7,
+      "exitCode": 0,
+      "log": "integrated-android-focus-unit.log"
+    },
+    "relayLifecycle": {
+      "passed": 6,
+      "exitCode": 0,
+      "log": "integrated-relay-lifecycle-test.log"
+    },
+    "realIsolatedWhisper": {
+      "passed": 5,
+      "skipped": 0,
+      "exitCode": 0,
+      "log": "integrated-whisper-opt-in.log",
+      "scope": "Private PID/proc/dev/shm and network disabled; production sandbox unchanged; cached model readonly; synthetic English and silence only."
+    }
+  },
+  "postMergeInputHashes": {
+    "apps/client_flutter/lib/voice_transcription.dart": "38d9fdd5f07c6e9caa12cf0c99e1bea3a16d250d022b9823c4db20efae8fe851",
+    "apps/client_flutter/test/voice_transcription_test.dart": "c04c368c984dc913ee74fd3c1007d555b24a5d5d183933dd160efcf14db802a4",
+    "apps/client_flutter/test/voice_transcription_speech_test.dart": "ee74e0ebd302c86219b70feae941952951ade36ddcfab8b02ca026b6d77079c3",
+    "apps/client_flutter/lib/call_media.dart": "6a3e8cf6549510931e3ea0f72201fc40b87ae3b562c18b0ef6615220c2ec53be",
+    "apps/client_flutter/test/call_media_lifecycle_test.dart": "16c1c51d2e5182f6a981c67cf9dcd372582eb3f15c29eef0da749edef36c0bbe",
+    "tests/android/android_ui.py": "1c76a127329159980f523a99f750bbc646165feb4c2cd1f25abc38c079ef4f70",
+    "tests/android/test_android_ui.py": "7926d3cb754ee9738a1cbbbe2e5696519192dc73b04d7522bcc8348bf200b445"
+  }
+}

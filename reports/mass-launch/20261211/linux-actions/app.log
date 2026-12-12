@@ -1,0 +1,4 @@
+
+(com.example.securemesh_client:54): Atk-CRITICAL **: 11:17:54.626: atk_socket_embed: assertion 'plug_id != NULL' failed
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).
+Dart VM debug service address omitted.

@@ -1,0 +1,77 @@
+0: : Listener address to use: 127.0.0.1
+0: : Listener address to use: 127.0.0.1
+0: : Relay address to use: 127.0.0.1
+0: : Black listing: 0.0.0.0-126.255.255.255
+0: : Black listing: 128.0.0.0-255.255.255.255
+0: : Black listing: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+0: : 
+RFC 3489/5389/5766/5780/6062/6156 STUN/TURN Server
+Version Coturn-4.6.1 'Gorst'
+0: : 
+Max number of open files/sockets allowed for this process: 524288
+0: : 
+Due to the open files/sockets limitation,
+max supported number of TURN Sessions possible is: 262000 (approximately)
+0: : 
+
+==== Show him the instruments, Practical Frost: ====
+
+0: : TLS supported
+0: : DTLS supported
+0: : DTLS 1.2 supported
+0: : TURN/STUN ALPN supported
+0: : Third-party authorization (oAuth) supported
+0: : GCM (AEAD) supported
+0: : OpenSSL compile-time version: OpenSSL 3.0.13 30 Jan 2024 (0x300000d0)
+0: : 
+0: : SQLite supported, default database location is /var/lib/turn/turndb
+0: : Redis supported
+0: : PostgreSQL supported
+0: : MySQL supported
+0: : MongoDB is not supported
+0: : 
+0: : Default Net Engine version: 3 (UDP thread per CPU core)
+
+=====================================================
+
+0: : Domain name: 
+0: : Default realm: securemesh.local
+0: : 
+CONFIG: --no-tcp-relay: TCP relay endpoints are not allowed.
+0: : CONFIG WARNING: allow_loopback_peers opens a possible security vulnerability. Do not use in production!!
+0: : pid file created: /tmp/turn.pid
+0: : IO method (main listener thread): epoll (with changelist)
+0: : WARNING: I cannot support STUN CHANGE_REQUEST functionality because only one IP address is provided
+0: : Wait for relay ports initialization...
+0: :   relay 127.0.0.1 initialization...
+0: :   relay 127.0.0.1 initialization done
+0: : Relay ports initialization done
+0: : IO method (general relay thread): epoll (with changelist)
+0: : turn server id=0 created
+0: : Total General servers: 1
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (auth thread): epoll (with changelist)
+0: : IO method (admin thread): epoll (with changelist)
+0: : ERROR: Cannot open SQLite DB connection: </var/lib/turn/turndb>, runtime error:
+  unable to open database file
+  (If your intention is to use an SQLite database for the TURN server, then
+  check and fix, if necessary, the effective permissions of the TURN server
+  process and of the DB directory and then re-start the TURN server)
+10: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+10: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+10: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+11: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+11: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+12: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+13: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+14: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+17: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+18: : ERROR: A peer IP 127.0.0.1 denied in the range: ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff

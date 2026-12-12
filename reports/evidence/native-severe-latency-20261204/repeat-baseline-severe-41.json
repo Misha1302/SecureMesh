@@ -1,0 +1,74 @@
+{
+  "profile": "severe",
+  "seed": 41,
+  "messages_each_direction": 200,
+  "delivery_p50": 57.64041199999998,
+  "delivery_p95": 227.446009,
+  "delivery_p99": 232.36672300000004,
+  "duplicates": 0,
+  "missing_ids": 0,
+  "elapsed_seconds": 530.177105,
+  "client_process_cpu_seconds": 108.42,
+  "client_process_peak_rss_bytes": 346546176,
+  "retries": 0,
+  "transports": [
+    {
+      "mode": "wss",
+      "upgrade_attempts": 1,
+      "upgrade_timeouts": 0,
+      "upgrade_io_failures": 0,
+      "hello_timeouts": 0,
+      "frame_timeouts": 0,
+      "fallback_attempts": 0,
+      "fallback_timeouts": 0,
+      "fallback_io_failures": 0
+    },
+    {
+      "mode": "wss",
+      "upgrade_attempts": 1,
+      "upgrade_timeouts": 0,
+      "upgrade_io_failures": 0,
+      "hello_timeouts": 0,
+      "frame_timeouts": 0,
+      "fallback_attempts": 0,
+      "fallback_timeouts": 0,
+      "fallback_io_failures": 0
+    }
+  ],
+  "recent_errors": [],
+  "https_requests": 0,
+  "wss_application_bytes_sent": [
+    185578,
+    188735
+  ],
+  "wss_application_bytes_received": [
+    239325,
+    231415
+  ],
+  "platform": "linux native Dart; production NativeDelivery/MeshTransport/FRB/OpenMLS/SQLCipher",
+  "child_exit_code": 0,
+  "timed_out": false,
+  "rate_kbps_each_direction": 10,
+  "rtt_ms": 3000,
+  "packet_loss_percent": 10,
+  "jitter_ms_each_direction": 0,
+  "setup": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 1.5s loss 10% seed 41\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 1.5s loss 10% seed 1041\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 1.5s loss 10% seed 141\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 1.5s loss 10% seed 1141\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "source_head_at_start": "26097cb3c67b9b5799d1985d8be0c9dc45bfe974",
+  "proxy_eth0_bytes": {
+    "netem-a": {
+      "rx": 593241,
+      "tx": 580513
+    },
+    "netem-b": {
+      "rx": 578482,
+      "tx": 565686
+    }
+  },
+  "netem-a_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 585851 bytes 1979 pkt (dropped 238, overlimits 399 requeues 0) \n backlog 186b 3p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 1.5s loss 10% seed 41\n Sent 264829 bytes 890 pkt (dropped 114, overlimits 0 requeues 0) \n backlog 120b 2p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 1.5s loss 10% seed 1041\n Sent 321022 bytes 1089 pkt (dropped 124, overlimits 0 requeues 0) \n backlog 66b 1p requeues 0\n",
+  "netem-b_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 569646 bytes 1819 pkt (dropped 179, overlimits 373 requeues 0) \n backlog 132b 2p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 1.5s loss 10% seed 141\n Sent 264592 bytes 844 pkt (dropped 91, overlimits 0 requeues 0) \n backlog 66b 1p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 1.5s loss 10% seed 1141\n Sent 305054 bytes 975 pkt (dropped 88, overlimits 0 requeues 0) \n backlog 66b 1p requeues 0\n",
+  "confirmed_unique_deliveries": 400,
+  "original_receipt_sha256": "e59765fa844b287156ded2a169ca42938ea6bcbd86ec27e1bad520c6f835f0d7"
+}

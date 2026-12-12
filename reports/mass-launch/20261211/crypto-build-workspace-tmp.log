@@ -1,0 +1,7 @@
+   Compiling libsqlite3-sys v0.39.1 (https://github.com/rusqlite/rusqlite.git?rev=0f1ab7393ae5d62d44a94a5a5107c00b23d4ed58#0f1ab739)
+   Compiling rusqlite v0.41.1
+   Compiling refinery-core v0.10.1
+   Compiling refinery v0.10.0
+   Compiling openmls_sqlite_storage v0.4.0-rc.1
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 25s

@@ -1,0 +1,38 @@
+Native Flutter account passkeys / hosted component evidence, 2026-12-02
+PRODUCTION_APPROVED=false
+Test/product revision: 7b8ed5650a22e70705f2af46e279ddb5ba2d2d4e
+Base service revision: f5083a3cb2a5a16f8e7eaf99a474fd51d50f5a6e
+Platform: Linux x86_64; Flutter 3.50.0; PostgreSQL, .NET API, Mailpit, native Rust SQLCipher/OpenMLS, local TLS and Chromium CTAP2 virtual authenticator. The Flutter method channel was connected to Chromium over test-process stdin/stdout. This exercises the actual Flutter controls and server ceremony; no mobile hardware or OS credential provider was used.
+Command: python tests/integration/native_passkeys.py
+For a configured fixture set SECUREMESH_TEST_FLUTTER to the Flutter executable and SECUREMESH_TEST_PLAYWRIGHT_PYTHON to the Playwright-enabled Python executable. Build the Debug API and native Rust core and start the existing isolated DB/mail fixture first.
+Exit code: 0
+00:00 +0: loading /home/micodiy/SecureMesh-native-passkeys-ui/apps/client_flutter/integration/native_passkey_hosted_test.dart
+00:00 +0: enroll in Settings and return to the same vault with a passkey
+00:07 +1: All tests passed!
+Test API ready after 1.9s; prior probes: {'OSError': 6}
+PASS Flutter settings enrollment, logout, retained SQLCipher identity, passkey reauthentication and queued envelope using real CTAP2 + API.
+
+The user opened the existing profile, enrolled a discoverable credential from Settings, signed out and used their original local unlock method. The system passkey action in the saved-profile dialog completed a second real WebAuthn ceremony without an account password. The API returned device-signature-v1, the old bearer returned 401, a single passkey was registered, and the same public key, trusted device ID, user ID, SQLCipher file and byte-identical queued MLS envelope remained.
+
+flutter analyze --no-pub: exit 0.
+flutter test --no-pub --reporter expanded: exit 0, 162 passed, 3 skipped. Includes four new native association and proof-boundary tests for allowlisted Android origin, iOS origin matching, wrong RP or optional user verification, and profile lock during a credential prompt.
+SHA256 ca89bb870367e13d361bc8d1588541aa76465404686eb388e9d3ba06b07a95a7 src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+SHA256 2ee3b5e1fcf7ee88294bbd76577b34857f2ead037f7a3e5fb3eee3c9c7e08728 src/crypto_core/target/debug/libsecuremesh_crypto.so
+
+Unverified here: hardware-backed credentials, signed Android Digital Asset Links, signed iOS Associated Domains/AASA, physical device UI, live provider cancellation and enrollment on native OS, production deployment, and independent audit.
+
+Endpoint and account binding follow-up on 2026-12-02
+Client and test revision: 88d97e58f984f573cacb60fe3b901e0f58f203f9
+Server revision: c954c53fd5bd9515b8357b2497ca832ac44f62bb
+Service assembly digest (SHA-256): 9f52c26a6554a73606445a8bd470a65c7c914dd3b5b336a56a0a6b3ab0807599
+Review of the earlier change found that a separate configured API endpoint could advertise the legitimate RP origin. The native client now requires saved HTTPS endpoint and RP origin to match exactly, including port, before requesting a ceremony. Both native origin variants reject foreign hosts and different ports on login and enrollment. Enrollment verifies the saved username, the registered account's credential handle, discoverable credentials and required user verification. Independent code review confirmed the binding correction.
+Command: python tests/integration/native_passkeys.py. Exit 0.
+00:00 +0: loading /home/micodiy/SecureMesh-native-passkeys-ui/apps/client_flutter/integration/native_passkey_hosted_test.dart
+00:00 +0: enroll in Settings and return to the same vault with a passkey
+00:11 +1: All tests passed!
+Test API ready after 1.6s; prior probes: {'OSError': 5}
+PASS Flutter settings enrollment, logout, retained SQLCipher identity, passkey reauthentication and queued envelope using real CTAP2 + API.
+
+flutter analyze --no-pub: exit 0.
+flutter test --no-pub --reporter expanded: exit 0. 00:34 +164 ~3: All tests passed!
+The hosted test used the configured-origin capabilities of the updated server. The platform and physical-device limits above still apply.

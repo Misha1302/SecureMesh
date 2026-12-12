@@ -1,0 +1,24 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-message-actions/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.43s
+     Running tests/directory_bootstrap.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/directory_bootstrap-1442c73585a69f9a)
+
+running 1 test
+test roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue ... FAILED
+
+failures:
+
+---- roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue stdout ----
+
+thread 'roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue' (332411) panicked at tests/directory_bootstrap.rs:407:5:
+assertion `left == right` failed: writer contention is retryable, not an authorization failure
+  left: 0
+ right: -1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    roster_handoff_checks_exact_pending_bytes_again_at_every_enqueue
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 1.26s
+
+error: test failed, to rerun pass `--test directory_bootstrap`

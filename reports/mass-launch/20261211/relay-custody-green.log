@@ -1,0 +1,16 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-relay-custody/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.36s
+     Running unittests src/lib.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/securemesh_crypto-1a123426a418814e)
+
+running 1 test
+test relay_custody::tests::bounded_clock_dedup_quota_and_atomic_rollback ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.11s
+
+     Running tests/relay_custody.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/relay_custody-c8d498daaa5f104f)
+
+running 1 test
+test relay_custody_nonmembers_reopen_and_only_endpoint_receipt_confirms_delivery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.28s
+

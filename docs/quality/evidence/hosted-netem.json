@@ -1,0 +1,219 @@
+{
+  "head": "0917eb5ee9693fff3ddfac0b522047fad80892b6",
+  "tree": "d6992efb5ff981a457fea0ce2bd7a17986ff3121",
+  "hosted_run": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661101",
+  "hosted_profiles": [
+    {
+      "profile": "gprs",
+      "seed": 7,
+      "messages_each_direction": 200,
+      "duplicates": 0,
+      "missing_ids": 0,
+      "delivery_p50": 2.961221000000002,
+      "delivery_p95": 4.531364999999994,
+      "delivery_p99": 5.366259000000014,
+      "retries": 0,
+      "rate_kbps_each_direction": 20,
+      "rtt_ms": 1500,
+      "packet_loss_percent": 3,
+      "source_head_at_start": "e2493f2b7ccd75e517d354348d8755c1034c7666",
+      "source_sha256": {
+        "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+        "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+        "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+        "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+        "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+      },
+      "binary_sha256": {
+        "src/crypto_core/target/debug/libsecuremesh_crypto.so": "713651eab6c48c6d360d92e2ed9fc394cf36d58080b8bc2ecf42fe8fe6977bc4",
+        "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "a7f5ce1eb45874c76f5ef22279fbcc43f8347b29989c93abce8b9919a1fce70f"
+      },
+      "artifact_id": 15332538161,
+      "json_sha256": "5e72f9e4246612c31bf0efdd4e8e7ccf6cbe385fd3cc67eec9b572b45b57aff1"
+    },
+    {
+      "profile": "gprs",
+      "seed": 19,
+      "messages_each_direction": 200,
+      "duplicates": 0,
+      "missing_ids": 0,
+      "delivery_p50": 3.0458650000000063,
+      "delivery_p95": 5.222157000000003,
+      "delivery_p99": 6.284045999999989,
+      "retries": 0,
+      "rate_kbps_each_direction": 20,
+      "rtt_ms": 1500,
+      "packet_loss_percent": 3,
+      "source_head_at_start": "e2493f2b7ccd75e517d354348d8755c1034c7666",
+      "source_sha256": {
+        "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+        "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+        "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+        "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+        "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+      },
+      "binary_sha256": {
+        "src/crypto_core/target/debug/libsecuremesh_crypto.so": "713651eab6c48c6d360d92e2ed9fc394cf36d58080b8bc2ecf42fe8fe6977bc4",
+        "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "a7f5ce1eb45874c76f5ef22279fbcc43f8347b29989c93abce8b9919a1fce70f"
+      },
+      "artifact_id": 15333196502,
+      "json_sha256": "a4c47ab85c6caa4ef899d3919d9be2564d7b1f8614c1fdf7b0dbf7dfb8bc6157"
+    },
+    {
+      "profile": "gprs",
+      "seed": 41,
+      "messages_each_direction": 200,
+      "duplicates": 0,
+      "missing_ids": 0,
+      "delivery_p50": 3.050063000000023,
+      "delivery_p95": 5.0397979999999905,
+      "delivery_p99": 5.830173000000002,
+      "retries": 0,
+      "rate_kbps_each_direction": 20,
+      "rtt_ms": 1500,
+      "packet_loss_percent": 3,
+      "source_head_at_start": "e2493f2b7ccd75e517d354348d8755c1034c7666",
+      "source_sha256": {
+        "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+        "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+        "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+        "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+        "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+      },
+      "binary_sha256": {
+        "src/crypto_core/target/debug/libsecuremesh_crypto.so": "713651eab6c48c6d360d92e2ed9fc394cf36d58080b8bc2ecf42fe8fe6977bc4",
+        "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "a7f5ce1eb45874c76f5ef22279fbcc43f8347b29989c93abce8b9919a1fce70f"
+      },
+      "artifact_id": 15332249874,
+      "json_sha256": "08c65e8a089ff9adb953e11acc68e39a3f91155e246cee8bd3b9196164774636"
+    },
+    {
+      "profile": "severe",
+      "seed": 7,
+      "messages_each_direction": 200,
+      "duplicates": 0,
+      "missing_ids": 0,
+      "delivery_p50": 35.85328700000001,
+      "delivery_p95": 51.14464099999998,
+      "delivery_p99": 59.59238399999998,
+      "retries": 0,
+      "rate_kbps_each_direction": 10,
+      "rtt_ms": 3000,
+      "packet_loss_percent": 10,
+      "source_head_at_start": "e2493f2b7ccd75e517d354348d8755c1034c7666",
+      "source_sha256": {
+        "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+        "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+        "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+        "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+        "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+      },
+      "binary_sha256": {
+        "src/crypto_core/target/debug/libsecuremesh_crypto.so": "713651eab6c48c6d360d92e2ed9fc394cf36d58080b8bc2ecf42fe8fe6977bc4",
+        "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "a7f5ce1eb45874c76f5ef22279fbcc43f8347b29989c93abce8b9919a1fce70f"
+      },
+      "artifact_id": 15332457511,
+      "json_sha256": "81e60afefb7d735ddeab33031dc4330e49e3c66e5b82f96d2c997fb42d1faa20"
+    },
+    {
+      "profile": "severe",
+      "seed": 19,
+      "messages_each_direction": 200,
+      "duplicates": 0,
+      "missing_ids": 0,
+      "delivery_p50": 17.574539000000016,
+      "delivery_p95": 28.569466999999975,
+      "delivery_p99": 32.10467299999999,
+      "retries": 0,
+      "rate_kbps_each_direction": 10,
+      "rtt_ms": 3000,
+      "packet_loss_percent": 10,
+      "source_head_at_start": "e2493f2b7ccd75e517d354348d8755c1034c7666",
+      "source_sha256": {
+        "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+        "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+        "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+        "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+        "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+      },
+      "binary_sha256": {
+        "src/crypto_core/target/debug/libsecuremesh_crypto.so": "713651eab6c48c6d360d92e2ed9fc394cf36d58080b8bc2ecf42fe8fe6977bc4",
+        "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "a7f5ce1eb45874c76f5ef22279fbcc43f8347b29989c93abce8b9919a1fce70f"
+      },
+      "artifact_id": 15333220083,
+      "json_sha256": "804ed76803ec5508fae6f296383fbd49b99e240e0cf1b71d2aab321a754b8abd"
+    },
+    {
+      "profile": "severe",
+      "seed": 41,
+      "messages_each_direction": 200,
+      "duplicates": 0,
+      "missing_ids": 0,
+      "delivery_p50": 41.709146000000004,
+      "delivery_p95": 73.29082,
+      "delivery_p99": 75.64989199999997,
+      "retries": 0,
+      "rate_kbps_each_direction": 10,
+      "rtt_ms": 3000,
+      "packet_loss_percent": 10,
+      "source_head_at_start": "e2493f2b7ccd75e517d354348d8755c1034c7666",
+      "source_sha256": {
+        "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+        "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+        "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+        "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+        "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+      },
+      "binary_sha256": {
+        "src/crypto_core/target/debug/libsecuremesh_crypto.so": "713651eab6c48c6d360d92e2ed9fc394cf36d58080b8bc2ecf42fe8fe6977bc4",
+        "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "a7f5ce1eb45874c76f5ef22279fbcc43f8347b29989c93abce8b9919a1fce70f"
+      },
+      "artifact_id": 15332497374,
+      "json_sha256": "b2c5aa09e9a1a83d0fcf76e2c6fe5240836157f493035db31b05ae5d96981960"
+    }
+  ],
+  "local_edge_outage": {
+    "profile": "edge-outage",
+    "seed": 7,
+    "messages_each_direction": 10,
+    "child_exit_code": 0,
+    "timed_out": false,
+    "source_head_at_start": "0917eb5ee9693fff3ddfac0b522047fad80892b6",
+    "binary_sha256": {
+      "src/crypto_core/target/debug/libsecuremesh_crypto.so": "ce87d0693a2e95c95acc5fc2d7fca77ee3fb3f304b444fea6c95f11dbd4422a0",
+      "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "0daef0995e8c377c815b247d591f360674b3fde0ba4890d5cc37d9ed16af328c"
+    },
+    "source_sha256": {
+      "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+      "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+      "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+      "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+      "apps/client_flutter/tool/network_trial.dart": "0d74eb3438cd3005c0ce80bf9f0577f4ce5416c25dab9bae20b28ae9cd102434"
+    },
+    "outage": {
+      "requested_blackout_seconds": 60,
+      "baseline_confirmed_each_direction": 3,
+      "offline_queued_each_direction": [
+        7,
+        7
+      ],
+      "offline_delivered_before_restore": 0,
+      "recovery_p50": 8.339061000000001,
+      "recovery_p95": 11.570067999999992,
+      "recovery_p99": 11.570067999999992,
+      "recovery_p95_limit_seconds": 45
+    },
+    "duplicates": 0,
+    "missing_ids": 0,
+    "server_observations": {
+      "server_rows_before_restore": 6,
+      "minimum_blackout_seconds": 60.95999883100012,
+      "reconfiguration_seconds": 0.4830184970001028,
+      "server_rows_after_restore": 20,
+      "server_missing_ids": 0,
+      "server_unexpected_ids": 0,
+      "server_duplicates": 0
+    },
+    "source_report_sha256": "6fd678b4db9b46d2b4c687410286092ca3b32c92634814f19e71150e1d57c19e"
+  }
+}

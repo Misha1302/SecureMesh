@@ -12,7 +12,7 @@ from directory import establish
 
 def main():
     os.umask(0o077)
-    delivery.BASE='https://127.0.0.1:5088'
+    delivery.BASE = f"https://127.0.0.1:{int(os.environ.get('SECUREMESH_API_PORT', 5088))}"
     root=ROOT/'.local/demo';root.mkdir(exist_ok=True)
     manifest=root/'profiles.json'
     if manifest.exists():

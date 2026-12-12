@@ -1,0 +1,34 @@
+test_another_focused_same_kind_editor_cannot_receive_input (test_android_ui.AndroidUiTests.test_another_focused_same_kind_editor_cannot_receive_input) ... FAIL
+test_missing_expected_text_is_not_written_to_the_failure (test_android_ui.AndroidUiTests.test_missing_expected_text_is_not_written_to_the_failure) ... ok
+test_no_private_input_when_focus_cannot_be_observed (test_android_ui.AndroidUiTests.test_no_private_input_when_focus_cannot_be_observed) ... ok
+test_private_input_waits_for_matching_edit_text_focus (test_android_ui.AndroidUiTests.test_private_input_waits_for_matching_edit_text_focus) ... ok
+test_timed_out_input_never_repeats_or_discloses_its_arguments (test_android_ui.AndroidUiTests.test_timed_out_input_never_repeats_or_discloses_its_arguments) ... ok
+test_transient_timeout_retries_read_and_returns_a_fresh_node (test_android_ui.AndroidUiTests.test_transient_timeout_retries_read_and_returns_a_fresh_node) ... ok
+
+======================================================================
+FAIL: test_another_focused_same_kind_editor_cannot_receive_input (test_android_ui.AndroidUiTests.test_another_focused_same_kind_editor_cannot_receive_input)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/test_android_ui.py", line 90, in test_another_focused_same_kind_editor_cannot_receive_input
+    ui.type_field(target, "synthetic-focus-input")
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/android_ui.py", line 163, in type_field
+    adb('shell', 'input', 'text', value)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/unittest/mock.py", line 1176, in __call__
+    return self._mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/unittest/mock.py", line 1180, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/unittest/mock.py", line 1247, in _execute_mock_call
+    result = effect(*args, **kwargs)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/test_android_ui.py", line 86, in adb
+    self.assertTrue(state["ready"], "Input targeted the previously focused editor")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : Input targeted the previously focused editor
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.369s
+
+FAILED (failures=1)

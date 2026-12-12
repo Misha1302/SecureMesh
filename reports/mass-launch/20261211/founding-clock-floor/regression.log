@@ -1,0 +1,13 @@
+error: no test target named `group_activation_server` in default-run packages
+help: available test targets:
+    group_admission
+    group_invitations
+    group_pending_server
+    group_rosters
+    names
+    package_set
+    proofs
+    root_authority
+    rosters
+    witness_cli
+    witnesses

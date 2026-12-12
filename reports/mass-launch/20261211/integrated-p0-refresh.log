@@ -1,0 +1,4 @@
+reports/P0_INVENTORY.json matches its source registers. No qualification checks were executed.
+usage: p0_inventory.py [-h] [--write]
+p0_inventory.py: error: unrecognized arguments: --check
+reports/P0_INVENTORY.json matches its source registers. No qualification checks were executed.

@@ -1,0 +1,50 @@
+V3-13 · Native HTTPS roster enqueue
+Source 570f0d1 on roster-http-enqueue. Linux x86_64, Rust 1.94.1,
+.NET SDK 10.0.115, Flutter 3.50.0 and Dart 3.14.0, loopback TLS,
+disposable PostgreSQL and separate SQLCipher/OpenMLS profiles.
+
+The guard rereads the exact pending transition, local trusted owner, MLS
+epoch, and device pins inside BEGIN IMMEDIATE. The same guard protects
+the AccountHub request and the delivery pump's retry and automatic Remove.
+It synchronously enqueues the prepared HTTPS body and initiates close. TLS
+setup and the response wait run outside the SQLCipher transaction. Unknown
+outcomes keep the pending transition and require a fresh guard on retry.
+
+Observed results
+PASS  After Flutter prepared the real HTTPS request, a separately opened
+      SQLCipher handle recorded revocation. The native enqueue callback
+      ran zero times. The relay still trusted the candidate and reported
+      no durable roster change for that exact ID. After relay revocation,
+      the client reconciled the unsaved Add and retained the original chat.
+PASS  The native test rejected a changed Welcome and an owner that now
+      required enrollment. A failed enqueue and an unacknowledged
+      enqueue preserved the exact pending transition for retry. A
+      subsequent revocation denied the same body. All 7 Rust tests in
+      directory_bootstrap and 24 Flutter regression tests passed.
+PASS  The hosted AccountHub added and removed the named linked device.
+      The fixture withheld the first durable Add response from the hub and
+      retried the same exact body through the guard. The relay returned
+      the same sequence and digest. The hub then applied its normal ACK.
+PASS  The real NativeDelivery runner completed automatic Remove after
+      journal replay and rekey. The original peer decrypted future MLS
+      messages and the revoked profile failed to decrypt them.
+PASS  Rust and .NET builds, formatting check, and targeted Dart analysis.
+
+Commands
+- cargo build --manifest-path src/crypto_core/Cargo.toml -j 2 --locked --offline
+- cargo test --manifest-path src/crypto_core/Cargo.toml -j 2 --locked --offline --test directory_bootstrap
+- cargo fmt --manifest-path src/crypto_core/Cargo.toml --check
+- dotnet build src/SecureMesh.Api -m:2 -p:RestoreLockedMode=true
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-unsaved
+- .local/venv/bin/python -u tests/integration/linked_device.py --flutter-roster
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-automatic
+- flutter test --no-pub test/delivery_replay_test.dart test/account_hub_inbox_test.dart test/session_inactivity_test.dart
+
+Scope
+Evidence covers Linux Standard, local observations and the HTTPS roster
+route. Revocation can stop a pending enqueue before the callback enters.
+Remote revocation freshness still requires independent authority. A
+KT-provisioned store denies Add at this boundary until a compatible
+transition proof exists. Initial conversation establishment, attachment
+staging and radio transport need separate checks. Physical mobile and
+GPRS trials remain pending for this change.

@@ -1,0 +1,13 @@
+   Compiling openmls_traits v0.7.0-rc.1
+   Compiling ecdsa v0.17.1
+   Compiling hpke-rs v0.8.1
+   Compiling p256 v0.14.0
+   Compiling p384 v0.14.0
+   Compiling openmls_memory_storage v0.7.0-rc.1
+   Compiling openmls v0.10.0-rc.1
+   Compiling hpke-rs-rust-crypto v0.8.0
+   Compiling openmls_rust_crypto v0.7.0-rc.1
+   Compiling openmls_basic_credential v0.7.0-rc.1
+   Compiling openmls_sqlite_storage v0.4.0-rc.1
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.63s

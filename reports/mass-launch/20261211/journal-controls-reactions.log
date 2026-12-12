@@ -1,0 +1,21 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-journal/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.93s
+     Running tests/journal_bundle.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/journal_bundle-afee0db6a0a17ccb)
+
+running 6 tests
+test verified_revocation_persists_and_disallows_even_genuine_page ... ok
+test genuine_remote_commit_receipt_is_outside_recovery_subset ... ok
+test genuine_attachment_receipt_does_not_expand_text_recovery_scope ... ok
+test disagreement_cannot_release_pending_update_or_settle_own_messages ... ok
+test continuation_proof_is_group_bound_and_keeps_prior_cursor_on_rejection ... ok
+test full_prefix_text_page_is_atomic_and_replayable ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.24s
+
+     Running tests/journal_controls.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/journal_controls-dfb3b1f284ec39bf)
+
+running 1 test
+test reordered_compacted_reactions_do_not_block_attested_text_recovery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.36s
+

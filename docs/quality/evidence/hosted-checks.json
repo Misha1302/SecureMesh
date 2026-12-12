@@ -1,0 +1,49 @@
+{
+  "revision": "0917eb5ee9693fff3ddfac0b522047fad80892b6",
+  "merge_tree": "d6992efb5ff981a457fea0ce2bd7a17986ff3121",
+  "runs": [
+    {
+      "conclusion": "failure",
+      "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661129",
+      "name": "Package SecureMesh web app",
+      "status": "completed"
+    },
+    {
+      "conclusion": "failure",
+      "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661091",
+      "name": "SecureMesh PWA iPhone Safari simulator",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661108",
+      "name": "Desktop release candidates",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661119",
+      "name": "iPhone alpha",
+      "status": "completed"
+    },
+    {
+      "conclusion": "failure",
+      "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661159",
+      "name": "Android release-mode verification",
+      "status": "completed"
+    },
+    {
+      "conclusion": "failure",
+      "html_url": "https://github.com/Misha1302/SecureMesh/actions/runs/46316661101",
+      "name": "local-checks",
+      "status": "completed"
+    }
+  ],
+  "linux_failed_checks": [
+    "tests/integration/account_removal.py: native Settings confirmation missing",
+    "RustSec: key-directory dependency",
+    "flutter analyze: 4 lint findings in test fixtures",
+    "tools/check_completion.py",
+    "scripts/check_v2_completion.py"
+  ]
+}

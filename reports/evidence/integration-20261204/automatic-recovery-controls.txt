@@ -1,0 +1,45 @@
+V3-13 · Recovery Remove with durable and uncommitted local controls
+Candidate based on 0cc2319. Linux x86_64, Rust 1.94.1, .NET SDK 10.0.115,
+Flutter 3.50.0, loopback TLS, disposable PostgreSQL 17 and Mailpit.
+Three separate native SQLCipher/OpenMLS profiles. The original profiles used
+production Dart NativeDelivery and native FFI via the hosted CLI runner.
+
+The read-only status endpoint checks the exact conversation, actor, client
+ID, ciphertext digest, kind, and MLS epoch. It locks with Send and Remove.
+A committed ID keeps waiting for its exact journal echo. An exact write
+absent from storage while the old roster is blocked cannot later commit:
+until Remove its linked device is revoked, and Remove advances the epoch.
+The native store waits until it has ingested through the reported head.
+Only a pending local self-update or a recorded outbound call signal can be
+retired. The outbox retains the rejected row. Unknown controls and
+unavailable or contradictory status preserve the reservation.
+
+Commands
+- dotnet build src/SecureMesh.Api -m:2 -p:RestoreLockedMode=true
+- cargo build -j 2 --locked --offline --manifest-path src/crypto_core/Cargo.toml
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-controls-accepted
+- .local/venv/bin/python -u tests/integration/linked_device.py --reconcile-controls-absent
+- flutter analyze --no-pub lib/delivery_client.dart tool/roster_recovery_trial.dart
+
+Observed results
+PASS  The accepted self-update lost its response. A fresh native runner
+      processed the exact own MLS journal echo and retained the saved
+      ciphertext and sequence. Its control-absence lookup count was zero.
+      The read-only endpoint reported the existing write, and a mismatched
+      digest and a premature terminal local verdict were rejected.
+PASS  A legacy sessionless call and an unsubmitted self-update were still
+      queued after the runner encountered a simulated status outage and
+      stopped. A new process reopened the same stores and received two
+      exact terminal-absence responses. Future-head and changed-binding
+      attempts preserved the writes. After checked retirement, Remove
+      completed without either control being submitted. Both old envelopes
+      were permanently stale after the removal epoch.
+PASS  The former linked device held genuine pre-revocation MLS state. The
+      restored original peer decrypted new messages and the old linked
+      store could not decrypt the exact new ciphertext. Builds, Dart
+      analysis and 14 Flutter tests passed. No new GPRS run was performed.
+
+The absent-control fixture creates a genuine legacy call signal while Add
+is locally pending. A branch already blocking new calls during that window
+can take the older native binary through SECUREMESH_TEST_LEGACY_CALL_CLI.
+The live runner uses the candidate binary in both cases.

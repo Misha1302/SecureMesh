@@ -1,0 +1,43 @@
+--- a/compose.yaml
++++ b/compose.yaml
+@@ -47,6 +47,8 @@
+       ASPNETCORE_URLS: http://+:8080
+       ConnectionStrings__DatabaseFile: /run/secrets/db-connection
+       Production__TrustedProxy: ${SM_GATEWAY:?}
++      PRODUCTION_APPROVED: "true"
++      Passkeys__Origin: https://nodata-messenger.online
+       BrowserClientOrigin: https://${SM_DOMAIN:?}
+       AllowedHosts: ${SM_DOMAIN:?}
+       DataProtection__ApplicationDiscriminator: SecureMesh.Production.v1
+--- a/manage.py
++++ b/manage.py
+@@ -334,9 +334,26 @@
+                 break
+             except (sp.CalledProcessError,sp.TimeoutExpired): time.sleep(1)
+         else: fail("restored API failed readiness")
+-        if applied!=dout("exec",pg,*pgprefix,q) or before!=schema():
+-            fail("candidate changes database schema; a reviewed forward/backward migration is required")
+-        print("Isolated restored API ready; schema preserved",flush=True)
++        after = dout("exec",pg,*pgprefix,q)
++        if applied == after and before == schema():
++            print("Isolated restored API ready; schema preserved",flush=True)
++            return
++        expected = [
++            "202612020001_DeviceBoundRefresh",
++            "202612020002_AccountPasskeys",
++            "202612020003_AccountNotices",
++            "202612020004_PasskeyBootstrap",
++        ]
++        original = applied.splitlines()
++        pinned = "sha256:c21268619850b01586cd4d88ed98ed480388eede57e4f83ff99336dee8df4c7d"
++        previous = json.loads((w/"config.json").read_text())["image"]
++        if (candidate != pinned or previous != "sha256:7426a0675bd685b727ce0675f2d1345833b16939d858f7a527613c33051f0842"
++            or len(original) != 33 or original[-1] != "202611280115_ConversationMessageBlockBarrier"
++            or after.splitlines() != original + expected):
++            fail("unreviewed migration transition")
++        if measured != json.loads(dout("exec",pg,*pgprefix,FINGERPRINT_SQL)):
++            fail("migration changed protected data receipt")
++        print("Isolated migration 33 -> 37 ready; protected data receipt preserved",flush=True)
+ 
+ def write_operator():
+     names=("manage.py","compose.yaml","init-db.sh")

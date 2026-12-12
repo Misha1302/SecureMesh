@@ -1,0 +1,20 @@
+Test API ready after 3.0s; prior probes: {'ConnectionRefusedError': 10}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/.local/android-actions/diagnose_actions.py", line 36, in <module>
+    runpy.run_path('tests/android/interop.py',run_name='__main__')
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen runpy>", line 294, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "tests/android/interop.py", line 189, in <module>
+    main()
+    ~~~~^^
+  File "tests/android/interop.py", line 180, in main
+    exchange(Path(tmp), phase)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "tests/android/interop.py", line 99, in exchange
+    setup_android(phone)
+    ~~~~~~~~~~~~~^^^^^^^
+  File "tests/android/interop.py", line 42, in setup_android
+    raise RuntimeError('SecureMesh activity launch did not report Status: ok')
+RuntimeError: SecureMesh activity launch did not report Status: ok

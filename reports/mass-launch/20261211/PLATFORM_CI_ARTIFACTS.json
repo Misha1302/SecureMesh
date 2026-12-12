@@ -1,0 +1,132 @@
+{
+  "observed_date": "2026-12-11",
+  "scope": "GitHub metadata only; bytes not downloaded or signature-verified",
+  "artifacts": {
+    "47532428559": [
+      {
+        "id": 15938716227,
+        "name": "securemesh-windows-candidate",
+        "size_in_bytes": 27146456,
+        "expired": false,
+        "digest": "sha256:e555b9c3e91d7785cbaf8a932c485b6b60f19f1a569943944378944e2abaece9",
+        "created_at": "2026-12-05T15:04:05Z",
+        "workflow_run": {
+          "id": 47532428559,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      },
+      {
+        "id": 15938356707,
+        "name": "securemesh-linux-candidate",
+        "size_in_bytes": 27152617,
+        "expired": false,
+        "digest": "sha256:438765a4641ee375c22849c95cfbf35216b10f310466197e699fa97908cebfd3",
+        "created_at": "2026-12-05T14:57:02Z",
+        "workflow_run": {
+          "id": 47532428559,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      }
+    ],
+    "47532428626": [
+      {
+        "id": 15938462188,
+        "name": "ios-profile-unlock-simulator",
+        "size_in_bytes": 146977,
+        "expired": false,
+        "digest": "sha256:2e78df5bd914fdec903b5b7fa1abb2bb617ebd77aeba5e7fb81b2ea582f4b815",
+        "created_at": "2026-12-05T15:09:18Z",
+        "workflow_run": {
+          "id": 47532428626,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      },
+      {
+        "id": 15937909635,
+        "name": "iphone-alpha",
+        "size_in_bytes": 23729895,
+        "expired": false,
+        "digest": "sha256:a844f0ce40e3fbd33d846e97429bbd010747020cb9ba3dcf47e1b36b1f474677",
+        "created_at": "2026-12-05T14:56:38Z",
+        "workflow_run": {
+          "id": 47532428626,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      }
+    ],
+    "47532428545": [
+      {
+        "id": 15939340852,
+        "name": "android-linux-interop-evidence",
+        "size_in_bytes": 48145,
+        "expired": false,
+        "digest": "sha256:9da1e2a7899318c08736dcb7b1d57919de5e6858279cd09a7c9f3946712ef9ac",
+        "created_at": "2026-12-05T15:11:36Z",
+        "workflow_run": {
+          "id": 47532428545,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      },
+      {
+        "id": 15938431771,
+        "name": "android-candidate-pub-notices",
+        "size_in_bytes": 7534,
+        "expired": false,
+        "digest": "sha256:d4aa5080e586d59922e3233c1337163faab8eef189c8da0c3025bfdce4d35db5",
+        "created_at": "2026-12-05T15:05:35Z",
+        "workflow_run": {
+          "id": 47532428545,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      },
+      {
+        "id": 15937674173,
+        "name": "android-interop-linux-bundle",
+        "size_in_bytes": 27152448,
+        "expired": false,
+        "digest": "sha256:0382a6de88bf4a03649f3afcacf3afb536f8764af526448f89c1b1e43d64e2be",
+        "created_at": "2026-12-05T15:01:49Z",
+        "workflow_run": {
+          "id": 47532428545,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      },
+      {
+        "id": 15937409776,
+        "name": "securemesh-android-ephemeral-test-key",
+        "size_in_bytes": 63897056,
+        "expired": false,
+        "digest": "sha256:0a915970aa9f19cfeef14c1079acfb456bdef4d54ecebcbb6475cf04c5b609cf",
+        "created_at": "2026-12-05T15:01:32Z",
+        "workflow_run": {
+          "id": 47532428545,
+          "repository_id": 1462477146,
+          "head_repository_id": 1462477146,
+          "head_branch": "integration/securemesh-20261203",
+          "head_sha": "d5f89787b63055036c0d47c3ddf757e8188b5f89"
+        }
+      }
+    ]
+  }
+}

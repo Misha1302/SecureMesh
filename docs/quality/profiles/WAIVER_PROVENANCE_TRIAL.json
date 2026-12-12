@@ -1,0 +1,10 @@
+{
+  "repository": "Misha1302/SecureMesh",
+  "revision": "6091e446da7ee89656a6fa5389e7f7d0a184ff56",
+  "artifact_sha256": "29e0fdb5676202b2ac6047d1ceed0121a1b0cde7cb905ef926c1bb10dc7e96d3",
+  "sdk": "10.0.115",
+  "recipe": "securemesh-api-dotnet-release-locked-v1",
+  "valid": "VERIFIED_EXCEPTION",
+  "revoked": "HOLD",
+  "keys": "ephemeral local trial"
+}

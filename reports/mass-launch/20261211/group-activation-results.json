@@ -1,0 +1,44 @@
+{
+  "base": "0df688872a3b1f9d06419afc0cf3d327466d1b2a",
+  "productionApproved": false,
+  "fullProductDone": false,
+  "tests": {
+    "realGroupActivation": {
+      "exit": 0,
+      "passed": 1,
+      "seconds": 188.23,
+      "log": "group-activation-integration-final.log"
+    },
+    "ordinaryKeyDirectoryDefaultThreads": {
+      "exit": 0,
+      "passed": 46,
+      "failed": 0,
+      "ignored": 2,
+      "log": "group-activation-key-directory-default.log"
+    },
+    "apiBuild": {
+      "exit": 0,
+      "warnings": 0,
+      "errors": 0
+    },
+    "finalNativeLibraryBuild": {
+      "exit": 0
+    },
+    "abiAndPublicHelperNegative": {
+      "exit": 0
+    }
+  },
+  "sourceManifest": "group-activation-final-source.sha256",
+  "artifacts": {
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "f70809d414e5402e997bee2ea0f9fdb3d9ce748e55f24570cc82a806d488e1f4",
+    "/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/founding_public": "79e1331a790353b8643caeccb5f2b67fc6d21a07d03d86c8f389ac73c714e066",
+    "/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/libsecuremesh_key_directory.so": "414f9578fef190303041ad1e384636a440851d26e6e6fa8991f09b949c7300a5"
+  },
+  "limits": [
+    "Ready nonblocking loopback HTTP guarded send; HTTPS API orchestration/recipient sync; no production HTTP fallback.",
+    "Dart TLS/WSS, group UI/orchestration, group rekey and platform qualification remain separate.",
+    "New migration202 ledger integration delegated to parent concurrent ledger update.",
+    "Historical expired witness cache is controlled signed evidence, not wall-clock five-minute aging.",
+    "ServerSaved and individual decrypt; no all-group read-receipt claim."
+  ]
+}

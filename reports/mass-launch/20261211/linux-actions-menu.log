@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/gui/linux_message_actions.py", line 181, in <module>
+    exercise(args.client.resolve(), args.output.resolve())
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/gui/linux_message_actions.py", line 110, in exercise
+    wait_word(window, 'replacement')
+  File "/home/micodiy/SecureMesh/.local/mass-launch/tests/gui/linux_screen_lock.py", line 47, in wait_word
+    raise AssertionError('Missing visible UI text: ' + word)
+AssertionError: Missing visible UI text: replacement

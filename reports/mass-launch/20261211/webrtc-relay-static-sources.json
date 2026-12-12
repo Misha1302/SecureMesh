@@ -1,0 +1,19 @@
+{
+  "scope": "Static plugin adapter inspection only; no runtime qualification",
+  "package": "flutter_webrtc",
+  "version": "1.7.0",
+  "sourceRoot": "/home/micodiy/SecureMesh/.local/mass-launch/.local/pub-cache/hosted/pub.dev/flutter_webrtc-1.7.0",
+  "files": {
+    "lib/src/native/factory_impl.dart": "1879f13626f6f7f058c8b4410271963aff056b1c4fa34531c4f6223c940cc318",
+    "android/src/main/java/com/cloudwebrtc/webrtc/MethodCallHandlerImpl.java": "3a06c36261a40b1e9696bd0361d79d6468648fe6434d84abe1b43b18de112789",
+    "android/build.gradle": "0c4d11267a7ad429cef386d0807adaa00a4764fb59649985874f86ae89acc715",
+    "ios/flutter_webrtc/Sources/flutter_webrtc/FlutterWebRTCPlugin.m": "49ffa2d65f049430869ec642436a7cb454cca1651b3d3dd9e74821e9333c4884",
+    "ios/flutter_webrtc.podspec": "2e1059ef4facad604ef7195cf1754b8ce0e1a3e149e87777ea5fd7dcd317d1e0",
+    "windows/CMakeLists.txt": "574ac1b5c76bbea946fea8a37460eeb911ff4523b0a9ac2602fe9843713ca1bf",
+    "common/cpp/src/flutter_webrtc_base.cc": "04363e8a13f9cd47bfb51b368a8cafb29e88e61f49b36ff4cc70a9450fa481dc",
+    "common/cpp/src/flutter_peerconnection.cc": "d4942151ac61b7340fedf39611090d3ff93ad2acc8bbbbedc8ae5e9ddaaa455b",
+    "third_party/libwebrtc_version.ini": "936662c0408e45e882a320f315e1eaf72281c39c35c1b77a260d5096c1426b22"
+  },
+  "runtimeQualified": false,
+  "productionApproved": false
+}

@@ -1,0 +1,59 @@
+[
+  {
+    "run": 1,
+    "freshBootWithWipeData": true,
+    "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+    "testStarted": true,
+    "exitCode": 1,
+    "pressureBeforeBoot": {
+      "cpu": "some avg10=5.12 avg60=4.57 avg300=3.53 total=21053120985\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "memory": "some avg10=4.89 avg60=5.19 avg300=3.18 total=4801627997\nfull avg10=4.37 avg60=4.51 avg300=2.74 total=4113824697",
+      "io": "some avg10=10.61 avg60=9.71 avg300=6.51 total=10690244924\nfull avg10=7.12 avg60=6.54 avg300=4.42 total=8463193573"
+    },
+    "bootId": "0d403ed4-ce63-4f19-ad15-aad13c5c44af",
+    "emulatorExitCode": 0,
+    "pressureAfterRun": {
+      "cpu": "some avg10=23.34 avg60=14.57 avg300=7.47 total=21072175593\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "memory": "some avg10=10.86 avg60=10.29 avg300=5.68 total=4814923056\nfull avg10=7.76 avg60=8.28 avg300=4.75 total=4124821787",
+      "io": "some avg10=17.00 avg60=13.87 avg300=8.94 total=10707471698\nfull avg10=6.46 avg60=6.83 avg300=5.16 total=8471941940"
+    }
+  },
+  {
+    "run": 2,
+    "freshBootWithWipeData": true,
+    "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+    "testStarted": true,
+    "exitCode": 1,
+    "pressureBeforeBoot": {
+      "cpu": "some avg10=23.34 avg60=14.57 avg300=7.47 total=21072176208\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "memory": "some avg10=10.86 avg60=10.29 avg300=5.68 total=4814923128\nfull avg10=7.76 avg60=8.28 avg300=4.75 total=4124821811",
+      "io": "some avg10=17.00 avg60=13.87 avg300=8.94 total=10707472557\nfull avg10=6.46 avg60=6.83 avg300=5.16 total=8471942409"
+    },
+    "bootId": "5518eae5-a43a-4a22-8b51-ebf015889bd0",
+    "emulatorExitCode": 0,
+    "pressureAfterRun": {
+      "cpu": "some avg10=4.54 avg60=13.28 avg300=12.72 total=21109782731\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "memory": "some avg10=23.11 avg60=32.15 avg300=15.56 total=4861625188\nfull avg10=20.47 avg60=27.80 avg300=12.97 total=4163296370",
+      "io": "some avg10=43.89 avg60=46.81 avg300=21.93 total=10769646282\nfull avg10=34.75 avg60=34.97 avg300=14.31 total=8512284069"
+    }
+  },
+  {
+    "run": 3,
+    "freshBootWithWipeData": true,
+    "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+    "testStarted": true,
+    "exitCode": 0,
+    "pressureBeforeBoot": {
+      "cpu": "some avg10=4.54 avg60=13.28 avg300=12.72 total=21109782759\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "memory": "some avg10=23.11 avg60=32.15 avg300=15.56 total=4861625232\nfull avg10=20.47 avg60=27.80 avg300=12.97 total=4163296414",
+      "io": "some avg10=43.89 avg60=46.81 avg300=21.93 total=10769647042\nfull avg10=34.75 avg60=34.97 avg300=14.31 total=8512284793"
+    },
+    "bootId": "e771dc0c-5aa8-487a-857d-a3c8b11293bc",
+    "emulatorExitCode": 0,
+    "pressureAfterRun": {
+      "cpu": "some avg10=5.20 avg60=7.88 avg300=11.08 total=21114860637\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "memory": "some avg10=1.23 avg60=11.12 avg300=12.77 total=4865232484\nfull avg10=1.16 avg60=9.77 avg300=10.72 total=4166601325",
+      "io": "some avg10=3.40 avg60=17.36 avg300=18.50 total=10776211176\nfull avg10=2.02 avg60=12.15 avg300=11.96 total=8516356304"
+    }
+  }
+]

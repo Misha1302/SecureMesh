@@ -1,6 +1,8 @@
-UTC: 2026-11-19T06:08:07.552582+00:00
+UTC: 2026-12-12T18:54:12.847128+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/native_session.py']
 PASS: eight actual concurrent Dart API calls share one rotating refresh; new tokens persisted in SQLCipher before use; closed session denied.
-PostgreSQL confirms one rotation and no refresh-family reuse revocation.
+Test API ready after 7.8s; prior probes: {'ConnectionRefusedError': 27}
+Test API ready after 5.7s; prior probes: {'ConnectionRefusedError': 18}
+PASS: SQLCipher journal survived client SIGKILL and API restart, expired access recovered once, eight callers share rotation.
 
 Exit code: 0

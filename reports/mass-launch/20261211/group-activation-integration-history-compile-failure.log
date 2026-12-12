@@ -1,0 +1,33 @@
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+error[E0277]: the trait bound `u64: ToSql` is not satisfied
+   --> tests/group_activation_server.rs:506:13
+    |
+506 |             rusqlite::params![stale_wire, stale_at, stale_at + 300],
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `ToSql` is not implemented for `u64`
+    |
+    = help: the following other types implement trait `ToSql`:
+              f32
+              f64
+              i16
+              i32
+              i64
+              i8
+              isize
+              u16
+            and 2 others
+    = note: required for the cast from `&u64` to `&dyn ToSql`
+    = note: this error originates in the macro `rusqlite::params` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `securemesh-key-directory` (test "group_activation_server") due to 1 previous error
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_activation.py", line 125, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_activation.py", line 117, in main
+    if child.returncode:raise subprocess.CalledProcessError(child.returncode,command)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subprocess.CalledProcessError: Command '['cargo', 'test', '--locked', '--offline', '--manifest-path', 'src/key_directory/Cargo.toml', '--test', 'group_activation_server', '--', '--ignored', '--test-threads=1']' returned non-zero exit status 101.
+
+EXIT_CODE=1

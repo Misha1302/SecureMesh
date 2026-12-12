@@ -1,0 +1,33 @@
+{
+  "test_date": "2026-12-02",
+  "target": "Disposable project AVD, Android API 35, x86_64, Google APIs, synthetic fingerprint and SQLCipher fixture",
+  "fallback_fixture": {
+    "source_commit": "00edc4a1f4440d4f2b0bfd046d6008b0f56aed38",
+    "sensor_state": "No enrolled fingerprints",
+    "test": "BiometricFallbackInstrumentation",
+    "result": "INSTRUMENTATION_RESULT: fallback=verified",
+    "instrumentation_code": -1
+  },
+  "installed_profile_test": {
+    "source_commit": "93154ad631bbf0836c930dc49f427490729452f0",
+    "release_apk_sha256": "2b8ee3c9f5d583e134d8155ca850321a57266b6b21635c78cfc17fec691be747",
+    "sensor_state": "One fingerprint enrolled through system Settings",
+    "profile": "Existing, mixed-case .Db extension, correct synthetic passphrase",
+    "observations": [
+      "Selected saved profile and attempted enrollment using the visible biometric action.",
+      "Android rejected the new key under SecureMesh hardware requirements. The UI displayed the hardware-specific explanation and removed the retry action.",
+      "No unlock-v1-* envelope was present in the application's no_backup directory.",
+      "Tapped the existing manual unlock action. The chats screen displayed its search control."
+    ],
+    "other_checks": [
+      "Five Flutter tests passed across profile_biometrics_test.dart and profile_files_test.dart.",
+      "Flutter analyzer passed for edited Dart sources and tests.",
+      "Release APK and release AndroidTest APK builds passed."
+    ]
+  },
+  "remaining_device_checks": [
+    "Enrollment, biometric unlock, prompt cancellation and post-enrollment key invalidation on a hardware-backed Android device.",
+    "Signed iOS build, XCTest and biometric transitions on supported Apple hardware."
+  ],
+  "production_approved": false
+}

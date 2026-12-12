@@ -1,0 +1,30 @@
+Implementation: ba5b9eb. Linux x64 local integration. PostgreSQL and Mailpit in dedicated Compose project.
+
+net08-api
+  SecureMesh.Api -> /home/micodiy/SecureMesh-cycle/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:51.79
+
+net08-dart
+00:00 +0: loading /home/micodiy/SecureMesh-cycle/apps/client_flutter/test/transport_recovery_test.dart
+00:00 +0: HTTPS fallback requires a durable receipt and checks any supplied IDs
+00:00 +1: concurrent callers share one upgrade deadline and serialize fallback
+00:00 +2: fallback sync validates the entire page before handing it to the inbox
+00:00 +3: close prevents queued recovery calls from reaching HTTPS
+00:00 +4: All tests passed!
+
+net08-integration
+Test API ready after 15.4s; prior probes: {'ConnectionRefusedError': 55}
+Test API ready after 8.7s; prior probes: {'ConnectionRefusedError': 29}
+PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.
+
+net08-native
+Test API ready after 5.2s; prior probes: {'ConnectionRefusedError': 17}
+PASS: actual native Dart WSS/protobuf + Rust/OpenMLS/SQLCipher + TLS API/PG; production delivery cycle refreshes three offline envelopes before their first WSS handoff after rekey and pipelines sends with sync and bounded receipts; half-open/blocked HTTPS fallback; lost ACK idempotence; WSS recovery; malformed ACK denied with outbox retained; paginated decrypt/cursors; both clients contain all 11 IDs once. Not a GUI or GPRS timing run.
+Fault proxy dropped real TLS-decoded transport bytes: 556
+PASS: native child terminated within 45 seconds including lost close frames; no hanging process accepted as success.
+Fault proxy observed modes: ['badupgrade', 'blocked', 'halfopen', 'lostack', 'malformed', 'pass']

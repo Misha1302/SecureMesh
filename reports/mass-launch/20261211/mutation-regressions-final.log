@@ -1,0 +1,84 @@
+    Blocking waiting for file lock on package cache
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-message-actions/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.02s
+     Running unittests src/lib.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/securemesh_crypto-d85055ca0b4eae4a)
+
+running 14 tests
+test nearby::tests::monotonic_deadline_and_epoch_bound_each_attempt ... ok
+test history_transfer::tests::import_rejects_an_authenticated_manifest_at_or_above_admission ... ok
+test onboarding::credential_tests::ambiguous_registration_preserves_fields_but_a_conclusive_rejection_allows_correction ... ok
+test suite_policy::tests::v1_objects_have_the_same_publish_and_receive_limits ... ok
+test roster::wire_tests::signs_only_control_lengths_the_relay_can_accept ... ok
+test history_transfer::tests::local_copy_excludes_attachments_replies_and_unknown_retention_semantics ... ok
+test suite_policy::tests::signed_legacy_capabilities_cannot_enable_another_suite ... ok
+test delivery_receipts::tests::old_prefix_backfill_is_bounded_and_stops_at_missing_sequences ... ok
+test suite_policy::tests::stored_group_must_meet_current_policy ... ok
+test conversation_media::tests::cursor_is_scoped_and_stable_and_metadata_is_redacted ... ok
+test profile_schema::tests::encrypted_profile_uses_fixed_sqlite_and_compatible_migrations ... ok
+test message_mutations::tests::signed_wrong_author_reused_ids_and_direct_controls_are_rejected_atomically ... ok
+test onboarding::credential_tests::argon2id_v2_matches_reference_with_exact_utf8_and_spacing ... ok
+test message_actions::tests::authenticated_sender_cannot_spoof_actor_or_project_a_wrong_target_author ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.65s
+
+     Running tests/favorites.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/favorites-7b9249f1402779d6)
+
+running 1 test
+test saved_messages_use_original_local_rows_and_atomic_idempotent_selection ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.87s
+
+     Running tests/history_pages.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/history_pages-30da756864109ea5)
+
+running 1 test
+test pages_survive_new_inserts_and_reopen_and_cover_old_rows_once ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.03s
+
+     Running tests/history_search.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/history_search-b5eeffd4ec605e13)
+
+running 1 test
+test encrypted_history_search_reaches_old_rows_and_scopes_unicode_and_literal_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.19s
+
+     Running tests/media_directory.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/media_directory-87f755bb3b42a657)
+
+running 1 test
+test reopened_profiles_list_and_open_an_authenticated_attachment ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.02s
+
+     Running tests/message_mutations.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/message_mutations-ef9028266cca21bd)
+
+running 3 tests
+test reordered_delete_before_edits_and_source_is_terminal_and_late_reply_is_safe ... ok
+test queued_mutation_rekeys_after_restart_and_drains_without_text_receipt ... ok
+test edits_and_deletes_project_every_local_reader_and_survive_restart ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.34s
+
+     Running tests/profile_archive.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/profile_archive-f7d824010e2bf03c)
+
+running 6 tests
+test label_survives_reopen_in_vault_and_stale_import_cannot_replace_user_edit ... ok
+2026-12-11 13:47:44.234: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:47:44.234: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:47:44.234: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test live_open_rejects_stronger_profile_before_running_schema_migrations ... ok
+2026-12-11 13:47:45.067: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:47:45.067: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:47:45.067: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 13:47:45.571: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:47:45.571: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:47:45.571: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-11 13:47:45.665: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-11 13:47:45.666: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-11 13:47:45.666: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+test closed_snapshot_projects_history_without_touching_identity_or_queue ... ok
+test interrupted_archive_copy_retries_without_changing_original_or_pending_message ... ok
+test separate_key_opens_only_the_saved_text_after_the_source_profile_is_lost ... ok
+test archive_index_and_saved_page_cursor_require_a_supported_profile ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.64s
+

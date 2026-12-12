@@ -1,0 +1,92 @@
+{
+  "outcome": "PASS",
+  "seed": 19,
+  "profile": "gprs",
+  "production_approved": false,
+  "source_head": "4aa0cd9cd90f1c87f21de1143a390c4a7de3c26f",
+  "source_sha256": {
+    "apps/client_flutter/tool/message_actions_trial.dart": "02f999d9c5a14ffb96ad655fe729bb1f68c907eee4aa757e350905bba14855fd",
+    "apps/client_flutter/lib/delivery_client.dart": "5d5e958e7fc603cbc5a520f0ee85d9b7089b7e61d3bb45fcae85244e6857c113",
+    "apps/client_flutter/lib/transport.dart": "751fc6ba27946a2e2a86b4d2dd51538f773673d7e18a028f1a91659d9bb63dad",
+    "apps/client_flutter/lib/session.dart": "96a3ae29d169bd207b91340ce733515171ea6b583b1c6c07595d9595464e68a3",
+    "apps/client_flutter/lib/native_write_handoff.dart": "e4f1798c0f506c09e4534581db524146d50141619f89b437f1ad4a5cf8cbdab0",
+    "tests/chaos-2g/message_actions_run.py": "76bb7a1586e1df2dfbb189977d54ecbc26001bfc41c7a4dea4988cb4465fa578",
+    "tests/chaos-2g/ack_relay.py": "909671912f9d2368b91fe0780c3b232e866ef9f8e27491c1b0503668c410cf80"
+  },
+  "crypto_sha256": "308fa948e2d7dadebca503b16cc036b87d89fa425c4fdcd2cb9ef3aeb82d894e",
+  "queue_pid": 44233,
+  "blackout_qdisc": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 19\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1019\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 20\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1020\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "offline": {
+    "pending": [
+      "38dfa598-20b3-47bc-83ff-8c6b08bc9ccf",
+      "5c874f51-ca0b-4c79-a60d-027fe8d0e0d1",
+      "d4ed8e4c-339f-4c55-ae1f-72445fd2e934",
+      "5b2a59ea-9001-4bb7-83ea-a2f82c097600",
+      "553ed3aa-1261-424b-a694-cf4456ac225c"
+    ],
+    "failures": 0
+  },
+  "offline_server_rows": 1,
+  "offline_qdisc_stats": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 8, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 19\n Sent 0 bytes 0 pkt (dropped 4, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1019\n Sent 0 bytes 0 pkt (dropped 4, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 9, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 loss 100% seed 20\n Sent 0 bytes 0 pkt (dropped 5, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 loss 100% seed 1020\n Sent 0 bytes 0 pkt (dropped 4, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "gprs_setup": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 19\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1019\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 119\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1119\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "drain_pid": 45670,
+  "withheld_edit_ack_seq": 6,
+  "server_unique_envelopes": 6,
+  "reopened_native_stores": [
+    {
+      "cursor": 6,
+      "timeline_rows": 3,
+      "outbox_empty": true
+    },
+    {
+      "cursor": 6,
+      "timeline_rows": 3,
+      "outbox_empty": true
+    }
+  ],
+  "proxy_bytes": {
+    "netem-a": {
+      "rx": 30801,
+      "tx": 28919
+    },
+    "netem-b": {
+      "rx": 42997,
+      "tx": 42612
+    }
+  },
+  "gprs_qdisc_stats": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 29381 bytes 96 pkt (dropped 2, overlimits 13 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 19\n Sent 12207 bytes 52 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1019\n Sent 17174 bytes 44 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 42810 bytes 214 pkt (dropped 3, overlimits 5 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 119\n Sent 20241 bytes 101 pkt (dropped 2, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1119\n Sent 22569 bytes 113 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "phase": "drain",
+  "reopened_pending": 5,
+  "recovery_seconds": 58.37,
+  "transient_failures": 0,
+  "devices": [
+    {
+      "timeline_rows": 3,
+      "cursor": 6,
+      "outbox_empty": true
+    },
+    {
+      "timeline_rows": 3,
+      "cursor": 6,
+      "outbox_empty": true
+    }
+  ],
+  "transport_modes": [
+    "https",
+    "wss"
+  ],
+  "restart": "distinct Dart process",
+  "production_delivery": true
+}

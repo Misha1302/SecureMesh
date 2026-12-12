@@ -1,0 +1,2 @@
+Test API ready after 2.4s; prior probes: {'ConnectionRefusedError': 8}
+PASS liveness does not grant production approval; actual isolated HTTPS API

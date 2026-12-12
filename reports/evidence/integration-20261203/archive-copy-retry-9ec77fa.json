@@ -1,0 +1,59 @@
+{
+  "requirements": [
+    "V3-12.archive-copy-retry"
+  ],
+  "status": "PASS",
+  "exit_code": 0,
+  "executed_tests": [
+    {
+      "path": "src/crypto_core/tests/profile_archive.rs",
+      "symbol": "interrupted_archive_copy_retries_without_changing_original_or_pending_message"
+    }
+  ],
+  "runner": "tests/quality/archive_trace.py",
+  "product_commit": "9ec77fa17dda82f2e288aaa2a4cf1aa4aa97124f",
+  "modified_inputs": false,
+  "framework_commit": "8bc9481bd1d63867081fab53b7a31eb94dfbbc1c",
+  "platform": "Linux-7.3.6-100.fc43.x86_64-x86_64-with-glibc2.42",
+  "toolchain": "rustc 1.94.1 (e408947bf 2026-03-25)",
+  "trace_digests": {
+    "V3-12.archive-copy-retry": "5517af3e708d044a661fbc794270616ce33c4c295ae0115ad03b073e4c4e5436"
+  },
+  "inputs": {
+    ".compilationlab/archive-trace.json": "87a1d5944f100cafabece1804f86b0f3290c720ceb4329c533a2b99ae8092672",
+    "docs/quality/RECOVERY_LIFECYCLE_RU.md": "81c2b6f39e7211a8cb8d68afd1401c7b3b4d69197dd4331f030e1bd6ad8492e8",
+    "docs/v3/ACCEPTANCE_MATRIX.csv": "d3e9b70f2018e0ae64806684dfeedeb511edbdcd3cd2a41c963b2283281a1a65",
+    "src/crypto_core/Cargo.lock": "12b8707ab6ce7c207e5e73a786b22f9f1caf92bb320bdb43c5ca806c24710cd7",
+    "src/crypto_core/Cargo.toml": "bc3abf94245d7947efbf550f4aaa49c82d46d70c20ef3cc7b099eacd5bef2c46",
+    "src/crypto_core/profile_migrations/V1__initial.sql": "3cfc2d92d836bc077db4e29365ff4bda504e95803dadd4dcc3c2c6d0e19d7608",
+    "src/crypto_core/profile_migrations/V2__constraint_addition.sql": "e3d42b343cc38cbbf587699ef9074facad360c28cd85f69d026bfe5199124fa4",
+    "src/crypto_core/profile_migrations/V3__virtual_clients.sql": "ba2d9752a5d9f39d91f16754d7ec51745f72ada39fd2b255d37c7704e99f0453",
+    "src/crypto_core/profile_migrations/V4__vc_emulation_bindings.sql": "2b7bd45b4aafb6cb1c1d92f838a1dacfdb0dca6798fe73872dd0195114802124",
+    "src/crypto_core/profile_migrations/V5__vc_operation_secrets.sql": "b9a3dd6b4bb5ff5550b1cd9f8eb673643ecb52f0e1dea08deee2e69ac0978aa2",
+    "src/crypto_core/profile_migrations/V6__registered_vc_emulation_epoch.sql": "1261a1f2667030a9b9c4a6e8857093d6b9419a304d321d93c4bf45eec87f43b3",
+    "src/crypto_core/src/api.rs": "8d1a3e58ad8ace1c700b60ad723b9fb261dcc03f5028ee542287c07f3e068018",
+    "src/crypto_core/src/attachments.rs": "538df19311998a9747a9c6eca15c1b4bbecbf28121326942733beab226dca488",
+    "src/crypto_core/src/calls.rs": "661cfc46e1792c2db87857d63183e8b1f09010afff86c2f54cb1c3b5145f4827",
+    "src/crypto_core/src/conversation_media.rs": "0cb5f0714b9466db14193a835c08f075a1e1b3508686369ebf705b011f491576",
+    "src/crypto_core/src/conversation_previews.rs": "9edbc2959eb3e4de3bdce8a57d7d9594980490f7b4d87aff5a1e058b226028c4",
+    "src/crypto_core/src/directory.rs": "535c72ba9d14cc1cd606758896939e8104a523439273bf4734c443dc738f6c08",
+    "src/crypto_core/src/enrollment.rs": "7b7a42c687e46472cfa175669d0646a3854ade7c4cb8cdd4b408bece857db0c9",
+    "src/crypto_core/src/favorites.rs": "0c63ce414a3f2e3bbe0fbb05c00f0ec53d2ec1e537d2fbc197e9b0f4e04c242a",
+    "src/crypto_core/src/frb_generated.rs": "be8fa96f98e6f631ab5d5b24d9d8c3d827659d5aa89f6f230de29569a3681fef",
+    "src/crypto_core/src/history_page.rs": "6a9bfea2858dec0dea0dcbce253172af08e76eb2309dfbbf73c558a8b119f6e7",
+    "src/crypto_core/src/history_search.rs": "398cb56b769d8e74f68b8cc6bf158b2ac71ed7f3b4fb305e600932ecb93ca8dd",
+    "src/crypto_core/src/history_transfer.rs": "841dce914b65fb958058ecad1021766fbba0c4b3ff7bbd88b66187086dc34bba",
+    "src/crypto_core/src/lib.rs": "730e243a68e90c748fac2dbed8fabe9234d805121b944bb86d7b9038261caf51",
+    "src/crypto_core/src/main.rs": "72c2f32bc827beb3538d1b43d5b8b449df082677c6f888e8173ce28b18ffd8c8",
+    "src/crypto_core/src/onboarding.rs": "28f3b8f1ffa27a39daffadc10f66922c14196bc568b5ce8d45f0d685e4ba2d16",
+    "src/crypto_core/src/pq_store_lab.rs": "5a6f394136497b65a45d41f866c2c329fc40b2a506ddb62dba17397284b7e9f8",
+    "src/crypto_core/src/profile_archive.rs": "334a65a6cd35ae4590e905b0765174c8c4fb5ed7cdd227c5444b480d56ca4a7e",
+    "src/crypto_core/src/queued_epoch.rs": "0a99fab990f9603f5d7f9f7c6483bad4678a0fb9a2f4fad7460ff5fd8f48ab50",
+    "src/crypto_core/src/roster.rs": "353ca2f54c10a46669f1f061f693c72b129d1a7dab7610a278257220ef2410d8",
+    "src/crypto_core/src/server_credential.rs": "516143ac188a75ea8959e79d4a8e90e976334da5704460aefbec777559c018c0",
+    "src/crypto_core/src/session.rs": "52128a7e06f8b6779e2fdb384446ef9eac7019c35b5e35a0c8f767980a8081dd",
+    "src/crypto_core/src/suite_policy.rs": "8b6200b6b91e32bf415d4f6187257978f83938ae678d878955079bc3a12f5680",
+    "src/crypto_core/tests/profile_archive.rs": "e0aa5206d3065a0378c7024703c6a76e6b6aab4f4553d81a6eb47f66da584bf0",
+    "tests/quality/archive_trace.py": "f6c7eba930d079299b424f214d81bb0559fd788b5612071487b14a094e5e0c59"
+  }
+}

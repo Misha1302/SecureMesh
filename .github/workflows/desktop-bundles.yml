@@ -1,0 +1,145 @@
+name: Desktop release candidates
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/client_flutter/**'
+      - 'tests/gui/linux_screen_lock.py'
+      - 'tests/gui/profile_unlock.py'
+      - 'tests/transport/directory_handoff.sh'
+      - 'src/crypto_core/**'
+      - 'src/key_directory/**'
+      - '.github/workflows/desktop-bundles.yml'
+
+concurrency:
+  group: desktop-bundles-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux
+            bundle: linux/x64/release/bundle
+            core: lib/libsecuremesh_crypto.so
+          - os: windows-2022
+            target: windows
+            bundle: windows/x64/runner/Release
+            core: securemesh_crypto.dll
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Windows Credential Manager recovery and concurrent enrollment
+        if: runner.os == 'Windows'
+        working-directory: apps/client_flutter/windows
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'profile-credential-test'
+          cmake -S test -B $build -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --target profile_credential_smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$build/credential-tests/Release/profile_credential_smoke.exe"
+          exit $LASTEXITCODE
+      - uses: dtolnay/rust-toolchain@1.94.1
+      - name: Restore unzip on the Windows runner image
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # subosito/flutter-action extracts the SDK with `unzip -q -o`, and that
+        # binary is no longer on the windows-2022 image: the same pinned action
+        # SHA passed on image win22/20261129.381 and fails with `unzip: command
+        # not found` (exit 127) on win22/20261207.389, before any of our code
+        # runs. Installing the tool restores the action's documented contract;
+        # it does not change what this job verifies.
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) { exit 0 }
+          choco install unzip -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          unzip -v
+          if ($LASTEXITCODE -ne 0) { throw 'unzip is still unavailable after installation' }
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+      - name: Install GTK build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build libgtk-3-dev libstdc++-13-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good pulseaudio-utils xvfb xauth xdotool imagemagick tesseract-ocr python3-dbus dbus-daemon
+      - working-directory: apps/client_flutter
+        run: flutter pub get --enforce-lockfile
+      - working-directory: apps/client_flutter
+        run: flutter test --no-pub
+      - working-directory: apps/client_flutter
+        run: flutter build ${{ matrix.target }} --release --no-pub
+      - name: Lock the packaged Linux profile from a private session bus
+        if: runner.os == 'Linux'
+        env:
+          # The CLI and packaged directory use separate Cargo roots. Their
+          # cdylib/rlib outputs share names but can carry different dependency features.
+          CARGO_TARGET_DIR: ${{ runner.temp }}/securemesh-cli-target
+          SECUREMESH_TEST_DUMP_POLICY: "1"
+          SECUREMESH_CRYPTO_LIB: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
+        run: |
+          cargo build --locked --release --manifest-path src/crypto_core/Cargo.toml --bin securemesh-crypto
+          export SECUREMESH_CRYPTO_CLI="$CARGO_TARGET_DIR/release/securemesh-crypto"
+          /usr/bin/python3 tests/gui/linux_screen_lock.py apps/client_flutter/build/linux/x64/release/bundle/securemesh_client
+      - name: Exercise the packaged Linux directory verifier during WSS and HTTPS writes
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/client_flutter/build/linux/x64/release/cargo
+        run: tests/transport/directory_handoff.sh apps/client_flutter/build/linux/x64/release/bundle/lib/libsecuremesh_crypto.so
+      - name: Exercise packaged library through the Dart FFI bridge
+        working-directory: apps/client_flutter
+        shell: pwsh
+        run: |
+          $env:SECUREMESH_CRYPTO_LIB = (Resolve-Path 'build/${{ matrix.bundle }}/${{ matrix.core }}').Path
+          dart tool/bridge_smoke.dart
+      - name: Lock and reopen a disposable profile through the desktop Flutter channel
+        working-directory: apps/client_flutter
+        shell: pwsh
+        run: |
+          $env:SECUREMESH_CRYPTO_LIB = (Resolve-Path 'build/${{ matrix.bundle }}/${{ matrix.core }}').Path
+          $profileDirectory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
+          $env:SECUREMESH_PROFILE_DIRECTORY = $profileDirectory.FullName
+          $env:SECUREMESH_PROFILE = Join-Path $profileDirectory.FullName 'profile.db'
+          flutter test --no-pub integration/vault_lock_hosted_test.dart integration/archive_lock_hosted_test.dart
+      - name: Open and close the packaged Windows client
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: apps/client_flutter
+        run: |
+          $bundle = (Resolve-Path 'build/${{ matrix.bundle }}').Path
+          $client = Start-Process -FilePath (Join-Path $bundle 'securemesh_client.exe') -WorkingDirectory $bundle -PassThru
+          try {
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            do {
+              Start-Sleep -Milliseconds 250
+              $client.Refresh()
+              if ($client.HasExited) { throw "Client exited during startup (code $($client.ExitCode))" }
+              $ready = ($client.MainWindowHandle -ne [IntPtr]::Zero -and $client.MainWindowTitle -eq 'SecureMesh' -and $client.Responding)
+            } until ($ready -or $timer.Elapsed.TotalSeconds -ge 45)
+            if (-not $ready) { throw 'SecureMesh did not display a responsive main window' }
+            if (-not $client.CloseMainWindow() -or -not $client.WaitForExit(15000)) { throw 'Client did not close cleanly' }
+            if ($client.ExitCode -ne 0) { throw "Client exited with code $($client.ExitCode)" }
+          } finally {
+            if (-not $client.HasExited) { $client.Kill() }
+            $client.Dispose()
+          }
+      - name: Preserve bundle permissions
+        shell: bash
+        working-directory: apps/client_flutter
+        run: |
+          tar -C 'build/${{ matrix.bundle }}' -czf 'securemesh-${{ matrix.target }}-x64.tar.gz' .
+          if [[ "$RUNNER_OS" == Linux ]]; then git rev-parse HEAD > linux-checkout.txt; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: securemesh-${{ matrix.target }}-candidate
+          path: |
+            apps/client_flutter/securemesh-${{ matrix.target }}-x64.tar.gz
+            apps/client_flutter/linux-checkout.txt
+          if-no-files-found: error

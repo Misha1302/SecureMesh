@@ -1,0 +1,50 @@
+{
+  "base": "9e48a835f587262e5be082b0fab6381f7e6b080b",
+  "framework": "6abbe6e32fac7d180d04c523a4d257a9476df61b",
+  "scope": "Local Linux synthetic fixtures. profile_wal_recovery is the added regression. Existing controls exercised during development; full updated platform suites tracked separately.",
+  "os": "Linux",
+  "arch": "x86_64",
+  "node": "v22.22.2",
+  "rust": "rustc 1.94.1 (e408947bf 2026-03-25)",
+  "sha256": {
+    "src/crypto_core/target/debug/securemesh-crypto": "eee72d5a2bf969b2cd86da1a74a17fbb38f1cb871dd882af010e5322d72f4699",
+    "site/app/crypto/securemesh_browser_crypto_bg.wasm": "0e98a231d7864f2919d74ecf9142e27246b78460955c8b1d3f04f4ffcff2903f"
+  },
+  "checks": [
+    {
+      "command": "node tests/pwa/image_headers.mjs",
+      "exit": 0,
+      "elapsed_s": 0.44
+    },
+    {
+      "command": "node tests/pwa/account.mjs",
+      "exit": 0,
+      "elapsed_s": 0.9
+    },
+    {
+      "command": "node tests/pwa/messenger_transport.mjs",
+      "exit": 0,
+      "elapsed_s": 5.27
+    },
+    {
+      "command": "python3 tests/crypto/device_roster.py",
+      "exit": 0,
+      "elapsed_s": 8.46
+    },
+    {
+      "command": "python3 tests/crypto/reordered_delivery.py",
+      "exit": 0,
+      "elapsed_s": 21.48
+    },
+    {
+      "command": "cargo +1.94.1 test --offline --locked --manifest-path src/crypto_core/Cargo.toml --test profile_archive",
+      "exit": 0,
+      "elapsed_s": 2.91
+    },
+    {
+      "command": "python3 tests/crypto/profile_wal_recovery.py",
+      "exit": 0,
+      "elapsed_s": 1.41
+    }
+  ]
+}

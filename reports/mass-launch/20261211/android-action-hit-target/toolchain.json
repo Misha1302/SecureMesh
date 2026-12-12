@@ -1,0 +1,19 @@
+{
+  "rustc": {
+    "exitCode": 0,
+    "output": "rustc 1.94.1 (e408947bf 2026-03-25)"
+  },
+  "cargo": {
+    "exitCode": 0,
+    "output": "cargo 1.94.1 (29ea6fb6a 2026-03-24)"
+  },
+  "java": {
+    "exitCode": 0,
+    "output": "openjdk version \"21.0.13\" 2026-10-20\nOpenJDK Runtime Environment (Red_Hat-21.0.13.0.9-3) (build 21.0.13+9)\nOpenJDK 64-Bit Server VM (Red_Hat-21.0.13.0.9-3) (build 21.0.13+9, mixed mode, sharing)"
+  },
+  "adb": {
+    "exitCode": 0,
+    "output": "Android Debug Bridge version 1.0.41\nVersion 37.0.1-15733141\nInstalled as /home/micodiy/Android/Sdk/platform-tools/adb\nRunning on Linux 7.3.6-100.fc43.x86_64 (x86_64)"
+  },
+  "flutterSdkGitCommit": "ab2912035e160d9cad6306df307576da6128ebdb"
+}

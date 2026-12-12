@@ -1,0 +1,32 @@
+{
+  "checks": [
+    {
+      "id": "pwa-fairness",
+      "required": true
+    },
+    {
+      "id": "final-network-matrix",
+      "required": true
+    },
+    {
+      "id": "delivery-storage",
+      "required": true
+    },
+    {
+      "id": "dependencies",
+      "required": true
+    },
+    {
+      "id": "independent-audit",
+      "required": true
+    },
+    {
+      "id": "device-pairs",
+      "required": true
+    },
+    {
+      "id": "soak",
+      "required": true
+    }
+  ]
+}

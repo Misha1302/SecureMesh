@@ -1,0 +1,17 @@
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-message-actions/src/crypto_core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.90s
+     Running tests/conversation_drafts.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/conversation_drafts-65ab135f960110dd)
+
+running 2 tests
+test drafts_survive_reopen_and_are_consumed_by_the_queue_transaction ... ok
+test replacing_session_tokens_preserves_queued_ciphertext_across_reopen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+
+     Running tests/nearby_peer.rs (/home/micodiy/SecureMesh/.local/mass-launch-message-actions-cached-target/debug/deps/nearby_peer-4c8aeecf74967d0f)
+
+running 1 test
+test live_peer_signs_only_current_one_time_challenge_in_selected_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+

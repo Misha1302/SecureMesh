@@ -1,0 +1,15 @@
+{
+  "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+  "nativeSha256": "a83f7f509fc2f0e0d4b8b61d381d27ca8c12bed591809fa0de8a7dde99e2cf99",
+  "present": [
+    "securemesh_standard_handoff_v1"
+  ],
+  "missing": [
+    "securemesh_kt_attached_v1",
+    "securemesh_kt_freshness_v1",
+    "securemesh_kt_group_activate_v1",
+    "securemesh_kt_group_handoff_v1",
+    "securemesh_kt_handoff_v1"
+  ],
+  "scope": "ELF export inspection only; no new baseline runtime execution"
+}

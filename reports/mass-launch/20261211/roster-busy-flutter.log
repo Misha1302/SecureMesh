@@ -1,0 +1,6 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch-message-actions/apps/client_flutter/test/roster_writer_busy_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch-message-actions/apps/client_flutter/test/delivery_held_groups_test.dart: the queued count includes text parked behind a blocked group
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch-message-actions/apps/client_flutter/test/roster_writer_busy_test.dart: roster writer contention retries without settling or discarding control
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch-message-actions/apps/client_flutter/test/delivery_held_groups_test.dart: a held group stays in the pull rotation from another chat
+00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch-message-actions/apps/client_flutter/test/delivery_held_groups_test.dart: without a held group only listed chats are pulled
+00:00 +4: All tests passed!

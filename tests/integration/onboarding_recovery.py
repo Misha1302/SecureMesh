@@ -18,7 +18,6 @@ import tempfile
 import threading
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 import uuid
 
@@ -33,6 +32,12 @@ def sql(statement):
 
 
 class GateProxy:
+    def __init__(self, host="127.0.0.1", port=15992):
+        self.host, self.port = host, port
+        self.drop_after_commit = set()
+        self.dropped = []
+        self.after_drop = None
+
     def __enter__(self):
         owner = self
         self.path = None
@@ -50,6 +55,9 @@ class GateProxy:
                 self.forward()
 
             def do_GET(self):
+                self.forward()
+
+            def do_DELETE(self):
                 self.forward()
 
             def forward(self):
@@ -85,6 +93,13 @@ class GateProxy:
                         response = error
                     with response:
                         status, raw = response.status, response.read()
+                    if 200 <= status < 300 and self.path in owner.drop_after_commit:
+                        owner.drop_after_commit.remove(self.path)
+                        owner.dropped.append(self.path)
+                        if owner.after_drop is not None:
+                            owner.after_drop(self.path)
+                        self.close_connection = True
+                        return
                     if status == 200 and self.path == '/v1/auth/challenge' and owner.corrupt:
                         value = json.loads(raw)
                         parts = base64.b64decode(value['payload']).decode().split('\n')
@@ -117,13 +132,13 @@ class GateProxy:
                 except Exception as error:
                     owner.errors.append(type(error).__name__)
 
-        self.server = ThreadingHTTPServer(('127.0.0.1', 15992), Handler)
+        self.server = ThreadingHTTPServer(('127.0.0.1', self.port), Handler)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(d.ROOT / '.local/tls.pem', d.ROOT / '.local/tls.key')
         self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
-        self.endpoint = 'https://127.0.0.1:15992'
+        self.endpoint = f'https://{self.host}:{self.server.server_port}'
         return self
 
     def arm(self, path):
@@ -143,12 +158,7 @@ def registration():
     email = username + '@securemesh.test'
     password = secrets.token_urlsafe(24)
     d.request('/v1/auth/register', dict(username=username, email=email, password=password), expected=202)
-    search = 'http://127.0.0.1:58028/api/v1/search?query=' + urllib.parse.quote('to:' + email)
-    with urllib.request.urlopen(search, timeout=10) as response:
-        messages = json.load(response)['messages']
-    assert len(messages) == 1
-    with urllib.request.urlopen('http://127.0.0.1:58028/api/v1/message/' + messages[0]['ID'], timeout=10) as response:
-        token = json.load(response)['Text'].strip()
+    token = d.verification_token(email)
     d.request('/v1/auth/verify-email', dict(token=token), expected=204)
     return dict(username=username, password=password)
 
@@ -339,7 +349,7 @@ def main():
             assert not proxy.errors, proxy.errors
             report = dict(source_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=d.ROOT, text=True).strip(),
                           source_tree_dirty=bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=d.ROOT, text=True).strip()),
-                          cases=results, production_approved=False,
+                          cases=results, production_approved=json.loads((d.ROOT / "site/product-status.json").read_text())["productionApproved"],
                           source_sha256={str(p.relative_to(d.ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [
                               d.ROOT / 'apps/client_flutter/lib/account_setup.dart',
                               d.ROOT / 'src/crypto_core/src/onboarding.rs',

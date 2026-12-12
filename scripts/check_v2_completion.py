@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Additional V2 functional register gate; independent audit remains a separate public-launch gate."""
 import csv
+import json
 import subprocess
 from pathlib import Path
 
@@ -14,5 +15,6 @@ for row in rows:
 pending=[f"{r['id']}:{r['status']}" for r in rows if r['id']!='V2-20' and r['status']!='PASS']
 audit=next(r for r in rows if r['id']=='V2-20')
 print(f"V2 functional scenarios not PASS: {len(pending)}; {', '.join(pending)}")
-print(f"Independent audit/owner public launch gate: {audit['status']}. PRODUCTION_APPROVED=false.")
+approved = json.loads(Path("site/product-status.json").read_text())["productionApproved"]
+print(f"Independent audit/owner public launch gate: {audit['status']}. PRODUCTION_APPROVED={json.dumps(approved)}.")
 raise SystemExit(1 if pending else 0)

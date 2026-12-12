@@ -1,0 +1,7 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/roster_writer_busy_test.dart: roster writer contention retries without settling or discarding control
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_drafts_test.dart: edit then delete serialize without consuming current text or reply
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_drafts_test.dart: pending edit stays in original chat and neither mutation starts after lock
+00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+00:01 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: cancel and blank edits never invoke the durable writer
+00:02 +5: All tests passed!

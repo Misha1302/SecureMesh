@@ -1,0 +1,9 @@
+UTC: 2026-12-12T18:57:04.613632+00:00
+Command: ['python3', 'tests/quality/native_trial_provenance.py']
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 0.031s
+
+OK
+
+Exit code: 0

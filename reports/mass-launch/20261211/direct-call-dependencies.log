@@ -1,0 +1,48 @@
+Collecting aiortc==1.17.2
+  Downloading aiortc-1.17.2-py3-none-any.whl.metadata (4.9 kB)
+Collecting aioice<1.0.0,>=0.15.1 (from aiortc==1.17.2)
+  Downloading aioice-0.15.1-py3-none-any.whl.metadata (3.9 kB)
+Collecting av<20.0.0,>=14.0.0 (from aiortc==1.17.2)
+  Downloading av-19.0.2-cp312-abi3-manylinux_2_28_x86_64.whl.metadata (5.0 kB)
+Collecting cryptography>=44.0.0 (from aiortc==1.17.2)
+  Downloading cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl.metadata (4.5 kB)
+Collecting google-crc32c>=1.1 (from aiortc==1.17.2)
+  Downloading google_crc32c-1.9.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.2 kB)
+Collecting pyee>=13.0.0 (from aiortc==1.17.2)
+  Downloading pyee-16.1.0-py3-none-any.whl.metadata (1.7 kB)
+Collecting pylibsrtp>=0.10.0 (from aiortc==1.17.2)
+  Downloading pylibsrtp-1.1.0-cp311-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl.metadata (4.1 kB)
+Collecting pyopenssl>=25.0.0 (from aiortc==1.17.2)
+  Downloading pyopenssl-26.5.1-py3-none-any.whl.metadata (23 kB)
+Collecting dnspython>=2.0.0 (from aioice<1.0.0,>=0.15.1->aiortc==1.17.2)
+  Downloading dnspython-2.9.2-py3-none-any.whl.metadata (5.8 kB)
+Collecting ifaddr>=0.2.0 (from aioice<1.0.0,>=0.15.1->aiortc==1.17.2)
+  Downloading ifaddr-0.2.0-py3-none-any.whl.metadata (4.9 kB)
+Collecting cffi>=2.0.0 (from cryptography>=44.0.0->aiortc==1.17.2)
+  Downloading cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (2.5 kB)
+Collecting pycparser (from cffi>=2.0.0->cryptography>=44.0.0->aiortc==1.17.2)
+  Downloading pycparser-3.12-py3-none-any.whl.metadata (9.7 kB)
+Collecting typing-extensions (from pyee>=13.0.0->aiortc==1.17.2)
+  Using cached typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+Downloading aiortc-1.17.2-py3-none-any.whl (111 kB)
+Downloading aioice-0.15.1-py3-none-any.whl (31 kB)
+Downloading av-19.0.2-cp312-abi3-manylinux_2_28_x86_64.whl (35.0 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 35.0/35.0 MB 7.1 MB/s eta 0:00:00
+Downloading cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl (4.9 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.9/4.9 MB 11.1 MB/s eta 0:00:00
+Downloading cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (221 kB)
+Downloading dnspython-2.9.2-py3-none-any.whl (360 kB)
+Downloading google_crc32c-1.9.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (38 kB)
+Downloading ifaddr-0.2.0-py3-none-any.whl (12 kB)
+Downloading pyee-16.1.0-py3-none-any.whl (17 kB)
+Downloading pylibsrtp-1.1.0-cp311-abi3-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl (1.3 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 10.3 MB/s eta 0:00:00
+Downloading pyopenssl-26.5.1-py3-none-any.whl (56 kB)
+Downloading pycparser-3.12-py3-none-any.whl (62 kB)
+Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Installing collected packages: ifaddr, typing-extensions, pycparser, google-crc32c, dnspython, av, pyee, cffi, aioice, pylibsrtp, cryptography, pyopenssl, aiortc
+
+Successfully installed aioice-0.15.1 aiortc-1.17.2 av-19.0.2 cffi-2.1.1 cryptography-51.0.1 dnspython-2.9.2 google-crc32c-1.9.1 ifaddr-0.2.0 pycparser-3.12 pyee-16.1.0 pylibsrtp-1.1.0 pyopenssl-26.5.1 typing-extensions-4.16.0
+
+[notice] A new release of pip is available: 25.1.1 -> 26.3.1
+[notice] To update, run: /home/micodiy/SecureMesh/.local/mass-launch/.local/calls-venv/bin/python3 -m pip install --upgrade pip

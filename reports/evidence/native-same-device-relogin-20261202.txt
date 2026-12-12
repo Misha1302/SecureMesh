@@ -1,0 +1,39 @@
+Native saved-device recovery and sign-out, 2026-12-02
+PRODUCTION_APPROVED=false
+Platform: Linux x86_64, Flutter stable 3.50.0 (ab2912035e), flutter test host, native Rust SQLCipher/OpenMLS FFI, loopback HTTPS .NET API, disposable PostgreSQL + Mailpit. No real mail recipient.
+
+Reproduction before fix
+Product revision f1fa03b21751ad1d63e796bd69b9010cab49f1be
+Local fixture prepared a verified test account with one trusted device, its SQLCipher profile in the configured profile directory, and a valid account password. Launch the native app at welcome, select Sign in on this device and submit the same account credentials. Expected existing device or unlock. Observed a second database, a new UUID and a pending device requiring independent approval.
+Command: .local/venv/bin/python .local/repro.py (one-off baseline probe; checked-in regression command below).
+Baseline observation exit code 0 (asserted defect present):
+00:00 +0: loading /home/micodiy/SecureMesh-same-device-20261202/apps/client_flutter/integration/baseline_repeat_signin_test.dart
+00:00 +0: existing identity on disk and ordinary same-device sign in
+REPRODUCED: same-device sign-in persisted a second SQLCipher profile and different pending device with independent enrollment required
+00:06 +1: All tests passed!
+Test API ready after 7.4s; prior probes: {'ConnectionRefusedError': 25}
+
+Regression after fixes
+Product + hosted test revision 76ff8d7cc95f9b1f07ae6e480f973ce9dd5b4f2d
+Source command: tests/integration/native_account_recovery.py, invoked with .local/venv/bin/python, SECUREMESH_TEST_FLUTTER pointing to the SDK and the Compose loopback ports for the disposable fixture.
+Exit code 0:
+00:00 +0: loading /home/micodiy/SecureMesh-same-device-20261202/apps/client_flutter/integration/account_recovery_hosted_test.dart
+00:00 +0: normal native sign-in can reset the account without opening a profile
+00:04 +1: All tests passed!
+00:00 +0: loading /home/micodiy/SecureMesh-same-device-20261202/apps/client_flutter/integration/same_device_signin_hosted_test.dart
+00:00 +0: same-device sign-in reuses the saved profile across password reset and logout
+00:14 +1: All tests passed!
+Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+PASS native password reset, same-device sign-in and logout, retained SQLCipher identity/outbox and pending enrollment for a new key.
+
+The first emailed code reset the password before opening a vault. The original encrypted database was byte-identical across reset. Old session returned 401. Welcome -> Sign in on this device -> local unlock -> account sign-in opened existing chats. Settings -> Sign out cleared both encrypted session tokens and the former access token returned 401. The saved-profile reauthentication dialog offered password recovery for its preselected, read-only account. A second emailed code set a different password. Reauthentication with the retained signing key preserved the same user ID, public key, trusted device ID, and original queued MLS envelope. Exactly one profile/database and one registered device existed before trying a new identity. A fresh key then entered pending enrollment. Its signed reauthentication as trusted returned 403; after revocation, signed reauthentication as pending returned 403. The original trusted session remained usable.
+
+UI unit/widget suite revision 0d8630db76e1749617c3efc35f269df137da9c8b (only narrow-screen test fixture changed from hosted test revision)
+Commands under apps/client_flutter, with TMPDIR on worktree volume:
+flutter analyze --no-pub: exit 0, no issues.
+flutter test --no-pub --reporter expanded: exit 0, 157 passed, 3 skipped. Includes legacy and origin-derived password recovery forms and narrow-screen welcome against an empty directory.
+Rust source tree f66b868e6243952caf8a416eea5532adac6ef458
+sha256 2ee3b5e1fcf7ee88294bbd76577b34857f2ead037f7a3e5fb3eee3c9c7e08728 libsecuremesh_crypto.so
+sha256 7e9082fd83e8099a2a66ee4ba8b5e3ff3716dec77bf46726dd80a64c0799b67f SecureMesh.Api.dll
+
+Scope: hosted native GUI with a real database, crypto library, API and mail fixture. Physical Android/iOS, machine reboots, attested biometrics, native passkeys, individual Standard/High/Maximum policy acceptance, production email delivery and external security audit were not exercised in this test.

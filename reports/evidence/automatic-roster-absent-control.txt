@@ -1,0 +1,6 @@
+UTC: 2026-12-12T18:38:36.081536+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-rekey-absent']
+Test API ready after 10.6s; prior probes: {'ConnectionRefusedError': 36}
+PASS automatic Remove (rekey-absent): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
+
+Exit code: 0

@@ -1,0 +1,51 @@
+{
+  "candidate": "f737e008a63dcead9b3ba92444a6c8e22a9bf3d7",
+  "open_blockers": [
+    "qualified-device-matrix",
+    "key-directory-dependency",
+    "storage-contract",
+    "mobile-chat-layout-hosted-retest",
+    "safari-session",
+    "android-linux-files",
+    "account-removal-native-confirmation"
+  ],
+  "results": [
+    {
+      "id": "pwa-fairness",
+      "status": "PASS",
+      "artifact": "evidence/fairness.json",
+      "sha256": "0430b8b5b1c1f3e6fe66464dec8e75a448678b7325df1742435c279ea0f5547c"
+    },
+    {
+      "id": "final-network-matrix",
+      "status": "PASS",
+      "artifact": "evidence/hosted-netem.json",
+      "sha256": "5d92eca6da24dfca54e0eda95ca680c71bc4b05a8ce6cc0733092f2158e8e70d"
+    },
+    {
+      "id": "delivery-storage",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "reason": "Intermittent API failures on base; reader ownership corrected; need end-to-end RC qualification"
+    },
+    {
+      "id": "dependencies",
+      "status": "FAIL",
+      "reason": "key_directory v4 dependency remains flagged"
+    },
+    {
+      "id": "independent-audit",
+      "status": "BLOCKED",
+      "reason": "Independent assessment outstanding"
+    },
+    {
+      "id": "device-pairs",
+      "status": "INSUFFICIENT_EVIDENCE",
+      "reason": "No signed end-to-end matrix"
+    },
+    {
+      "id": "soak",
+      "status": "NOT_RUN",
+      "reason": "No candidate soak results"
+    }
+  ]
+}

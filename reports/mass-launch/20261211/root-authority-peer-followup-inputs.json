@@ -1,0 +1,50 @@
+{
+  "scope": "Static peer follow-up plus author log inspection; no reviewer execution",
+  "reviewedAtUtc": "2026-12-11T14:02:00.662658+00:00",
+  "fixCommit": "0d8fb3a8f76266147eeefed6dd4eb20c723514d3",
+  "sourceWorktree": "/home/micodiy/SecureMesh/.local/mass-launch-root-authority",
+  "finalSourceManifestMatches": true,
+  "files": {
+    "src/crypto_core/src/lib.rs": "6acec94f4103582992820aab2fe377d7a856864ef7ce76694f5c3c838bc1668e",
+    "src/key_directory/src/store/group_invitations.rs": "6f35a6f34306b93f6b379731522194fe2de11f29d0ceebc1dfb9d4b13c7f8c42",
+    "src/key_directory/src/store/freshness.rs": "ff5716b6697982040d26fc7168ed4ca9f995b878da60a5bf725265a0496b735b",
+    "src/key_directory/tests/root_authority.rs": "e9e99240898c5df37fad0c7d9db4822fb119b74377391238c960dce3063e3b08",
+    "src/key_directory/src/store/root_authority.rs": "9f1dfdd55b01a3d24b4c64b043188f5bf6a5f1eabfebd3bf560e5915551b0a95",
+    "src/key_directory/src/store/group_admission.rs": "692a0a596ab44112bf4c4f4606167833a69625497fe31644f5f41b32be891d15"
+  },
+  "artifacts": {
+    "reports/mass-launch/20261211/founding-clock-floor/red.log": "8f5ee1f0df4310081ad28675e3a1e6519dfe798fe4a7c1afadf9cc13eba50101",
+    "reports/mass-launch/20261211/founding-clock-floor/self-pin-red.log": "c41f04422bba6e59947f39ef60d06825e1eb0c5f5bee06db38d9143ccac84b9c",
+    "reports/mass-launch/20261211/founding-clock-floor/green.log": "e72b130c062aa09991d6d5f8e1063e4245a9addeb3d340755aef05a46f0bdced",
+    "reports/mass-launch/20261211/founding-clock-floor/self-pin-green.log": "d7a220cc737fd7511adb8b66911dcb83d4aaba0a485471155ccd22880771a03f",
+    "reports/mass-launch/20261211/founding-clock-floor/clock-regression.log": "1094f3d1d3ca28d011e8757290676540966e1b95ca521eb6845c7a09d22b7226",
+    "reports/mass-launch/20261211/founding-clock-floor/affected-regression.log": "b4c9fb04bcc2eac4a314d026d3f97776d451fba5e90828479bd65255908a2693",
+    "reports/mass-launch/20261211/founding-clock-floor/red-commands.json": "b2be51aab26a734af759a4c497df9ff14611b5191596cb61f852527bd16ff2fa",
+    "reports/mass-launch/20261211/founding-clock-floor/final-commands.json": "0c16366f4c83be2518d8eb789d8cd367084715e656078af6d86f48e70d8b57c4",
+    "reports/mass-launch/20261211/founding-clock-floor/source-sha256.json": "9dc9854a5f109d11fea950c1a7de45f13995b3e0bb13d15077e3b8b68742309b",
+    "reports/mass-launch/20261211/founding-clock-floor/self-pin-alias-fixture-rejected.log": "2eb5cbc68e1e45f1c2458f7e45881e15841eefe6590dd0a467a54a594b1e4cf2",
+    "reports/mass-launch/20261211/founding-clock-floor/regression.log": "de3302ec70911d9ac3330496387913c3e014f3ea1acf1a7087d241d0e5c31bbb"
+  },
+  "findings": {
+    "RA-01": "resolved in inspected fix snapshot; final sample persisted and freshness rechecked",
+    "RA-02": "resolved in inspected fix snapshot; native self-pin equality enforced",
+    "RA-03": "resolved in inspected fixture; expiry checked before quota saturation"
+  },
+  "executionEvidence": {
+    "finalDistinctPassed": 12,
+    "ignored": 1,
+    "ignoredTest": "group_pending_server fixture; not executed here",
+    "clockRed": {
+      "exitCode": 101,
+      "failure": "persisted floor10001 expected10003 after reopen",
+      "sourceSnapshotAvailable": false
+    },
+    "selfPinRed": {
+      "exitCode": 101,
+      "failure": "root creation bypassed changed self pin",
+      "sourceSnapshotAvailable": false
+    },
+    "redSourceBoundary": "Implementer described exact pre-fix logic; RED source bytes were not separately archived, so no retroactive RED source hash is claimed"
+  },
+  "productionApproved": false
+}

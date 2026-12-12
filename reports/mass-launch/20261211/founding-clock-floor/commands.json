@@ -1,0 +1,42 @@
+[
+  {
+    "name": "green",
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "src/key_directory/Cargo.toml",
+      "--lib",
+      "final_founding_expiry_sample",
+      "--",
+      "--test-threads=1"
+    ],
+    "exitCode": 0,
+    "seconds": 3.167
+  },
+  {
+    "name": "regression",
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "src/key_directory/Cargo.toml",
+      "--test",
+      "root_authority",
+      "--test",
+      "group_invitations",
+      "--test",
+      "group_admission",
+      "--test",
+      "group_activation_server",
+      "--",
+      "--test-threads=1"
+    ],
+    "exitCode": 101,
+    "seconds": 0.23
+  }
+]

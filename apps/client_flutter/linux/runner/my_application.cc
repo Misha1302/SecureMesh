@@ -1,4 +1,6 @@
 #include "my_application.h"
+#include "clipboard_photo.h"
+#include "file_drop.h"
 
 #include <flutter_linux/flutter_linux.h>
 
@@ -14,6 +16,46 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void on_screensaver_signal(GDBusProxy*, gchar*, gchar* signal,
+                                  GVariant* parameters,
+                                  FlMethodChannel* channel) {
+  if (g_str_equal(signal, "ActiveChanged") &&
+      g_variant_is_of_type(parameters, G_VARIANT_TYPE("(b)"))) {
+    gboolean active;
+    g_variant_get(parameters, "(b)", &active);
+    if (active) {
+      fl_method_channel_invoke_method(channel, "lock", nullptr, nullptr,
+                                      nullptr, nullptr);
+    }
+  }
+}
+
+static void register_screen_lock(FlView* view, GDBusConnection* bus) {
+  if (bus == nullptr) return;
+
+  // Only contact the session bus itself during setup. The proxy follows the
+  // well-known name's owner and filters signals from other connections.
+  auto flags =
+      static_cast<GDBusProxyFlags>(G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START |
+                                   G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES);
+  GDBusProxy* proxy =
+      g_dbus_proxy_new_sync(bus, flags, nullptr, "org.freedesktop.ScreenSaver",
+                            "/org/freedesktop/ScreenSaver",
+                            "org.freedesktop.ScreenSaver", nullptr, nullptr);
+  if (proxy == nullptr) return;
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  FlMethodChannel* channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "securemesh/vault-events", FL_METHOD_CODEC(codec));
+  g_signal_connect_object(proxy, "g-signal", G_CALLBACK(on_screensaver_signal),
+                          channel, static_cast<GConnectFlags>(0));
+  g_object_set_data_full(G_OBJECT(view), "vault-events", channel,
+                         g_object_unref);
+  g_object_set_data_full(G_OBJECT(view), "screen-lock-proxy", proxy,
+                         g_object_unref);
 }
 
 // Implements GApplication::activate.
@@ -55,6 +97,9 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  register_clipboard_photo(view);
+  register_file_drop(view);
+  register_screen_lock(view, g_application_get_dbus_connection(application));
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

@@ -1,0 +1,5 @@
+UTC: 2026-12-12T17:29:47.781978+00:00
+Command: ['python3', 'tools/p0_inventory.py']
+reports/P0_INVENTORY.json matches its source registers. No qualification checks were executed.
+
+Exit code: 0

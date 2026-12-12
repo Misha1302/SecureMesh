@@ -1,0 +1,10 @@
+{
+  "src/crypto_core/src/api.rs": "89853d982de7c8760dd25ffb11287eb987d7107e397a298cbaa62eab73a86311",
+  "src/crypto_core/src/lib.rs": "24b67e3bcf8677f26cef36d49f7d80332a56a3377e013c43143429b5a7e4815f",
+  "src/key_directory/Cargo.toml": "40cb3afefab53392ae54237e8f09d361c13191b5ad33b9b91a79e103df6f2e0e",
+  "src/key_directory/Cargo.lock": "f703670480154fb4564e5936e8ee2ff8aee8d00c49422f21332a2069da9827f4",
+  "src/key_directory/src/store.rs": "12d32b3459240932aa44c55c6270c07f0fc42cbc3d13744499c25da05244418c",
+  "src/key_directory/src/store/group_invitations.rs": "570fd0b52fb04844dc33de4936cbba49a908a23d3595f5fb2891b6b855281351",
+  "src/key_directory/src/store/root_authority.rs": "9f1dfdd55b01a3d24b4c64b043188f5bf6a5f1eabfebd3bf560e5915551b0a95",
+  "src/key_directory/tests/root_authority.rs": "6214f31a2f4fb8ace3577451bbfeb642ec216917a699b4b193d083524991209e"
+}

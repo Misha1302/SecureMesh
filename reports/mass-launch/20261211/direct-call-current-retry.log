@@ -1,0 +1,1 @@
+{"media": "synthetic", "endpoints": 2, "decodedAudioFramesPerPeer": 3, "decodedVideoFramesPerPeer": 3, "dtls": "connected", "ice": "host-only", "signaling": "OpenMLS"}

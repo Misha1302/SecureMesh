@@ -1,0 +1,32 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart
+test/message_edit_dialog_test.dart:4:8: Error: Error when reading 'lib/message_edit_dialog.dart': No such file or directory
+import 'package:securemesh_client/message_edit_dialog.dart';
+       ^
+test/message_edit_dialog_test.dart:11:62: Error: Method not found: 'MessageEditDialog'.
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: MessageEditDialog(
+                                                             ^^^^^^^^^^^^^^^^^
+test/message_edit_dialog_test.dart:35:75: Error: Method not found: 'MessageEditDialog'.
+      onPressed: () => showDialog<void>(context: context, builder: (_) => MessageEditDialog(
+                                                                          ^^^^^^^^^^^^^^^^^
+test/message_edit_dialog_test.dart:48:24: Error: Undefined name 'MessageEditDialog'.
+    expect(find.byType(MessageEditDialog), findsNothing);
+                       ^^^^^^^^^^^^^^^^^
+00:00 +0 -1: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart [E]
+  Failed to load "/home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart":
+  Compilation failed for testPath=/home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: test/message_edit_dialog_test.dart:4:8: Error: Error when reading 'lib/message_edit_dialog.dart': No such file or directory
+  import 'package:securemesh_client/message_edit_dialog.dart';
+         ^
+  test/message_edit_dialog_test.dart:11:62: Error: Method not found: 'MessageEditDialog'.
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: MessageEditDialog(
+                                                               ^^^^^^^^^^^^^^^^^
+  test/message_edit_dialog_test.dart:35:75: Error: Method not found: 'MessageEditDialog'.
+        onPressed: () => showDialog<void>(context: context, builder: (_) => MessageEditDialog(
+                                                                            ^^^^^^^^^^^^^^^^^
+  test/message_edit_dialog_test.dart:48:24: Error: Undefined name 'MessageEditDialog'.
+      expect(find.byType(MessageEditDialog), findsNothing);
+                         ^^^^^^^^^^^^^^^^^
+  .
+00:00 +0 -1: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart

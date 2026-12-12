@@ -1,0 +1,4 @@
+Test API ready after 1.6s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 1.3s; prior probes: {'ConnectionRefusedError': 4}
+Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+{"httpsApi": true, "temporaryCredentialMatchesCoturnRest": true, "pendingOutsiderRevokedDenied": true, "durableBudgetAndRestart": true, "invalidConfigurationRejectsStartup": true, "turnMediaTested": false, "productionApproved": false}

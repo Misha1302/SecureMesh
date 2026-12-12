@@ -1,0 +1,167 @@
+ Downloading crates ...
+  Downloaded kem v0.3.0
+  Downloaded keccak v0.2.2
+  Downloaded sponge-cursor v0.1.0
+  Downloaded x-wing v0.1.1
+  Downloaded ml-dsa v0.1.2
+  Downloaded ml-kem v0.3.4
+  Downloaded module-lattice v0.2.4
+  Downloaded shake v0.1.0
+  Downloaded sha3 v0.12.0
+   Compiling const-oid v0.10.3
+   Compiling hybrid-array v0.4.15
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling libcrux-macros v0.0.4
+   Compiling digest v0.11.3
+   Compiling der v0.8.3
+   Compiling libcrux-hacl-rs v0.0.7
+   Compiling crypto-bigint v0.7.11
+   Compiling spki v0.8.1
+   Compiling hmac v0.13.0
+   Compiling pkcs8 v0.11.0
+   Compiling sec1 v0.8.1
+   Compiling hkdf v0.13.0
+   Compiling signature v3.0.0
+   Compiling inout v0.2.6
+   Compiling primefield v0.14.0
+   Compiling elliptic-curve v0.14.3
+   Compiling libcrux-sha2 v0.0.10
+   Compiling keccak v0.2.2
+   Compiling sponge-cursor v0.1.0
+   Compiling wnaf v0.14.1
+   Compiling cipher v0.5.2
+   Compiling universal-hash v0.6.1
+   Compiling curve25519-dalek v5.1.0
+   Compiling primeorder v0.14.0
+   Compiling shake v0.1.0
+   Compiling rfc6979 v0.6.0
+   Compiling sha2 v0.11.1
+   Compiling module-lattice v0.2.4
+   Compiling ecdsa v0.17.0
+   Compiling libcrux-ml-kem v0.0.12
+   Compiling libcrux-aes v0.0.11
+   Compiling openmls_traits v0.7.0-rc.1
+   Compiling libcrux-p256 v0.0.10
+   Compiling libcrux-hmac v0.0.10
+   Compiling polyval v0.7.3
+   Compiling sha3 v0.12.0
+   Compiling aead v0.6.1
+   Compiling libcrux-poly1305 v0.0.8
+   Compiling libcrux-curve25519 v0.0.10
+   Compiling kem v0.3.0
+   Compiling libcrux-ecdh v0.0.10
+   Compiling ml-kem v0.3.4
+   Compiling libcrux-chacha20poly1305 v0.0.11
+   Compiling ghash v0.6.0
+   Compiling p256 v0.14.0
+   Compiling p384 v0.14.0
+   Compiling x25519-dalek v3.0.0
+   Compiling poly1305 v0.9.1
+   Compiling ctr v0.10.1
+   Compiling chacha20 v0.10.2
+   Compiling aes v0.9.4
+   Compiling hpke-rs-libcrux v0.8.1
+   Compiling aes-gcm v0.11.1
+   Compiling chacha20poly1305 v0.11.0
+   Compiling x-wing v0.1.1
+   Compiling libcrux-aead v0.0.11
+   Compiling libcrux-kem v0.0.11
+   Compiling libcrux-hmac-drbg v0.0.3
+   Compiling libcrux-hkdf v0.0.10
+   Compiling k256 v0.14.0
+   Compiling ed25519 v3.0.0
+   Compiling libcrux-p384 v0.0.2
+   Compiling hpke-rs-rust-crypto v0.8.0
+   Compiling ed25519-dalek v3.0.0
+   Compiling ml-dsa v0.1.2
+   Compiling hpke-rs v0.8.1
+   Compiling openmls_memory_storage v0.7.0-rc.1
+   Compiling blake2 v0.11.0
+   Compiling openmls_rust_crypto v0.7.0-rc.1
+   Compiling argon2 v0.6.0
+   Compiling openmls v0.10.0-rc.1
+   Compiling openmls_sqlite_storage v0.4.0-rc.1
+   Compiling openmls_basic_credential v0.7.0-rc.1
+   Compiling securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security/src/crypto_core)
+error[E0277]: the trait bound `JsonCodec: Default` is not satisfied
+  --> tests/pq_reinit_lab.rs:26:5
+   |
+26 |     fn to_vec<T: SerdeSerialize>(value: &T) -> std::result::Result<Vec<u8>, Self::Error> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Default` is not implemented for `JsonCodec`
+   |
+note: required by a bound in `Codec`
+  --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/openmls_sqlite_storage-0.4.0-rc.1/src/codec.rs:3:18
+   |
+ 3 | pub trait Codec: Default {
+   |                  ^^^^^^^ required by this bound in `Codec`
+help: consider annotating `JsonCodec` with `#[derive(Default)]`
+   |
+23 + #[derive(Default)]
+24 | struct JsonCodec;
+   |
+
+error[E0277]: the trait bound `JsonCodec: Default` is not satisfied
+  --> tests/pq_reinit_lab.rs:29:5
+   |
+29 |     fn from_slice<T: DeserializeOwned>(value: &[u8]) -> std::result::Result<T, Self::Error> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Default` is not implemented for `JsonCodec`
+   |
+note: required by a bound in `Codec`
+  --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/openmls_sqlite_storage-0.4.0-rc.1/src/codec.rs:3:18
+   |
+ 3 | pub trait Codec: Default {
+   |                  ^^^^^^^ required by this bound in `Codec`
+help: consider annotating `JsonCodec` with `#[derive(Default)]`
+   |
+23 + #[derive(Default)]
+24 | struct JsonCodec;
+   |
+
+error[E0277]: the trait bound `JsonCodec: Default` is not satisfied
+  --> tests/pq_reinit_lab.rs:24:16
+   |
+24 | impl Codec for JsonCodec {
+   |                ^^^^^^^^^ the trait `Default` is not implemented for `JsonCodec`
+   |
+note: required by a bound in `Codec`
+  --> /home/micodiy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/openmls_sqlite_storage-0.4.0-rc.1/src/codec.rs:3:18
+   |
+ 3 | pub trait Codec: Default {
+   |                  ^^^^^^^ required by this bound in `Codec`
+help: consider annotating `JsonCodec` with `#[derive(Default)]`
+   |
+23 + #[derive(Default)]
+24 | struct JsonCodec;
+   |
+
+error[E0599]: no method named `wire_format_policy` found for struct `MlsGroupBuilder` in the current scope
+   --> tests/pq_reinit_lab.rs:240:10
+    |
+238 |       let (mut group, bundle) = MlsGroup::builder()
+    |  _______________________________-
+239 | |         .use_ratchet_tree_extension(true)
+240 | |         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+    | |_________-^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `with_wire_format_policy` with a similar name
+    |
+240 |         .with_wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+    |          +++++
+
+error[E0282]: type annotations needed
+   --> tests/pq_reinit_lab.rs:249:16
+    |
+249 |     let wire = bundle
+    |                ^^^^^^ cannot infer type
+
+error[E0282]: type annotations needed
+   --> tests/pq_reinit_lab.rs:254:5
+    |
+254 |     group.merge_pending_commit(&a)?;
+    |     ^^^^^ cannot infer type
+
+Some errors have detailed explanations: E0277, E0282, E0599.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `securemesh-crypto` (test "pq_reinit_lab") due to 6 previous errors
+warning: build failed, waiting for other jobs to finish...

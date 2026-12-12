@@ -1,0 +1,40 @@
+bash scripts/bootstrap.sh
+ Network sm_mass_launch_20261211_default Creating 
+ Volume sm_mass_launch_20261211_db Creating 
+ Volume sm_mass_launch_20261211_db Created 
+ Network sm_mass_launch_20261211_default Created 
+ Container sm_mass_launch_20261211-mailpit-1 Creating 
+ Container sm_mass_launch_20261211-db-1 Creating 
+ Container sm_mass_launch_20261211-mailpit-1 Created 
+ Container sm_mass_launch_20261211-db-1 Created 
+ Container sm_mass_launch_20261211-mailpit-1 Starting 
+ Container sm_mass_launch_20261211-db-1 Starting 
+ Container sm_mass_launch_20261211-mailpit-1 Started 
+ Container sm_mass_launch_20261211-db-1 Started 
+ Container sm_mass_launch_20261211-db-1 Waiting 
+ Container sm_mass_launch_20261211-mailpit-1 Waiting 
+ Container sm_mass_launch_20261211-mailpit-1 Healthy 
+ Container sm_mass_launch_20261211-db-1 Healthy 
+Collecting grpcio-tools==1.78.0 (from -r requirements-dev.txt (line 1))
+  Downloading grpcio_tools-1.78.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (5.3 kB)
+Collecting grpcio==1.85.1 (from -r requirements-dev.txt (line 2))
+  Downloading grpcio-1.85.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (3.8 kB)
+Collecting protobuf==6.33.6 (from -r requirements-dev.txt (line 3))
+  Downloading protobuf-6.33.6-cp39-abi3-manylinux2014_x86_64.whl.metadata (593 bytes)
+Collecting websockets==16.0 (from -r requirements-dev.txt (line 4))
+  Downloading websockets-16.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl.metadata (6.8 kB)
+Collecting setuptools>=77.0.1 (from grpcio-tools==1.78.0->-r requirements-dev.txt (line 1))
+  Downloading setuptools-84.2.1-py3-none-any.whl.metadata (6.6 kB)
+Collecting typing-extensions~=4.12 (from grpcio==1.85.1->-r requirements-dev.txt (line 2))
+  Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+Downloading grpcio_tools-1.78.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.7 MB)
+   ━━━━━━━━━━━╸                             0.8/2.7 MB 21.0 kB/s eta 0:01:29
+WARNING: Connection timed out while downloading.
+error: incomplete-download
+
+× Download failed because not enough bytes were received (786 kB/2.7 MB)
+╰─> URL: https://files.pythonhosted.org/packages/71/0a/348c36a3eae101ca0c090c9c3bc96f2179adf59ee0c9262d11cdc7bfe7db/grpcio_tools-1.78.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+
+note: This is an issue with network connectivity, not pip.
+hint: Consider using --resume-retries to enable download resumption.
+make: *** [Makefile:3: bootstrap] Error 1

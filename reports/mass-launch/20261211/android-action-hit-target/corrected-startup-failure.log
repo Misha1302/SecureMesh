@@ -1,0 +1,21 @@
+Test API ready after 3.4s; prior probes: {'ConnectionRefusedError': 12}
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/interop.py", line 189, in <module>
+    main()
+    ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/interop.py", line 180, in main
+    exchange(Path(tmp), phase)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/interop.py", line 99, in exchange
+    setup_android(phone)
+    ~~~~~~~~~~~~~^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/interop.py", line 49, in setup_android
+    text_node('Приватный чат', 'Private chat')
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/android_ui.py", line 96, in text_node
+    return wait_node('expected text', lambda node: any(
+        label in ' '.join(node.get(k, '') for k in ('text', 'content-desc', 'hint', 'tooltip-text', 'tooltip'))
+        for label in labels), timeout)
+  File "/home/micodiy/SecureMesh/.local/mass-launch-android-final/tests/android/android_ui.py", line 35, in wait_node
+    raise RuntimeError(f'No Android UI element for {description}')
+RuntimeError: No Android UI element for expected text

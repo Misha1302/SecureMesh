@@ -1,0 +1,20 @@
+{
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "--offline",
+    "--manifest-path",
+    "src/key_directory/Cargo.toml",
+    "--lib",
+    "--test",
+    "root_authority",
+    "root",
+    "--",
+    "--test-threads=1"
+  ],
+  "exitCode": 0,
+  "seconds": 21.208,
+  "baseHead": "180583d76bd8e7334bda67a6883c5a947e88b268",
+  "cargoJobs": 1
+}

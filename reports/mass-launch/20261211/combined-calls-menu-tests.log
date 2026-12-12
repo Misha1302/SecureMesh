@@ -1,0 +1,13 @@
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/call_relay_test.dart
+00:00 +0 -1: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_draft_test.dart [E]
+  Failed to load "/home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_draft_test.dart": Does not exist.
+00:00 +0 -1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/private_call_test.dart: caller creates no transport or tracks before acceptance, queues local ICE after the offer
+00:00 +1 -1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/private_call_test.dart: declining an invite requests no devices; a remote end cancels pending capture
+00:00 +2 -1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+00:00 +3 -1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+00:00 +4 -1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+00:00 +5 -1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+00:01 +6 -1: Some tests failed.
+
+Failing tests:
+  /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_draft_test.dart: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_draft_test.dart

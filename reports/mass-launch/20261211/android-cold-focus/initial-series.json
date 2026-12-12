@@ -1,0 +1,25 @@
+[
+  {
+    "run": 1,
+    "freshBootWithWipeData": true,
+    "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+    "testStarted": true,
+    "exitCode": 1
+  },
+  {
+    "run": 2,
+    "freshBootWithWipeData": true,
+    "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+    "testStarted": false,
+    "exitCode": 1,
+    "infrastructureError": "RuntimeError"
+  },
+  {
+    "run": 3,
+    "freshBootWithWipeData": true,
+    "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+    "testStarted": false,
+    "exitCode": 1,
+    "infrastructureError": "RuntimeError"
+  }
+]

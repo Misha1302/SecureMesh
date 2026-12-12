@@ -1,0 +1,13 @@
+{
+  "nativeSha256": "38a5cb00632c23414cf6084589619a3af7c29efea4abee6e39a91443460ce5d6",
+  "requiredSymbols": [
+    "securemesh_kt_attached_v1",
+    "securemesh_kt_freshness_v1",
+    "securemesh_kt_handoff_v1",
+    "securemesh_kt_group_handoff_v1",
+    "securemesh_kt_group_activate_v1",
+    "securemesh_standard_handoff_v1"
+  ],
+  "missing": [],
+  "frbSymbolCount": 2
+}

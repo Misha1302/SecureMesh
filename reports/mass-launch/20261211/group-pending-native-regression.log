@@ -1,0 +1,38 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.61s
+     Running tests/group_admission.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_admission-fda39787954e3c23)
+
+running 1 test
+test batch_add_four_devices_offer_binding_rollback_replay_and_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.55s
+
+     Running tests/group_invitations.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_invitations-1b497857af64c44b)
+
+running 2 tests
+test roles_canonical_sets_and_lifetime_are_bounded ... ok
+test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.92s
+
+     Running tests/group_rosters.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_rosters-718e86f369cfdbdf)
+
+running 7 tests
+test duplicate_device_owner_rejected ... ok
+test missing_leaf_rejected ... ok
+test duplicate_signing_key_owner_rejected ... ok
+test revoked_leaf_rejected ... ok
+test valid_account_proof_with_wrong_mls_key_rejected ... ok
+test extra_leaf_rejected ... ok
+test four_real_leaves_three_accounts_and_restart ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.90s
+
+     Running tests/package_set.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/package_set-a46b2d46ede0e208)
+
+running 3 tests
+test detached_revocation_applies_before_protected_handoff_and_survives_reopen ... ok
+test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile ... ok
+test exact_active_package_set_is_verified_at_one_pinned_checkpoint ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.76s

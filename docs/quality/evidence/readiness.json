@@ -1,0 +1,30 @@
+{
+  "samples": [
+    {
+      "concurrency": 1,
+      "count": 32,
+      "errors": 0,
+      "requests_per_second": 287.67,
+      "latency_ms": {
+        "p50": 3.03,
+        "p95": 4.21,
+        "p99": 10.81
+      }
+    },
+    {
+      "concurrency": 4,
+      "count": 32,
+      "errors": 0,
+      "requests_per_second": 890.27,
+      "latency_ms": {
+        "p50": 2.92,
+        "p95": 15.58,
+        "p99": 17.04
+      }
+    }
+  ],
+  "live_during_outage": 200,
+  "ready_during_outage": 503,
+  "ready_after_restart": 200,
+  "recovery_seconds": 0.673
+}

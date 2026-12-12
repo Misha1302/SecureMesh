@@ -1,0 +1,23 @@
+{
+  "headBeforeCommit": "db65a99b8d14f310c4456f0091a32d45deb2901e",
+  "dirtyImplementationAtExecution": true,
+  "sha256": {
+    "src/SecureMesh.Api/CallRelay.cs": "3ac93f8e63cea15f53e2f5bed8482695de2ec71519c79280f32b8f8c73c8a33f",
+    "src/SecureMesh.Api/Program.cs": "ac6b4d44746a6887b2db3a94cdcafd31e570a4a1aeb18421d448a3543afff7c6",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "609081889acbad139ea30107b8611ce94f3e4c2df7da55a6d97e2ad54d5163e7",
+    "apps/client_flutter/lib/call_relay.dart": "b352d041a53e54b76142116a25710d6e10de61fb74169949933b4cad3a56bd46",
+    "apps/client_flutter/lib/call_media.dart": "6a3e8cf6549510931e3ea0f72201fc40b87ae3b562c18b0ef6615220c2ec53be",
+    "apps/client_flutter/lib/private_call.dart": "6018bd5a45eb4a6d35f61d99ca471c09a0dbf6b3fd834ee842cbf33879c79c6c",
+    "apps/client_flutter/lib/native.dart": "84aea6b209daf257f6a27a3c7ed46e3f1356b78eac2bce6f77b92320fbfbf67f",
+    "apps/client_flutter/test/call_relay_test.dart": "72cf5d25c1b9106bb69aa853a177902279c7286ea7d08d12e822863ab0e44bcc",
+    "tests/integration/turn_call.py": "73b42d9c6e2138853854a9fe3b78ff52ca510accbe3a26f4dbc209e6a2ecf288",
+    "tests/integration/direct_call.py": "3be6249dec11da003752101d8eba4ebc7db0ba13fd3f0dcb35460544f34e6e34",
+    "tests/integration/call_relay.py": "53ecbd6bfec4a85b87e99eb05b8664c551bf4d511c1c491e7fccc36271e8381c",
+    "tests/integration/Dockerfile.turn-lab": "6a10312a927b2fc1071b57d4005e069dc9b133e659809c4a7a4310a3b9dd35f9",
+    "requirements-call-lab.txt": "c187c62325a9ee79f927f473f3c16c78a50f3aba575fda060108fe91ee09889c",
+    "/home/micodiy/SecureMesh/.local/mass-launch/src/crypto_core/target/debug/securemesh-crypto": "7ef61a8f558ed4e7d8c62367f064bb5aaa293459f57ffc76aa6a21575cfba65b"
+  },
+  "scope": "Actual local fixture candidate; not a compiled Flutter artifact or final integration candidate",
+  "nativeBinaryBuildSource": "e736a38 integration candidate (immutable during these tests)",
+  "productionApproved": false
+}

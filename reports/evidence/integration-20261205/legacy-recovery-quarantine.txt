@@ -1,0 +1,28 @@
+V3-13 · Quarantine when opening a legacy encrypted profile
+
+The pre-quarantine authorizer stored a verified Remove in the ordinary
+roster approval slot. On its first open after upgrade, the native client
+recognizes the legacy recovery envelope fields and checks the stored group,
+device, approver and exact pinned key against the durable linked-leaf record.
+It creates the group-scoped quarantine under the profile writer transaction.
+Ordinary manual approval and a recovery record with a different key do not
+create a quarantine. Reopening retains the same key binding.
+
+The regression uses real OpenMLS profiles and a signed recovery Remove. The
+legacy executable built from d794b89 accepts the proof in a copied SQLCipher
+profile and still allows dispatch. After opening that same profile on the
+candidate, the prepared send is denied before another proof delivery. The
+old approval is expired in the fixture. The migration preserves the
+quarantine and the expiry, and usable history remains available. A newly
+verified recovery notification permits the exact ordered Remove. An ordinary
+approval in another group with the same device remains usable.
+
+Commands
+- legacy checkout d794b89: cargo build --manifest-path src/crypto_core/Cargo.toml --locked --offline -j 2 --bin securemesh-crypto
+- SECUREMESH_TEST_LEGACY_RECOVERY_CLI=<d794b89 binary> cargo test --manifest-path src/crypto_core/Cargo.toml --locked --offline -j 2 --test directory_bootstrap --test dispatch_snapshot --test nearby_peer
+- cargo fmt --manifest-path src/crypto_core/Cargo.toml --check
+
+Evidence already overwritten before upgrade cannot be reconstructed from
+this legacy format. Current recovery records still require signed proof.
+
+All 19 focused native tests passed on Linux with Rust 1.94.1.

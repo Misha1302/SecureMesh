@@ -1,0 +1,24 @@
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.63s
+     Running unittests src/lib.rs (.local/root-target/debug/deps/securemesh_key_directory-05a4dca0e0876310)
+
+running 1 test
+test store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback ... FAILED
+
+failures:
+
+---- store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback stdout ----
+
+thread 'store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback' (1588840) panicked at src/store/freshness.rs:475:9:
+assertion `left == right` failed: final rejected observation must survive restart
+  left: 10001
+ right: 10003
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.63s
+
+error: test failed, to rerun pass `--lib`

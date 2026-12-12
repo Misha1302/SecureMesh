@@ -1,0 +1,6 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "apps/client_flutter/lib/call_relay.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/micodiy/SecureMesh/.local/mass-launch-turn/apps/client_flutter/analysis_options.yaml".
+Formatted apps/client_flutter/lib/call_relay.dart
+Formatted apps/client_flutter/lib/call_media.dart
+Formatted apps/client_flutter/lib/native.dart
+Formatted 4 files (3 changed) in 0.19 seconds.

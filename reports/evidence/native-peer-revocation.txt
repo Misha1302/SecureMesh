@@ -1,0 +1,10 @@
+UTC: 2026-12-12T18:45:04.435690+00:00
+Command: ['env', 'SECUREMESH_TEST_FLUTTER=/home/micodiy/SecureMesh/.local/mass-launch/.local/flutter/bin/flutter', '.local/venv/bin/python', 'tests/integration/linked_device.py', '--flutter-notice']
+00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/peer_revocation_notice_hosted_test.dart
+00:00 +0: a peer reopens the chat and acknowledges the verified device removal (variant: TargetPlatform.linux)
+00:06 +1: All tests passed!
+Test API ready after 10.4s; prior probes: {'ConnectionRefusedError': 35}
+PASS NET-08: late-device signed suffix delivery over HTTPS and WSS, both directions, no pre-Welcome marking, sibling or modified proof, crash/reopen, repeated ACK, revocation and legacy prefix recovery.
+PASS HTTPS + PostgreSQL + three OpenMLS stores: authenticated enrollment, scoped package lease, signed transactional admission, immutable retry, history floor, Welcome ACK, future delivery, revoke and Remove.
+
+Exit code: 0

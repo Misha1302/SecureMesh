@@ -1,15 +1,16 @@
-UTC: 2026-11-19T06:00:26.748111+00:00
+UTC: 2026-12-12T17:43:53.413139+00:00
 Command: ['python3', 'tests/integration/smoke.py']
-  SecureMesh.Api -> /home/micodiy/SecureMesh/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+  SecureMesh.Api -> /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
 
 Build succeeded.
     0 Warning(s)
     0 Error(s)
 
 Time Elapsed 00:00:03.65
- Container securemesh-db-1 Running 
- Container securemesh-db-1 Waiting 
- Container securemesh-db-1 Healthy 
+time="2026-12-12T20:43:58+03:00" level=warning msg="Found orphan containers (sm_mass_launch_20261211-netem-b-1, sm_mass_launch_20261211-netem-a-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container sm_mass_launch_20261211-db-1 Running 
+ Container sm_mass_launch_20261211-db-1 Waiting 
+ Container sm_mass_launch_20261211-db-1 Healthy 
 PASS: API build; real PostgreSQL readiness; EF migration; restart and migration idempotence.
 
 Exit code: 0

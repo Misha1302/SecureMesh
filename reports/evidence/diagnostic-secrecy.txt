@@ -1,0 +1,1 @@
+{"api_events": 12, "category_controls": 7, "sources": {"api_stdout": 3485, "api_stderr": 0, "postgres_stdout": 2348, "postgres_stderr": 2088}, "http": [202, 503], "marker_matches": 0, "marker_matches_by_source": {"api_stdout": 0, "api_stderr": 0, "postgres_stdout": 0, "postgres_stderr": 0}, "raw_console_scopes": 0}

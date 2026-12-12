@@ -2,27 +2,19 @@
 """Query public locked Pub packages against OSV; unavailable/incomplete is not PASS."""
 import hashlib
 import json
-import re
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+from pub_lock import hosted_packages
+
 ROOT = Path(__file__).resolve().parents[1]
 lock = ROOT / 'apps/client_flutter/pubspec.lock'
-queries = []
-for match in re.finditer(r'^  ([a-zA-Z0-9_]+):\n(.*?)(?=^  [a-zA-Z0-9_]+:|^sdks:|\Z)', lock.read_text(), re.M | re.S):
-    name, body = match.groups()
-    if not re.search(r'^    source: hosted$', body, re.M):
-        continue
-    if 'url: "https://pub.dev"' not in body:
-        raise SystemExit('Unsupported hosted source; audit incomplete')
-    version = re.search(r'^    version: "([^"]+)"$', body, re.M)
-    if not version:
-        raise SystemExit('Missing locked version; audit incomplete')
-    queries.append({'package': {'name': name, 'ecosystem': 'Pub'}, 'version': version[1]})
-if not queries:
-    raise SystemExit('No hosted packages parsed; audit incomplete')
+queries = [
+    {'package': {'name': name, 'ecosystem': 'Pub'}, 'version': version}
+    for name, (version, _) in hosted_packages(lock).items()
+]
 control = {'package': {'name': 'archive', 'ecosystem': 'Pub'}, 'version': '3.3.6'}
 query_set = [*queries, control]
 results = [{'package': q['package'], 'version': q['version'], 'vulnerabilities': []} for q in query_set]

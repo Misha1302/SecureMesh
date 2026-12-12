@@ -1,0 +1,5 @@
+   Compiling akd_core v0.13.0+securemesh.1 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory/vendor/akd_core)
+    Checking securemesh-crypto v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/crypto_core)
+    Checking akd v0.13.0
+    Checking securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-root-authority/src/key_directory)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.11s

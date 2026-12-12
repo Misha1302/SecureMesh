@@ -1,0 +1,19 @@
+{
+  "apkSha256": "72c888ef4b42b117ce707a1d05703ee8bb7d8f2bd79b5a16655dbf6528658dff",
+  "apkSourceCommit": "a7eaa1ce523ce008b6b12f6aada8a953ca335213",
+  "harnessHead": "e50531b1a3b9398620d311cc576d8e3cae53f028",
+  "harnessWorkingFileSha256": {
+    "tests/android/android_ui.py": "89dbe7f40fdc42fba811422153b17b54ec8b93692bacae416947becc74fd6e27",
+    "tests/android/cold_unlock.py": "67cc84fec3bfa4464004069f77218cc095edb4a8362d4f04d72f5f1fa44df460",
+    "tests/android/interop.py": "0a2e6e7c77db2ee2135d938517991ca21baae4a78d69ea930a6e1b506dd68c5c"
+  },
+  "harnessWorkingTreeStatus": " M tests/android/android_ui.py\n M tests/android/test_android_ui.py\n?? tests/android/cold_unlock.py\n",
+  "androidApi": "28",
+  "bootUptimeSecondsAtStart": 51.89,
+  "profileOpened": false,
+  "physicalDeviceQualification": false,
+  "productionApproved": false,
+  "focusObservations": [],
+  "exitCode": 1,
+  "elapsedSeconds": 37.68682963598985
+}

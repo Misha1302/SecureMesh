@@ -1,0 +1,2 @@
+Test API ready after 2.1s; prior probes: {'ConnectionRefusedError': 7}
+PASS: installed Android UI reaction/edit/delete decrypted by native peer; draft retained.

@@ -1,0 +1,37 @@
+{
+  "base": "c4252b5",
+  "scope": "pending server ledger only; no generic delivery authority",
+  "buildExitCodes": {
+    "nativePublicValidator": 0,
+    "nativeCli": 0,
+    "apiFinal": 0
+  },
+  "tests": {
+    "packageSetDefaultThreads": {
+      "passed": 3,
+      "exitCode": 0
+    },
+    "nativeRegressionDefaultThreads": {
+      "passed": 13,
+      "exitCode": 0
+    },
+    "httpsPostgresNativeQuotaRegression": {
+      "passed": 1,
+      "exitCode": 0,
+      "durationSeconds": 137.29
+    }
+  },
+  "earlierFixtureFailuresRetained": [
+    "group-pending-integration.log",
+    "group-pending-integration-retry.log"
+  ],
+  "artifactsSha256": {
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "35cad85fc21aeef68171cd7c13b85efde66320e1734b97aaf57f02cacdb73e3a",
+    "/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/founding_public": "b82d1a0e8947a3af83668fd8c848ee5704a3a9b4b69799123e1fb26250bcd655",
+    "/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/securemesh-crypto": "2a64b29d5bf12ed15e70d38a0e6208e3cd3d2ba96d75487fc1f9947b6fe91bca",
+    "src/crypto_core/Cargo.lock": "ccd6c139c68fdc37304bf09c9bfdc8032d377bcb9c93bc9fb9004b3626741fd3",
+    "src/key_directory/Cargo.lock": "9a8b577b6e77b3210dd50183483745495e473a590ee3a4b315ebc67408705f22"
+  },
+  "containerQualification": "NOT_RUN",
+  "productionApproved": false
+}

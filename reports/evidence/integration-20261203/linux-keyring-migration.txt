@@ -1,0 +1,11 @@
+V3-07, Linux host scope. Code 0ef086c, UI qualification 8c4e0a7.
+Command: bash tests/integration/linux_keyring_migration.sh
+Exit code: 0.
+Private D-Bus, unlocked disposable GNOME Secret Service and real SQLCipher stores.
+
+The harness executed two SIGKILLs: after opening the legacy vault but before storing its keyring item, and after the keyring committed the item but before the client could finish enrollment. The same credential could be enrolled again. A different device or password could not overwrite it. Both the received text and the exact queued MLS envelope survived. Forgetting the binding preserved manual access and the second profile's item.
+Flutter ClientApp host test: incorrect vault password refused enrollment; opt-in via the profile unlock screen, lock and restart, keyring reopen of the original account in Settings, removal and manual reopen succeeded.
+
+The test covers process failure on either side of the Secret Service commit. Mobile hardware invalidation, Windows secure storage, and a real desktop logout/login remain platform qualifications.
+
+At 0fc1958 a second process held the profile directory lock. Concurrent enrollment and removal were refused, the stored device binding survived, and killing the competing process released the lock. The Linux smoke and hosted unlock test both passed.

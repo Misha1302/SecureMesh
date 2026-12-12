@@ -1,0 +1,22 @@
+Command: python3 tests/quality/launch_dossier.py
+Environment: local Linux; Python unittest; isolated temporary Git fixture; no application or platform execution
+Exit code: 0
+......error: copy-fd: write returned: Disk quota exceeded
+fatal: cannot copy '/usr/share/git-core/templates/hooks/fsmonitor-watchman.sample' to '/tmp/tmp22hqixhw/.git/hooks/fsmonitor-watchman.sample': Disk quota exceeded
+E..
+======================================================================
+ERROR: test_real_uncommitted_app_edit_and_untracked_source_are_observed (__main__.DossierTests.test_real_uncommitted_app_edit_and_untracked_source_are_observed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-dossier/tests/quality/launch_dossier.py", line 65, in test_real_uncommitted_app_edit_and_untracked_source_are_observed
+    subprocess.run(['git', 'init', '-q', directory], check=True)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib64/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['git', 'init', '-q', '/tmp/tmp22hqixhw']' returned non-zero exit status 128.
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.039s
+
+FAILED (errors=1)

@@ -1,0 +1,191 @@
+[
+  {
+    "path": "reports/evidence/native-netem-gprs-7-200.json",
+    "head": "e736a3828b5f924a61c5da5dc6076d60837dffc1",
+    "binarySha256": {
+      "src/crypto_core/target/debug/libsecuremesh_crypto.so": "8716c463043ff6378a6aa11d75ed5958b42ad5555cc51119943881b46612fa64",
+      "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "edb54473625a885987611fddbefec49e8e4c7811e30409d0c4a3b8d58fd21f14"
+    },
+    "sourceSha256": {
+      "apps/client_flutter/lib/delivery_client.dart": "2c697cabd3f1387dd31ddcd3c734c313c2b2d3fc507612006290f9a15be15ed6",
+      "apps/client_flutter/lib/transport.dart": "751fc6ba27946a2e2a86b4d2dd51538f773673d7e18a028f1a91659d9bb63dad",
+      "apps/client_flutter/lib/session.dart": "96a3ae29d169bd207b91340ce733515171ea6b583b1c6c07595d9595464e68a3",
+      "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+      "apps/client_flutter/tool/network_trial.dart": "05d7cfa17da390ad34e0a73fc419cc55d2081fd262a597a455c5fe294e041fc5"
+    },
+    "reportedDeliveryP95": 5.546542999999986,
+    "childExitCode": 0,
+    "missing": 0,
+    "duplicates": 0,
+    "windows": [
+      {
+        "messageStartRange": [
+          0,
+          300
+        ],
+        "count": 400,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.042923999999999296,
+          "queueToDispatch": 1.4329890000000205,
+          "dispatchToSaved": 2.6218239999999966,
+          "ingestAwait": 0.06320800000000304,
+          "delivery": 5.546542999999986
+        }
+      },
+      {
+        "messageStartRange": [
+          20,
+          50
+        ],
+        "count": 60,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.0191820000000007,
+          "queueToDispatch": 0.3805510000000041,
+          "dispatchToSaved": 2.6218239999999966,
+          "ingestAwait": 0.03446599999999478,
+          "delivery": 4.3273730000000015
+        }
+      },
+      {
+        "messageStartRange": [
+          100,
+          200
+        ],
+        "count": 200,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.05960100000001489,
+          "queueToDispatch": 2.063580999999999,
+          "dispatchToSaved": 2.913055999999983,
+          "ingestAwait": 0.08583200000001057,
+          "delivery": 6.143605000000008
+        }
+      }
+    ]
+  },
+  {
+    "path": "reports/evidence/native-netem-gprs-19-200.json",
+    "head": "e736a3828b5f924a61c5da5dc6076d60837dffc1",
+    "binarySha256": {
+      "src/crypto_core/target/debug/libsecuremesh_crypto.so": "8716c463043ff6378a6aa11d75ed5958b42ad5555cc51119943881b46612fa64",
+      "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "edb54473625a885987611fddbefec49e8e4c7811e30409d0c4a3b8d58fd21f14"
+    },
+    "sourceSha256": {
+      "apps/client_flutter/lib/delivery_client.dart": "2c697cabd3f1387dd31ddcd3c734c313c2b2d3fc507612006290f9a15be15ed6",
+      "apps/client_flutter/lib/transport.dart": "751fc6ba27946a2e2a86b4d2dd51538f773673d7e18a028f1a91659d9bb63dad",
+      "apps/client_flutter/lib/session.dart": "96a3ae29d169bd207b91340ce733515171ea6b583b1c6c07595d9595464e68a3",
+      "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+      "apps/client_flutter/tool/network_trial.dart": "05d7cfa17da390ad34e0a73fc419cc55d2081fd262a597a455c5fe294e041fc5"
+    },
+    "reportedDeliveryP95": 22.662068000000005,
+    "childExitCode": 255,
+    "missing": 0,
+    "duplicates": 0,
+    "windows": [
+      {
+        "messageStartRange": [
+          0,
+          300
+        ],
+        "count": 400,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.5221129999999974,
+          "queueToDispatch": 17.212784999999997,
+          "dispatchToSaved": 3.3243009999999984,
+          "ingestAwait": 0.0670339999999996,
+          "delivery": 22.662068000000005
+        }
+      },
+      {
+        "messageStartRange": [
+          20,
+          50
+        ],
+        "count": 43,
+        "nearestRankP95Seconds": {
+          "queueAwait": 4.329004000000005,
+          "queueToDispatch": 20.335119000000006,
+          "dispatchToSaved": 6.663426999999999,
+          "ingestAwait": 1.689384000000004,
+          "delivery": 24.511868
+        }
+      },
+      {
+        "messageStartRange": [
+          100,
+          200
+        ],
+        "count": 200,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.019180000000005748,
+          "queueToDispatch": 11.297432,
+          "dispatchToSaved": 3.005412000000007,
+          "ingestAwait": 0.03470699999999738,
+          "delivery": 13.318391000000005
+        }
+      }
+    ]
+  },
+  {
+    "path": "reports/mass-launch/20261211/gprs19-pressure-repro/native-netem-gprs-19-200.json",
+    "head": "e736a3828b5f924a61c5da5dc6076d60837dffc1",
+    "binarySha256": {
+      "src/crypto_core/target/debug/libsecuremesh_crypto.so": "8716c463043ff6378a6aa11d75ed5958b42ad5555cc51119943881b46612fa64",
+      "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "edb54473625a885987611fddbefec49e8e4c7811e30409d0c4a3b8d58fd21f14"
+    },
+    "sourceSha256": {
+      "apps/client_flutter/lib/delivery_client.dart": "2c697cabd3f1387dd31ddcd3c734c313c2b2d3fc507612006290f9a15be15ed6",
+      "apps/client_flutter/lib/transport.dart": "751fc6ba27946a2e2a86b4d2dd51538f773673d7e18a028f1a91659d9bb63dad",
+      "apps/client_flutter/lib/session.dart": "96a3ae29d169bd207b91340ce733515171ea6b583b1c6c07595d9595464e68a3",
+      "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+      "apps/client_flutter/tool/network_trial.dart": "05d7cfa17da390ad34e0a73fc419cc55d2081fd262a597a455c5fe294e041fc5"
+    },
+    "reportedDeliveryP95": 5.213037000000014,
+    "childExitCode": 0,
+    "missing": 0,
+    "duplicates": 0,
+    "windows": [
+      {
+        "messageStartRange": [
+          0,
+          300
+        ],
+        "count": 400,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.015512999999998556,
+          "queueToDispatch": 0.6635300000000015,
+          "dispatchToSaved": 2.7341909999999956,
+          "ingestAwait": 0.022366999999999138,
+          "delivery": 5.213037000000014
+        }
+      },
+      {
+        "messageStartRange": [
+          20,
+          50
+        ],
+        "count": 60,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.014469999999999317,
+          "queueToDispatch": 0.6635300000000015,
+          "dispatchToSaved": 2.855125000000001,
+          "ingestAwait": 0.017466000000005977,
+          "delivery": 4.888207999999999
+        }
+      },
+      {
+        "messageStartRange": [
+          100,
+          200
+        ],
+        "count": 200,
+        "nearestRankP95Seconds": {
+          "queueAwait": 0.016057999999986805,
+          "queueToDispatch": 0.35043800000001113,
+          "dispatchToSaved": 2.5256280000000118,
+          "ingestAwait": 0.023234000000002197,
+          "delivery": 5.658391999999992
+        }
+      }
+    ]
+  }
+]

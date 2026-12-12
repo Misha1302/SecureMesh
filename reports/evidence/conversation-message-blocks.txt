@@ -1,0 +1,7 @@
+UTC: 2026-12-12T18:03:28.394513+00:00
+Command: ['.local/venv/bin/python', 'tests/integration/conversation_message_blocks.py']
+Test API ready after 12.5s; prior probes: {'ConnectionRefusedError': 43}
+Test API ready after 12.4s; prior probes: {'ConnectionRefusedError': 42}
+PASS established message blocks, concurrent gate, HTTPS/WSS, stable ACK, MLS resume and history
+
+Exit code: 0

@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/crypto/message_action_boundaries.py", line 85, in <module>
+    drafts(root)
+    ~~~~~~^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-message-actions/tests/crypto/message_action_boundaries.py", line 32, in drafts
+    assert b.call('draft_get', group=g) == {'text': 'old draft'}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

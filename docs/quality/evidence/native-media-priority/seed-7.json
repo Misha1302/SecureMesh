@@ -1,0 +1,52 @@
+{
+  "outcome": "PASS",
+  "file_bytes": 131072,
+  "sealed_bytes": 131088,
+  "upload_bytes_before_offer": 32768,
+  "upload_bytes_at_foreground_completion": 65536,
+  "server_bytes_after_foreground_receipts": 65536,
+  "upload_deferrals": 1,
+  "resume_offset": 65536,
+  "first_decrypt_ms": 6459,
+  "foreground_with_rekey_and_peer_receipts_ms": 23430,
+  "verified_epoch": 2,
+  "recipient_file_sha256": "566b67948c85be38ddd40be42340138dcd865829d68d0166d762e61cd11aee59",
+  "total_ms": 145783,
+  "child_exit_code": 0,
+  "timed_out": false,
+  "rate_kbps_each_direction": 20,
+  "rtt_ms": 1500,
+  "packet_loss_percent": 3,
+  "jitter_ms_each_direction": 0,
+  "setup": {
+    "netem-a": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 7\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1007\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+    "netem-b": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1107\n Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+  },
+  "source_head_at_start": "ef5f4862ec0bf37b4fb430f8a502ac8fcce85a68",
+  "binary_sha256": {
+    "src/crypto_core/target/debug/libsecuremesh_crypto.so": "b56640c08791bb52545c7d3f26a4bba29af540704e49d2da199639fc28811e63",
+    "src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll": "cd6507f17205dadf67bc6e432ce797fea190322ecfb0e84bb26c941ac7b3c022"
+  },
+  "source_sha256": {
+    "apps/client_flutter/lib/delivery_client.dart": "dfe5fcf3fdac62394263f31b282504c60e12497bd03f727757fdce449efd4d09",
+    "apps/client_flutter/lib/transport.dart": "b225af6493ef2c23ca9306db83dd48b9df79454b3820a919aeb91565d1968c75",
+    "apps/client_flutter/lib/session.dart": "3aef2bff30b671e8e71a94ba3c3f53e08b819bd5d1691868623713116c55371b",
+    "apps/client_flutter/lib/tls_client.dart": "678f43ef8280fe9a7a5d9cefb6f8f2dcf9116c6e1a6ebe2625132ae196f89e76",
+    "apps/client_flutter/tool/network_trial.dart": "8efb0cdd4b52313e34dba291138e8d112894ed462de90105219c0a7daa9685f5",
+    "apps/client_flutter/lib/attachment_transport.dart": "f4d398c7f96f36a74c5fe93120a2771ff8bd1df3cf5abd6b5d6d190ef270152b",
+    "apps/client_flutter/tool/media_priority_trial.dart": "ac8148e632e6fb1fc600a5baef4103ea08b3a832eddf723c3687475d267db729"
+  },
+  "postgres_order_matches": true,
+  "proxy_eth0_bytes": {
+    "netem-a": {
+      "rx": 179732,
+      "tx": 176270
+    },
+    "netem-b": {
+      "rx": 170177,
+      "tx": 168721
+    }
+  },
+  "netem-a_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 179504 bytes 330 pkt (dropped 6, overlimits 123 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 7\n Sent 156331 bytes 186 pkt (dropped 2, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1007\n Sent 23173 bytes 144 pkt (dropped 4, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n",
+  "netem-b_tc_stats": "qdisc htb 1: root refcnt 21 r2q 10 default 0x20 direct_packets_stat 0 direct_qlen 1000\n Sent 171625 bytes 312 pkt (dropped 6, overlimits 107 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 10: parent 1:10 limit 1000 delay 750ms loss 3% seed 107\n Sent 16314 bytes 129 pkt (dropped 1, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\nqdisc netem 20: parent 1:20 limit 1000 delay 750ms loss 3% seed 1107\n Sent 155311 bytes 183 pkt (dropped 5, overlimits 0 requeues 0) \n backlog 0b 0p requeues 0\n"
+}

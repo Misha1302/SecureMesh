@@ -1,0 +1,37 @@
+{
+  "productionApproved": false,
+  "scope": "Rust founding admission component only",
+  "commands": [
+    {
+      "log": "group-admission-check.log",
+      "exitCode": 0
+    },
+    {
+      "log": "group-admission-tests-initial.log",
+      "exitCode": 101,
+      "reason": "incorrect existing test target name"
+    },
+    {
+      "log": "group-admission-tests-compile.log",
+      "exitCode": 101,
+      "reason": "incorrect new test response-field assertion"
+    },
+    {
+      "log": "group-admission-tests-final.log",
+      "exitCode": 101,
+      "reason": "existing parallel package_set test global native try-lock denial"
+    },
+    {
+      "log": "group-admission-tests-serial.log",
+      "exitCode": 0,
+      "passed": 13,
+      "finalSource": false
+    },
+    {
+      "log": "group-admission-tests-verified.log",
+      "exitCode": 0,
+      "passed": 13,
+      "finalSource": true
+    }
+  ]
+}

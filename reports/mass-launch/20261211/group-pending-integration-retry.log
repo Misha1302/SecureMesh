@@ -1,0 +1,41 @@
+Test API ready after 3.3s; prior probes: {'ConnectionRefusedError': 11}
+   Compiling securemesh-key-directory v0.1.0 (/home/micodiy/SecureMesh/.local/mass-launch-security-server/src/key_directory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.18s
+     Running tests/group_pending_server.rs (/home/micodiy/SecureMesh/.local/mass-launch-security-target/debug/deps/group_pending_server-20cc513fa6a1ad44)
+
+running 1 test
+test real_pending_server_establishment_without_delivery_authority ... FAILED
+
+failures:
+
+---- real_pending_server_establishment_without_delivery_authority stdout ----
+Error: server bridge failed: Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_pending.py", line 106, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_pending.py", line 58, in main
+    bridge(sys.argv[2]);return
+    ~~~~~~^^^^^^^^^^^^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_pending.py", line 52, in bridge
+    result=d.request(request['path'],request.get('body'),token=cfg['devices'][request['device']]['token'],expected=request.get('expected',200),method=request.get('method'))
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/delivery.py", line 50, in request
+    assert status in allowed, f'{path}: expected {expected}, got {status}: {raw[:300]!r}'
+           ^^^^^^^^^^^^^^^^^
+AssertionError: /v1/group-foundings/36642c93-6e91-41e3-a57c-a9fb75a7f503/establish-pending: expected [200, 201], got 200: b'{"invitation":"36642c93-6e91-41e3-a57c-a9fb75a7f503","group":"97e57e31-cfec-4ab4-ba66-9ecd51b644e5","pending":true,"alreadyCommitted":true}'
+
+
+
+failures:
+    real_pending_server_establishment_without_delivery_authority
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.93s
+
+error: test failed, to rerun pass `--test group_pending_server`
+Traceback (most recent call last):
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_pending.py", line 106, in <module>
+    if __name__=='__main__':main()
+                            ~~~~^^
+  File "/home/micodiy/SecureMesh/.local/mass-launch-security-server/tests/integration/group_founding_pending.py", line 98, in main
+    if child.returncode:raise subprocess.CalledProcessError(child.returncode,command)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subprocess.CalledProcessError: Command '['cargo', 'test', '--locked', '--offline', '--manifest-path', 'src/key_directory/Cargo.toml', '--test', 'group_pending_server', '--', '--ignored', '--test-threads=1']' returned non-zero exit status 101.

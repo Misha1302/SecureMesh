@@ -1,0 +1,3 @@
+Test API ready after 11.7s; prior probes: {'ConnectionRefusedError': 36, 'TimeoutError': 1}
+Test API ready after 7.7s; prior probes: {'ConnectionRefusedError': 24}
+{"result": "PASS", "scope": "Linux process/API reaction integration, not platform qualification", "journal_events": 4, "visible_messages": 2, "binary_sha256": "e1f884a5a36aee5fc3c5674a8784a913f4a172df08e85cc7bfeffa8827a77f9c", "checks": ["offline-persistence", "lost-ack-retry", "server-restart", "unauthorized-sender", "encrypted-reaction", "remove", "no-action-bubble", "subsequent-text", "durable-receipt"]}

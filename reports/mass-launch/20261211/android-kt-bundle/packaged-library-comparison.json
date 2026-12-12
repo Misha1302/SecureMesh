@@ -1,0 +1,17 @@
+{
+  "productApkSha256": "9d351d9b2ce1a90f5b409100f19e10e8c6d92c44a767d4ef46ad319ecc3caf7a",
+  "probeApkSha256": "ae0e5aa14625012b4d8d89bc9e6e4f1cb1467d908165965ef7db4c96e310c253",
+  "samePackagedNativeLibrary": true,
+  "packagedNativeSha256": "e558169de13dc19e0367871b36f129c00e827cd15ebfefc042b6bc2af6e62f23",
+  "symbolsVerified": [
+    "securemesh_kt_attached_v1",
+    "securemesh_kt_freshness_v1",
+    "securemesh_kt_handoff_v1",
+    "securemesh_kt_group_handoff_v1",
+    "securemesh_kt_group_activate_v1",
+    "securemesh_standard_handoff_v1"
+  ],
+  "securemeshLibraries": [
+    "lib/x86_64/libsecuremesh_crypto.so"
+  ]
+}

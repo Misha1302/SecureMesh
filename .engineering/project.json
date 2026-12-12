@@ -1,0 +1,11 @@
+{
+  "framework_version": "1.2.0",
+  "profiles": ["standard-product", "production-critical", "high-security"],
+  "flags": ["personal_data", "external_contract", "external_users", "latency_target"],
+  "rules": [
+    {"id":"PROJ-MLS","playbooks":["feature","architecture","security-audit","restore"],"text":"Use V2-07 and the device lifecycle contracts. Exercise distinct MLS stores and epochs. Account recovery must preserve the boundary around prior device keys."},
+    {"id":"PROJ-DELIVERY","playbooks":["bug","feature","test-audit","optimize"],"text":"For delivery changes exercise persistent outbox recovery, duplicate submission and the AT-013 three-seed GPRS trial with both endpoints."},
+    {"id":"PROJ-RELEASE","playbooks":["release","audit"],"text":"Apply the original, V2, V3 and endpoint-profile acceptance matrices to the signed candidate. Missing physical trials and independent audit keep the profile on hold."},
+    {"id":"PROJ-UI","playbooks":["feature","ux-audit"],"text":"Exercise actual user entry points on the named client, capture synthetic-data visual evidence at the tested viewport, and distinguish native devices from emulation."}
+  ]
+}
