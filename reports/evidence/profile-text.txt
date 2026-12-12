@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:14:54.102717+00:00
+UTC: 2026-12-12T18:16:33.820537+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/profile_text.py']
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 9.9s; prior probes: {'ConnectionRefusedError': 34}
 Profile visibility, legacy updates, optimistic concurrency and peer access passed over HTTPS
 
 Exit code: 0

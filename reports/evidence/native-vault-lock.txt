@@ -1,12 +1,12 @@
-UTC: 2026-12-12T06:25:32.144602+00:00
+UTC: 2026-12-12T18:52:45.997486+00:00
 Command: ['python3', 'tests/crypto/native_lock_ui.py']
 00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart
 00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
-00:03 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
-00:03 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock in history
-00:04 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock during back navigation
-00:05 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on hidden during unlock
-00:05 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: (tearDownAll)
-00:05 +5: All tests passed!
+00:09 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/vault_lock_hosted_test.dart: idle and OS events lock the open SQLCipher profile (variant: TargetPlatform.linux)
+00:11 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock in history
+00:12 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on OS lock during back navigation
+00:15 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: archive closes on hidden during unlock
+00:16 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/integration/archive_lock_hosted_test.dart: (tearDownAll)
+00:16 +5: All tests passed!
 
 Exit code: 0

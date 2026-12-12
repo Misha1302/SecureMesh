@@ -1,7 +1,7 @@
-UTC: 2026-12-12T06:07:42.091821+00:00
+UTC: 2026-12-12T17:44:23.671078+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/delivery.py']
-Test API ready after 3.0s; prior probes: {'ConnectionRefusedError': 11}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 33.1s; prior probes: {'ConnectionRefusedError': 120}
+Test API ready after 11.7s; prior probes: {'ConnectionRefusedError': 40}
 PASS: verified email + one-use token; Argon2 login; independent Ed25519 device proof; untrusted device denied; refresh rotation/reuse; real MLS HTTPS/WSS exchange; persistent offline queue; lost ACK/idempotent concurrent retries; digest/epoch conflict; encrypted receiver crash recovery; signed HTTP receipts survive restart/retry; paginated scoped cursors; API restart; device revocation on active WSS; membership/IDOR denial; log secret checks; atomic message/outbox counts.
 
 Exit code: 0

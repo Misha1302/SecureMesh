@@ -1,245 +1,245 @@
-UTC: 2026-12-12T06:24:58.630782+00:00
+UTC: 2026-12-12T18:51:24.552334+00:00
 Command: ['bash', '-c', 'cd apps/client_flutter && FLUTTER_SUPPRESS_ANALYTICS=true PUB_CACHE="$(pwd)/../../.local/pub-cache" ../../.local/flutter/bin/flutter test --no-pub test']
 00:00 +0: loading /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart
-00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +6: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +7: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +8: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +9: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:00 +10: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: cached chat reads during startup and honors trust withdrawal (pending read: false)
-00:01 +11: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
-00:01 +12: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
-00:01 +13: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
-00:02 +14: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
-00:02 +15: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
-00:02 +16: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
-00:02 +17: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
-00:02 +18: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
-00:02 +19: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:02 +20: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:02 +21: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:03 +22: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:03 +23: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:03 +24: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:03 +25: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:03 +26: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:03 +27: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:04 +28: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:04 +29: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:04 +30: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:04 +31: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:05 +32: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:05 +33: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
-00:05 +34: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: block hides avatar through failed refresh and unblock
-00:05 +35: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_hub_inbox_test.dart: block hides avatar through failed refresh and unblock
-00:05 +36: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/contact_profile_test.dart: profile verification with revoked-before-media identity
-00:05 +37: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/contact_profile_test.dart: profile verification with revoked-before-media identity
-00:05 +38: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/contact_profile_test.dart: profile verification with revoked-before-media identity
-00:05 +39: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/contact_profile_test.dart: profile verification with revoked-before-media identity
-00:05 +40: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_header_test.dart: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.macOS)
-00:05 +41: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_header_test.dart: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.macOS)
-00:05 +42: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_header_test.dart: desktop window uses flat bars, keeps navigation and moves attachments before the editor (variant: TargetPlatform.macOS)
-00:05 +43: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:05 +44: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:05 +45: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +46: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +47: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +48: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +49: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +50: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +51: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.linux)
-00:06 +52: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/desktop_file_drop_test.dart: drop needs an enabled composer and explicit dialog confirmation
-00:06 +53: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +54: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +55: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +56: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +57: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +58: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +59: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +60: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:08 +61: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +62: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +63: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +64: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +65: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +66: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +67: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:10 +68: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:11 +69: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:11 +70: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +71: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +72: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +73: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +74: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +75: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +76: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +77: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +78: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:12 +79: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:13 +80: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:13 +81: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:13 +82: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:13 +83: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:13 +84: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/delivery_replay_test.dart: slow receipts coalesce and still send the latest durable proof
-00:13 +85: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:13 +86: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:13 +87: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:13 +88: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:13 +89: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:13 +90: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +91: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +92: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +93: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +94: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +95: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +96: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: desktop shortcut and toolbar format the selected composer text
-00:14 +97: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/nearby_support_test.dart: reads capabilities on demand and preserves an unknown value
-00:14 +98: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:14 +99: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:14 +100: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:14 +101: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +102: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +103: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +104: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +105: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +106: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +107: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +108: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +109: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +110: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +111: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:15 +112: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +113: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +114: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +115: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +116: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +117: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +118: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:16 +119: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +120: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +121: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +122: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +123: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +124: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +125: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +126: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:17 +127: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:18 +128: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
-00:18 +129: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:18 +130: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:18 +131: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:18 +132: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:19 +133: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:19 +134: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:19 +135: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:19 +136: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:19 +137: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:19 +138: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +139: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +140: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +141: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +142: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +143: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +144: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +145: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +146: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
-00:20 +147: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +148: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +149: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +150: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +151: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +152: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +153: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +154: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +155: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +156: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
-00:21 +157: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:21 +158: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:21 +159: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:21 +160: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:22 +161: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:22 +162: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:22 +163: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:22 +164: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
-00:22 +165: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:22 +166: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:23 +167: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:23 +168: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:23 +169: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:23 +170: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:23 +171: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:24 +172: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:24 +173: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
-00:24 +174: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:24 +175: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:24 +176: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:25 +177: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:25 +178: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:25 +179: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:26 +180: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:26 +181: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:26 +182: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
-00:26 +183: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: voice playback resumes after unmount within the same profile
-00:26 +184: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: voice playback resumes after unmount within the same profile
-00:26 +185: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles off-page consent
-00:26 +186: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles off-page consent
-00:26 +187: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles off-page consent
-00:26 +188: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:26 +189: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:26 +190: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:26 +191: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:26 +192: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:27 +193: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:27 +194: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:27 +195: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:27 +196: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
-00:27 +197: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:27 +198: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:27 +199: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:27 +200: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:27 +201: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:27 +202: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:27 +203: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
-00:28 +204: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy consent
-00:28 +205: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy consent
-00:28 +206: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy consent
-00:28 +207: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy consent
-00:28 +208: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy consent
-00:28 +209: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/welcome_username_test.dart: Incoming Welcome handles legacy consent
-00:29 +210: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: holding the composer mic cancels sideways, locks up, and previews before send (variant: false)
-00:29 +211: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: holding the composer mic cancels sideways, locks up, and previews before send (variant: false)
-00:29 +211: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: cancellation during sandbox preflight never starts transcription
+00:00 +0: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/attachment_transfer_test.dart: batch queues files separately with a private first caption and reports unfinished files
+00:00 +1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +5: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +6: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +7: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +8: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +9: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:00 +10: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:03 +11: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:05 +12: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:06 +13: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:07 +14: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/account_recovery_test.dart: unconfirmed completion offers sign-in or a fresh code and clears all submitted secrets
+00:07 +15: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
+00:07 +16: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_background_test.dart: appearance screen edits the active chat and can restore inheritance
+00:08 +17: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:08 +18: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:08 +19: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:08 +20: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:09 +21: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:09 +22: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:09 +23: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:10 +24: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:10 +25: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:10 +26: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:12 +27: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +28: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +29: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +30: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:13 +31: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:14 +32: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:14 +33: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:15 +34: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/chat_organization_test.dart: search, pin, archive and restore survive reopening the hub (variant: TargetPlatform.android)
+00:15 +35: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_media_test.dart: lists local media by section, pages results, and waits for explicit export
+00:16 +36: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_media_test.dart: lists local media by section, pages results, and waits for explicit export
+00:16 +37: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_media_test.dart: lists local media by section, pages results, and waits for explicit export
+00:16 +38: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_media_test.dart: lists local media by section, pages results, and waits for explicit export
+00:16 +39: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_media_test.dart: lists local media by section, pages results, and waits for explicit export
+00:16 +40: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:17 +41: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:18 +42: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:18 +43: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:19 +44: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:20 +45: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:20 +46: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:20 +47: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:21 +48: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:21 +49: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +50: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +51: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +52: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +53: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +54: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +55: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +56: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +57: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +58: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +59: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:22 +60: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +61: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +62: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +63: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +64: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +65: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:23 +66: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:24 +67: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:24 +68: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:26 +69: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:27 +70: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:27 +71: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:28 +72: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:29 +73: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:29 +74: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:29 +75: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:29 +76: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: false)
+00:29 +77: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:29 +78: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:30 +79: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +80: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +81: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +82: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +83: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +84: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +85: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +86: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/establish_handoff_test.dart: establish uses only the guarded request and retries the same Welcome
+00:31 +87: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/history_search_test.dart: new input invalidates old results; private previews require a reveal
+00:32 +88: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:33 +89: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:33 +90: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:34 +91: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: operator origin visible before signup and editable
+00:34 +92: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:35 +93: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:35 +94: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:36 +95: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:36 +96: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:36 +97: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:37 +98: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:37 +99: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:37 +100: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:38 +101: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: quote opens its exact sender in the lazy timeline (variant: true)
+00:38 +102: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_markup_test.dart: Ctrl+K wraps only the selection and validates the address
+00:38 +103: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +104: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +105: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +106: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +107: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +108: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +109: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +110: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +111: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:39 +112: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/other_sessions_test.dart: bulk revocation excludes current/revoked and reports mixed responses after explicit confirmation
+00:40 +113: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +114: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:40 +115: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:41 +116: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:41 +117: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:41 +118: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:41 +119: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/peer_identity_test.dart: opening a chat with matching identity
+00:42 +120: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_biometrics_test.dart: only selected profile enables unlock; forget reloads status
+00:42 +121: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:42 +122: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:42 +123: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/notification_preferences_test.dart: chat menu mutes and unmutes just its selected conversation
+00:42 +124: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:42 +125: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:42 +126: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:43 +127: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +128: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +129: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +130: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +131: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +132: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +133: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/layout_test.dart: welcome opens registration, device sign-in and legacy unlock at 320 dp
+00:44 +134: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:44 +135: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:44 +136: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:45 +137: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:45 +138: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:46 +139: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:46 +140: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:46 +141: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:46 +142: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:46 +143: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:47 +144: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:47 +145: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +146: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +147: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +148: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +149: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +150: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:48 +151: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:49 +152: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/profile_text_test.dart: conflicting edits keep the draft until the user requests a reload
+00:49 +153: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +154: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +155: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +156: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +157: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +158: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:50 +159: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:51 +160: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:51 +161: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Reader discovers, subscribes and reads the separate public feed
+00:51 +162: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:51 +163: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:51 +164: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:51 +165: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/session_inactivity_test.dart: only foreground pointer downs and physical key downs report
+00:52 +166: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:53 +167: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:53 +168: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:55 +169: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:55 +170: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:55 +171: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:55 +172: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:55 +173: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/settings_hierarchy_test.dart: settings search opens a matching section and restores the filtered menu
+00:55 +174: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/public_channels_test.dart: Owner retries a lost publication response using the same request id
+00:55 +175: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:56 +176: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:57 +177: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +178: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +179: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +180: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:58 +181: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +182: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +183: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +184: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +185: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +186: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +187: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +188: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +189: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+00:59 +190: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+01:00 +191: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/video_message_test.dart: a delayed camera reply spends the recording budget; rejected clip can be retaken
+01:00 +192: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +193: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +194: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +195: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +196: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +197: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +198: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +199: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +200: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:00 +201: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:01 +202: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/message_edit_dialog_test.dart: edit failure retains replacement and retry waits for persistence
+01:01 +203: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:02 +204: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:03 +205: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:03 +206: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:03 +207: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:04 +208: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:04 +209: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:04 +210: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:05 +211: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:05 +211: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: cancellation during sandbox preflight never starts transcription
   Skip: Opt-in: requires cached Whisper base model and Linux sandbox tools.
-00:29 +211 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: holding the composer mic cancels sideways, locks up, and previews before send (variant: false)
-00:29 +211 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: sweep removes only private scratch from a dead owner in this PID namespace
+01:05 +211 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_mutation_actions_test.dart: only own text exposes edit and participant-delete actions with exact target
+01:05 +212 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +212 ~1: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: sweep removes only private scratch from a dead owner in this PID namespace
   Skip: Opt-in: requires cached Whisper base model and Linux sandbox tools.
-00:29 +211 ~2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: holding the composer mic cancels sideways, locks up, and previews before send (variant: false)
-00:29 +211 ~2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: configured local helper transcribes valid WAV in the isolated sandbox
+01:05 +212 ~2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +212 ~2: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_test.dart: configured local helper transcribes valid WAV in the isolated sandbox
   Skip: Opt-in: requires cached Whisper base model and Linux sandbox tools.
-00:29 +211 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: holding the composer mic cancels sideways, locks up, and previews before send (variant: false)
-00:29 +211 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_speech_test.dart: real isolated Whisper recognizes synthetic English and removes scratch
+01:05 +212 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +213 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +214 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +215 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +215 ~3: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_transcription_speech_test.dart: real isolated Whisper recognizes synthetic English and removes scratch
   Skip: Opt-in: requires verified cached Whisper base, sandbox, espeak-ng and ffmpeg.
-00:29 +211 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/voice_note_test.dart: holding the composer mic cancels sideways, locks up, and previews before send (variant: false)
-00:29 +212 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:29 +213 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:29 +214 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:29 +215 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:29 +216 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:29 +217 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:30 +218 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:30 +219 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:30 +220 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:30 +221 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:30 +222 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
-00:30 +223 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: 320dp leaves room for multiline input, attachment actions and keyboard send
-00:30 +224 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: 320dp leaves room for multiline input, attachment actions and keyboard send
-00:30 +225 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: 320dp leaves room for multiline input, attachment actions and keyboard send
-00:30 +226 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_timeline_test.dart: 320dp leaves room for multiline input, attachment actions and keyboard send
-00:30 +227 ~4: All tests passed!
+01:05 +215 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +216 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +217 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +218 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +219 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:05 +220 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:06 +221 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:06 +222 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/conversation_android_menu_test.dart: Android message tap exposes reaction menu above retained composer
+01:08 +223 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/forward_message_test.dart: forward reports only id and sender, never the body
+01:08 +224 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/forward_message_test.dart: forward is hidden for a deleted message
+01:09 +225 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/forward_message_test.dart: forward is hidden when the owner offers no handler
+01:09 +226 ~4: /home/micodiy/SecureMesh/.local/mass-launch/apps/client_flutter/test/forward_message_test.dart: a forwarded message names its original author
+01:09 +227 ~4: All tests passed!
 
 Exit code: 0

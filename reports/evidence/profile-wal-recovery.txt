@@ -1,4 +1,4 @@
-UTC: 2026-12-12T06:06:36.630056+00:00
+UTC: 2026-12-12T17:40:51.091927+00:00
 Command: ['python3', 'tests/crypto/profile_wal_recovery.py']
 PASS: plaintext WAL control; live and killed SQLCipher store; committed draft reopened
 

@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:08:36.093397+00:00
+UTC: 2026-12-12T17:48:55.054130+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/envelope_budget.py']
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 7.9s; prior probes: {'ConnectionRefusedError': 26}
 [{"utf8": 100, "app": 486, "tls_upload": 516}, {"utf8": 100, "app": 486, "tls_upload": 516}, {"utf8": 100, "app": 486, "tls_upload": 516}]
 
 Exit code: 0

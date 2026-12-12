@@ -1,7 +1,7 @@
-UTC: 2026-12-12T06:10:56.550921+00:00
+UTC: 2026-12-12T17:58:33.311194+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/migrations.py']
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 12.0s; prior probes: {'ConnectionRefusedError': 42}
+Test API ready after 8.2s; prior probes: {'ConnectionRefusedError': 26}
 PASS: 43 EF migrations on a fresh PostgreSQL database; idempotent restart preserves trust and device metadata.
 
 Exit code: 0

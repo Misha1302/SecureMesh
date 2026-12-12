@@ -1,16 +1,16 @@
-UTC: 2026-12-12T06:20:18.271153+00:00
+UTC: 2026-12-12T18:30:26.328855+00:00
 Command: ['bash', '-c', 'bash scripts/install-age.sh && exec .local/venv/bin/python tests/integration/replacement_host_restore.py']
 age: error: no identity matched any of the recipients
 age: report unexpected or unhelpful errors at https://filippo.io/age/report
 age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tampered with
 age: report unexpected or unhelpful errors at https://filippo.io/age/report
-Test API ready after 1.2s; prior probes: {'ConnectionRefusedError': 4}
-Test API ready after 1.2s; prior probes: {'ConnectionRefusedError': 4}
-Test API ready after 1.2s; prior probes: {'ConnectionRefusedError': 4}
-Test API ready after 1.0s; prior probes: {'ConnectionRefusedError': 3}
-Test API ready after 1.0s; prior probes: {'ConnectionRefusedError': 3}
-Test API ready after 1.2s; prior probes: {'ConnectionRefusedError': 4}
-Test API ready after 1.0s; prior probes: {'ConnectionRefusedError': 3}
+Test API ready after 5.3s; prior probes: {'ConnectionRefusedError': 17}
+Test API ready after 3.8s; prior probes: {'ConnectionRefusedError': 11}
+Test API ready after 3.6s; prior probes: {'ConnectionRefusedError': 11}
+Test API ready after 4.1s; prior probes: {'ConnectionRefusedError': 12}
+Test API ready after 4.4s; prior probes: {'ConnectionRefusedError': 13}
+Test API ready after 4.8s; prior probes: {'ConnectionRefusedError': 14}
+Test API ready after 5.0s; prior probes: {'ConnectionRefusedError': 14}
 PASS: wrong identity and corrupt tail rejected before SQL/key installation; previous cursor, encrypted attachment and deduplication survived recipient-encrypted restore; pre-write rollback and post-write recovery to a third cluster preserved acknowledged seq 3 and the signed refresh receipt.
 
 Exit code: 0

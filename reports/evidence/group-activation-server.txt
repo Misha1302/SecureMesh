@@ -1,15 +1,15 @@
-UTC: 2026-12-12T06:16:21.154338+00:00
+UTC: 2026-12-12T18:23:43.909804+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/group_founding_activation.py']
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.20s
      Running tests/group_activation_server.rs (src/key_directory/target/debug/deps/group_activation_server-db522862ac76d4df)
 
 running 1 test
 test real_group_activation_and_guarded_text ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 187.48s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 203.47s
 
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 10.5s; prior probes: {'ConnectionRefusedError': 36}
+Test API ready after 8.9s; prior probes: {'ConnectionRefusedError': 28}
+Test API ready after 11.3s; prior probes: {'ConnectionRefusedError': 39}
 
 Exit code: 0

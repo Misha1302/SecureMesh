@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:14:31.115620+00:00
+UTC: 2026-12-12T18:14:43.561172+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/delivery_recovery_serialization.py']
-Test API ready after 1.7s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 8.5s; prior probes: {'ConnectionRefusedError': 28}
 PASS delivery-before-reset, reset-before-HTTP/WSS send/sync/ack, and no invalid delivery writes.
 
 Exit code: 0

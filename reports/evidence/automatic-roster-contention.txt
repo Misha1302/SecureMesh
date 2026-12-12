@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:23:07.040145+00:00
+UTC: 2026-12-12T18:43:55.755337+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-contention']
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 11.1s; prior probes: {'ConnectionRefusedError': 39}
 PASS automatic Remove (contention): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
 
 Exit code: 0

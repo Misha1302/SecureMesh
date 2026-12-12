@@ -1,8 +1,8 @@
-UTC: 2026-12-12T06:08:16.204500+00:00
+UTC: 2026-12-12T17:47:14.482301+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/message_reactions.py']
-Test API ready after 1.7s; prior probes: {'ConnectionRefusedError': 6}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 14.3s; prior probes: {'ConnectionRefusedError': 50}
+Test API ready after 10.1s; prior probes: {'ConnectionRefusedError': 32}
+Test API ready after 10.1s; prior probes: {'ConnectionRefusedError': 35}
 {"result": "PASS", "scope": "Linux process/API reaction integration, not platform qualification", "journal_events": 6, "visible_messages": 2, "binary_sha256": "255975583ba6cf6c6aea5899d103bfbd6a74a177ce7623f7e424cc6c1cfd5ccc", "checks": ["offline-persistence", "lost-ack-retry", "server-restart", "unauthorized-sender", "encrypted-reaction", "remove", "no-action-bubble", "subsequent-text", "durable-receipt", "author-only-edit", "delete-retry", "search-projection", "no-resurrection"]}
 
 Exit code: 0

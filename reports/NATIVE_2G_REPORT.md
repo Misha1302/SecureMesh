@@ -19,4 +19,4 @@ A separate earlier severe trial delivered 400 IDs but failed to terminate with a
 
 WSS byte counters cover application framing, not TLS/network overhead or an exact 100-character envelope. Historical Python-client figures are separate in 2G_REPORT.md. These steady-link measurements do not complete the combined 60-second blackout, lost-ACK, SIGKILL, half-open, DB interruption and competing-media schedule. AT-013 and V2-08 remain partial. No universal 2G or production claim.
 
-Validation checkout: `284416a89b86d5c4dc030e1b1eb1735f67e7b42a`. A successful older measurement does not qualify changed source or binaries.
+Validation checkout: `cb696e3e7c241e4726b59b195939cf238f05a9cb`. A successful older measurement does not qualify changed source or binaries.

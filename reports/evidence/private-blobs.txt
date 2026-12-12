@@ -1,20 +1,20 @@
-UTC: 2026-12-12T06:12:28.764598+00:00
+UTC: 2026-12-12T18:06:40.581776+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/private_blobs.py']
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.19s
      Running tests/at006_privacy.rs (src/crypto_core/target/debug/deps/at006_privacy-698a7657a5b668fe)
 
 running 3 tests
-test detects_canaries_inside_larger_buffers ... ok
 test detects_base64_inside_escaped_json_log ... ok
+test detects_canaries_inside_larger_buffers ... ok
 test inspect_disposable_operator_snapshot ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.73s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.17s
 
-Test API ready after 1.7s; prior probes: {'ConnectionRefusedError': 6}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 10.8s; prior probes: {'ConnectionRefusedError': 36}
+Test API ready after 11.8s; prior probes: {'ConnectionRefusedError': 40}
+Test API ready after 11.7s; prior probes: {'ConnectionRefusedError': 39}
 PASS: two separate Dart VMs used SessionBlobs, native SQLCipher FFI and HTTPS; restarted both transfers at 32768; original plaintext digest verified.
-Test API ready after 2.3s; prior probes: {'ConnectionRefusedError': 8}
+Test API ready after 13.2s; prior probes: {'ConnectionRefusedError': 45}
 PASS: independent SQLCipher clients; signed MLS conversation; 4 MiB file and PNG; TLS mid-chunk disconnect + server restart, resumed upload and range download across client restart, staged quota, dedup/conflict, membership, sender removal; actual pg_dump/restore and original recipient decryption; restart/crash recovery; altered ciphertext rejected; plaintext restored exactly.
 PASS AT-006 fixture: recipient text and attachment verified; logical dump, staged prefix, served encrypted object and API console checked for four client markers including the actual media key.
 

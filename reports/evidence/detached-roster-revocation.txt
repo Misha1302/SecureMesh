@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:22:18.768062+00:00
+UTC: 2026-12-12T18:40:01.014775+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/linked_device.py', '--reconcile-detached-notice']
-Test API ready after 1.8s; prior probes: {'ConnectionRefusedError': 6}
+Test API ready after 10.2s; prior probes: {'ConnectionRefusedError': 35}
 PASS automatic Remove (detached-notice): native runner, rekey, peer authorization, future ciphertext denied to former MLS member.
 
 Exit code: 0

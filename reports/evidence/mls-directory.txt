@@ -1,7 +1,7 @@
-UTC: 2026-12-12T06:15:15.710726+00:00
+UTC: 2026-12-12T18:18:13.934103+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/directory.py']
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 12.1s; prior probes: {'ConnectionRefusedError': 41}
+Test API ready after 13.2s; prior probes: {'ConnectionRefusedError': 45}
 PASS: real OpenMLS public KeyPackage validation; credential/key/signature substitution denied; trusted publication; explicit recipient consent; atomic one-use lease/race/idempotency; signed recipient-scoped Welcome; legacy bootstrap disabled; crash before local join COMMIT recovers; redelivery cannot roll back MLS; TLS two-way ciphertext delivery and membership IDOR; late bootstrap ACK retry after lease expiry; expired offer replacement without lease renewal; no private keys in server helper.
 
 Exit code: 0

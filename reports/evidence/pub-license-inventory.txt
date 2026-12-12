@@ -1,4 +1,4 @@
-UTC: 2026-12-12T06:24:56.569954+00:00
+UTC: 2026-12-12T18:51:11.521950+00:00
 Command: ['python3', 'tools/inventory_pub_licenses.py']
 Retained actual license text for 112/112 hosted Pub packages. SPDX/legal compatibility review remains incomplete.
 

@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:26:21.148766+00:00
+UTC: 2026-12-12T18:54:52.579894+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/onboarding_recovery.py']
-Test API ready after 1.5s; prior probes: {'ConnectionRefusedError': 5}
+Test API ready after 5.7s; prior probes: {'ConnectionRefusedError': 19}
 PASS: server challenge purpose/ID/device/username substitutions denied before signing/login POST; zero server sessions
 PASS: lost accepted login reply + SIGKILL + wrong-password retry preserves same trusted key and one server device
 PASS: durable session + SIGKILL resumes without password/new login; foreign binding and pre-COMMIT abort rejected; pending device remains private-data denied

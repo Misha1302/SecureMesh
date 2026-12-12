@@ -1,4 +1,4 @@
-UTC: 2026-12-12T06:07:06.544051+00:00
+UTC: 2026-12-12T17:42:46.790021+00:00
 Command: ['python3', 'tests/crypto/process_spike.py']
 PASS: independent keys; Welcome; two-process Unicode message; add/remove/rekey; revoked member denied; replay rejected; pinned key substitution rejected; SQLCipher wrong key denied; durable immutable outbox; process abort rollback; restart decrypt.
 

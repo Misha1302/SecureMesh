@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:03:45.407190+00:00
+UTC: 2026-12-12T17:29:50.678502+00:00
 Command: ['dotnet', 'restore', 'src/SecureMesh.Api', '--locked-mode', '--force', '-p:NuGetAudit=true', '-p:NuGetAuditMode=all', '-p:NuGetAuditLevel=low', '-warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905']
   Determining projects to restore...
-  Restored /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/SecureMesh.Api.csproj (in 781 ms).
+  Restored /home/micodiy/SecureMesh/.local/mass-launch/src/SecureMesh.Api/SecureMesh.Api.csproj (in 3.46 sec).
 
 Exit code: 0

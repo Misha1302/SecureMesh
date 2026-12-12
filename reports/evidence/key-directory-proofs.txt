@@ -1,6 +1,6 @@
-UTC: 2026-12-12T06:04:50.421830+00:00
+UTC: 2026-12-12T17:34:18.870947+00:00
 Command: ['cargo', 'test', '--locked', '--manifest-path', 'src/key_directory/Cargo.toml']
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.38s
      Running unittests src/lib.rs (src/key_directory/target/debug/deps/securemesh_key_directory-d15e2f7422b9f250)
 
 running 28 tests
@@ -9,47 +9,47 @@ test writer::initial::tests::crash_child ... ok
 test writer::dm_roster_wire::tests::wire_vector_and_frame_limits ... ok
 test contact::tests::record_roundtrip_uses_exact_ids_and_domain ... ok
 test witness::freshness_tests::stored_observations_have_a_bounded_unambiguous_encoding ... ok
-test witness::ledger::tests::observation_clock_survives_reopen_and_allows_same_second_retries ... ok
-test writer::tests::crash_worker ... ok
-test witness::freshness_tests::freshness_requires_distinct_same_checkpoint_recent_signatures ... ok
 test witness::freshness_tests::freshness_rejects_old_future_and_skewed_witness_times ... ok
-test roster::tests::signed_encodings_have_one_interpretation ... ok
+test writer::tests::crash_worker ... ok
+test witness::ledger::tests::observation_clock_survives_reopen_and_allows_same_second_retries ... ok
+test witness::freshness_tests::freshness_requires_distinct_same_checkpoint_recent_signatures ... ok
 test witness::ledger::tests::observation_serializes_with_concurrent_durable_advance ... ok
+test roster::tests::signed_encodings_have_one_interpretation ... ok
 test store::root_authority::tests::entropy_and_storage_failures_do_not_leave_authority ... ok
-test store::freshness::tests::freshness_anchor_rejects_checkpoint_and_local_clock_rollback ... ok
 test store::freshness::tests::first_clock_anchor_migrates_legacy_local_time ... ok
+test store::freshness::tests::freshness_anchor_rejects_checkpoint_and_local_clock_rollback ... ok
+2026-12-12 20:34:23.558: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-12 20:34:23.558: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-12 20:34:23.559: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
 test store::freshness::tests::freshness_requires_enrolled_policy_and_persists_signed_current_head ... ok
-2026-12-12 09:04:51.791: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
-2026-12-12 09:04:51.791: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
-2026-12-12 09:04:51.791: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
-test writer::tests::lost_tree_metadata_cannot_initialize_a_replacement_directory ... ok
 test store::freshness::tests::roster_validation_must_finish_before_witness_evidence_expires ... ok
-test writer::tests::concurrent_writers_cannot_commit_two_successors_of_one_checkpoint ... ok
 test store::freshness::tests::final_founding_expiry_sample_survives_gap_and_clock_rollback ... ok
 test store::tests::incompatible_profile_or_checkpoint_schema_never_bootstraps ... ok
+test writer::tests::concurrent_writers_cannot_commit_two_successors_of_one_checkpoint ... ok
+test writer::tests::lost_tree_metadata_cannot_initialize_a_replacement_directory ... ok
+2026-12-12 20:34:26.052: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-12 20:34:26.053: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-12 20:34:26.053: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+
+running 1 test
 test writer::initial::tests::concurrent_initial_intents_cannot_replace_the_committed_account_root ... ok
 
 running 1 test
-2026-12-12 09:04:52.451: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
-2026-12-12 09:04:52.451: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
-2026-12-12 09:04:52.451: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
 test store::freshness::tests::rejected_proof_and_expired_read_still_pin_forward_system_time ... ok
+
+running 1 test
 
 running 1 test
 test writer::initial::tests::invalid_endorsements_nonself_rosters_and_preexisting_labels_do_not_publish ... ok
 
 running 1 test
-
-running 1 test
-
-running 1 test
 test store::tests::durable_profile_cas_survives_process_loss_and_competing_valid_branches ... ok
 test store::initial_publication::tests::actual_owner_intent_is_atomic_immutable_and_not_generic_signing ... ok
 test writer::initial::tests::process_abort_before_and_after_atomic_commit_recovers_exact_receipt ... ok
-test writer::tests::recover_publication_and_verify_detached_proofs ... ok
 test writer::initial::tests::initial_receipt_restart_and_detached_proofs_preserve_immutable_root ... ok
+test writer::tests::recover_publication_and_verify_detached_proofs ... ok
 
-test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.95s
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.26s
 
      Running unittests src/bin/founding_public.rs (src/key_directory/target/debug/deps/founding_public-e97f80a653af621c)
 
@@ -73,9 +73,10 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
      Running tests/group_admission.rs (src/key_directory/target/debug/deps/group_admission-b6ec63c72da222d5)
 
 running 1 test
+test batch_add_four_devices_offer_binding_rollback_replay_and_restart has been running for over 60 seconds
 test batch_add_four_devices_offer_binding_rollback_replay_and_restart ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.38s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.27s
 
      Running tests/group_invitations.rs (src/key_directory/target/debug/deps/group_invitations-d304adf7adb605ce)
 
@@ -83,7 +84,7 @@ running 2 tests
 test roles_canonical_sets_and_lifetime_are_bounded ... ok
 test exact_full_consent_real_native_devices_tamper_replay_expiry_and_restart ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.20s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.41s
 
      Running tests/group_pending_server.rs (src/key_directory/target/debug/deps/group_pending_server-aa9888a2965bd473)
 
@@ -95,15 +96,15 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
      Running tests/group_rosters.rs (src/key_directory/target/debug/deps/group_rosters-4ae59384a054cc63)
 
 running 7 tests
-test missing_leaf_rejected ... ok
-test duplicate_device_owner_rejected ... ok
-test valid_account_proof_with_wrong_mls_key_rejected ... ok
-test duplicate_signing_key_owner_rejected ... ok
 test revoked_leaf_rejected ... ok
+test duplicate_device_owner_rejected ... ok
+test missing_leaf_rejected ... ok
 test extra_leaf_rejected ... ok
+test duplicate_signing_key_owner_rejected ... ok
+test valid_account_proof_with_wrong_mls_key_rejected ... ok
 test four_real_leaves_three_accounts_and_restart ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.24s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.58s
 
      Running tests/names.rs (src/key_directory/target/debug/deps/names-6c26890716febeee)
 
@@ -112,55 +113,56 @@ test durable_writer_publishes_and_serves_name_history_after_restart ... ok
 test names_require_paired_current_owner_claims_and_immutable_prior_identity ... ok
 test discovery_enforces_record_and_wire_history_limits ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.45s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 40.84s
 
      Running tests/package_set.rs (src/key_directory/target/debug/deps/package_set-d6591a44371ee2ca)
 
 running 3 tests
 test exact_active_package_set_is_verified_at_one_pinned_checkpoint ... ok
 test detached_revocation_applies_before_protected_handoff_and_survives_reopen ... ok
+test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile has been running for over 60 seconds
 test queued_dm_checks_both_account_rosters_in_the_encrypted_sender_profile ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.53s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 66.85s
 
      Running tests/proofs.rs (src/key_directory/target/debug/deps/proofs-bdd368a9c714db15)
 
 running 1 test
 test verified_entries_follow_independently_pinned_checkpoints ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.57s
 
      Running tests/root_authority.rs (src/key_directory/target/debug/deps/root_authority-2e1b20e3fb3e02b6)
 
 running 3 tests
 test self_pin_quarantine_blocks_root_authority_even_with_native_signer ... ok
-2026-12-12 09:06:09.747: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
-2026-12-12 09:06:09.747: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
-2026-12-12 09:06:09.747: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-12 20:39:10.701: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-12 20:39:10.701: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-12 20:39:10.701: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
 test generation_never_repins_and_authority_survives_failed_binding_changes ... ok
-2026-12-12 09:06:10.392: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
-2026-12-12 09:06:10.392: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
-2026-12-12 09:06:10.392: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
-2026-12-12 09:06:11.009: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
-2026-12-12 09:06:11.009: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
-2026-12-12 09:06:11.009: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-12 20:39:12.475: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-12 20:39:12.475: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-12 20:39:12.475: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-12 20:39:14.258: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-12 20:39:14.258: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-12 20:39:14.258: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
 test local_root_bootstrap_reopen_exact_signing_and_fail_closed ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.18s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.83s
 
      Running tests/rosters.rs (src/key_directory/target/debug/deps/rosters-a58882e11237d7e1)
 
 running 1 test
 test durable_signed_history_and_revocation_survive_reopen_and_retry ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.77s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.18s
 
      Running tests/witness_cli.rs (src/key_directory/target/debug/deps/witness_cli-ecf834e3be975766)
 
 running 1 test
 test operator_and_client_reopen_separate_ledgers_and_exchange_public_votes ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.86s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.42s
 
      Running tests/witnesses.rs (src/key_directory/target/debug/deps/witnesses-5bf401a134da9f33)
 
@@ -174,19 +176,19 @@ running 1 test
 test three_distinct_pinned_signers_bind_the_entire_transition ... ok
 test two_valid_forks_cannot_both_receive_one_witness_vote_and_client_refuses_downgrade ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.70s
 
      Running unittests examples/directory.rs (src/key_directory/target/debug/examples/directory-5b89503a613c1730)
 
 running 3 tests
 test tests::stdin_rejects_oversize_short_nul_and_invalid_utf8 ... ok
-2026-12-12 09:06:27.316: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
-2026-12-12 09:06:27.317: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
-2026-12-12 09:06:27.317: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
+2026-12-12 20:40:11.661: ERROR CORE sqlcipher_page_cipher: hmac check failed for pgno=1
+2026-12-12 20:40:11.661: ERROR CORE sqlite3Codec: error decrypting page 1 data: 1
+2026-12-12 20:40:11.661: ERROR CORE sqlcipher_codec_ctx_set_error: 1 lock=0
 test tests::stdin_preserves_the_complete_native_credential_including_final_lf ... ok
 test tests::directory_proof_matches_real_native_keypackage_only_at_expected_address ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.07s
 
    Doc-tests securemesh_key_directory
 

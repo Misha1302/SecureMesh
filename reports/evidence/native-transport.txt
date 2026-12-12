@@ -1,7 +1,7 @@
-UTC: 2026-12-12T06:25:42.733029+00:00
+UTC: 2026-12-12T18:53:17.194505+00:00
 Command: ['.local/venv/bin/python', 'tests/integration/native_transport.py']
 PASS: native Standard WSS and HTTPS enqueue guard; a second SQLCipher handle revoked a peer after preflight and no private frame or fallback was released; uncertain enqueue did not fall back; guarded epoch refresh, lost-ACK idempotence and verified peer receipts for all 11 delivered IDs.
-Test API ready after 2.8s; prior probes: {'ConnectionRefusedError': 10}
+Test API ready after 9.3s; prior probes: {'ConnectionRefusedError': 33}
 Fault proxy dropped real TLS-decoded transport bytes: 558
 PASS: native child terminated within 45 seconds including lost close frames; no hanging process accepted as success.
 Fault proxy observed modes: ['badupgrade', 'blocked', 'halfopen', 'lostack', 'malformed', 'pass']
