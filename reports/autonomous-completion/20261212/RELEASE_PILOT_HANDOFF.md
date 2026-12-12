@@ -10,8 +10,8 @@
 | Ветка | `mass-launch/integration-20261211` |
 | Гейт прогнан на | `284416a` (docs-only коммиты поверх не меняют продуктовый код) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммитов от baseline | 106 |
-| Коммитов этой программы | 27 (`git log --author="SecureMesh agent" d5f8978..HEAD`) |
+| Коммитов от baseline | по `git log --oneline d5f8978..HEAD` |
+| Коммитов этой программы | по `git log --author="SecureMesh agent" d5f8978..HEAD` |
 | Опубликовано на remote | **нет**, у ветки нет upstream |
 | Финальный gate | 87 групп, 84 exit 0, 3 отказа (только AT/V2/V3) |
 
@@ -45,7 +45,7 @@ make verify                           # полный 87-групповой ге�
 | Откат кода | `git checkout d5f8978` в этом worktree (baseline); рабочая ветка не опубликована, поэтому ничего не «откатывается» на сервере |
 | Откат БД | **не проверен.** `docs/OPERATIONS_RUNBOOK.md:13` прямо говорит: «No production capacity, deployment rollback or independent audit is verified». `deploy/backups/README.md` содержит отдельные *тесты восстановления* (`restore_v2.py`, `replacement_host_restore.py`, `private_blobs.py`), но это проверка restore, а не проверенный процедурный rollback прода |
 | Откат миграций | миграции идемпотентны и проверяются повторным запуском (`smoke` это подтверждает); деструктивного rollback-скрипта нет — это ограничение, а не гарантия |
-| Откат этой программы | `git revert` по списку `git log --author="SecureMesh agent" --format="%h" d5f8978..HEAD` — 27 коммитов независимы и не меняют публичный API |
+| Откат этой программы | `git revert` по списку `git log --author="SecureMesh agent" --format="%h" d5f8978..HEAD` — коммиты независимы и не меняют публичный API |
 
 ## Pilot plan (что реально можно предложить)
 
