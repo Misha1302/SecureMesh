@@ -1,7 +1,7 @@
 {
   "schema": "securemesh.launch-dossier.v1",
-  "observed_at": "2026-12-12T22:26:34.633449+00:00",
-  "baseline_commit": "975f0153f169ce1d3ab29ab29ad5d4f6f0260780",
+  "observed_at": "2026-12-12T22:29:13.242438+00:00",
+  "baseline_commit": "5dcfcd440d7ce6edededdaeb5e4e17b3a61650eb",
   "scope": "Source and recorded gate consistency only; no app execution or external audit.",
   "consistency_is_qualification": false,
   "source_state": {
@@ -1127,7 +1127,7 @@
       "tools/run_codex_full_access.sh": "52449016dc1ca4d4d371b6bea8108a70ae0cfbdfe65b2c4d35438f37b9d29708",
       "tools/verify_bundle.py": "a11c6b302d4641ce6fb542e27b23d5e714892d409e73fd8cdcd8b63cc4fe7283"
     },
-    "status_porcelain_z": "M  tools/launch_dossier.py\u0000",
+    "status_porcelain_z": "",
     "untracked_paths": [],
     "gitlinks": [
       "160000 8bc9481bd1d63867081fab53b7a31eb94dfbbc1c 0\t.engineering/framework"
