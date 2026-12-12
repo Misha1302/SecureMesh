@@ -1,11 +1,11 @@
-UTC: 2026-12-12T00:41:04.316224+00:00
+UTC: 2026-12-12T03:07:23.190818+00:00
 Command: ['python3', 'scripts/render_native_network_report.py']
-gprs/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-gprs/19: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-gprs/41: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-severe/7: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-severe/19: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
-severe/41: measurement belongs to a different checkout, measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll
+gprs/7: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+gprs/19: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+gprs/41: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/7: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/19: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
+severe/41: measured binary differs from current candidate: src/SecureMesh.Api/bin/Debug/net10.0/SecureMesh.Api.dll, measured binary differs from current candidate: src/crypto_core/target/debug/libsecuremesh_crypto.so
 Native network gate: 0/6 observed trials pass
 
 Exit code: 1
