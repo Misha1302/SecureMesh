@@ -9,7 +9,8 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` (upstream не настроен, ничего не опубликовано) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммиты этой программы | 11: `5a3719d`, `a55cd69`, `9757ddf`, `cf35570`, `4175d20`, `3a8b453`, `eb18f95`, `79a91b0`, `b467252`, `a4ef183`, `c76b13b` |
+| Коммиты этой программы | 27 от baseline (см. `git log --author="SecureMesh agent"`); HEAD на момент отчёта — `284416a` |
+| Финальный прогон | 87 групп, **84 exit 0, 3 отказа** — только гейты приёмки AT/V2/V3 (`/tmp/opencode/verify10.log`) |
 | Launch-флаг | `PRODUCTION_APPROVED=false` (см. конфликт требований) |
 
 ## Артефакты
@@ -52,7 +53,7 @@
 
 ```sh
 cd /home/micodiy/SecureMesh/.local/mass-launch
-git log --oneline d5f8978..HEAD       # 90 коммитов, последние 11 — этой программы
+git log --oneline d5f8978..HEAD       # 106 коммитов, 27 из них — этой программы
 set -a; source .env; set +a
 make verify                            # полный гейт
 python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
@@ -61,7 +62,10 @@ python3 scripts/render_native_network_report.py   # ожидаемо: 6/6
 ## Откат
 
 ```sh
-git revert c76b13b a4ef183 b467252 79a91b0 eb18f95 3a8b453 4175d20 cf35570 9757ddf a55cd69 5a3719d
+# актуальный список (порядок не важен, коммиты независимы):
+git log --author="SecureMesh agent" --format="%h" d5f8978..HEAD
+git revert $(git log --author="SecureMesh agent" --format="%h" d5f8978..HEAD | tr '\n' ' ')
 ```
 
-Все 11 коммитов независимы, публичный API не меняют, чужие worktree не затронуты.
+27 коммитов программы независимы, публичный API не меняют, чужие worktree не
+затронуты. Ветка без upstream, ничего не опубликовано — откат не требует force push.

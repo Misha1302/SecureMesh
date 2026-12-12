@@ -89,9 +89,12 @@ make verify
 ## Безопасное продолжение и rollback
 
 - Ветка `mass-launch/integration-20261211`, upstream не настроен, ничего не опубликовано.
-- Откат этой программы (все коммиты агента от baseline `d5f8978`):
-  `git revert b7f7b32 5883659 dcf0ea7 9a3ce1c 5a393dd e227225 a78f1a1 fd0573a 95e9abb 50bd9ab c76b13b a4ef183 b467252 79a91b0 eb18f95 3a8b453 4175d20 cf35570 9757ddf a55cd69 5a3719d`
-- Проверить актуальный список перед откатом: `git log --author="SecureMesh agent" --oneline d5f8978..HEAD`.
+- Откат этой программы — все 27 коммитов агента от baseline `d5f8978`:
+  ```sh
+  git revert $(git log --author="SecureMesh agent" --format="%h" d5f8978..HEAD)
+  ```
+  Список меняется с каждым коммитом, поэтому он не выписан здесь литералами —
+  берите его командой. Все 27 независимы, публичный API не меняют.
 - Чужие worktree (десятки) не тронуты; проверено через `git worktree list` и `git status`.
 - Перед новым полным `verify` убедиться, что не идёт другой прогон: общий API-порт,
   cargo target lock, Compose DB. `p0-inventory` на старте должен быть зелёным —
