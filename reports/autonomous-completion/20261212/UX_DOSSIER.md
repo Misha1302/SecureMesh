@@ -170,7 +170,7 @@ capture-тест проверял только наличие `Выделить`
 | Unit ядра (резолв из трёх хранилищ, проекции, tombstone) | `src/crypto_core/src/lib.rs` (`mod forward_tests`, 6 тестов) | PASS |
 | Интеграция MLS | `src/crypto_core/tests/message_forward.rs` (3 теста) | PASS |
 | Widget | `apps/client_flutter/test/forward_message_test.dart` (4 теста) | PASS |
-| Полный `flutter test` | — | 227/227 PASS |
+| Полный `flutter test` | — | 227 PASS, 0 FAIL, 4 skipped (opt-in: Whisper/ffmpeg/sandbox) — `reports/evidence/flutter-layout.txt` |
 
 Негативные контроли (оба выполнены, оба падают при откате):
 
