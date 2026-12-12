@@ -8,7 +8,7 @@
 |---|---|
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` |
-| HEAD | `284416a` |
+| Гейт прогнан на | `284416a` (docs-only коммиты поверх не меняют продуктовый код) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
 | Коммитов от baseline | 106 |
 | Коммитов этой программы | 27 (`git log --author="SecureMesh agent" d5f8978..HEAD`) |

@@ -9,7 +9,7 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` (upstream не настроен, ничего не опубликовано) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
-| Коммиты этой программы | 27 от baseline (см. `git log --author="SecureMesh agent"`); HEAD на момент отчёта — `284416a` |
+| Коммиты этой программы | 27 кодовых и доковых от baseline (см. `git log --author="SecureMesh agent"`); гейт прогнан на `284416a` |
 | Финальный прогон | 87 групп, **84 exit 0, 3 отказа** — только гейты приёмки AT/V2/V3 (`/tmp/opencode/verify10.log`) |
 | Launch-флаг | `PRODUCTION_APPROVED=false` (см. конфликт требований) |
 

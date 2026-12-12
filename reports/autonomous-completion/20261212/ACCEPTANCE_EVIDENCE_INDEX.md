@@ -9,7 +9,7 @@
 | Worktree | `/home/micodiy/SecureMesh/.local/mass-launch` |
 | Ветка | `mass-launch/integration-20261211` |
 | HEAD до программы | `07477a24048f2c663702e895bfe02fb93641c588` |
-| HEAD на момент отчёта | `284416a89b86d5c4dc030e1b1eb1735f67e7b42a` |
+| Гейт прогнан на | `284416a89b86d5c4dc030e1b1eb1735f67e7b42a` (отчёты закоммичены поверх; docs-only коммиты продуктовый код не меняют) |
 | Baseline | `d5f89787b63055036c0d47c3ddf757e8188b5f89` |
 | Коммитов от baseline | 106 (27 из них — этой программы) |
 | Опубликовано на remote | нет |
