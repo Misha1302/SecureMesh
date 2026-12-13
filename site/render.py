@@ -24,9 +24,11 @@ def link(value):
 def label(item):
     return LABELS[item["status"]]
 def render(d):
-    if d["productionApproved"] is not True or not d.get("productionApprovalNote", "").strip():
-        raise ValueError("Expected standing production approval and its owner decision")
-    approval = "PRODUCTION_APPROVED=true. " + e(d["productionApprovalNote"])
+    approved = d.get("productionApproved")
+    note = d.get("productionApprovalNote")
+    if not isinstance(approved, bool) or not isinstance(note, str) or not note.strip():
+        raise ValueError("Expected a boolean release decision and a non-empty note")
+    approval = f"PRODUCTION_APPROVED={json.dumps(approved)}. {e(note)}"
     features = "".join(f'<article class="card"><span class="stage-label">{label(f)}</span><h3>{e(f["name"])}</h3><p>{e(f["detail"])}</p></article>' for f in d["features"])
     platforms = []
     for f in d["platforms"]:
