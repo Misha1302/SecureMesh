@@ -51,7 +51,13 @@ def mobile_entry(browser, origin):
         expect(page.locator("#account")).to_be_hidden()
         assert not page.evaluate("async () => (await import('/app/vault.js')).hasVault()")
         password.fill("my local profile password")
-        submit.click()
+        # Inspect the pending state in the submit turn, even on a fast machine.
+        assert submit.evaluate("""button => {
+          button.click();
+          return button.disabled && button.textContent.includes("Создаём") &&
+            document.querySelector("#entry-new").matches(":disabled") &&
+            document.querySelector("#password").matches(":disabled");
+        }""")
         login = page.locator("#existing-login [name=password]")
         expect(login).to_be_visible(timeout=20000)
         expect(login).to_have_value("")
@@ -62,6 +68,13 @@ def mobile_entry(browser, origin):
         page.reload()
         expect(page.locator("#entry-existing")).to_be_hidden()
         expect(password).to_have_value("")
+        password.fill("wrong local profile password")
+        submit.click()
+        expect(page.locator("#notice")).to_contain_text("Проверьте пароль", timeout=20000)
+        expect(password).to_be_enabled()
+        expect(submit).to_be_enabled()
+        expect(submit).to_have_text("Разблокировать")
+        expect(page.locator("#account")).to_be_hidden()
         password.fill("my local profile password")
         submit.click()
         expect(login).to_be_visible(timeout=20000)
@@ -367,7 +380,7 @@ def run(origin, engine):
             expect(page.locator("#archives")).to_be_hidden()
             page.locator("#password").fill("idle lock fixture password")
             page.locator("#enter").click()
-            expect(page.locator("#account-name")).to_contain_text("clock_fixture")
+            expect(page.locator("#account-name")).to_contain_text("clock_fixture", timeout=20000)
             page.locator("#security-mode > summary").click()
             expect(page.locator("#security-mode")).to_contain_text("Maximum")
             # Resume without firing idle timers, as after suspension. Focus must

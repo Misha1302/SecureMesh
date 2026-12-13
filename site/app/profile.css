@@ -66,6 +66,7 @@ h2 {
   font-size: 0.875rem;
   line-height: 1.45;
 }
+#entry-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
 #entry button { width: 100%; }
 #entry-choice {
   display: grid;

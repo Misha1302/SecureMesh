@@ -1404,6 +1404,9 @@ bind(byId("entry"), async () => {
   const before = generation;
   const worker = rpc();
   let handle;
+  const fields = byId("entry-fields");
+  fields.disabled = true;
+  byId("enter").textContent = hasLocal ? "Открываем профиль…" : "Создаём защищённый профиль…";
   try {
     await closingVault;
     if (before !== generation) throw failure("locked");
@@ -1464,6 +1467,9 @@ bind(byId("entry"), async () => {
       if (handle) closeVault(handle);
     }
     throw err;
+  } finally {
+    fields.disabled = false;
+    if (!opened) layout();
   }
 });
 for (const id of ["register", "retry-registration", "existing-login", "verify", "resend-verification", "recovery-request", "recovery-complete", "login"]) {
