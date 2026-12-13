@@ -29,46 +29,51 @@
         <a href="./index.html">SecureMesh</a
         ><button id="lock" hidden>Заблокировать профиль</button>
       </header>
-      <h1 id="title">Локальный профиль</h1>
+      <h1 id="title" tabindex="-1">Начало работы</h1>
       <p id="notice" role="status" aria-live="polite"></p>
       <section id="loading">Открываем защищённое хранилище…</section>
       <form id="entry" hidden>
         <div id="new-fields">
-          <label
-            >Как вас видят собеседники<input name="name" dir="auto" autocomplete="nickname"
+          <div id="entry-choice" role="radiogroup" aria-label="Аккаунт SecureMesh">
+            <label><input id="entry-new" type="radio" name="intent" value="new" checked />Новый аккаунт</label>
+            <label><input id="entry-existing" type="radio" name="intent" value="existing" />Уже есть</label>
+          </div>
+          <p id="entry-help" aria-live="polite"></p>
+          <label id="display-name"
+            >Имя для собеседников<input name="name" dir="auto" autocomplete="nickname"
           /></label>
           <label
-            >Имя для поиска (@username)<input
+            ><span id="username-label">Имя для поиска (@username)</span><input
               name="username"
               autocapitalize="none"
               spellcheck="false"
               aria-describedby="username-hint"
               placeholder="marina_24"
-              pattern="[A-Za-z0-9_]{3,32}"
+              pattern="@?[A-Za-z0-9_]{3,32}"
               minlength="3"
-              maxlength="32"
+              maxlength="33"
               autocomplete="username"
           /></label>
-          <p class="field-hint" id="username-hint">От 3 до 32 символов. Подойдут латинские буквы, цифры и знак подчёркивания. Регистр букв не важен.</p>
+          <p class="field-hint" id="username-hint">3–32 символа · латинские буквы, цифры и _</p>
         </div>
         <label
-          >Пароль локального профиля<input
+          ><span id="password-label">Пароль профиля</span><input
             id="password"
             type="password"
             required
             autocomplete="current-password"
         /></label>
-        <p class="field-hint" id="password-hint">Не менее 16 символов. Можно использовать фразу из нескольких слов.</p>
+        <p id="entry-error" role="alert"></p>
         <label class="check"
           ><input type="checkbox" id="show-password" />Показать пароль</label
         >
         <label class="check" id="confirm-label"
-          ><input type="checkbox" name="remembered" />Я сохранил пароль для входа и доступа к переписке на этом устройстве.</label
+          ><input type="checkbox" name="remembered" />Я сохранил пароль профиля</label
         >
         <button id="enter">Открыть профиль</button>
       </form>
       <section id="account" hidden>
-        <h2>Аккаунт</h2>
+        <h2 id="account-step">Аккаунт</h2>
         <p id="account-name"></p>
         <form id="register">
           <label
@@ -80,12 +85,13 @@
           ><label id="passkey-register" hidden><input name="withPasskey" type="checkbox" checked />Создать ключ доступа после подтверждения почты</label>
           <button>Зарегистрироваться</button>
         </form>
-        <details id="existing-account" hidden><summary>Уже есть аккаунт? Войти с паролем</summary>
+        <details id="existing-account" hidden><summary id="existing-summary">Уже есть аккаунт? Войти с паролем</summary>
           <form id="existing-login">
             <label>Пароль аккаунта<input name="password" type="password" required autocomplete="current-password" maxlength="256"></label>
             <button>Войти в существующий аккаунт</button>
           </form>
         </details>
+        <button id="switch-to-register" type="button" hidden>Создать аккаунт с этим именем</button>
         <form id="verify" hidden>
           <p>Для нового аккаунта проверьте почту и папку «Спам». Код действует 30 минут. Если имя или почта уже использовались, новое письмо при регистрации не придёт. Войдите в существующий аккаунт или восстановите доступ.</p>
           <label
@@ -128,6 +134,8 @@
       <section id="conversations" hidden>
         <aside id="chat-sidebar" aria-label="Список чатов">
           <div class="bar"><h2>Чаты</h2><button id="refresh">Обновить</button></div>
+          <div id="requests"></div>
+          <div id="waiting-requests" role="status"></div>
           <div id="chat-list"></div>
           <details id="chat-notifications">
             <summary>Уведомления браузера</summary>
@@ -141,7 +149,6 @@
             <button>Отправить приглашение</button>
           </form>
           <button id="use-linked-peer" type="button" hidden></button>
-          <div id="requests"></div>
           <details>
             <summary>Мой код проверки</summary>
             <p>Передайте собеседнику по независимому каналу.</p>

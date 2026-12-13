@@ -2,7 +2,8 @@ import 'account_username.dart';
 import 'chat_folders.dart';
 import 'display_name.dart';
 import 'identity_comparison.dart';
-import 'identity_qr.dart' show scanProfileCode;
+import 'identity_qr.dart'
+    show EnrollmentQr, scanEnrollmentCode, scanProfileCode;
 import 'chat_preview.dart';
 import 'contact_profile.dart';
 import 'contact_blocks.dart';
@@ -407,7 +408,6 @@ class _AccountHubState extends State<AccountHub> {
           chatSearch.clear();
           chatQuery = '';
           previews = {};
-          certificate = null;
         });
       }
       await save({
@@ -458,7 +458,7 @@ class _AccountHubState extends State<AccountHub> {
             '/v1/devices/enrollment/${account['enrollmentId']}',
           ) as Map<String, dynamic>;
         }
-        if (mounted) {
+        if (mounted && trustRevision == revision) {
           setState(() {
             trusted = false;
             previews = {};
@@ -467,14 +467,21 @@ class _AccountHubState extends State<AccountHub> {
           });
         }
       }
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => refreshError = tr(
-            'Не удалось обновить аккаунт. Проверьте соединение и повторите.',
-            'Could not refresh your account. Check the connection and retry.',
-          ),
-        );
+    } catch (failure) {
+      if (mounted && trustRevision == revision) {
+        setState(() {
+          if (!trusted) certificate = null;
+          refreshError =
+              failure is ApiFailure && failure.code == 'ENROLLMENT_NOT_FOUND'
+              ? tr(
+                  'Заявка недоступна. Создайте новую и повторите подключение.',
+                  'Request unavailable. Create another request and try again.',
+                )
+              : tr(
+                  'Не удалось обновить аккаунт. Проверьте соединение и повторите.',
+                  'Could not refresh your account. Check the connection and retry.',
+                );
+        });
       }
     } finally {
       if (mounted) setState(() => fetching = false);
@@ -493,7 +500,17 @@ class _AccountHubState extends State<AccountHub> {
       if (mounted) {
         setState(
           () => actionError =
-              failure is ApiFailure && failure.code == 'NO_FRESH_KEYPACKAGE'
+              failure is ApiFailure &&
+                  const {
+                    'ACTIVATION_NOT_AVAILABLE',
+                    'ENROLLMENT_NOT_FOUND',
+                    'ENROLLMENT_NOT_PENDING',
+                  }.contains(failure.code)
+              ? tr(
+                  'Заявка недоступна. Создайте новую на подключаемом устройстве.',
+                  'Request unavailable. Create another request on the new device.',
+                )
+              : failure is ApiFailure && failure.code == 'NO_FRESH_KEYPACKAGE'
               ? tr(
                   'Устройство собеседника ещё не готово начать защищённый чат. Попросите собеседника открыть приложение и повторите попытку.',
                   'Your contact’s device is still getting ready for this chat. Ask them to open the app, then try again.',
@@ -562,15 +579,22 @@ class _AccountHubState extends State<AccountHub> {
     String? name,
     bool pinAfterConfirmation = true,
     bool recheck = false,
+    bool linking = false,
   }) async {
+    final revision = trustRevision;
     final keyState = await contactKeyState(peer, key, group: group, name: name);
     if (!mounted) return false;
     if (keyState == ContactKeyState.changed) {
       setState(
-        () => actionError = tr(
-          'Ключ или устройство собеседника изменились. Чат заблокирован. Свяжитесь с собеседником другим способом.',
-          'Your contact’s key or device changed. This chat is blocked. Contact them through another channel.',
-        ),
+        () => actionError = linking
+            ? tr(
+                'Ключ устройства изменился. Подключение остановлено.',
+                'Device key changed. Linking stopped.',
+              )
+            : tr(
+                'Ключ или устройство собеседника изменились. Чат заблокирован. Свяжитесь с собеседником другим способом.',
+                'Your contact’s key or device changed. This chat is blocked. Contact them through another channel.',
+              ),
       );
       return false;
     }
@@ -582,8 +606,10 @@ class _AccountHubState extends State<AccountHub> {
           own['public_key'] as String,
           key,
           tr,
+          linking: linking,
         ) ||
-        !mounted) {
+        !mounted ||
+        revision != trustRevision) {
       return false;
     }
     if (pinAfterConfirmation) {
@@ -649,11 +675,17 @@ class _AccountHubState extends State<AccountHub> {
     username.clear();
     if (composing) {
       inboxPage?.remove();
-      if (widget.contactsOnly) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Запрос отправлен', 'Request sent'))),
-        );
+      if (widget.desktopPane) clearChatSearch();
+      if (!widget.contactsOnly) {
+        setState(() {
+          selectedFolder = null;
+          unreadOnly = false;
+          archiveOpen = false;
+        });
       }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Запрос отправлен', 'Request sent'))),
+      );
     }
   }
 
@@ -875,9 +907,13 @@ class _AccountHubState extends State<AccountHub> {
     );
   }
 
-  Widget localKeyButton() => TextButton.icon(
+  Widget localKeyButton({bool compact = false}) => TextButton.icon(
     icon: const Icon(Icons.key),
-    label: Text(tr('Показать ключ этого устройства', 'Show this device’s key')),
+    label: Text(
+      compact
+          ? tr('Мой код', 'My code')
+          : tr('Показать ключ этого устройства', 'Show this device’s key'),
+    ),
     onPressed: blocked
         ? null
         : () => action(() async {
@@ -889,7 +925,45 @@ class _AccountHubState extends State<AccountHub> {
           }),
   );
 
+  EnrollmentQr? _requestCode() {
+    final endpoint = account['endpoint'];
+    final id = account['enrollmentId'];
+    if (endpoint is! String || id is! String) return null;
+    try {
+      return EnrollmentQr(endpoint, id);
+    } on FormatException {
+      return null; // Legacy profiles can still copy the request identifier.
+    }
+  }
+
+  Future<void> scanRequest(String endpoint) async {
+    final revision = trustRevision;
+    try {
+      final id = await scanEnrollmentCode(context, tr, endpoint);
+      if (!mounted ||
+          !trusted ||
+          !deviceTools ||
+          revision != trustRevision ||
+          account['endpoint'] != endpoint ||
+          id == null) {
+        return;
+      }
+      enrollmentId.text = id;
+      setState(() => actionError = null);
+    } catch (_) {
+      if (mounted && deviceTools && revision == trustRevision) {
+        setState(
+          () => actionError = tr(
+            'Не удалось прочитать заявку. Проверьте сервер или введите номер вручную.',
+            'Could not read the request. Check the server or enter the identifier manually.',
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> startEnrollment() async {
+    certificate = null;
     final request = await widget.api('/v1/devices/enrollment', data: {}) as Map;
     final proof = await widget.crypto('enrollment_proof', {
       'payload': request['payload'],
@@ -908,15 +982,34 @@ class _AccountHubState extends State<AccountHub> {
   }
 
   Future<void> approveDevice() async {
-    final id = enrollmentId.text.trim();
-    uuidBytes(id);
+    final id = enrollmentId.text.trim().toLowerCase();
+    try {
+      uuidBytes(id);
+    } on FormatException {
+      setState(
+        () => actionError = tr(
+          'Введите номер заявки с нового устройства.',
+          'Enter the request identifier from your new device.',
+        ),
+      );
+      return;
+    }
     final request = await widget.api('/v1/devices/enrollment/$id') as Map;
     final parts = utf8
         .decode(base64Decode(request['payload'] as String))
         .split('\n');
     // enrollment_approve verifies the signed request and commits the pin.
-    if (parts.length != 8 ||
-        !await compare(parts[2], parts[3], pinAfterConfirmation: false)) {
+    if (parts.length != 8 || parts[4] != id || request['id'] != id) {
+      throw StateError('ENROLLMENT_REQUEST_MISMATCH');
+    }
+    if (!mounted ||
+        !trusted ||
+        !await compare(
+          parts[2],
+          parts[3],
+          pinAfterConfirmation: false,
+          linking: true,
+        )) {
       return;
     }
     final signed = await widget.crypto('enrollment_approve', {
@@ -943,14 +1036,29 @@ class _AccountHubState extends State<AccountHub> {
         request['approverId'] != signed['approver']) {
       throw StateError('ENROLLMENT_GRANT_CHANGED');
     }
+    if (!mounted) return;
     enrollmentId.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            'Заявка подтверждена. Завершите подключение на новом устройстве.',
+            'Request approved. Finish linking on the new device.',
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> acceptGrant() async {
     final grant = certificate!;
+    if (grant['id'] != account['enrollmentId']) {
+      throw StateError('ENROLLMENT_REQUEST_MISMATCH');
+    }
     if (!await compare(
       grant['approverId'] as String,
       grant['approverKey'] as String,
+      linking: true,
     )) {
       return;
     }
@@ -1209,6 +1317,185 @@ class _AccountHubState extends State<AccountHub> {
     );
   }
 
+  bool showAllRequests = false;
+
+  List<Widget> _invitations() {
+    final handles = {
+      for (final r in requests) r['id']: r['username'] as String,
+    };
+    final ready = {for (final w in welcomes) w['invitation']};
+    bool matches(Object? id) =>
+        chatQuery.isEmpty ||
+        (handles[id]?.toLowerCase().contains(chatQuery) ?? false);
+    final pending = requests
+        .whereType<Map>()
+        .where(
+          (r) =>
+              r['established'] != true &&
+              !ready.contains(r['id']) &&
+              matches(r['id']),
+        )
+        .toList();
+    bool actionable(Map r) =>
+        (r['outgoing'] == true) == (r['accepted'] == true);
+    final items = <Widget>[
+      for (final w in welcomes.whereType<Map>().where(
+        (w) => matches(w['invitation']),
+      ))
+        ListTile(
+          key: ValueKey('welcome-${w['group']}'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.lock_outline),
+          title: Text(
+            tr('Защищённый чат готов', 'Secure conversation is ready'),
+          ),
+          subtitle: Text(
+            [
+              if (handles[w['invitation']] case final String name) '@$name',
+              tr(
+                'Открыть чат и проверить приглашение',
+                'Open chat and check invitation',
+              ),
+            ].join(' · '),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: blocked ? null : () => action(() => join(w)),
+        ),
+      for (final r in pending.where(actionable)) _requestTile(r),
+      for (final r in pending.where((r) => !actionable(r))) _requestTile(r),
+    ];
+    if (items.isEmpty) return const [];
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              tr('Запросы на чат', 'Chat requests'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          localKeyButton(compact: true),
+        ],
+      ),
+      ...items.take(showAllRequests ? items.length : 2),
+      if (items.length > 2)
+        TextButton(
+          onPressed: () => setState(() => showAllRequests = !showAllRequests),
+          child: Text(
+            showAllRequests
+                ? tr('Свернуть', 'Show fewer')
+                : tr(
+                    'Все запросы (${items.length})',
+                    'All requests (${items.length})',
+                  ),
+          ),
+        ),
+      const Divider(),
+    ];
+  }
+
+  Widget _requestTile(Map r) {
+    final name = r['username'] as String;
+    final outgoing = r['outgoing'] == true;
+    final accepted = r['accepted'] == true;
+    final here = r['recipientDevice'] == account['deviceId'];
+    final status = outgoing
+        ? accepted
+              ? tr(
+                  'Запрос принят. Сверьте ключи, чтобы начать переписку.',
+                  'Request accepted. Compare keys to start chatting.',
+                )
+              : tr('Ожидаем согласия', 'Waiting for acceptance')
+        : !accepted
+        ? tr('Входящий запрос', 'Incoming request')
+        : here
+        ? tr(
+            'Вы приняли запрос. Ждём, пока @$name создаст чат.',
+            'Accepted. Waiting for @$name to create the chat.',
+          )
+        : tr(
+            'Запрос принят на другом устройстве.',
+            'Accepted on another device.',
+          );
+    return ListTile(
+      key: ValueKey('request-${r['id']}'),
+      contentPadding: EdgeInsets.zero,
+      title: Text('@$name', maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(liveRegion: accepted, child: Text(status)),
+          if (accepted && outgoing) ...[
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: blocked ? null : () => action(() => create(r)),
+              child: Text(tr('Создать чат', 'Create chat')),
+            ),
+          ],
+        ],
+      ),
+      trailing: accepted
+          ? !outgoing && here
+                ? PopupMenuButton<String>(
+                    enabled: !blocked,
+                    tooltip: tr('Действия с запросом', 'Request options'),
+                    onSelected: (_) => action(() => accept(r)),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'renew',
+                        child: Text(
+                          tr(
+                            'Повторно отправить ключ подключения',
+                            'Resend connection key',
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (r['outgoing'] != true)
+                  IconButton(
+                    tooltip: tr('Принять', 'Accept'),
+                    icon: const Icon(Icons.check),
+                    onPressed: blocked ? null : () => action(() => accept(r)),
+                  ),
+                if (r['outgoing'] == false && widget.channelApi != null)
+                  IconButton(
+                    tooltip: tr('Заблокировать запросы', 'Block invitations'),
+                    icon: const Icon(Icons.block),
+                    onPressed: blocked
+                        ? null
+                        : () => action(
+                            () => manageContactBlocks(r['username'] as String),
+                          ),
+                  ),
+                IconButton(
+                  tooltip: r['outgoing'] == true
+                      ? tr('Отменить запрос', 'Cancel request')
+                      : tr('Отклонить запрос', 'Decline request'),
+                  icon: const Icon(Icons.close),
+                  onPressed: blocked
+                      ? null
+                      : () => action(() async {
+                          if (r['outgoing'] == false) {
+                            await widget.crypto('directory_withdraw_consent', {
+                              'invitation': r['id'],
+                            });
+                          }
+                          await widget.api(
+                            '/v1/chat-requests/${r['id']}/dismiss',
+                            data: {},
+                          );
+                        }),
+                ),
+              ],
+            ),
+    );
+  }
+
   Widget _hub(BuildContext context) {
     if (trusted && widget.contactsOnly && !composing && !deviceTools) {
       return _contactsPane();
@@ -1220,6 +1507,14 @@ class _AccountHubState extends State<AccountHub> {
       for (final c in chats) c['id'],
       for (final entry in offlineChats) entry.key,
     }.where(archived.contains).length;
+    final invitations =
+        trusted &&
+            !composing &&
+            selectedChats.isEmpty &&
+            (filtering ||
+                (!archiveOpen && !unreadOnly && selectedFolder == null))
+        ? _invitations()
+        : const <Widget>[];
     final header = <Widget>[
       if (error != null)
         Semantics(
@@ -1250,7 +1545,67 @@ class _AccountHubState extends State<AccountHub> {
             ),
           )
         else ...[
-          SelectableText(account['enrollmentId'] as String),
+          if (certificate?['approved'] == true) ...[
+            Text(
+              tr(
+                'Заявка подтверждена. Сверьте ключ старого устройства и завершите подключение.',
+                'Request approved. Compare the old device’s key to finish linking.',
+              ),
+            ),
+            FilledButton(
+              onPressed: blocked ? null : () => action(acceptGrant),
+              child: Text(
+                tr('Сверить ключ и подключить', 'Verify key and link'),
+              ),
+            ),
+          ] else if (certificate != null) ...[
+            Text(
+              tr(
+                'На старом устройстве откройте «Чаты» → меню → «Подключение устройств». Отсканируйте заявку или введите её номер. На подключение есть 5 минут с момента создания заявки.',
+                'On your old device, open Chats → menu → Link devices. Scan the request or enter its identifier. Complete linking within 5 minutes of creating the request.',
+              ),
+            ),
+            if (_requestCode() case final EnrollmentQr qr)
+              Center(
+                child: Semantics(
+                  label: tr('QR-код заявки', 'Request QR code'),
+                  image: true,
+                  child: CustomPaint(size: const Size.square(200), painter: qr),
+                ),
+              ),
+            SelectableText(
+              account['enrollmentId'] as String,
+              textDirection: TextDirection.ltr,
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(
+                  ClipboardData(text: account['enrollmentId'] as String),
+                );
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      tr(
+                        'Номер заявки скопирован',
+                        'Request identifier copied',
+                      ),
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.copy),
+              label: Text(
+                tr('Скопировать номер заявки', 'Copy request identifier'),
+              ),
+            ),
+            Text(
+              tr(
+                'Затем сверьте ключи обоих устройств. QR-код заявки только переносит номер.',
+                'Then compare both device keys. The request QR code only copies the identifier.',
+              ),
+            ),
+          ],
           localKeyButton(),
           TextButton(
             onPressed: blocked ? null : () => action(startEnrollment),
@@ -1261,32 +1616,6 @@ class _AccountHubState extends State<AccountHub> {
               ),
             ),
           ),
-          TextButton.icon(
-            onPressed: () => Clipboard.setData(
-              ClipboardData(text: account['enrollmentId'] as String),
-            ),
-            icon: const Icon(Icons.copy),
-            label: Text(
-              tr('Скопировать номер заявки', 'Copy request identifier'),
-            ),
-          ),
-          if (certificate?['approved'] == true)
-            FilledButton(
-              onPressed: blocked ? null : () => action(acceptGrant),
-              child: Text(
-                tr(
-                  'Проверить подпись подтверждения',
-                  'Verify approval signature',
-                ),
-              ),
-            )
-          else
-            Text(
-              tr(
-                'На старом устройстве откройте раздел «Чат». Вернитесь к списку чатов, откройте «Подключение устройств» и сравните ключи.',
-                'On your old device, open Chat. Return to the chat list, open Link devices, and compare the device keys.',
-              ),
-            ),
         ],
       ] else ...[
         if (composing) ...[
@@ -1358,6 +1687,7 @@ class _AccountHubState extends State<AccountHub> {
           const SizedBox(height: 12),
         ],
         if (!composing) ...[
+          ...invitations,
           if (!filtering)
             for (final welcome in rosterWelcomes)
               ListTile(
@@ -1408,109 +1738,13 @@ class _AccountHubState extends State<AccountHub> {
         ],
       ],
     ];
-    final footer = <Widget>[
-      if (trusted && !composing && !filtering) ...[
-        for (final r in requests.where((r) => r['established'] != true))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(r['username'] as String),
-            subtitle: Text(
-              r['outgoing'] == true
-                  ? (r['accepted'] == true
-                        ? tr('Запрос принят', 'Request accepted')
-                        : tr('Ожидаем согласия', 'Waiting for acceptance'))
-                  : tr('Входящий запрос', 'Incoming request'),
-            ),
-            trailing: r['accepted'] == true
-                ? (r['outgoing'] == true
-                      ? TextButton(
-                          onPressed: blocked
-                              ? null
-                              : () => action(() => create(r as Map)),
-                          child: Text(tr('Создать чат', 'Create chat')),
-                        )
-                      : r['recipientDevice'] == account['deviceId']
-                      ? TextButton(
-                          onPressed: blocked
-                              ? null
-                              : () => action(() => accept(r as Map)),
-                          child: Text(
-                            tr('Обновить подключение', 'Refresh connection'),
-                          ),
-                        )
-                      : null)
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (r['outgoing'] != true)
-                        IconButton(
-                          tooltip: tr('Принять', 'Accept'),
-                          icon: const Icon(Icons.check),
-                          onPressed: blocked
-                              ? null
-                              : () => action(() => accept(r as Map)),
-                        ),
-                      if (r['outgoing'] == false && widget.channelApi != null)
-                        IconButton(
-                          tooltip: tr(
-                            'Заблокировать запросы',
-                            'Block invitations',
-                          ),
-                          icon: const Icon(Icons.block),
-                          onPressed: blocked
-                              ? null
-                              : () => action(
-                                  () => manageContactBlocks(
-                                    r['username'] as String,
-                                  ),
-                                ),
-                        ),
-                      IconButton(
-                        tooltip: r['outgoing'] == true
-                            ? tr('Отменить запрос', 'Cancel request')
-                            : tr('Отклонить запрос', 'Decline request'),
-                        icon: const Icon(Icons.close),
-                        onPressed: blocked
-                            ? null
-                            : () => action(() async {
-                                if (r['outgoing'] == false) {
-                                  await widget.crypto(
-                                    'directory_withdraw_consent',
-                                    {'invitation': r['id']},
-                                  );
-                                }
-                                await widget.api(
-                                  '/v1/chat-requests/${r['id']}/dismiss',
-                                  data: {},
-                                );
-                              }),
-                      ),
-                    ],
-                  ),
-          ),
-        for (final w in welcomes)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              tr('Защищённый чат готов', 'Secure conversation is ready'),
-            ),
-            subtitle: Text(
-              tr(
-                'Проверьте ключ отправителя перед открытием.',
-                'Verify the sender key before opening.',
-              ),
-            ),
-            onTap: blocked ? null : () => action(() => join(w as Map)),
-          ),
-      ],
-    ];
     final listPage = trusted && !composing && !deviceTools;
     final empty =
         listPage &&
         directoryLoaded &&
         visible.isEmpty &&
         localOnly.isEmpty &&
-        footer.isEmpty &&
+        invitations.isEmpty &&
         (filtering || rosterWelcomes.isEmpty);
     final colors = Theme.of(context).colorScheme;
     return Column(
@@ -1556,11 +1790,7 @@ class _AccountHubState extends State<AccountHub> {
                           MediaQuery.paddingOf(context).bottom +
                           (listPage ? 88 : 20),
                     ),
-                    itemCount:
-                        header.length +
-                        visible.length +
-                        footer.length +
-                        (empty ? 1 : 0),
+                    itemCount: header.length + visible.length + (empty ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (index < header.length) {
                         return Padding(
@@ -1571,13 +1801,6 @@ class _AccountHubState extends State<AccountHub> {
                       final row = index - header.length;
                       if (row < visible.length) {
                         return _chatRow(visible[row] as Map, pinned);
-                      }
-                      final tail = row - visible.length;
-                      if (tail < footer.length) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: footer[tail],
-                        );
                       }
                       return Padding(
                         padding: const EdgeInsets.fromLTRB(24, 64, 24, 24),
@@ -1615,14 +1838,15 @@ class _AccountHubState extends State<AccountHub> {
                                 selectedFolder == null &&
                                 !archiveOpen) ...[
                               const SizedBox(height: 6),
-                              Text(
-                                tr(
-                                  'Нажмите на карандаш, чтобы написать собеседнику.',
-                                  'Use the compose button to start a conversation.',
-                                ),
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    openInboxPage(_InboxPage.compose),
+                                icon: const Icon(Icons.person_add_outlined),
+                                label: Text(
+                                  tr(
+                                    'Начать переписку',
+                                    'Start a conversation',
+                                  ),
                                 ),
                               ),
                             ],
@@ -1669,7 +1893,18 @@ class _AccountHubState extends State<AccountHub> {
         ),
       ),
     ],
-    localKeyButton(),
+    Text(
+      tr(
+        'Откройте заявку на новом устройстве. После ввода номера сверьте ключи на обоих устройствах.',
+        'Open the request on your new device. After entering its identifier, compare the keys on both devices.',
+      ),
+    ),
+    if (account['endpoint'] case final String endpoint)
+      OutlinedButton.icon(
+        icon: const Icon(Icons.qr_code_scanner),
+        onPressed: blocked ? null : () => scanRequest(endpoint),
+        label: Text(tr('Сканировать QR-код заявки', 'Scan request QR code')),
+      ),
     const SizedBox(height: 12),
     TextField(
       controller: enrollmentId,
@@ -1691,6 +1926,7 @@ class _AccountHubState extends State<AccountHub> {
         child: Text(tr('Проверить устройство', 'Verify device')),
       ),
     ),
+    localKeyButton(),
   ];
 
   Widget _inboxBar() {

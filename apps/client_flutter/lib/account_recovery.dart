@@ -272,8 +272,8 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
                   ] else ...[
                     Text(
                       tr(
-                        'Код из почты меняет пароль аккаунта. Для чатов нужен исходный профиль и его пароль хранилища.',
-                        'The email code changes your account password. Saved chats require the original profile and its store passphrase.',
+                        'Код из почты меняет пароль аккаунта. Он не возвращает переписку. Для подключения нового устройства понадобится подтверждение на доверенном устройстве.',
+                        'The email code changes your account password. It does not restore chats. Linking a new device requires approval from a trusted device.',
                       ),
                     ),
                     const SizedBox(height: 16),

@@ -187,9 +187,24 @@ class FixtureSession extends Fake implements AccountSession {
             'peerDevice': groupId(100 + i),
           },
       ],
-      '/v1/chat-requests' ||
-      '/v1/crypto/welcomes' ||
-      '/v1/roster/welcomes' => [],
+      '/v1/chat-requests' => [
+        if (Platform.environment['MESH_CAPTURE_REQUESTS'] == '1') ...[
+          {
+            'id': 'outgoing',
+            'username': 'katya',
+            'outgoing': true,
+            'accepted': true,
+          },
+          {
+            'id': 'incoming',
+            'username': 'roma',
+            'outgoing': false,
+            'accepted': true,
+            'recipientDevice': 'local',
+          },
+        ],
+      ],
+      '/v1/crypto/welcomes' || '/v1/roster/welcomes' => [],
       _ => throw StateError('Unexpected fixture route $route'),
     };
   }
@@ -328,6 +343,13 @@ void main() {
     }
 
     await tester.pumpAndSettle();
+    if (env['MESH_CAPTURE_REQUESTS'] == '1') {
+      expect(find.text('Создать чат'), findsOneWidget);
+      expect(find.textContaining('пока @roma'), findsOneWidget);
+      await save('requests');
+      await tester.pumpWidget(const SizedBox());
+      return;
+    }
     expect(find.text(contacts.first.$2), findsOneWidget);
     Future<void> waitForAvatars() async {
       final faces = <ImageProvider>[
@@ -548,9 +570,18 @@ void main() {
       state.messages[7]['group'] = groupId(0);
     });
     await tester.pumpAndSettle();
+    const draftAction = 'Скопировать в черновик';
+    expect(
+      find.widgetWithText(TextButton, draftAction).hitTestable(),
+      findsOneWidget,
+    );
+    await save('held-inline');
     await tester.longPress(find.text(conversation[7].$2));
     await tester.pumpAndSettle();
-    expect(find.text('Скопировать в черновик').hitTestable(), findsOneWidget);
+    expect(
+      find.widgetWithText(MenuItemButton, draftAction).hitTestable(),
+      findsOneWidget,
+    );
     expect(find.text('Повторить отправку очереди'), findsNothing);
     expect(find.text('Ответить'), findsNothing);
     await save('held-message');

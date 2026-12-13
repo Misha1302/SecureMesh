@@ -129,7 +129,7 @@ class ConversationComposer extends StatelessWidget {
                     const SingleActivator(LogicalKeyboardKey.keyO, meta: true):
                         onFile!,
                   },
-                  if (onSend != null)
+                  if (editor == null && onSend != null)
                     for (final key in [
                       LogicalKeyboardKey.enter,
                       LogicalKeyboardKey.numpadEnter,
@@ -166,7 +166,7 @@ class ConversationComposer extends StatelessWidget {
                   child: ValueListenableBuilder<TextEditingValue>(
                     valueListenable: controller,
                     builder: (context, value, _) {
-                      if (value.text.trim().isNotEmpty) {
+                      if (editor == null && value.text.trim().isNotEmpty) {
                         return IconButton.filled(
                           tooltip: send,
                           onPressed: onSend,

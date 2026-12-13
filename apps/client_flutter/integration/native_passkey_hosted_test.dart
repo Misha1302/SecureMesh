@@ -146,7 +146,7 @@ void main() {
         await waitFor(find.text('Email verification code'));
         // Close and return through the ordinary profile picker before verifying.
         await start();
-        await tap('Sign in on this device');
+        await tap('Open a saved profile');
         await unlock();
         final codeField = find.widgetWithText(
           TextFormField,
@@ -164,13 +164,13 @@ void main() {
         await waitFor(incomplete);
         // API committed email verification before the fixture dropped the reply.
         await start();
-        await tap('Sign in on this device');
+        await tap('Open a saved profile');
         await unlock();
         await setupAction('Continue sign-in');
         await waitFor(incomplete);
         expect(methods, ['create']); // User cancelled their first OS prompt.
         await start();
-        await tap('Sign in on this device');
+        await tap('Open a saved profile');
         await unlock();
         await setupAction('Finish signing in');
         await waitFor(incomplete);
@@ -178,13 +178,13 @@ void main() {
         // The API committed enrollment before dropping the reply. Prove the
         // already-created credential before discarding the encrypted bootstrap.
         await start();
-        await tap('Sign in on this device');
+        await tap('Open a saved profile');
         await unlock();
         await setupAction('Finish signing in');
         await waitFor(find.text('Finish signing in'), visible: false);
         await tester.pumpAndSettle();
       } else {
-        await tap('Sign in on this device');
+        await tap('Open a saved profile');
         await unlock();
       }
       await waitFor(find.text('Chats'));

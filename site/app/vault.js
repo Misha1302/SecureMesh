@@ -135,7 +135,7 @@ function requireState(state) {
   return state;
 }
 
-async function deriveKey(password, salt) {
+export function validateVaultPassword(password) {
   if (typeof password !== "string" || password.length > 4096 ||
       /\p{Surrogate}/u.test(password)) {
     throw new VaultError("password", "The profile password is invalid");
@@ -147,6 +147,10 @@ async function deriveKey(password, salt) {
   if (length < 16) {
     throw new VaultError("password", "Use at least 16 characters for the profile password");
   }
+}
+
+async function deriveKey(password, salt) {
+  validateVaultPassword(password);
   const bytes = encoder.encode(password);
   try {
     const material = await crypto.subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveKey"]);

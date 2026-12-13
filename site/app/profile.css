@@ -67,6 +67,42 @@ h2 {
   line-height: 1.45;
 }
 #entry button { width: 100%; }
+#entry-choice {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: .35rem;
+}
+#entry-choice label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  margin: 0;
+  padding: .25rem;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#entry-choice label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--bubble);
+}
+#entry-choice input { margin: 0; accent-color: var(--accent); }
+#entry-help { margin: .75rem 0; }
+#entry-error:empty { display: none; }
+#entry-error { margin: 0; font-weight: 600; }
+#entry .check { margin: 0; cursor: pointer; }
+#account-name { overflow-wrap: anywhere; }
+#enter { margin-top: .5rem; }
+@media (max-width: 44rem) {
+  main:has(#entry:not([hidden])) #title { margin: .5rem 0; font-size: 1.4rem; }
+  #entry, #entry label { margin-block: .35rem; }
+  #entry .check, #entry-choice label { margin: 0; }
+  #entry input:not([type="checkbox"], [type="radio"]) { padding: .6rem; }
+  #entry .field-hint { margin-bottom: .5rem; }
+}
 form,
 section,
 details {
@@ -82,7 +118,7 @@ label {
   align-items: center;
   min-height: 44px;
 }
-input:not([type="checkbox"]),
+input:not([type="checkbox"], [type="radio"]),
 textarea {
   display: block;
   width: 100%;

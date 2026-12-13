@@ -68,10 +68,12 @@ class ConversationTimeline extends StatefulWidget {
   final VoidCallback? onOlder;
   final VoidCallback? onRetryQueue;
   final void Function(String group, String text)? onCopyToDraft;
+
   /// Asks the owner to forward one message to a conversation chosen by the user.
   /// The callback receives the source identifier and author, never the body: the
   /// core resolves the text from its own store so a forward cannot be rewritten.
   final void Function(String id, String sender)? onForward;
+
   /// Display name for a sender id, used to attribute a forward. The server never
   /// supplies it, so an unknown id renders as an explicit placeholder.
   final String Function(String sender)? senderLabel;
@@ -412,6 +414,17 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     final deleted = m['deleted'] == true;
     final canReply = !held && !deleted && widget.onReply != null;
     final text = copyable(m);
+    final copyDraft =
+        own &&
+            m['status'] == 'held' &&
+            !deleted &&
+            selected.isEmpty &&
+            m['group'] is String &&
+            text != null &&
+            widget.onCopyToDraft != null
+        ? () => widget.onCopyToDraft!(m['group'] as String, text)
+        : null;
+    final draftLabel = tr('Скопировать в черновик', 'Copy to draft');
     final platform = Theme.of(ctx).platform;
     final touchMenu =
         platform == TargetPlatform.android || platform == TargetPlatform.iOS;
@@ -566,20 +579,12 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                   ),
                                 ),
                               ),
-                            if (held &&
-                                m['group'] is String &&
-                                text != null &&
-                                widget.onCopyToDraft != null)
+                            if (copyDraft != null)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
                                 leadingIcon: const Icon(Icons.edit_outlined),
-                                onPressed: () => widget.onCopyToDraft!(
-                                  m['group'] as String,
-                                  text,
-                                ),
-                                child: Text(
-                                  tr('Скопировать в черновик', 'Copy to draft'),
-                                ),
+                                onPressed: copyDraft,
+                                child: Text(draftLabel),
                               ),
                             if (own &&
                                 !held &&
@@ -623,9 +628,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                             if (!held && !deleted && widget.onForward != null)
                               MenuItemButton(
                                 autofocus: firstMenuAction(),
-                                leadingIcon: const Icon(
-                                  Icons.forward_to_inbox,
-                                ),
+                                leadingIcon: const Icon(Icons.forward_to_inbox),
                                 onPressed: () =>
                                     widget.onForward?.call(key.$2, key.$1),
                                 child: Text(tr('Переслать', 'Forward')),
@@ -823,9 +826,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                     'sender': String sender,
                                   })
                                     Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 3,
-                                      ),
+                                      padding: const EdgeInsets.only(bottom: 3),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
@@ -848,8 +849,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                                   .labelMedium
                                                   ?.copyWith(
                                                     color: metaColor,
-                                                    fontWeight:
-                                                        FontWeight.w700,
+                                                    fontWeight: FontWeight.w700,
                                                   ),
                                             ),
                                           ),
@@ -874,6 +874,23 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                                     tr: tr,
                                     selectable: !touchMenu,
                                     onContextMenu: openMenu,
+                                  ),
+                                if (held && !deleted)
+                                  ExcludeSemantics(
+                                    // The bubble already announces the delivery status.
+                                    child: Text(
+                                      statusLabel,
+                                      style: Theme.of(ctx).textTheme.labelMedium
+                                          ?.copyWith(color: metaColor),
+                                    ),
+                                  ),
+                                if (copyDraft != null)
+                                  TextButton(
+                                    onPressed: copyDraft,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: metaColor,
+                                    ),
+                                    child: Text(draftLabel),
                                   ),
                                 if (!deleted && m['edited'] == true)
                                   Text(
@@ -1486,20 +1503,23 @@ class _EmojiReactionsState extends State<_EmojiReactions> {
     switch (status) {
       'queued' => (
         Icons.schedule,
-        tr('В очереди на устройстве', 'Queued on this device'),
+        tr(
+          'В очереди на устройстве. Повторять отправку не нужно',
+          'Queued on this device. No need to resend',
+        ),
       ),
       'local_pending' => (
-        Icons.pause_circle_outline,
+        Icons.hourglass_empty,
         tr(
-          'В очереди на устройстве. Ожидание безопасного обновления чата',
-          'Queued on this device. Waiting for a secure chat update',
+          'Сохранено на устройстве. Ждём безопасного обновления чата',
+          'Saved on this device. Waiting for a secure chat update',
         ),
       ),
       'held' => (
         Icons.pause_circle_outline,
         tr(
-          'Сохранено на устройстве. Состав чата изменился',
-          'Saved on this device. The chat members changed',
+          'Отправка приостановлена. Проверьте состав чата перед повторной отправкой',
+          'Sending paused. Check the chat members before resending',
         ),
       ),
       'saved' => (Icons.check, tr('Принято сервером', 'Accepted by server')),

@@ -8,6 +8,41 @@ import 'package:securemesh_client/identity_qr.dart';
 import 'package:securemesh_client/identity_comparison.dart';
 
 void main() {
+  testWidgets('enrollment QR only fills a request ID for the same origin', (
+    tester,
+  ) async {
+    const id = '1209225d-58ec-451f-8db5-31a5ff911127';
+    const origin = 'https://mesh.example';
+    expect(() => EnrollmentQr(origin, 'alice'), throwsFormatException);
+    expect(
+      () => EnrollmentQr('http://mesh.example', id),
+      throwsFormatException,
+    );
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      EnrollmentQr(origin, id).paint(Canvas(recorder), const Size.square(420));
+      final pic = recorder.endRecording();
+      final image = await pic.toImage(420, 420);
+      try {
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        XFile file() => XFile.fromData(png!.buffer.asUint8List());
+        expect(await readEnrollmentImage(file(), origin), id);
+        await expectLater(
+          readEnrollmentImage(file(), 'https://mesh.example:8443'),
+          throwsFormatException,
+        );
+        await expectLater(readIdentityImage(file()), throwsFormatException);
+        await expectLater(
+          readProfileImage(file(), origin),
+          throwsFormatException,
+        );
+      } finally {
+        image.dispose();
+        pic.dispose();
+      }
+    });
+  });
+
   testWidgets('a rendered local QR decodes to the complete fingerprint', (
     tester,
   ) async {

@@ -61,6 +61,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.textContaining('does not restore chats'), findsOneWidget);
+    expect(find.textContaining('trusted device'), findsOneWidget);
     await fill('Account email', 'alice@example.test');
     await tap('Email me a recovery code');
     expect(calls.single.$1, '/v1/auth/recovery/request');

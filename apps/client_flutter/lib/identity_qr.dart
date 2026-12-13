@@ -13,7 +13,7 @@ import 'package:zxing2/qrcode.dart' as qr;
 const _prefix = 'securemesh:device:v1:';
 final _fingerprint = RegExp(r'^[A-F0-9]{64}$');
 
-String _profilePrefix(String endpoint) {
+String _origin(String endpoint) {
   final uri = Uri.tryParse(endpoint);
   if (uri == null ||
       uri.scheme != 'https' ||
@@ -25,7 +25,25 @@ String _profilePrefix(String endpoint) {
       endpoint.length > 320) {
     throw const FormatException();
   }
-  return 'securemesh:profile:v1:${uri.origin}/@';
+  return uri.origin;
+}
+
+String _profilePrefix(String endpoint) =>
+    'securemesh:profile:v1:${_origin(endpoint)}/@';
+const _enrollment = 'securemesh:enrollment:v1:';
+String _requestPrefix(String endpoint) => '$_enrollment${_origin(endpoint)}/';
+final _requestId = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
+
+/// Only transfers the request identifier. It is never a device fingerprint.
+class EnrollmentQr extends _QrPainter {
+  EnrollmentQr(String endpoint, String id)
+    : super(
+        _requestId.hasMatch(id)
+            ? _requestPrefix(endpoint) + id
+            : throw const FormatException(),
+      );
 }
 
 final _username = RegExp(r'^[a-z0-9_]{3,32}$');
@@ -56,7 +74,7 @@ class _QrPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final count = matrix.width;
     final unit = size.shortestSide / (count + 8);
-    canvas.drawColor(Colors.white, BlendMode.src);
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
     final ink = Paint()
       ..color = Colors.black
       ..isAntiAlias = false;
@@ -83,7 +101,7 @@ typedef _Frame = ({
   int step,
   Uint8List data,
   bool gray,
-  String? profilePrefix,
+  String? expectedPrefix,
 });
 String? _readCode(_Frame frame) {
   if (frame.width < 1 ||
@@ -113,11 +131,14 @@ String? _readCode(_Frame frame) {
     final code = qr.QRCodeReader()
         .decode(qr.BinaryBitmap(qr.HybridBinarizer(source)))
         .text;
-    final profilePrefix = frame.profilePrefix;
-    if (profilePrefix != null) {
-      if (!code.startsWith(profilePrefix)) return null;
-      final name = code.substring(profilePrefix.length);
-      return _username.hasMatch(name) ? name : null;
+    final expectedPrefix = frame.expectedPrefix;
+    if (expectedPrefix != null) {
+      if (!code.startsWith(expectedPrefix)) return null;
+      final value = code.substring(expectedPrefix.length);
+      final pattern = expectedPrefix.startsWith(_enrollment)
+          ? _requestId
+          : _username;
+      return pattern.hasMatch(value) ? value : null;
     }
     if (code.startsWith(_prefix)) {
       final value = code.substring(_prefix.length);
@@ -140,15 +161,21 @@ Future<String?> scanProfileCode(
   String endpoint,
 ) => _scanCode(context, tr, _profilePrefix(endpoint));
 
+Future<String?> scanEnrollmentCode(
+  BuildContext context,
+  String Function(String, String) tr,
+  String endpoint,
+) => _scanCode(context, tr, _requestPrefix(endpoint));
+
 Future<String?> _scanCode(
   BuildContext context,
   String Function(String, String) tr,
-  String? profilePrefix,
+  String? expectedPrefix,
 ) async {
   if (Platform.isAndroid || Platform.isIOS) {
     return showDialog<String>(
       context: context,
-      builder: (_) => _ScanCamera(tr, profilePrefix),
+      builder: (_) => _ScanCamera(tr, expectedPrefix),
     );
   }
   final file = await openFile(
@@ -161,7 +188,7 @@ Future<String?> _scanCode(
     ],
   );
   if (file == null) return null;
-  return _readImage(file, profilePrefix);
+  return _readImage(file, expectedPrefix);
 }
 
 Future<String> readIdentityImage(XFile file) => _readImage(file, null);
@@ -169,7 +196,10 @@ Future<String> readIdentityImage(XFile file) => _readImage(file, null);
 Future<String> readProfileImage(XFile file, String endpoint) =>
     _readImage(file, _profilePrefix(endpoint));
 
-Future<String> _readImage(XFile file, String? profilePrefix) async {
+Future<String> readEnrollmentImage(XFile file, String endpoint) =>
+    _readImage(file, _requestPrefix(endpoint));
+
+Future<String> _readImage(XFile file, String? expectedPrefix) async {
   final bytes = BytesBuilder(copy: false);
   await for (final part in file.openRead()) {
     if (bytes.length + part.length > 8 * 1024 * 1024) {
@@ -204,7 +234,7 @@ Future<String> _readImage(XFile file, String? profilePrefix) async {
                   data.lengthInBytes,
                 ),
                 gray: false,
-                profilePrefix: profilePrefix,
+                expectedPrefix: expectedPrefix,
               )) ??
               (throw const FormatException());
         } finally {
@@ -222,8 +252,8 @@ Future<String> _readImage(XFile file, String? profilePrefix) async {
 }
 
 class _ScanCamera extends StatefulWidget {
-  const _ScanCamera(this.tr, this.profilePrefix);
-  final String? profilePrefix;
+  const _ScanCamera(this.tr, this.expectedPrefix);
+  final String? expectedPrefix;
   final String Function(String, String) tr;
   @override
   State<_ScanCamera> createState() => _ScanCameraState();
@@ -278,7 +308,7 @@ class _ScanCameraState extends State<_ScanCamera> with WidgetsBindingObserver {
             step: gray ? (plane.bytesPerPixel ?? 1) : 4,
             data: plane.bytes,
             gray: gray,
-            profilePrefix: widget.profilePrefix,
+            expectedPrefix: widget.expectedPrefix,
           ));
           if (code != null &&
               mounted &&
@@ -320,8 +350,10 @@ class _ScanCameraState extends State<_ScanCamera> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
-      widget.profilePrefix == null
+      widget.expectedPrefix == null
           ? widget.tr('Сканировать код устройства', 'Scan device code')
+          : widget.expectedPrefix!.startsWith(_enrollment)
+          ? widget.tr('Сканировать QR-код заявки', 'Scan request QR code')
           : widget.tr('Сканировать QR-код профиля', 'Scan profile QR code'),
     ),
     content: failed

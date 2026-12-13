@@ -60,6 +60,8 @@ class _LocalTranscription extends LocalVoiceTranscription {
 }
 
 class _Player extends Fake implements AudioPlayer {
+  _Player(this.onPlay);
+  final VoidCallback onPlay;
   final positions = StreamController<Duration>.broadcast();
   final states = StreamController<PlayerState>.broadcast();
   final calls = <Object>[];
@@ -80,6 +82,7 @@ class _Player extends Fake implements AudioPlayer {
   Future<void> resume() async {
     calls.add('play');
     states.add(PlayerState.playing);
+    onPlay();
   }
 
   @override
@@ -103,6 +106,7 @@ void main() {
     final clip = samples.finish();
     final memory = VoicePlaybackPositions();
     late _Player player;
+    late Completer<void> started;
     Future<void> show(VoicePlaybackPositions memory, String chat) =>
         tester.pumpWidget(
           MaterialApp(
@@ -112,22 +116,21 @@ void main() {
                 (_, en) => en,
                 resumeAt: memory.read(chat, 'clip'),
                 onPosition: (value) => memory.save(chat, 'clip', value),
-                makePlayer: () => player = _Player(),
+                makePlayer: () => player = _Player(() => started.complete()),
                 transcription: _LocalTranscription(false, ''),
               ),
             ),
           ),
         );
     Future<void> play() async {
-      await tester.runAsync(() => tester.tap(find.byTooltip('Play')));
-      for (var attempt = 0; attempt < 100; attempt++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-        if (find.byTooltip('Pause').evaluate().isNotEmpty) return;
-      }
-      fail('Voice player did not start');
+      // Preparing the scratch WAV uses real filesystem I/O outside fake time.
+      await tester.runAsync(() async {
+        started = Completer<void>();
+        await tester.tap(find.byTooltip('Play'));
+        await started.future.timeout(const Duration(seconds: 10));
+      });
+      await tester.pump();
+      expect(find.byTooltip('Pause'), findsOneWidget);
     }
 
     await show(memory, 'chat-a');

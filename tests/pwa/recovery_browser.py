@@ -89,6 +89,27 @@ def exercise(app_origin, api_port, pin, lost_reset_reply=False):
             expect(retry.locator("#conversations")).to_be_visible(timeout=20_000)
             retry.context.close()
 
+            # A second device should reach sign-in without attempting registration.
+            with browser.new_context(viewport={"width": 360, "height": 740}) as second:
+                returning = second.new_page()
+                registrations = []
+                returning.on("request", lambda r: registrations.append(r.url)
+                             if r.url.endswith("/register") else None)
+                returning.goto(app_origin + "/app/profile.html")
+                returning.locator("#entry-existing").check()
+                returning.locator("#entry [name=username]").fill("@" + username)
+                returning.locator("#password").fill(secrets.token_urlsafe(25))
+                returning.locator("#entry [name=remembered]").check()
+                returning.locator("#enter").click()
+                returning.locator("#existing-login [name=password]").fill(old_password)
+                with returning.expect_response(lambda r: r.url.endswith("/v2/auth/login")) as login:
+                    returning.locator("#existing-login button").click()
+                assert login.value.json()["trustState"] == "DEVICE_PENDING_TRUST"
+                expect(returning.locator("#pending-help")).to_be_visible()
+                expect(returning.locator("#conversations")).to_be_hidden()
+                assert not registrations
+                print("PASS existing account on a fresh browser reached pending trust without signup")
+
             duplicate = browser.new_context().new_page()
             duplicate.goto(app_origin + "/app/profile.html")
             live.create_profile(duplicate, username, new_password)

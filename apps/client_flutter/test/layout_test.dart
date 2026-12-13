@@ -34,40 +34,44 @@ void main() {
     }
   });
 
-  testWidgets('operator origin visible before signup and editable', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AccountOnboarding(
-          russian: false,
-          defaultServer: 'https://chat.example.org:8443/',
-          onReady: (_, _) async => fail('Unexpected account'),
+  testWidgets(
+    'configured origin is available before signup and editable in connection settings',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AccountOnboarding(
+            russian: false,
+            defaultServer: 'https://chat.example.org:8443/',
+            onReady: (_, _) async => fail('Unexpected account'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('https://chat.example.org:8443'), findsOneWidget);
-    expect(find.text('HTTPS server'), findsNothing);
-    await tester.tap(find.byTooltip('Change server'));
-    await tester.pumpAndSettle();
-    expect(find.text('HTTPS server'), findsOneWidget);
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.first, 'http://localhost');
-    await tester.enterText(fields.at(3), 'broken-address');
-    await tester.ensureVisible(find.byType(CheckboxListTile));
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pumpAndSettle();
-    final submit = find.widgetWithText(FilledButton, 'Create account');
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Enter the HTTPS server address'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Enter an email address'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('https://chat.example.org:8443'), findsNothing);
+      await tester.tap(find.text('Connection settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('https://chat.example.org:8443'), findsOneWidget);
+      expect(find.text('HTTPS server'), findsNothing);
+      await tester.tap(find.byTooltip('Change server'));
+      await tester.pumpAndSettle();
+      expect(find.text('HTTPS server'), findsOneWidget);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.first, 'http://localhost');
+      await tester.enterText(fields.at(3), 'broken-address');
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      final submit = find.widgetWithText(FilledButton, 'Create account');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Enter the HTTPS server address'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Enter an email address'), findsOneWidget);
+    },
+  );
   testWidgets(
     'registration and login fit 320 dp, support EN and reject empty inputs before network',
     (tester) async {
@@ -208,12 +212,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Файл профиля'), findsNothing);
-      await tester.tap(find.text('Открыть сохранённый профиль'));
+      expect(find.text('Открыть сохранённый профиль'), findsNothing);
+      expect(find.text('Подключить новое устройство'), findsNothing);
+      await tester.tap(find.text('Как вернуть доступ'));
       await tester.pumpAndSettle();
-      expect(find.text('Открыть профиль'), findsOneWidget);
-      expect(find.text('Пароль хранилища'), findsOneWidget);
-      await tester.ensureVisible(find.text('К выбору способа входа'));
-      await tester.tap(find.text('К выбору способа входа'));
+      expect(find.textContaining('только для чтения'), findsOneWidget);
+      expect(find.textContaining('Без ключей'), findsOneWidget);
+      await tester.ensureVisible(find.text('Посмотреть сохранённую историю'));
+      await tester.tap(find.text('Посмотреть сохранённую историю'));
+      await tester.pumpAndSettle();
+      expect(find.text('Выбрать файл .db'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Закрыть'));
+      await tester.tap(find.text('Закрыть'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Войти на этом устройстве'));
       await tester.pumpAndSettle();
@@ -225,6 +237,13 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(recovery, findsOneWidget);
+      expect(find.textContaining('История не перенесётся'), findsOneWidget);
+      await tester.tap(find.text('Нет доступа к старому устройству?'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Без ключей'), findsOneWidget);
+      await tester.ensureVisible(find.text('Закрыть'));
+      await tester.tap(find.text('Закрыть'));
+      await tester.pumpAndSettle();
       expect(find.text('Пароль локального хранилища'), findsNothing);
       expect(find.text('Электронная почта'), findsNothing);
       await tester.pageBack();
@@ -236,6 +255,42 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('a saved profile opens locally and another account can sign in', (
+    tester,
+  ) async {
+    final profiles = Directory.systemTemp.createTempSync('mesh-welcome-local-');
+    addTearDown(() => profiles.deleteSync(recursive: true));
+    File('${profiles.path}/alice.db').writeAsBytesSync(List.filled(32, 1));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => profiles.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const ClientApp());
+    Future<void> waitForText(String label) async {
+      for (var i = 0; i < 50 && find.text(label).evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(label), findsOneWidget);
+    }
+
+    await waitForText('Открыть сохранённый профиль');
+    expect(find.text('Войти на этом устройстве'), findsNothing);
+    await tester.tap(find.text('Открыть сохранённый профиль'));
+    await waitForText('alice');
+    expect(find.text('Открыть профиль'), findsOneWidget);
+    expect(find.text('Пароль хранилища'), findsOneWidget);
+    await tester.ensureVisible(find.text('К выбору способа входа'));
+    await tester.tap(find.text('К выбору способа входа'));
+    await waitForText('Войти в другой аккаунт');
+    await tester.tap(find.text('Войти в другой аккаунт'));
+    await tester.pumpAndSettle();
+    expect(find.text('Забыли пароль?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('browser explicitly gates private chat at compact width', (
     tester,
   ) async {

@@ -19,6 +19,40 @@ Map<String, dynamic> message(int i, {DateTime? time, bool own = false}) => {
 };
 
 void main() {
+  testWidgets('a hidden draft cannot be sent during recovery', (tester) async {
+    final controller = TextEditingController(text: 'unfinished');
+    addTearDown(controller.dispose);
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationComposer(
+            controller: controller,
+            tr: en,
+            editor: Focus(
+              focusNode: focus,
+              autofocus: true,
+              child: const Text('Recovering'),
+            ),
+            onSend: () => fail('hidden draft sent'),
+            onFile: null,
+            onVoice: null,
+            onVideo: null,
+            videoSupported: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(focus.hasFocus, isTrue);
+    expect(find.byTooltip('Queue message'), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(controller.text, 'unfinished');
+  });
+
   final reducedMotion = ValueVariant<bool>({false, true});
   testWidgets('quote opens its exact sender in the lazy timeline', (
     tester,
@@ -485,17 +519,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(retries, 1);
       expect(find.byIcon(Icons.schedule), findsOneWidget);
+      await render('local_pending');
+      expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
+      expect(
+        find.textContaining('Waiting for a secure chat update'),
+        findsOneWidget,
+      );
+      expect(find.text('Copy to draft'), findsNothing);
       await render('held');
+      expect(copied, isNull);
+      expect(find.byIcon(Icons.pause_circle_outline), findsOneWidget);
+      expect(find.textContaining('Sending paused'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Copy to draft'));
+      await tester.pumpAndSettle();
+      expect(copied, 'message 1');
+      copied = null;
       expect(
         find.bySemanticsLabel(
-          RegExp('Saved on this device. The chat members changed'),
+          RegExp('Sending paused. Check the chat members before resending'),
         ),
         findsOneWidget,
       );
       await tester.tap(find.byTooltip('Message actions'));
       await tester.pumpAndSettle();
       expect(find.text('Retry sending queued messages'), findsNothing);
-      await tester.tap(find.text('Copy to draft'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Copy to draft'));
       await tester.pumpAndSettle();
       expect(copied, message(1, own: true)['text']);
       expect(retries, 1);

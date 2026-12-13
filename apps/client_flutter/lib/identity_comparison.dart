@@ -22,8 +22,9 @@ Future<bool> compareDeviceKey(
   BuildContext context,
   String ownKey,
   String peerKey,
-  IdentityTranslation tr,
-) async {
+  IdentityTranslation tr, {
+  bool linking = false,
+}) async {
   final expected = deviceFingerprint(peerKey);
   final mine = deviceFingerprint(ownKey);
   var matches = false;
@@ -32,17 +33,26 @@ Future<bool> compareDeviceKey(
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, update) => AlertDialog(
-            title: Text(tr('Проверка личности', 'Compare device keys')),
+            title: Text(
+              linking
+                  ? tr('Сверка ключей устройств', 'Compare your device keys')
+                  : tr('Проверка личности', 'Compare device keys'),
+            ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr(
-                      'Попросите собеседника показать код своего устройства лично или прислать его через другой доверенный канал.',
-                      'Ask your contact for their device code in person or through another trusted channel.',
-                    ),
+                    linking
+                        ? tr(
+                            'На другом устройстве нажмите «Показать ключ этого устройства». Сканируйте код ключа или введите его вручную. Номер заявки здесь не подходит.',
+                            'On your other device, select “Show this device’s key”. Scan or type its key code here. The request identifier cannot verify a key.',
+                          )
+                        : tr(
+                            'Попросите собеседника показать код своего устройства лично или прислать его через другой доверенный канал.',
+                            'Ask your contact for their device code in person or through another trusted channel.',
+                          ),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -52,7 +62,9 @@ Future<bool> compareDeviceKey(
                     minLines: 1,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: tr('Код собеседника', 'Contact’s device code'),
+                      labelText: linking
+                          ? tr('Код другого устройства', 'Other device’s code')
+                          : tr('Код собеседника', 'Contact’s device code'),
                     ),
                     onChanged: (value) {
                       final code = value

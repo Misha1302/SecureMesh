@@ -695,6 +695,36 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     ),
   );
 
+  Widget serverDetails() {
+    final details = ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(tr('Сервер аккаунта', 'Account server')),
+      subtitle: Text(endpoint.text),
+      trailing:
+          step != 1 && !verifiedRegistrationHere && !resuming && draft == null
+          ? IconButton(
+              tooltip: tr('Изменить сервер', 'Change server'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: busy
+                  ? null
+                  : () => setState(() => editingServer = true),
+            )
+          : null,
+    );
+    // Always surface manual overrides and the endpoint of a resumed profile.
+    if (Platform.environment.containsKey('SECUREMESH_API_ORIGIN') ||
+        draft != null ||
+        resuming ||
+        httpsServerOrigin(widget.defaultServer)?.origin != endpoint.text) {
+      return details;
+    }
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: Text(tr('Настройки подключения', 'Connection settings')),
+      children: [details],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
@@ -747,14 +777,45 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                                       'This device’s keys are saved. Connect to the server to finish signing in. History from other devices is not transferred.',
                                     )
                                   : tr(
-                                      'Устройство создаст свои ключи. Для подключения нужно подтверждение. Сохранённую копию переписки можно открыть отдельно с её ключом.',
-                                      'This device creates its own keys and needs approval. A saved chat backup can be opened separately with its recovery key.',
+                                      'Подтвердите вход на доверенном устройстве. История не перенесётся автоматически.',
+                                      'Approve the sign-in from a trusted device. Earlier chats will not transfer automatically.',
                                     )
                             : tr(
                                 'Телефон не нужен. Приватные ключи остаются на ваших устройствах.',
                                 'No phone number is required. Private keys stay on your devices.',
                               ),
                       ),
+                      if (step == 2 && !resuming && draft == null)
+                        TextButton(
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(
+                                tr('Как вернуть доступ', 'Regain access'),
+                              ),
+                              content: SingleChildScrollView(
+                                child: Text(
+                                  tr(
+                                    'Почта поможет сменить пароль аккаунта. Для подключения нужен доступ к одному из доверенных устройств. Если у вас есть копия профиля и пароль хранилища, вернитесь на начальный экран и выберите «Как вернуть доступ» → «Посмотреть сохранённую историю». Без ключей прочитать прежние сообщения нельзя.',
+                                    'Email can reset your account password. Linking requires a trusted device. If you have a profile backup and its passphrase, return to the welcome screen and select Regain access → View saved history. Earlier messages cannot be read without your keys.',
+                                  ),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text(tr('Закрыть', 'Close')),
+                                ),
+                              ],
+                            ),
+                          ),
+                          child: Text(
+                            tr(
+                              'Нет доступа к старому устройству?',
+                              'Lost access to your old device?',
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 24),
                       if (editingServer &&
                           step != 1 &&
@@ -772,29 +833,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           keyboard: TextInputType.url,
                         )
                       else if (endpoint.text.isNotEmpty)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(tr('Сервер аккаунта', 'Account server')),
-                          subtitle: Text(endpoint.text),
-                          trailing:
-                              step != 1 &&
-                                  !verifiedRegistrationHere &&
-                                  !resuming &&
-                                  draft == null
-                              ? IconButton(
-                                  tooltip: tr(
-                                    'Изменить сервер',
-                                    'Change server',
-                                  ),
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: busy
-                                      ? null
-                                      : () => setState(
-                                          () => editingServer = true,
-                                        ),
-                                )
-                              : null,
-                        ),
+                        serverDetails(),
                       if (step != 1)
                         field(
                           username,

@@ -126,6 +126,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       }
     });
     unawaited(restoreAppearance());
+    unawaited(checkSavedProfiles());
     if (supportsVideoMessages) {
       unawaited(
         VideoScratch.root().then<void>((_) {}).catchError((Object _) {}),
@@ -848,9 +849,24 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     );
   }
 
+  bool hasSavedProfiles = false;
   int profileSelection = 0;
+
+  Future<void> checkSavedProfiles() async {
+    final selection = profileSelection;
+    try {
+      final profiles = await localProfiles();
+      if (mounted && selection == profileSelection) {
+        setState(() => hasSavedProfiles = profiles.isNotEmpty);
+      }
+    } catch (_) {
+      // The sign-in action retries discovery and reports any storage error.
+    }
+  }
+
   void backToWelcome() {
     profileSelection++;
+    unawaited(checkSavedProfiles());
     setState(() {
       pass.clear();
       error = null;
@@ -988,6 +1004,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (!mounted || selection != profileSelection || !pageContext.mounted) {
         return;
       }
+      hasSavedProfiles = files.isNotEmpty;
       if (files.isEmpty) {
         if (signInWhenEmpty) {
           setState(() {
@@ -2685,29 +2702,29 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () => showAccount(context),
-              child: Text(tr('Создать аккаунт', 'Create account')),
-            ),
-            OutlinedButton(
-              onPressed: () => openSavedProfile(context, signIn: true),
-              child: Text(
-                tr('Войти на этом устройстве', 'Sign in on this device'),
+            if (hasSavedProfiles) ...[
+              FilledButton(
+                onPressed: () => openSavedProfile(context, signIn: true),
+                child: Text(tr('Открыть сохранённый профиль', 'Open a saved profile')),
               ),
-            ),
-            TextButton.icon(
-              icon: const Icon(Icons.add_to_home_screen_outlined),
-              label: Text(
-                tr('Подключить новое устройство', 'Link a new device'),
+              OutlinedButton(
+                onPressed: () => showAccount(context, signIn: true),
+                child: Text(tr('Войти в другой аккаунт', 'Sign in to another account')),
               ),
-              onPressed: () => showAccount(context, signIn: true),
-            ),
-            TextButton(
-              onPressed: () => openSavedProfile(context),
-              child: Text(
-                tr('Открыть сохранённый профиль', 'Open a saved profile'),
+              TextButton(
+                onPressed: () => showAccount(context),
+                child: Text(tr('Создать аккаунт', 'Create account')),
               ),
-            ),
+            ] else ...[
+              FilledButton(
+                onPressed: () => showAccount(context),
+                child: Text(tr('Создать аккаунт', 'Create account')),
+              ),
+              OutlinedButton(
+                onPressed: () => openSavedProfile(context, signIn: true),
+                child: Text(tr('Войти на этом устройстве', 'Sign in on this device')),
+              ),
+            ],
             TextButton(
               onPressed: () => showDialog<void>(
                 context: context,
@@ -2716,8 +2733,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   content: SingleChildScrollView(
                     child: Text(
                       tr(
-                        'Если профиль сохранился, откройте его с паролем хранилища. На новом устройстве войдите в аккаунт и подтвердите подключение со старого устройства. Старая история при подключении не переносится. Если все ключи потеряны, сервер не сможет восстановить переписку.',
-                        'If you still have your profile, open it with its store passphrase. To link a new device, sign in and approve it from your existing device. Linking does not transfer earlier messages. If all keys are lost, the server cannot recover your conversations.',
+                        'Откройте прежний профиль с паролем хранилища. На новом устройстве войдите в аккаунт и подтвердите подключение на доверенном устройстве. История не перенесётся автоматически.\n\nСохранённую копию можно открыть с её паролем только для чтения. Без ключей восстановить переписку через сервер нельзя.',
+                        'Open your original profile with its store passphrase. On a new device, sign in and approve linking on a trusted device. History is not transferred automatically.\n\nOpen a saved copy with its passphrase for read-only access. The server cannot recover messages without your keys.',
                       ),
                     ),
                   ),
@@ -2726,6 +2743,20 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       russian: ru,
                       events: archiveEvents.stream,
                     ),
+                    if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          setState(() {
+                            showLocalUnlock = true;
+                            resumeAccountOnUnlock = true;
+                          });
+                          unawaited(pickOriginalProfile(context));
+                        },
+                        child: Text(
+                          tr('Открыть исходный файл профиля', 'Open original profile file'),
+                        ),
+                      ),
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
                       child: Text(tr('Закрыть', 'Close')),
@@ -4132,6 +4163,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       showUnlockPassword = false;
       showLocalUnlock = false;
     });
+    unawaited(checkSavedProfiles());
     messenger.showSnackBar(
       SnackBar(
         content: Text(

@@ -119,7 +119,8 @@ void main() {
       await tester.pumpWidget(const ClientApp());
       await tester.tap(find.text('RU / EN'));
       await tester.pump();
-      await tester.tap(find.text('Sign in on this device'));
+      await waitFor(find.text('Open a saved profile'));
+      await tester.tap(find.text('Open a saved profile'));
       await unlockAndSignIn();
       final authenticated = await profile();
       expect(authenticated['trustState'], 'DEVICE_TRUSTED');

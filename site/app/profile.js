@@ -1,5 +1,6 @@
 import {
   hasVault,
+  validateVaultPassword,
   createVault,
   unlockVault,
   closeVault,
@@ -500,10 +501,13 @@ function lock() {
   selected = null;
   directory = {};
   for (const form of document.forms) form.reset();
+  clearEntryError();
+  byId("existing-account").open = false;
   byId("passkey-items").replaceChildren();
   byId("passkey-list").open = false;
   for (const id of [
     "requests",
+    "waiting-requests",
     "chat-list",
     "messages",
     "archive-view",
@@ -694,26 +698,29 @@ function layout() {
   show("entry", !state && !closingVault);
   show("new-fields", !hasLocal);
   show("confirm-label", !hasLocal);
-  show("password-hint", !hasLocal);
-  if (hasLocal) byId("password").removeAttribute("aria-describedby");
-  else byId("password").setAttribute("aria-describedby", "password-hint");
   const form = byId("entry");
+  const returning = !hasLocal && byId("entry-existing").checked;
+  show("display-name", !hasLocal && !returning);
   form.elements.username.disabled = hasLocal;
-  form.elements.name.disabled = hasLocal;
+  form.elements.name.disabled = hasLocal || returning;
   form.elements.username.required = !hasLocal;
-  form.elements.name.required = !hasLocal;
+  form.elements.name.required = !hasLocal && !returning;
   form.elements.remembered.required = !hasLocal;
-  byId("password").autocomplete = hasLocal
-    ? "current-password"
-    : "new-password";
-  byId("enter").textContent = hasLocal ? "Разблокировать" : "Создать профиль";
+  byId("entry-help").textContent = returning
+    ? "Создайте зашифрованный профиль в этом браузере. Затем войдите в аккаунт. Восстановление по почте не вернёт историю чатов."
+    : "Пароль защитит переписку в этом браузере. Затем подтвердите почту. По почте нельзя восстановить локальный профиль.";
+  byId("username-label").textContent = returning ? "Ваше имя в SecureMesh (@username)" : "Имя для поиска (@username)";
+  byId("password").autocomplete = hasLocal ? "current-password" : "new-password";
+  byId("password-label").textContent = hasLocal ? "Пароль профиля" :
+    returning ? "Новый пароль профиля · от 16 символов" : "Пароль профиля · от 16 символов";
+  byId("enter").textContent = hasLocal ? "Разблокировать" : returning ? "Перейти ко входу" : "Перейти к регистрации";
   byId("title").textContent = trusted
     ? "Чаты"
     : state
       ? "Аккаунт SecureMesh"
       : hasLocal
         ? "Разблокировка"
-        : "Создание профиля";
+        : "Начало работы";
   show("lock", !!state);
   show("logout", signedIn);
   show("account", !!state && !trusted);
@@ -750,12 +757,17 @@ function layout() {
   show("different-password", !!state && (state.recoveryAttempt || (state.userId && !state.bootstrapCredential)));
   show("recovery-uncertain", !!state?.recoveryAttempt);
   if (!state) return;
-  byId("account-name").textContent =
-    state.displayName + " · @" + state.username;
   const stage = state.registrationStage;
+  const existing = state.existingAccount === true && !stage && !state.userId && !opened.showSignup;
+  show("switch-to-register", existing);
+  byId("account-name").textContent = state.displayName === state.username
+    ? "@" + state.username : state.displayName + " · @" + state.username;
+  byId("account-step").textContent = existing ? "Вход в аккаунт" : !stage && !state.userId ? "Регистрация" : "Аккаунт";
+  byId("existing-summary").textContent = existing ? "Войти с паролем аккаунта" : "Уже есть аккаунт? Войти с паролем";
+  if (existing) byId("existing-account").open = true;
   byId("login").querySelector("button").textContent = supports && state.bootstrapCredential
     ? "Создать ключ доступа и войти" : "Войти на этом устройстве";
-  show("register", !stage && !state.userId);
+  show("register", !stage && !state.userId && !existing);
   show("retry-signup", !state.userId && stage === "registered");
   show("existing-account", !state.userId && (!stage || stage === "registered"));
   show("verify", !state.userId && ["registered", "verifying"].includes(stage));
@@ -1228,10 +1240,19 @@ byId("to-chats").onclick = () => {
 function renderRequests(current, value) {
   const root = byId("requests");
   const rows = [];
+  const waiting = [];
+  const ready = new Set((value?.welcomes ?? []).map(row => row.invitation));
   for (const row of value?.requests ?? []) {
-    if (!row.established && !row.outgoing && !row.accepted)
+    if (row.established || ready.has(row.id)) continue;
+    if (row.outgoing && !row.accepted)
+      waiting.push(`Ждём, пока @${row.username} примет приглашение.`);
+    if (!row.outgoing && row.accepted)
+      waiting.push(row.recipientDevice === current.handle.state.identity.identity
+        ? `Вы приняли приглашение. Ждём, пока @${row.username} создаст чат.`
+        : `Приглашение от @${row.username} принято на другом устройстве.`);
+    if (!row.outgoing && !row.accepted)
       rows.push(["accept", row, "Принять приглашение от @" + row.username]);
-    if (!row.established && row.outgoing && row.accepted)
+    if (row.outgoing && row.accepted)
       rows.push(["establish", row, "Открыть чат с @" + row.username]);
   }
   for (const row of value?.welcomes ?? []) {
@@ -1244,6 +1265,21 @@ function renderRequests(current, value) {
       rows.push(["reconfirm", row, "Сверить код и повторно принять приглашение"]);
     } else {
       rows.push(["join", row, "Проверить приглашение и открыть чат"]);
+    }
+  }
+  // A waiting status change must not reset an active key comparison.
+  const waitingKey = JSON.stringify(waiting);
+  if (current.waitingKey !== waitingKey) {
+    current.waitingKey = waitingKey;
+    const container = byId("waiting-requests");
+    container.replaceChildren();
+    if (waiting.length <= 2) {
+      for (const label of waiting) container.append(element("p", label));
+    } else {
+      const details = element("details");
+      details.append(element("summary", "Ожидают ответа · " + waiting.length));
+      for (const label of waiting) details.append(element("p", label));
+      container.append(details);
     }
   }
   // Keep the fingerprint field and its focus during background refreshes.
@@ -1332,9 +1368,39 @@ function bind(form, action) {
     }
   };
 }
+byId("switch-to-register").onclick = () => {
+  if (!opened || lockIfIdle()) return;
+  opened.showSignup = true;
+  byId("existing-login").reset();
+  byId("existing-account").open = false;
+  layout();
+  byId("register").elements.email.focus();
+};
+byId("entry-choice").onchange = () => {
+  if (hasLocal) return;
+  layout();
+};
+function clearEntryError() {
+  byId("entry-error").textContent = "";
+  byId("password").removeAttribute("aria-invalid");
+  byId("password").removeAttribute("aria-describedby");
+}
+byId("password").oninput = clearEntryError;
 bind(byId("entry"), async () => {
   const form = byId("entry"),
     password = byId("password").value;
+  clearEntryError();
+  if (!hasLocal) {
+    try {
+      validateVaultPassword(password);
+    } catch (error) {
+      byId("entry-error").textContent = errorMessage(error);
+      byId("password").setAttribute("aria-invalid", "true");
+      byId("password").setAttribute("aria-describedby", "entry-error");
+      byId("password").focus();
+      return;
+    }
+  }
   const before = generation;
   const worker = rpc();
   let handle;
@@ -1343,9 +1409,10 @@ bind(byId("entry"), async () => {
     if (before !== generation) throw failure("locked");
     if (hasLocal) handle = await unlockVault(password);
     else {
-      const username = accountUsername(form.elements.username.value);
+      const username = accountUsername(form.elements.username.value, true);
       if (!username) throw failure("INVALID_USERNAME");
-      const displayName = form.elements.name.value.trim();
+      const existingAccount = byId("entry-existing").checked;
+      const displayName = existingAccount ? username : form.elements.name.value.trim();
       const segments = new Intl.Segmenter(undefined, {
         granularity: "grapheme",
       });
@@ -1364,6 +1431,7 @@ bind(byId("entry"), async () => {
         endpoint: apiOrigin,
         username,
         displayName,
+        existingAccount,
         identity,
         snapshot,
         session: null,
@@ -1387,6 +1455,7 @@ bind(byId("entry"), async () => {
     if (opened !== current) return;
     byId("my-code").textContent = fingerprint;
     layout();
+    if (!byId("account").hidden) byId("title").focus();
     sync(current);
   } catch (err) {
     if (opened?.worker === worker) lock();
