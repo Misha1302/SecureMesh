@@ -1,5 +1,9 @@
 # SecureMesh — local development checkpoint
 
+**[Скачать SecureMesh для Android и Linux](https://misha1302.github.io/SecureMesh/#downloads)** · [Установка](https://misha1302.github.io/SecureMesh/guide.html#install) · [Все выпуски](https://github.com/Misha1302/SecureMesh/releases)
+
+Открытая альфа для тестовых аккаунтов. На сайте доступны APK, QR-код для телефона и команды установки Linux с проверкой SHA-256.
+
 Для первого изменения в проекте см. [руководство участника](CONTRIBUTING.md).
 
 ## SecureMesh V3: обязательные требования (19.11.2026)
