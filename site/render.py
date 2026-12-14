@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Render the public product registry into the static guide; no browser scripts."""
+"""Render the public guide. Only the bundled, hash-pinned UI script may run."""
+
+import base64
+import hashlib
+import math
+import random
 import html
 import json
 import re
@@ -7,21 +12,52 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from install import BUILD, installers, release_files
+
 ROOT = Path(__file__).resolve().parent
+
+ASSETS = (
+    ".nojekyll",
+    "style.css",
+    "landing.css",
+    "logo.svg",
+    "android-2003.png",
+    "chat.webp",
+    "regular.woff2",
+    "bold.woff2",
+    "inter-license.txt",
+)
 START = "<!-- PRODUCT_STATUS_START -->"
 END = "<!-- PRODUCT_STATUS_END -->"
-LABELS = {"available": "Доступно", "experimental": "Экспериментально", "development": "В разработке", "planned": "Запланировано"}
+LABELS = {
+    "available": "Доступно",
+    "experimental": "Экспериментально",
+    "development": "В разработке",
+    "planned": "Запланировано",
+}
+
+
 def e(value):
     return html.escape(str(value), quote=True)
+
+
 def link(value):
     if value.startswith("#") and re.fullmatch(r"#[a-z][a-z0-9-]*", value):
         return e(value)
     u = urlsplit(value)
-    if u.scheme != "https" or u.netloc != "github.com" or not u.path.startswith("/Misha1302/SecureMesh/"):
+    if (
+        u.scheme != "https"
+        or u.netloc != "github.com"
+        or not u.path.startswith("/Misha1302/SecureMesh/")
+    ):
         raise ValueError("Unapproved registry URL: " + value)
     return e(value)
+
+
 def label(item):
     return LABELS[item["status"]]
+
+
 def download_cards(d):
     cards = []
     by_name = {item["name"]: item for item in d["platforms"]}
@@ -40,36 +76,125 @@ def download_cards(d):
 <h2>Скачать SecureMesh</h2>
 <p class="intro">Это тестовые сборки. Используйте отдельный аккаунт без личных данных.</p>
 <div class="grid download-options">{"".join(cards)}</div>
-<div class="actions download-more"><a href="guide.html#install">Как установить</a>
+<div class="actions download-more"><a href="index.html#downloads">Установка из терминала</a><a href="guide.html#install">Инструкция</a>
 <a href="{link(d["checksums"])}">Контрольные суммы SHA-256</a>
 <a href="{link(d["releaseUrl"])}">Описание выпуска на GitHub</a>
 <a href="status.html#other-platforms">Другие платформы</a></div></section>"""
 
+
 def render(d):
     if d["productionApproved"] is not False:
         raise ValueError("Production status requires separate review")
-    features = "".join(f'<article class="card"><span class="stage-label">{label(f)}</span><h3>{e(f["name"])}</h3><p>{e(f["detail"])}</p></article>' for f in d["features"])
+    features = "".join(
+        f'<article class="card"><span class="stage-label">{label(f)}</span><h3>{e(f["name"])}</h3><p>{e(f["detail"])}</p></article>'
+        for f in d["features"]
+    )
     platforms = []
     for f in d["platforms"]:
         if f["name"] in ("Android", "Linux"):
             continue
-        buttons = "".join(f'<a class="btn{"" if i == 0 else " secondary"}" href="{link(l["url"])}">{e(l["label"])}</a>' for i,l in enumerate(f["links"]))
+        buttons = "".join(
+            f'<a class="btn{"" if i == 0 else " secondary"}" href="{link(entry["url"])}">{e(entry["label"])}</a>'
+            for i, entry in enumerate(f["links"])
+        )
         actions = f'<div class="actions">{buttons}</div>' if buttons else ""
-        platforms.append(f'<article class="card"><span class="stage-label">{label(f)}</span><h3>{e(f["name"])}</h3><p><strong>{e(f["label"])}</strong></p><p>{e(f["detail"])}</p>{actions}</article>')
-    changes = "".join(f'<article class="card"><span class="stage-label">{e(f["date"])}</span><h3>{e(f["title"])}</h3><p>{e(f["detail"])}</p></article>' for f in d["changes"])
+        platforms.append(
+            f'<article class="card"><span class="stage-label">{label(f)}</span><h3>{e(f["name"])}</h3><p><strong>{e(f["label"])}</strong></p><p>{e(f["detail"])}</p>{actions}</article>'
+        )
+    changes = "".join(
+        f'<article class="card"><span class="stage-label">{e(f["date"])}</span><h3>{e(f["title"])}</h3><p>{e(f["detail"])}</p></article>'
+        for f in d["changes"]
+    )
     return f'''{download_cards(d)}<section id="features"><div class="eyebrow">Возможности</div><h2>Что уже умеет SecureMesh</h2><p class="intro">Статус тестовой версии: функции не означают готовность к использованию с чувствительными данными.</p><div class="grid">{features}</div></section>
 <section id="other-platforms"><h2>Другие платформы</h2><div class="grid product-grid">{"".join(platforms)}</div></section>
 <section id="updates"><div class="eyebrow">Журнал обновлений</div><h2>Что нового</h2><div class="grid">{changes}</div><p class="quiet">Реестр обновлён: {e(d["updated"])}. <a href="{link(d["releaseUrl"])}">Последний релиз</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/main/STATUS.md">Технический статус проекта</a>.</p></section>'''
+
+
+def landscape():
+    # A repeatable set of silhouettes rendered at build time.
+    rng = random.Random(23)
+    forest = ""
+    for n, (start, end, y0, y1, color, scale) in enumerate(
+        [
+            (0, 545, 311, 390, "#176864", 1.2),
+            (1100, 1600, 345, 118, "#176864", 1.2),
+            (0, 438, 351, 454, "#073e40", 2.4),
+            (1080, 1600, 448, 220, "#073e40", 2.7),
+        ]
+    ):
+        forest += f'<g fill="{color}">'
+        x = start
+        line = ""
+        while x < end:
+            t = (x - start) / (end - start)
+            y = round(y0 + (y1 - y0) * t + 4 * math.sin(t * 12) + 7 * math.sin(t * 4))
+            line += f"{x},{y} "
+            fac = round(
+                rng.uniform(0.36, 1.3) * scale * (1 - t if not n % 2 else t) ** 0.55
+                + 0.16,
+                2,
+            )
+            forest += (
+                f'<use href="#fir" transform="translate({x} {y + 6}) scale({fac})"/>'
+            )
+            x += rng.randrange(4, 9)
+        edge = f"{end},{y} 680,437 745,470" if n == 0 else f"{end},{y} {end},470"
+        origin = "805,470 934,421" if n == 1 else f"{start},470"
+        forest += f'<polygon points="{origin} {line}{edge}"/></g>'
+    return forest
+
+
+def populate(pages, d):
+    files = release_files(d)
+    commands = installers(files)
+    home = pages["index.html"]
+    controls = home[home.index('<button id="theme"') : home.index('<nav id="menu"')]
+    fields = {
+        "controls": controls,
+        "forest": landscape(),
+        "build": BUILD,
+        "apk": link(files[".apk"][0]),
+        "appimage": link(files[".AppImage"][0]),
+        "deb": link(files[".deb"][0]),
+        "debName": e(Path(files[".deb"][0]).name),
+        "hashes": link(d["checksums"]),
+        "debCommand": e(commands["deb"]),
+        "portableCommand": e(commands["portable"]),
+    }
+    for name, value in pages.items():
+        pages[name] = re.sub(r"{{(\w+)}}", lambda m: fields[m[1]], value)
+
+
+def enhance(page):
+    # Templates and registry content cannot add scripts. Embed this single local
+    # script after markup validation and restrict execution to its exact digest.
+    script = (ROOT / "site.js").read_text(encoding="utf-8")
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    policy = (
+        f"default-src 'none'; script-src 'sha256-{digest}'; "
+        "style-src 'self'; img-src 'self' data:; font-src 'self'; "
+        "base-uri 'none'; form-action 'none'"
+    )
+    head = f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
+    return page.replace("<head>", "<head>" + head, 1).replace(
+        "</head>", f"<script>{script}</script></head>", 1
+    )
+
+
 def main():
     d = json.loads((ROOT / "product-status.json").read_text(encoding="utf-8"))
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
-    names = ("index.html", "guide.html", "security.html", "architecture.html", "network.html", "status.html")
+    names = (
+        "index.html",
+        "guide.html",
+        "security.html",
+        "architecture.html",
+        "network.html",
+        "status.html",
+    )
     pages = {name: (ROOT / name).read_text(encoding="utf-8") for name in names}
-    marker = "<!-- PRODUCT_DOWNLOADS -->"
-    if pages["index.html"].count(marker) != 1:
-        raise ValueError("Expected one download block")
-    pages["index.html"] = pages["index.html"].replace(marker, download_cards(d))
+    populate(pages, d)
     page = pages["status.html"]
     if page.count(START) != 1 or page.count(END) != 1:
         raise ValueError("Expected one registry block")
@@ -83,7 +208,7 @@ def main():
         if len(found) != len(set(found)):
             raise ValueError(f"Duplicate ID in {name}")
         ids[name] = set(found)
-        if re.search(r'<(?:script|form|iframe)\b|\son[a-z]+\s*=', result, re.I):
+        if re.search(r"<(?:script|form|iframe)\b|\son[a-z]+\s*=", result, re.I):
             raise ValueError(f"Active content is not allowed in {name}")
     for name, result in pages.items():
         for href in re.findall(r'\bhref="([^"]+)"', result):
@@ -93,12 +218,16 @@ def main():
                     raise ValueError(f"Unexpected URL scheme: {href}")
                 continue
             target = parsed.path or name
-            if target == "style.css" and not parsed.fragment:
+            if target in ASSETS and not parsed.fragment:
                 continue
-            if target not in ids or (parsed.fragment and parsed.fragment not in ids[target]):
+            if target not in ids or (
+                parsed.fragment and parsed.fragment not in ids[target]
+            ):
                 raise ValueError(f"Broken link in {name}: {href}")
-        (output / name).write_text(result, encoding="utf-8")
-    for name in ("style.css", ".nojekyll"):
+        (output / name).write_text(enhance(result), encoding="utf-8")
+    for name in ASSETS:
         (output / name).write_bytes((ROOT / name).read_bytes())
+
+
 if __name__ == "__main__":
     main()

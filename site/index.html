@@ -1,19 +1,119 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="description" content="SecureMesh — экспериментальный мессенджер с локальными ключами, MLS и устойчивой доставкой."><meta name="theme-color" content="#102d27"><title>Приватная связь при слабом интернете · SecureMesh</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
-<body><a class="skip" href="#main">К содержанию</a><header><div class="nav"><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 28 7v9c0 7-6 12-12 14C10 28 4 23 4 16V7L16 2Z" stroke="currentColor" stroke-width="2"/><path d="m10 16 4 4 8-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>SecureMesh</a><nav aria-label="Основная навигация"><a href="index.html" aria-current="page">Продукт</a><a href="guide.html">Руководство</a><a href="security.html">Безопасность</a><a href="architecture.html">Архитектура</a><a href="network.html">Слабые сети</a><a href="status.html">Скачать и статус</a></nav></div></header>
-<main id="main"><div class="hero" id="top"><div><div class="eyebrow">SecureMesh / открытая alpha</div><h1>Связь, даже когда сеть подводит.</h1><p class="lead">Приватные сообщения со сквозным шифрованием. Ключи и история остаются на вашем устройстве, а очередь переживает потерю соединения.</p><div class="actions"><a class="btn" href="#downloads">Скачать для Android и Linux</a><a class="btn secondary" href="guide.html#start">Как начать</a></div><p class="fine">Экспериментальный продукт. Независимый аудит и полная приёмка ещё не завершены.</p></div><div class="demo-chat" aria-label="Иллюстрация сценария переписки, не снимок приложения"><div class="chat-top"><div class="avatar">А</div><div><strong>Алекс</strong><small>Проверенный ключ · пример</small></div></div><div class="chat-label">Сеть нестабильна</div><div class="bubble">Ты на связи?<small>12:41</small></div><div class="bubble out">Да, сообщение сохранилось в очереди.<small>12:42 · в очереди</small></div><div class="chat-label">Соединение восстановлено</div><div class="bubble out">Отправка продолжилась.<small>12:43 · ✓ принято сервером</small></div><div class="transport"><div><strong>01 · локально</strong>SQLCipher</div><div><strong>02 · в пути</strong>MLS + TLS</div><div><strong>03 · на сервере</strong>Шифротекст</div></div><p class="fine">Иллюстрация принципа работы, не измерение и не скриншот.</p></div></div>
-<!-- PRODUCT_DOWNLOADS -->
-<section id="features"><h2>Три инженерных принципа</h2><div class="grid"><article class="card"><span class="tag">01 / Доставка</span><h3>Связь в слабой сети</h3><p>Устойчивая очередь, повторные попытки, компактный Protobuf и резервный HTTPS-транспорт.</p><a href="network.html">Методика и результаты →</a></article><article class="card"><span class="tag">02 / Приватность</span><h3>Ключи у участников</h3><p>Личные сообщения шифруются OpenMLS до отправки. Проверяйте ключ собеседника независимо от сервера.</p><a href="security.html">Модель угроз →</a></article><article class="card"><span class="tag">03 / Контроль</span><h3>Локальная история</h3><p>SQLCipher хранит ключи, историю и очередь. Без исходного профиля восстановление старых сообщений не гарантировано.</p><a href="guide.html#profiles">Профили и архивы →</a></article></div></section>
-<section id="network"><h2>Не только обещания: лабораторные измерения</h2><div class="grid"><article class="card"><h3>GPRS</h3><span class="stat">4,42–5,17 с</span><p>P95 в трёх прогонах кандидата на Linux: 20 кбит/с, RTT 1,5 с, потери 3%.</p></article><article class="card"><h3>Нативный транспорт</h3><span class="stat">2 400</span><p>Уникальных сообщений в шести GPRS и severe-прогонах кандидата 4b0f0bb.</p></article><article class="card"><h3>Потеря сети</h3><span class="stat">60 с</span><p>Исторический отдельный тест V2: восстановление 1 000 событий после полного обрыва WSS и HTTPS.</p></article></div><p><a href="network.html">Все цифры, версии и ограничения →</a></p></section>
-<section id="product"><h2>Больше, чем текст</h2><p>В интеграционном кандидате разрабатывается привычная модель общения. Набор функций зависит от платформы.</p><div class="grid"><article class="card"><span class="tag">Кандидат</span><h3>Переписка</h3><p>Ответы, черновики, поиск, папки, архив, избранное и локальное закрепление.</p></article><article class="card"><span class="tag">Кандидат</span><h3>Фото и файлы</h3><p>Зашифрованные вложения до 4 МиБ, возобновляемые передачи.</p></article><article class="card"><span class="tag">Кандидат</span><h3>Голос и видео</h3><p>Голосовые и видеосообщения; экспериментальный WebRTC. Реальные устройства требуют приёмки.</p></article><article class="card"><span class="tag">Кандидат</span><h3>Каналы</h3><p>Публичные и по приглашению. Сервер читает содержимое каналов; это не E2EE-чаты.</p></article></div><p><a href="guide.html">Полное руководство по возможностям →</a></p></section>
+<html lang="ru" data-type="software">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecureMesh — мессенджер для слабой сети</title>
+<meta name="description" content="Скачать тестовую версию SecureMesh для Android и Linux. Как установить приложение и проверить контрольную сумму.">
+<meta name="page-type" content="software"><meta name="site-kind" content="software">
+<meta property="og:title" content="SecureMesh для Android и Linux"><meta property="og:description" content="Сообщения ждут подключения на вашем устройстве. Скачать альфа-версию.">
+<meta property="og:type" content="website"><meta name="theme-color" content="#f6fbf7">
 
-<section id="start"><h2>Начните с руководства</h2><div class="grid"><article class="card"><h3>Подключение и первый чат</h3><p>Адрес сервера, аккаунт, проверка ключа, отправка и восстановление очереди.</p><a href="guide.html#start">Открыть руководство</a></article><article class="card"><h3>Безопасность</h3><p>Что видно оператору, как устроена аутентификация и какие гарантии ещё требуют проверки.</p><a href="security.html">Читать модель угроз</a></article><article class="card"><h3>Архитектура</h3><p>Flutter, Rust, MLS, SQLCipher, .NET, PostgreSQL и контракты доставки.</p><a href="architecture.html">Изучить устройство</a></article></div></section>
-<section id="security"><h2>Приватность без абсолютных обещаний</h2><p>E2EE защищает личный контент от обычного чтения серверной базы при корректных клиентах и проверенных ключах. Метаданные остаются видимыми, а заражённое устройство или вредоносное обновление меняет модель угроз.</p><p><a href="security.html">Подробное описание защиты →</a></p></section>
-<section id="storage"><h2>Что хранится локально и на сервере</h2><p><a href="security.html#storage">Схема хранения и уровни доступа →</a></p></section>
-<section id="chat"><h2>Первый защищённый диалог</h2><p><a href="guide.html#chat">Пошаговая инструкция →</a></p></section>
-<section id="server-status"><h2>Доступность сервера</h2><p><a href="status.html#server-status">Проверка соединения и совместимость →</a></p></section>
-<section id="demo"><h2>Тестовая среда</h2><p><a href="guide.html#demo">Адрес и условия подключения →</a></p></section>
-<section id="linux-build"><h2>Сборка Linux</h2><p><a href="status.html#linux-build">Инструкция разработчика →</a></p></section>
-<section id="updates"><h2>Журнал развития</h2><p><a href="status.html#updates">Последние изменения и подтверждения →</a></p></section>
-<section id="faq"><h2>Частые вопросы</h2><p><a href="guide.html#faq">Ответы на вопросы →</a></p></section></main>
-<footer><div class="footer"><div><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 2 28 7v9c0 7-6 12-12 14C10 28 4 23 4 16V7L16 2Z" stroke="currentColor" stroke-width="2"/><path d="m10 16 4 4 8-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>SecureMesh</a><p>Открытый код. Проверяемые ограничения. Alpha — не production.</p></div><div><h3>Продукт</h3><a href="guide.html">Руководство</a><a href="status.html">Сборки и статус</a><a href="network.html">Сетевые испытания</a></div><div><h3>Инженерия</h3><a href="security.html">Модель угроз</a><a href="architecture.html">Архитектура</a><a href="https://github.com/Misha1302/SecureMesh">GitHub</a><a href="https://github.com/Misha1302/SecureMesh/pull/3">Кандидат модернизации</a></div></div><p class="fine">Установщики обновлены 14 декабря 2026 года. Не используйте alpha с чувствительными данными.</p></footer></body></html>
+<link rel="icon" href="logo.svg"><link rel="stylesheet" href="landing.css">
+</head>
+<body>
+<a href="#downloads" class="skip">Перейти к загрузкам</a>
+<svg class="symbols" aria-hidden="true" width="0" height="0"><defs>
+<symbol id="letter" viewBox="0 0 148 124">
+<g transform="translate(73,60) rotate(-13)" stroke="#005550" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<rect x="-55" y="-37" width="116" height="84" rx="14" fill="#005550"/>
+<rect x="-58" y="-42" width="116" height="84" rx="14" fill="#80dfc5"/>
+<path d="M-54 37 0-6 54 37Q50 42 44 42H-44Q-50 42-54 37Z" fill="#b3f1de"/>
+<path d="M-57-31Q-55-42-44-42H44Q55-42 57-31L10 7Q0 14-10 7Z" fill="#fffdf5"/>
+<circle cy="10" r="15" fill="#005550"/><path d="M-7 10l5 5L8 4" fill="none" stroke="#fff"/>
+</g></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+</defs></svg>
+<header id="top" class="nav"><div class="wrap">
+<a href="index.html" class="brand"><svg width="45" height="40" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
+<button id="theme" aria-label="Тёмная тема" aria-pressed="false">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path class="moon" d="M20.7 14.2A9 9 0 0 1 9.8 3.3a9 9 0 1 0 10.9 10.9Z"/>
+<g class="sun"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></g>
+</svg></button>
+<button id="toggle" aria-controls="menu" aria-expanded="false" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+<nav id="menu" aria-label="О проекте">
+<a href="guide.html">Руководство</a>
+<a href="security.html">Безопасность</a>
+<a href="status.html">Статус версии</a>
+<a href="https://github.com/Misha1302/SecureMesh">GitHub <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg></a>
+</nav></div></header>
+<main id="downloads">
+<section id="main" class="hero wrap" aria-labelledby="title">
+<div class="copy" data-enter>
+<div class="version">Открытая альфа · {{build}}</div>
+<h1 id="title">Мессенджер для <span>слабой сети</span></h1>
+<p class="lead">Личные чаты со сквозным шифрованием. Если связь пропадёт, SecureMesh сохранит сообщение и повторит отправку при подключении.</p>
+<div class="actions">
+<div class="android">
+<a href="{{apk}}" class="btn" aria-label="Скачать APK для Android" aria-describedby="warning"><svg width="21" height="21" aria-hidden="true"><use href="#download"/></svg>Скачать для Android</a>
+<button id="qrButton" aria-haspopup="dialog" aria-controls="qr" aria-label="QR-код для загрузки на Android" title="Скачать на телефон">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 13v4h3m0-4h4v4m-7 2v2h3m2-1h2v-1"/><path d="M6.5 5.5v2m11-2v2m-11 9v2"/></svg></button></div>
+<button class="btn" id="linuxButton" aria-controls="linux" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Установить на Linux</button>
+</div>
+<div class="fallback"><a href="{{deb}}">Скачать DEB</a> · <a href="{{appimage}}">Скачать AppImage</a></div>
+<p id="warning" class="note"><span id="spec">Android 7.0+ · 136,6 МБ · Тестовая подпись APK</span><br>Тестируйте без личных данных. Аудит не завершён.</p>
+<div class="links"><a href="guide.html#install">Как установить</a><a href="status.html#other-platforms">Другие устройства</a><a class="hashlink" href="{{hashes}}">SHA-256</a></div>
+</div>
+<svg aria-hidden="true" class="stars" viewBox="0 0 540 800" fill="#b9f4e3">
+<circle cx="30" cy="123" r="1.5"/><circle cx="125" cy="201" r="2"/><circle cx="450" cy="90" r="1"/><circle cx="480" cy="186" r="1.5"/><circle cx="475" cy="344" r="1.7"/><circle cx="440" cy="245" r="1"/><circle cx="110" cy="496" r="1.5"/><circle cx="75" cy="375" r="1.4"/><circle cx="45" cy="483" r="1"/>
+<path d="m452 140 1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5ZM85 300l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+</svg><div class="art" data-enter>
+<svg class="flight" viewBox="0 0 240 184" aria-hidden="true">
+<path d="M28 165C74 167 121 102 81 101S98 176 163 66" stroke="#00736a" opacity=".65" stroke-width="2.5" stroke-dasharray="5 8" stroke-linecap="round" fill="none"/>
+<use href="#letter" x="125" y="-2" width="101" height="85"/></svg>
+<div class="phone app-frame"><img src="chat.webp" alt="Чат в SecureMesh для Android в тёмной теме. Пример переписки о выставке на тестовых данных." width="780" height="1688"></div>
+</div></section>
+<svg class="scene" aria-hidden="true" viewBox="0 0 1600 470" preserveAspectRatio="none">
+<defs>
+<path id="fir" d="M0-57 -4-42 -2-43 -8-31 -5-32 -11-21 -7-22 -15-8 -10-9 -16 0 16 0 10-9 15-8 7-22 11-21 5-32 8-31 2-43 4-42Z"/>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#b3eadc"/><stop offset="1" stop-color="#229d96"/></linearGradient>
+</defs>
+<circle cx="1420" cy="147" r="104" fill="#ffefb9"/>
+<path fill="#a2dfd3" d="M0 240 96 245 180 261 209 251 344 269 450 262 521 280 690 232 749 246 819 206 898 219 1175 84 1279 118 1336 90 1430 163 1600 35V470H0Z"/>
+<path fill="#70c8bb" d="M0 261Q74 240 232 281T547 302Q699 284 813 243T1050 247L1320 152 1408 182 1524 114 1600 100V470H0Z"/>
+<path fill="#42afa4" d="M0 273Q146 242 199 285T441 303Q595 257 686 290T909 280Q1045 214 1251 215T1600 92V470H0Z"/>
+<path fill="url(#water)" d="M0 310H1600V470H0Z"/>
+<path fill="#248c87" d="M0 287Q162 271 299 312T671 337L520 350 630 367 400 395H0ZM1600 126Q1453 171 1309 243T893 323L1049 333 892 356 1600 408Z"/>
+<path d="M583 321h42m7 0h9m8 22h55m44-20h27m-109 52h97m9 0h24m53-34h47m-302 57h96m8 0h34m9 50h58m-242-22h77m133-14h83m4 0h20m-32 23h148m-50-47h34" fill="none" stroke="#eff9d6" stroke-width="4" opacity=".88" stroke-linecap="round"/>
+{{forest}}
+<path fill="#062f32" d="M0 395Q194 379 289 413T633 470H0ZM1600 296Q1392 366 1346 399T974 470H1600Z"/>
+</svg>
+</main>
+<dialog id="linux" aria-labelledby="linuxTitle">
+<div class="topline"><h2 id="linuxTitle">Установка на Linux</h2><button class="close" aria-label="Закрыть">×</button></div>
+<div class="methods" role="group" aria-label="Способ установки">
+<button aria-pressed="true" data-method="deb">Ubuntu · DEB</button>
+<button aria-pressed="false" data-method="portable">AppImage</button>
+</div>
+<section id="deb">
+<h3>Ubuntu 24.04 · x86-64</h3>
+<p>Команда скачает пакет и проверит SHA-256. Для установки через APT понадобится пароль администратора.</p>
+<button class="copyCmd" data-source="debCode" aria-live="polite">Скопировать команду</button>
+<p class="feedback" aria-live="polite"></p>
+<p class="hint">В терминале нажмите <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, затем <kbd>Enter</kbd>. После установки найдите SecureMesh в меню приложений.</p>
+<details class="inspect"><summary>Показать команду</summary>
+<div class="terminal"><textarea id="debCode" readonly spellcheck="false" aria-label="Команда установки DEB" wrap="soft">{{debCommand}}</textarea></div></details>
+<a class="manual" href="{{deb}}">Скачать DEB вручную · 20,3 МБ</a>
+</section>
+<section id="portable" hidden>
+<h3>Без прав администратора · x86-64</h3>
+<p>Команда сохранит AppImage в <code>~/Applications</code> и проверит SHA-256. Распаковка в домашней папке требует ещё 70 МБ. При повторном запуске файл скачивать не нужно.</p>
+<button class="copyCmd" data-source="portableCode" aria-live="polite">Скопировать команду</button>
+<p class="feedback" aria-live="polite"></p>
+<p class="hint">Вставьте команду в терминал через <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> и нажмите <kbd>Enter</kbd>. Проверено на Fedora 43 и Ubuntu 24.04. Нужны GTK 3, GStreamer и glibc 2.39+.</p>
+<details class="inspect"><summary>Показать команду</summary>
+<div class="terminal"><textarea id="portableCode" readonly spellcheck="false" aria-label="Команда запуска AppImage" wrap="soft">{{portableCommand}}</textarea></div></details>
+<a class="manual" href="{{appimage}}">Скачать AppImage вручную · 25,9 МБ</a>
+</section>
+<div class="foot">Для загрузки нужен curl или wget. Пакеты без цифровой подписи. <a href="{{hashes}}">SHA-256</a></div>
+</dialog>
+<dialog id="qr" aria-labelledby="qrTitle">
+<div class="topline"><h2 id="qrTitle">Скачать на Android</h2><button class="close" aria-label="Закрыть">×</button></div>
+<p>Наведите камеру телефона на QR-код и откройте ссылку на APK с GitHub.</p>
+<img alt="QR-код прямой загрузки Android APK" src="android-2003.png" width="260" height="260">
+<p>Android 7.0+ · 136,6 МБ · Тестовая подпись</p>
+<a href="{{apk}}" class="manual">Скачать APK на это устройство</a>
+<div class="foot">Откройте файл из загрузок. Если Android запросит разрешение на установку, выдайте его только на время установки. <a href="guide.html#install">Инструкция</a></div>
+</dialog>
+
+</body></html>

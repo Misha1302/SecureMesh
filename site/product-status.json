@@ -13,23 +13,26 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-android.apk"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-android.apk",
+          "sha256": "604b9e0986c242a3edd569d6dc5f7ae8db034e7f2399160adc60b941b1fe77b5"
         }
       ]
     },
     {
       "name": "Linux",
       "status": "experimental",
-      "label": "Ubuntu 24.04 · x86-64",
-      "detail": "Для установки через APT выберите DEB. Для запуска из файла используйте AppImage. Нужны GTK 3 и GStreamer.",
+      "label": "Linux x86-64",
+      "detail": "DEB для Ubuntu 24.04. AppImage проверен на Fedora 43 и Ubuntu 24.04. Нужны GTK 3, GStreamer и glibc 2.39 или новее.",
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-amd64.deb"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-amd64.deb",
+          "sha256": "3d33bbc27dd60decdd9e65db7f2cb14bafdcb2cc09d86a8c2b85497506867d67"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-x86_64.AppImage"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-x86_64.AppImage",
+          "sha256": "16b48d381b409b8a11d2ce2fbb3a8187aa64d33c25bef02fab05dcf98666294d"
         }
       ]
     },
