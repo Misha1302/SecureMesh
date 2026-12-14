@@ -110,14 +110,25 @@ class _AccountHubState extends State<AccountHub> {
       searching || (widget.desktopPane && chatQuery.isNotEmpty);
   LocalHistoryEntry? inboxPage;
 
-  void openInboxPage(_InboxPage next) {
+  void openInboxPage(_InboxPage next, {String? recipient}) {
+    if (recipient != null && searching) inboxPage?.remove();
     if (inboxPage != null) return;
+    final previous = username.value;
+    if (recipient != null) {
+      username.value = TextEditingValue(
+        text: recipient,
+        selection: TextSelection.collapsed(offset: recipient.length),
+      );
+    }
     selectionEntry?.remove();
     final entry = LocalHistoryEntry(
       impliesAppBarDismissal: false,
       onRemove: () {
         inboxPage = null;
         if (!mounted || page == _InboxPage.chats) return;
+        if (recipient != null && username.text == recipient) {
+          username.value = previous;
+        }
         final clear = searching || !widget.desktopPane;
         if (clear) chatSearch.clear();
         setState(() {
@@ -627,8 +638,8 @@ class _AccountHubState extends State<AccountHub> {
     if (name == null) {
       setState(
         () => actionError = tr(
-          'Имя: 3–32 латинские буквы, цифры или _.',
-          'Use 3–32 lowercase letters, numbers or _.',
+          'Введите от 3 до 32 символов. Подойдут латинские буквы, цифры и знак _.',
+          'Use 3–32 Latin letters, digits or underscores.',
         ),
       );
       return;
@@ -1707,6 +1718,7 @@ class _AccountHubState extends State<AccountHub> {
             autocorrect: false,
             decoration: InputDecoration(
               labelText: tr('Имя собеседника', 'Contact username'),
+              hintText: '@alex_m',
               suffixIcon: IconButton(
                 tooltip: tr(
                   'Сканировать QR-код профиля',
@@ -1817,6 +1829,10 @@ class _AccountHubState extends State<AccountHub> {
       ],
     ];
     final listPage = trusted && !composing && !deviceTools;
+    final recipient =
+        filtering && !archiveOpen && !unreadOnly && selectedFolder == null
+        ? accountUsername(chatSearch.text, allowAt: true)
+        : null;
     final empty =
         listPage &&
         directoryLoaded &&
@@ -1906,6 +1922,28 @@ class _AccountHubState extends State<AccountHub> {
                               textAlign: TextAlign.center,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
+                            if (recipient != null &&
+                                !chats.any(
+                                  (chat) => chat['peerName'] == recipient,
+                                ) &&
+                                account['outgoingRequest'] == null) ...[
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: blocked
+                                    ? null
+                                    : () => openInboxPage(
+                                        _InboxPage.compose,
+                                        recipient: '@$recipient',
+                                      ),
+                                child: Text(
+                                  tr(
+                                    'Новый чат с @$recipient',
+                                    'New chat with @$recipient',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
                             if (!filtering &&
                                 !unreadOnly &&
                                 selectedFolder == null &&

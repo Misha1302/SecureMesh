@@ -9,6 +9,7 @@ import 'account_recovery.dart';
 import 'account_credentials.dart';
 import 'account_username.dart';
 import 'display_name.dart';
+import 'email_code.dart';
 
 import 'dart:convert';
 
@@ -45,13 +46,14 @@ class AccountOnboarding extends StatefulWidget {
     required this.onReady,
     this.russian = true,
     this.signIn = false,
+    this.initialUsername = '',
     this.defaultServer = const String.fromEnvironment('SECUREMESH_API_ORIGIN'),
     this.resumePath,
     this.resumePassphrase,
   }) : assert((resumePath == null) == (resumePassphrase == null));
   final Future<void> Function(String path, String passphrase) onReady;
   final bool russian, signIn;
-  final String defaultServer;
+  final String defaultServer, initialUsername;
   final String? resumePath, resumePassphrase;
   @override
   State<AccountOnboarding> createState() => _AccountOnboardingState();
@@ -84,7 +86,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   NativePasskeys? registrationKeys;
   // The saved handle is part of the credential derivation on a resumed profile.
   String get setupUsername =>
-      draft?['username'] as String? ?? accountUsername(username.text)!;
+      draft?['username'] as String? ??
+      accountUsername(username.text, allowAt: true)!;
   Map? get passkeyDraft => draft?['passkeyRegistration'] as Map?;
   bool get withPasskey =>
       passkeyDraft != null ||
@@ -160,7 +163,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         Platform.environment['SECUREMESH_API_ORIGIN'] ?? widget.defaultServer;
     endpoint.text = httpsServerOrigin(configured)?.origin ?? '';
     editingServer = endpoint.text.isEmpty;
-    if (widget.signIn) step = 2;
+    if (widget.signIn) {
+      step = 2;
+      username.text = widget.initialUsername;
+    }
     if (widget.resumePath == null) {
       endpoint.addListener(probePasskeys);
       probePasskeys();
@@ -176,6 +182,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   @override
   void dispose() {
     capabilityTimer?.cancel();
+    cooldown.dispose();
     endpoint.removeListener(probePasskeys);
     for (final c in [
       endpoint,
@@ -277,10 +284,58 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     );
   }
 
-  bool resendRequested = false;
+  final cooldown = EmailCooldown();
+  bool resendRequested = false, revising = false;
+  bool returnToCode = false;
+  (Uri, String)? lastRegistration;
+  bool get canEditRegistration => draft == null && !resuming;
 
-  Future<void> resendVerification({bool registerAgain = false}) async {
-    if (busy || step != 1) return;
+  void editRegistration() {
+    if (busy || !canEditRegistration) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      step = 0;
+      signupPage = _SignupPage.email;
+      revising = true;
+      returnToCode = true;
+      verification.clear();
+      revealed.clear();
+      error = null;
+    });
+  }
+
+  void signInInstead() {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
+    // A passkey draft must retain the saved identity and the original server.
+    if (!canEditRegistration) {
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute(
+          builder: (_) => AccountOnboarding(
+            signIn: true,
+            russian: ru,
+            defaultServer: endpoint.text,
+            initialUsername: setupUsername,
+            onReady: widget.onReady,
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      verification.clear();
+      password.clear();
+      localPassword.clear();
+      revealed.clear();
+      remembered = false;
+      error = null;
+      revising = returnToCode = false;
+      step = 2;
+    });
+  }
+
+  Future<void> resendVerification() async {
+    if (busy || step != 1 || cooldown.value > 0) return;
     setState(() {
       busy = true;
       error = null;
@@ -290,28 +345,27 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       final base = httpsServerOrigin(endpoint.text);
       if (base == null) throw ApiFailure(400, 'TLS_REQUIRED');
       http ??= nativeHttpClient();
-      if (registerAgain) {
-        await sendRegistration(base);
-      } else {
-        await meshHttp(
-          http!,
-          base,
-          '/v2/auth/resend-verification',
-          data: {
-            'username': setupUsername,
-            if (passkeyDraft != null)
-              'credential': passkeyDraft!['credential']
-            else
-              ...await accountCredentialFields(
-                version: 2,
-                endpoint: base,
-                username: setupUsername,
-                password: password.text,
-              ),
-          },
-        );
+      await meshHttp(
+        http!,
+        base,
+        '/v2/auth/resend-verification',
+        data: {
+          'username': setupUsername,
+          if (passkeyDraft != null)
+            'credential': passkeyDraft!['credential']
+          else
+            ...await accountCredentialFields(
+              version: 2,
+              endpoint: base,
+              username: setupUsername,
+              password: password.text,
+            ),
+        },
+      );
+      if (mounted) {
+        cooldown.start();
+        setState(() => resendRequested = true);
       }
-      if (mounted) setState(() => resendRequested = true);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -426,6 +480,13 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       }
       http ??= nativeHttpClient();
       if (step == 0) {
+        if (returnToCode && !withPasskey) {
+          setState(() {
+            step = 1;
+            revealed.clear();
+          });
+          return;
+        }
         await initializeNativeBridge();
         if (withPasskey) {
           if (!await keysFor(base).signupAvailable) {
@@ -453,6 +514,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         if (mounted) {
           setState(() {
             step = 1;
+            final registration = (base, setupUsername);
+            if (lastRegistration != registration) cooldown.start();
+            lastRegistration = registration;
+            revealed.clear();
             resendRequested = false;
             editingServer = false;
           });
@@ -554,12 +619,11 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                   ru: 'Сервер вернул неподходящий запрос подписи. Проверьте адрес сервера; вход не выполнен.',
                   en: 'The server returned an invalid signing challenge. Check the server address; sign-in was stopped.',
                 )
-              : passkeyDraft != null &&
-                    step == 0 &&
+              : step == 0 &&
                     failure is ApiFailure &&
                     failure.code == 'INVALID_REGISTRATION'
               ? (
-                  ru: 'Проверьте адрес почты и имя в профиле.',
+                  ru: 'Проверьте адрес почты и имя в профиле. Вернитесь к полям, чтобы их исправить.',
                   en: 'Check your email address and profile name.',
                 )
               : passkeyDraft != null && step == 2
@@ -580,8 +644,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                 )
               : failure is ApiFailure && failure.code == 'INVALID_TOKEN'
               ? (
-                  ru: 'Код недействителен или уже использован. Проверьте письмо.',
-                  en: 'The code is invalid or already used. Check your email.',
+                  ru: 'Код не подошёл или истёк. Вставьте код из последнего письма или запросите новый.',
+                  en: 'Invalid or expired code. Paste the code from the latest email or request a new one.',
                 )
               : (
                   ru: 'Действие не завершено. Проверьте соединение и данные, затем повторите.',
@@ -627,40 +691,56 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       obscureText: secret && !revealed.contains(controller),
       autocorrect: false,
       enableSuggestions: !secret,
-      autofillHints: controller == password
+      autofillHints: controller == email
+          ? const [AutofillHints.email]
+          : controller == password
           ? [step == 0 ? AutofillHints.newPassword : AutofillHints.password]
           : controller == username
           ? const [AutofillHints.username]
           : null,
       keyboardType: keyboard,
-      onChanged: !staged && !androidSignIn
+      onChanged: draft != null || resuming || verifiedRegistrationHere
           ? null
           : (_) {
+              if (returnToCode) setState(() => returnToCode = false);
               if (controller == endpoint) {
                 // A different server needs a fresh choice of credentials.
                 password.clear();
                 localPassword.clear();
                 revealed.clear();
               }
-              if (remembered && (controller == endpoint || secret)) {
+              if (remembered &&
+                  (controller == endpoint || secret || revising)) {
                 setState(() => remembered = false);
               }
             },
       textCapitalization: staged && controller == displayName
           ? TextCapitalization.words
           : TextCapitalization.none,
-      textInputAction: staged && controller == displayName
-          ? TextInputAction.next
-          : null,
+      textInputAction: staged && (controller == username || controller == email)
+          ? TextInputAction.done
+          : androidSignIn && !legacy && controller == password
+          ? TextInputAction.done
+          : TextInputAction.next,
+      onFieldSubmitted: (_) {
+        if (staged && controller == username) showSignupPage(_SignupPage.email);
+        if (staged && controller == email) showSignupPage(_SignupPage.security);
+        if (androidSignIn && !legacy && controller == password) submit();
+      },
       decoration: InputDecoration(
         labelText: label,
         floatingLabelBehavior: staged || androidSignIn
             ? FloatingLabelBehavior.always
             : null,
         prefixIcon: (staged || androidSignIn) && controller == username
-            ? Icon(
-                Icons.alternate_email,
-                color: Theme.of(context).colorScheme.primary,
+            ? ValueListenableBuilder(
+                valueListenable: username,
+                builder: (_, input, _) => Icon(
+                  input.text.trimLeft().startsWith('@')
+                      ? Icons.person_outline
+                      : Icons.alternate_email,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               )
             : null,
         suffixIcon: secret
@@ -685,6 +765,17 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         border: staged || androidSignIn ? null : const OutlineInputBorder(),
       ),
       validator: (v) {
+        if (controller == username) {
+          if (accountUsername(v ?? '', allowAt: true) != null) return null;
+          final size = (v ?? '').trim().replaceFirst(RegExp('^@'), '').length;
+          if (size < 3 || size > 32) {
+            return tr('Введите от 3 до 32 символов.', 'Enter 3–32 characters.');
+          }
+          return tr(
+            'Используйте латинские буквы, цифры и знак подчёркивания.',
+            'Use Latin letters, digits and underscores.',
+          );
+        }
         if (controller == displayName) {
           return peerDisplayName(v) == null
               ? tr(
@@ -734,12 +825,6 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
           return tr(
             'Введите адрес почты, например name@example.org.',
             'Enter an email address, such as name@example.org.',
-          );
-        }
-        if (controller == username && accountUsername(v) == null) {
-          return tr(
-            'Используйте латинские буквы, цифры и знак подчёркивания.',
-            'Use Latin letters, digits and underscores.',
           );
         }
         return null;
@@ -817,6 +902,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         onChanged: busy
             ? null
             : (value) => setState(() {
+                returnToCode = false;
                 choosePasskey = value;
                 revealed.clear();
                 password.clear();
@@ -898,10 +984,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         child: Text(
           busy
               ? tr('Выполняем…', 'Working…')
+              : step == 0 && returnToCode && !withPasskey
+              ? tr('Вернуться к вводу кода', 'Back to verification')
               : step == 0
               ? tr('Создать аккаунт', 'Create account')
-              : step == 1
-              ? tr('Подтвердить почту', 'Verify email')
               : profileComplete || draft?['session'] != null
               ? tr('Завершить вход', 'Finish signing in')
               : resuming
@@ -923,6 +1009,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
               revealed.clear();
               remembered = false;
               legacy = false;
+              revising = returnToCode = false;
               step = step == 0 ? 2 : 0;
               signupPage = _SignupPage.profile;
               if (step == 0) verifiedRegistrationHere = false;
@@ -969,8 +1056,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       _SignupPage.email => (
         tr('Ваша почта', 'Your email'),
         tr(
-          'После создания аккаунта мы отправим сюда код подтверждения.',
-          'We’ll send a verification code here when you create your account.',
+          'Для подтверждения понадобится код из письма. Проверьте адрес перед отправкой.',
+          'You’ll need a code from your email. Check the address before continuing.',
         ),
       ),
       _SignupPage.security => (
@@ -1021,6 +1108,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
           ),
         ),
         const SizedBox(height: 32),
+        if (revising && signupPage != _SignupPage.security) correctionNotice(),
         if (first) ...[
           field(
             displayName,
@@ -1047,8 +1135,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
             max: 254,
             keyboard: TextInputType.emailAddress,
           )
-        else
+        else ...[
+          registrationSummary(),
           ...securityFields(),
+        ],
       ],
     );
     final actions = Column(
@@ -1146,7 +1236,198 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   );
 
   @override
-  Widget build(BuildContext context) => staged ? signupWizard() : accountForm();
+  Widget build(BuildContext context) {
+    if (step == 1) return verificationForm();
+    return staged ? signupWizard() : accountForm();
+  }
+
+  Widget correctionNotice() => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Text(
+      tr(
+        'Если заявка уже создана, сменить в ней адрес нельзя. Для новой регистрации нужны свободные почта и имя для поиска.',
+        'An existing request keeps its original address. A new registration needs an unused email and username.',
+      ),
+    ),
+  );
+
+  Widget registrationSummary() => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(email.text.trim()),
+      subtitle: Text('@$setupUsername'),
+      trailing: Tooltip(
+        message: tr('Изменить данные', 'Edit details'),
+        child: const Icon(Icons.edit_outlined),
+      ),
+      onTap: busy ? null : () => showSignupPage(_SignupPage.email),
+    ),
+  );
+
+  Widget verificationForm() {
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: !busy && !canEditRegistration,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) editRegistration();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: canEditRegistration
+              ? BackButton(onPressed: busy ? null : editRegistration)
+              : null,
+          actions: [languageButton()],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Form(
+                  key: form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          tr('Подтвердите почту', 'Verify your email'),
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        email.text.trim(),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      if (canEditRegistration)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: busy ? null : editRegistration,
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: Text(tr('Изменить данные', 'Edit details')),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                      EmailCodeField(
+                        controller: verification,
+                        russian: ru,
+                        enabled: !busy,
+                        label: tr('Код из письма', 'Email verification code'),
+                        onSubmit: submit,
+                        onChanged: () {
+                          if (error != null) setState(() => error = null);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr(
+                          'Вставьте код из письма SecureMesh. Он действует 30 минут.',
+                          'Paste the code from the SecureMesh email. It’s valid for 30 minutes.',
+                        ),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 12),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            ru ? error!.ru : error!.en,
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      ValueListenableBuilder(
+                        valueListenable: verification,
+                        builder: (_, value, _) => FilledButton(
+                          onPressed: busy || value.text.trim().isEmpty
+                              ? null
+                              : submit,
+                          child: Text(
+                            busy
+                                ? tr('Выполняем…', 'Working…')
+                                : tr('Подтвердить почту', 'Verify email'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      const Divider(),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr('Нет письма?', 'No email?'),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        tr(
+                          'Проверьте «Спам». Если почта или имя @$setupUsername уже заняты, при регистрации новое письмо не придёт.',
+                          'Check spam. If the email or @$setupUsername is taken, registering again won’t send another email.',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: busy ? null : signInInstead,
+                        child: Text(
+                          tr(
+                            'Уже есть аккаунт? Войти',
+                            'Already registered? Sign in',
+                          ),
+                        ),
+                      ),
+                      ValueListenableBuilder(
+                        valueListenable: cooldown,
+                        builder: (_, seconds, _) => OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            disabledForegroundColor:
+                                theme.colorScheme.onSurfaceVariant,
+                          ),
+                          onPressed: busy || seconds > 0
+                              ? null
+                              : resendVerification,
+                          child: Text(
+                            seconds > 0
+                                ? tr(
+                                    'Новый запрос через ${cooldown.remaining}',
+                                    'Request again in ${cooldown.remaining}',
+                                  )
+                                : tr(
+                                    'Запросить новый код',
+                                    'Request a new code',
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (resendRequested)
+                        Semantics(
+                          liveRegion: true,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              tr(
+                                'Запрос принят. Если придёт новое письмо, используйте его код. Лимит — 5 повторных запросов за 24 часа.',
+                                'Request accepted. If a new email arrives, use its code. Limit of 5 resends in 24 hours.',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ...serverFields(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget accountForm() => PopScope(
     canPop: !busy,
@@ -1170,8 +1451,6 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                       Text(
                         step == 0
                             ? tr('Создать аккаунт', 'Create an account')
-                            : step == 1
-                            ? tr('Подтвердите почту', 'Verify your email')
                             : resuming || draft != null
                             ? tr('Продолжить вход', 'Continue sign-in')
                             : tr(
@@ -1183,12 +1462,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        step == 1
-                            ? tr(
-                                'Для нового аккаунта проверьте почту ${email.text.trim()} и папку «Спам». Код действует 30 минут. Если имя или почта уже использовались, новое письмо при регистрации не придёт. Войдите или восстановите доступ.',
-                                'For a new account, check ${email.text.trim()} and your spam folder. The code is valid for 30 minutes. If the username or email was used before, registering again will not send another email. Sign in or recover your account.',
-                              )
-                            : step == 2
+                        step == 2
                             ? resuming || draft != null
                                   ? tr(
                                       'Ключи этого устройства сохранены. Для завершения входа нужно соединение с сервером. Старая история с других устройств не переносится.',
@@ -1236,22 +1510,23 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                         ),
                       const SizedBox(height: 24),
                       ...serverFields(),
-                      if (step != 1)
-                        field(
-                          username,
-                          androidSignIn
-                              ? tr('Имя для поиска', 'Username')
-                              : tr('Уникальный @username', 'Unique @username'),
-                          help: androidSignIn
-                              ? null
-                              : tr(
-                                  'От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _. Регистр не важен.',
-                                  'Use 3–32 Latin letters, digits or underscores. Case does not matter.',
-                                ),
-                          example: 'marina_24',
-                          min: 3,
-                          max: 32,
-                        ),
+                      if (step == 0 && canEditRegistration && revising)
+                        correctionNotice(),
+                      field(
+                        username,
+                        androidSignIn
+                            ? tr('Имя для поиска', 'Username')
+                            : tr('Уникальный @username', 'Unique @username'),
+                        help: androidSignIn
+                            ? null
+                            : tr(
+                                'От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _. Регистр не важен.',
+                                'Use 3–32 Latin letters, digits or underscores. Case does not matter.',
+                              ),
+                        example: 'marina_24',
+                        min: 3,
+                        max: 32,
+                      ),
                       if (step == 0)
                         field(
                           displayName,
@@ -1266,24 +1541,13 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           email,
                           tr('Электронная почта', 'Email'),
                           help: tr(
-                            'Укажите почту, на которую придёт код подтверждения.',
-                            'Enter the email address where you will receive your verification code.',
+                            'Проверьте адрес. Для подтверждения понадобится код из письма.',
+                            'Check the address. You’ll need a code from your email.',
                           ),
                           max: 254,
                           keyboard: TextInputType.emailAddress,
                         ),
                       ...securityFields(),
-                      if (step == 1)
-                        field(
-                          verification,
-                          tr('Код из письма', 'Email verification code'),
-                          help: tr(
-                            'Скопируйте код целиком из письма SecureMesh.',
-                            'Paste the entire code from the SecureMesh email.',
-                          ),
-                          secret: true,
-                          max: 128,
-                        ),
                       if (step == 2 &&
                           !resuming &&
                           !verifiedRegistrationHere &&
@@ -1325,60 +1589,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           ),
                         ),
                       if (androidSignIn && !legacy) legacyModeButton(),
-                      if (step == 1)
-                        TextButton(
-                          onPressed: busy ? null : resendVerification,
-                          child: Text(
-                            tr('Запросить новый код', 'Request a new code'),
-                          ),
-                        ),
-                      if (step == 1)
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () {
-                                  Navigator.of(context)
-                                      .pushReplacement<void, void>(
-                                        MaterialPageRoute(
-                                          builder: (_) => AccountOnboarding(
-                                            signIn: true,
-                                            russian: ru,
-                                            defaultServer: endpoint.text,
-                                            onReady: widget.onReady,
-                                          ),
-                                        ),
-                                      );
-                                },
-                          child: Text(
-                            tr(
-                              'Уже есть аккаунт? Войти',
-                              'Already registered? Sign in',
-                            ),
-                          ),
-                        ),
-                      if (step == 1 && resendRequested)
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => resendVerification(registerAgain: true),
-                          child: Text(
-                            tr('Зарегистрироваться заново', 'Register again'),
-                          ),
-                        ),
-                      if (step == 1 && resendRequested)
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            tr(
-                              'Если регистрация ещё действует, проверьте почту. Новый код можно запросить через пять минут. Если аккаунт был удалён, зарегистрируйтесь заново с указанной почтой.',
-                              'If registration is still pending, check your email. You can request a new code after five minutes. If the account was deleted, register again with the email shown above.',
-                            ),
-                          ),
-                        ),
-                      if (step != 1 &&
-                          draft == null &&
-                          !resuming &&
-                          !profileComplete)
+                      if (draft == null && !resuming && !profileComplete)
                         switchModeButton(),
                     ],
                   ),

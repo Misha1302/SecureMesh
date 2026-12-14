@@ -1,4 +1,5 @@
 import 'account_username.dart';
+import 'email_code.dart';
 
 import 'dart:convert';
 
@@ -57,7 +58,11 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
   final code = TextEditingController();
   final password = TextEditingController();
   final confirmation = TextEditingController();
-  String? account, error;
+  final cooldown = EmailCooldown();
+  String? account, error, lastEmail;
+  bool get waiting =>
+      cooldown.value > 0 && lastEmail == email.text.trim().toLowerCase();
+  bool get editingCode => account != null && !completed && !resetUnconfirmed;
   bool busy = false, requestedEmail = false, completed = false;
   bool resetUnconfirmed = false;
 
@@ -65,6 +70,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
 
   @override
   void dispose() {
+    cooldown.dispose();
     for (final field in [username, email, code, password, confirmation]) {
       field.dispose();
     }
@@ -75,7 +81,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
       accountUsername(username.text, allowAt: true);
 
   Future<void> begin({required bool sendEmail}) async {
-    if (busy) return;
+    if (busy || (sendEmail && waiting)) return;
     final valid = sendEmail
         ? identityForm.currentState!.validate()
         : nameField.currentState!.validate();
@@ -97,7 +103,8 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
       setState(() {
         account = name;
         requestedEmail = true;
-        email.clear();
+        lastEmail = email.text.trim().toLowerCase();
+        cooldown.start();
       });
     });
   }
@@ -203,6 +210,12 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
     obscureText: true,
     autocorrect: false,
     enableSuggestions: false,
+    textInputAction: controller == confirmation
+        ? TextInputAction.done
+        : TextInputAction.next,
+    onFieldSubmitted: (_) {
+      if (controller == confirmation) complete();
+    },
     autofillHints: autofill,
     decoration: label(title),
     validator: validate,
@@ -210,14 +223,21 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
+    canPop: !busy && !editingCode,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && !busy && editingCode) backToRequest();
+    },
     child: Scaffold(
       appBar: AppBar(
-        title: Text(tr('Восстановление аккаунта', 'Recover account')),
+        leading: editingCode
+            ? BackButton(onPressed: busy ? null : backToRequest)
+            : null,
+        title: Text(tr('Восстановление', 'Recover account')),
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            key: ValueKey((account, completed, resetUnconfirmed)),
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
@@ -317,12 +337,13 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
           readOnly: widget.fixedUsername,
           enabled: !busy,
           autocorrect: false,
+          textInputAction: TextInputAction.next,
           decoration: label(tr('Имя аккаунта', 'Account username')),
           validator: (_) => normalizedUsername != null
               ? null
               : tr(
-                  'Используйте строчные a–z, цифры и знак подчёркивания.',
-                  'Use lowercase a–z, digits and underscores.',
+                  'Введите от 3 до 32 символов. Подойдут латинские буквы, цифры и знак _.',
+                  'Use 3–32 Latin letters, digits or underscores.',
                 ),
         ),
         const SizedBox(height: 16),
@@ -330,6 +351,10 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
           controller: email,
           enabled: !busy,
           keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          autocorrect: false,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => begin(sendEmail: true),
           decoration: label(tr('Почта аккаунта', 'Account email')),
           validator: (value) =>
               value != null &&
@@ -339,9 +364,24 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
               : tr('Проверьте адрес почты.', 'Check the email address.'),
         ),
         const SizedBox(height: 16),
-        FilledButton(
-          onPressed: busy ? null : () => begin(sendEmail: true),
-          child: Text(tr('Отправить код на почту', 'Email me a recovery code')),
+        ListenableBuilder(
+          listenable: Listenable.merge([email, cooldown]),
+          builder: (_, _) => FilledButton(
+            onPressed: busy || waiting ? null : () => begin(sendEmail: true),
+            style: FilledButton.styleFrom(
+              disabledForegroundColor: Theme.of(context)
+                  .colorScheme
+                  .onSurfaceVariant,
+            ),
+            child: Text(
+              waiting
+                  ? tr(
+                      'Новый запрос через ${cooldown.remaining}',
+                      'Request again in ${cooldown.remaining}',
+                    )
+                  : tr('Отправить код на почту', 'Email me a recovery code'),
+            ),
+          ),
         ),
         TextButton(
           onPressed: busy ? null : () => begin(sendEmail: false),
@@ -352,6 +392,7 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
   );
 
   void backToRequest() {
+    FocusScope.of(context).unfocus();
     setState(() {
       account = null;
       requestedEmail = false;
@@ -369,24 +410,28 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('@$account'),
-        if (requestedEmail)
+        if (requestedEmail) ...[
+          Text(
+            email.text.trim(),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
           Text(
             tr(
-              'Если почта подтверждена, на неё может прийти письмо с кодом. Проверьте также папку «Спам».',
-              'Check your inbox and spam folder for a recovery code.',
+              'Письмо придёт только на подтверждённый адрес. Проверьте «Спам». Код действует 30 минут.',
+              'Only verified addresses can receive a code. Check spam. The code is valid for 30 minutes.',
             ),
           ),
+        ],
         const SizedBox(height: 16),
-        secret(
-          code,
-          tr('Код восстановления', 'Recovery code'),
-          (value) => RegExp(r'^[a-f0-9]{64}$').hasMatch(value?.trim() ?? '')
-              ? null
-              : tr(
-                  'Вставьте код из письма целиком.',
-                  'Paste the full email code.',
-                ),
-          autofill: const [AutofillHints.oneTimeCode],
+        EmailCodeField(
+          controller: code,
+          russian: widget.russian,
+          enabled: !busy,
+          label: tr('Код восстановления', 'Recovery code'),
+          onChanged: () {
+            if (error != null) setState(() => error = null);
+          },
         ),
         const SizedBox(height: 16),
         secret(
