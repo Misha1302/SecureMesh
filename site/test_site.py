@@ -42,8 +42,11 @@ class SiteTest(unittest.TestCase):
             files = release_files(self.data)
             home = (out / "index.html").read_text()
             status = (out / "status.html").read_text()
+            guide = (out / "guide.html").read_text()
+            self.assertIn(f'href="{self.data["releaseUrl"]}"', home)
+            self.assertIn(f'href="{self.data["checksums"]}"', guide)
             for url, _ in files.values():
-                for doc in (home, status):
+                for doc in (home, status, guide):
                     self.assertIn(f'href="{url}"', doc)
             for ext, method in [(".deb", "deb"), (".AppImage", "portable")]:
                 match = re.search(

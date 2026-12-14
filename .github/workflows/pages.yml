@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           expected=$(printf '100644 blob %s\n' \
-            .nojekyll android-2003.png architecture.html bold.woff2 chat.webp \
+            .nojekyll android-2005.png architecture.html bold.woff2 chat.webp \
             guide.html index.html install.py inter-license.txt landing.css logo.svg \
             network.html product-status.json regular.woff2 render.py security.html \
             site.js status.html style.css test_site.py)
@@ -38,7 +38,7 @@ jobs:
           python3 site/test_site.py
           python3 site/render.py "$RUNNER_TEMP/public-site"
           tar -C "$RUNNER_TEMP/public-site" -cf "$RUNNER_TEMP/artifact.tar" ./.nojekyll ./index.html ./guide.html ./security.html ./architecture.html ./network.html ./status.html \
-            ./style.css ./landing.css ./logo.svg ./android-2003.png ./chat.webp \
+            ./style.css ./landing.css ./logo.svg ./android-2005.png ./chat.webp \
             ./regular.woff2 ./bold.woff2 ./inter-license.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -5,10 +5,10 @@ from pathlib import Path
 
 # The QR image and the extracted-file manifest are specific to this build.
 # Keep these together so a new release cannot reuse them accidentally.
-TAG = "v0.1.0-alpha.2003.1"
-BUILD = "2003"
-TREE_HASH = "d40398c85154a830e7be0041c60ea6fdbe78fdc0d51f98596f679ef434bb0b2e"
-ANDROID_QR_URL = "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-android.apk"
+TAG = "v0.1.0-alpha.2005"
+BUILD = "2005"
+TREE_HASH = "6fbf7ea8aad57d073ddb58310f0dc1d5b1575e92c3c3c95bfe761bb4d6b44052"
+ANDROID_QR_URL = "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-android.apk"
 
 
 def release_files(data):
@@ -32,7 +32,7 @@ def release_files(data):
             name = url.removeprefix(base)
             digest = asset["sha256"]
             if not re.fullmatch(
-                r"SecureMesh-0[.]1[.]0-2003-(?:android[.]apk|amd64[.]deb|x86_64[.]AppImage)",
+                r"SecureMesh-0[.]1[.]0-2005-(?:android[.]apk|amd64[.]deb|x86_64[.]AppImage)",
                 name,
             ) or not re.fullmatch("[a-f0-9]{64}", digest):
                 raise ValueError("Unexpected asset name or SHA-256")
