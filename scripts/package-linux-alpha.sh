@@ -57,7 +57,7 @@ Architecture: amd64
 Maintainer: SecureMesh <Misha1302@users.noreply.github.com>
 Homepage: https://misha1302.github.io/SecureMesh/
 Installed-Size: $(du -sk "$base/opt" "$base/usr" | awk '{sum+=$1}END{print sum}')
-Depends: libc6 (>= 2.39), libstdc++6, libgtk-3-0t64, libglib2.0-bin, libgl1, libegl1, libgbm1, libdrm2, libxcomposite1, libxdamage1, libxrandr2, libpulse0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-good, pulseaudio-utils, ca-certificates
+Depends: libc6 (>= 2.39), libstdc++6, libgtk-3-0t64, libglib2.0-bin, libgl1, libegl1, libgles2, libgbm1, libdrm2, libxcomposite1, libxdamage1, libxrandr2, libpulse0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-good, pulseaudio-utils, ca-certificates
 Description: SecureMesh encrypted messaging client (alpha)
  Experimental Flutter client with native encrypted storage.
  Use test accounts only. Independent review is pending.
@@ -67,6 +67,13 @@ dpkg-deb --root-owner-group -Zxz -z6 --threads-max=3 --build "$base" "$stage/$de
 dir=$stage/AppDir
 mkdir "$dir"
 mv "$base/opt" "$dir/"
+# Flutter loads GLES at startup with dlopen. For the portable image include
+# the Ubuntu 24.04 dispatch stub with its copyright, not the GPU driver.
+# SECUREMESH_GLES_DIR may contain both files copied from the build image.
+gles="${SECUREMESH_GLES_DIR:-/usr/lib/x86_64-linux-gnu}"
+docs="${SECUREMESH_GLES_DIR:-/usr/share/doc/libgles2}"
+install -Dm644 "$gles/libGLESv2.so.2" "$dir/usr/lib/libGLESv2.so.2"
+install -m644 "$docs/copyright" "$dir/opt/securemesh/licenses/libgles2.txt"
 cp "$base/usr/share/applications/securemesh.desktop" "$dir/"
 cp "$base/usr/share/icons/hicolor/512x512/apps/securemesh.png" "$dir/"
 ln -s securemesh.png "$dir/.DirIcon"
@@ -74,6 +81,7 @@ cat > "$dir/AppRun" <<'RUN'
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$here/opt/securemesh/securemesh_client" "$@"
 RUN
 chmod 755 "$dir/AppRun" "$dir"
