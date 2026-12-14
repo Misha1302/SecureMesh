@@ -65,6 +65,15 @@ Future<dynamic> meshHttp(
       }
       bytes.addAll(chunk);
     }
+    if (response.statusCode == HttpStatus.tooManyRequests && bytes.isEmpty) {
+      final values = response.headers[HttpHeaders.retryAfterHeader];
+      final seconds = values != null && values.length == 1
+          ? int.tryParse(values.single)
+          : null;
+      if (seconds != null && seconds > 0) {
+        throw ApiFailure(response.statusCode, 'RATE_LIMITED', seconds);
+      }
+    }
     dynamic body;
     if (bytes.isNotEmpty) body = jsonDecode(utf8.decode(bytes));
     if (response.statusCode >= 300) {

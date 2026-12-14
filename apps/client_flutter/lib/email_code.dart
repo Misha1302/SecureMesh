@@ -1,7 +1,47 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'account_setup.dart';
+import 'transport.dart';
+
+const emailQueueBusy = (
+  ru: 'Сервер занят. Подождите немного и запросите письмо ещё раз.',
+  en: 'The server is busy. Wait a moment and request the email again.',
+);
+
+/// Only a definite refusal with a short retry hint may replay a mail request.
+/// The same derived credential stays in memory for the active screen only.
+Future<void> requestEmail(
+  DeviceLoginRequest request,
+  String route, {
+  required Map<String, dynamic> data,
+  required bool Function() active,
+  String? notFoundCode,
+}) async {
+  for (var attempt = 0; ; attempt++) {
+    if (!active()) throw ApiFailure(499, 'CANCELLED');
+    try {
+      await request(route, data: data, notFoundCode: notFoundCode);
+      return;
+    } on ApiFailure catch (failure) {
+      final seconds = failure.retryAfterSeconds;
+      if (failure.status != 429 ||
+          seconds == null ||
+          seconds < 1 ||
+          seconds > 10 ||
+          attempt >= 2) {
+        rethrow;
+      }
+      // Spread clients released from the same bucket over a short interval.
+      await Future<void>.delayed(
+        Duration(seconds: seconds, milliseconds: Random().nextInt(400)),
+      );
+    }
+  }
+}
 
 /// Local pacing only. A 202 response does not imply a token was issued.
 /// Timer.tick includes missed periods while the app was in the background.

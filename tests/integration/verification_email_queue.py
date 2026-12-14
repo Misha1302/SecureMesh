@@ -8,6 +8,7 @@ import secrets
 import socket
 import subprocess
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -78,6 +79,10 @@ def main():
                              expected=202)
                 for attempt in range(1, 6):
                     wait_for('SELECT attempts FROM verification_email_queue', str(attempt))
+                    if attempt == 1:
+                        expiry = sql("SELECT expires_at FROM email_tokens")
+                    assert sql("SELECT expires_at FROM email_tokens") == expiry
+                    assert sql("SELECT wait_until IS NULL FROM verification_email_queue") == 't'
                     # Advance the retry schedule without waiting through operational backoff.
                     sql('UPDATE verification_email_queue SET next_attempt_at=now()')
                 wait_for('SELECT count(*) FROM verification_email_queue', '0')
@@ -109,11 +114,139 @@ def main():
                 test.request('/v1/auth/verify-email', dict(token=replacement), expected=204)
                 assert test.request(resend_path, resend, expected=202) is None
                 assert sql('SELECT count(*) FROM email_tokens') == '0'
+        verify_backlog(database, sql, wait_for, pg)
         verify_hourly_budget(database, sql, wait_for)
     finally:
         subprocess.run(['dropdb', database], env=pg, check=True)
 
     print('Passed local verification email outage, restart, retry, token, resend and shared hourly budget checks.')
+
+
+def verify_saturation(database, pg, name, email):
+    # Hold the recovery recipient while real HTTPS requests fill all 3 permits
+    # and 24 wait slots. The remaining requests must receive a retry hint.
+    def send():
+        request = urllib.request.Request(test.BASE + '/v1/auth/recovery/request',
+                                         data=json.dumps(dict(email=email)).encode(),
+                                         headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(request, context=test.TLS, timeout=15) as result:
+                return result.status
+        except urllib.error.HTTPError as error:
+            with error:
+                assert error.code == 429 and int(error.headers['Retry-After']) >= 1
+                return error.code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=30) as pool:
+        with subprocess.Popen(['psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', database],
+                              env=pg, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as lock:
+            lock.stdin.write(f"BEGIN; SELECT 1 FROM users WHERE username='{name}' FOR UPDATE;\n")
+            lock.stdin.flush()
+            assert lock.stdout.readline().strip() == '1'
+            try:
+                pending = [pool.submit(send) for _ in range(30)]
+                limit = time.monotonic() + 8
+                while sum(task.done() for task in pending) < 3 and time.monotonic() < limit:
+                    time.sleep(.02)
+                assert [task.result() for task in pending if task.done()] == [429] * 3
+            finally:
+                lock.stdin.write("ROLLBACK;\n")
+                lock.stdin.close()
+                assert lock.wait(timeout=5) == 0
+        statuses = [task.result() for task in pending]
+        assert statuses.count(202) == 27 and statuses.count(429) == 3
+    print('Passed 30 concurrent requests: 27 accepted, 3 bounded overflows with Retry-After.')
+
+
+def verify_backlog(database, sql, wait_for, pg):
+    # Hold the shared SMTP budget closed. All credentials here are synthetic.
+    sql("UPDATE verification_email_budget SET hour_started_at=date_trunc('hour',now(),'UTC'), attempts=60")
+    os.environ['VerificationEmail__MaxAttemptsPerUtcHour'] = '60'
+    os.environ['VerificationEmail__MailpitPort'] = local_services.smtp_port()
+    name = 'mail_' + uuid.uuid4().hex[:16]
+    email = name + '@securemesh.test'
+    register = '/v1/auth/register'
+    resend = '/v1/auth/resend-verification'
+    recovery = '/v1/auth/recovery/request'
+    original = dict(username=name, email=email, password=secrets.token_urlsafe(24))
+
+    def submit(pair):
+        path, data = pair
+        return test.request(path, data, expected=202)
+
+    def burst(items):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=9) as pool:
+            assert list(pool.map(submit, items)) == [None] * len(items)
+
+    def queued():
+        return sql("""SELECT encode(q.token_hash,'hex'),q.next_attempt_at,q.attempts
+                      FROM verification_email_queue q ORDER BY q.next_attempt_at""")
+
+    with test.Server(database) as api:
+        submit((register, original))
+        # Simulate the prior signup after a lost or expired email.
+        sql("DELETE FROM email_tokens WHERE user_id=(SELECT id FROM users WHERE username='%s')" % name)
+        for change in (dict(username=name + '_x'), dict(email='other_' + email),
+                       dict(password=secrets.token_urlsafe(24))):
+            submit((register, original | change))
+        assert not queued()
+        submit((register, original | dict(email=email.upper())))
+        assert queued(), 'Matching repeat signup did not replace a lost job'
+        first = queued()
+        assert sql("SELECT verification_resends FROM users WHERE NOT verified") == '1'
+        # Simulate more than 30 minutes waiting for a provider slot.
+        sql("UPDATE email_tokens SET expires_at=now()-interval '10 minutes'")
+        sql("UPDATE verification_email_queue SET expires_at=now()-interval '10 minutes'")
+        other = [dict(username='mail_' + uuid.uuid4().hex[:16], password=secrets.token_urlsafe(24))
+                 for _ in range(6)]
+        jobs = [(register, row | dict(email=row['username'] + '@securemesh.test')) for row in other]
+        repeated = [(register, original), (resend, dict(username=name, password=original['password']))]
+        burst(jobs + repeated * 3)
+        assert queued().splitlines()[0] == first
+        assert sql('SELECT count(*) FROM verification_email_queue') == '7'
+        assert sql(f"SELECT verification_resends FROM users WHERE username='{name}'") == '1'
+        assert sql("SELECT count(*) FROM verification_email_queue WHERE attempts<>0") == '0'
+        api.stop()
+        api.env['VerificationEmail__MaxAttemptsPerUtcHour'] = '1'
+        api.start()
+        sql("UPDATE verification_email_budget SET hour_started_at=date_trunc('hour',now(),'UTC')-interval '1 hour'")
+        token = test.verification_token(email)
+        wait_for('SELECT count(*) FROM verification_email_queue', '6')
+        assert sql(f"""SELECT expires_at>now()+interval '29 minutes' FROM email_tokens
+                       WHERE user_id=(SELECT id FROM users WHERE username='{name}')""") == 't'
+        test.request('/v1/auth/verify-email', dict(token=token), expected=204)
+        submit((register, original))
+        assert sql(f"SELECT count(*) FROM email_tokens WHERE user_id=(SELECT id FROM users WHERE username='{name}')") == '0'
+        verify_saturation(database, pg, name, email)
+        sql("UPDATE email_tokens SET expires_at=now()-interval '10 minutes' WHERE purpose='account_recovery'")
+        burst([(recovery, dict(email=email))] * 8)
+        assert sql("SELECT count(*) FROM email_tokens WHERE purpose='account_recovery'") == '1'
+        assert sql(f"SELECT recovery_requests FROM users WHERE username='{name}'") == '1'
+        assert sql('SELECT count(*) FROM verification_email_queue') == '7'
+        # Keep the budget closed until both workers are ready.
+        api.stop()
+        sql("UPDATE verification_email_budget SET attempts=60")
+        api.env['VerificationEmail__MaxAttemptsPerUtcHour'] = '60'
+        api.start()
+        origin = test.BASE
+        try:
+            test.BASE = 'https://127.0.0.1:5196'
+            with test.Server(database):
+                assert sql('SELECT count(*) FROM verification_email_queue WHERE attempts=0') == '7'
+                sql("UPDATE verification_email_budget SET hour_started_at=date_trunc('hour',now(),'UTC')-interval '1 hour'")
+                wait_for('SELECT count(*) FROM verification_email_queue', '0')
+                for row in other:
+                    test.verification_token(row['username'] + '@securemesh.test')
+                assert sql('SELECT attempts FROM verification_email_budget') == '7'
+                query = urllib.parse.urlencode({'query': 'to:' + email})
+                with urllib.request.urlopen(f'{local_services.mail_api()}/search?{query}', timeout=3) as response:
+                    subjects = sorted(m['Subject'] for m in json.load(response)['messages'])
+                assert subjects == ['SecureMesh account recovery', 'SecureMesh verification']
+                assert sql("""SELECT count(*) FROM email_tokens WHERE purpose='account_recovery'
+                              AND expires_at>now()+interval '29 minutes'""") == '1'
+        finally:
+            test.BASE = origin
+    print('Passed matching signup retry, duplicate suppression, FIFO admission, restart and delayed activation.')
 
 
 def verify_hourly_budget(database, sql, wait_for):
@@ -170,13 +303,13 @@ def verify_hourly_budget(database, sql, wait_for):
                 assert sql('SELECT attempts FROM verification_email_budget') == '1'
                 assert sql('SELECT count(*) FROM verification_email_queue WHERE attempts=0') == '3'
 
-                # This message's verification window ends before there is more capacity.
+                # Even an unattempted job has a bounded waiting window.
                 sql(f"""
                     WITH expired AS (
                         UPDATE email_tokens SET expires_at=now()-interval '1 second'
                         WHERE user_id=(SELECT id FROM users WHERE username='{expired_user}') RETURNING hash
                     )
-                    UPDATE verification_email_queue q SET expires_at=now()-interval '1 second'
+                    UPDATE verification_email_queue q SET expires_at=now()-interval '1 second',wait_until=now()-interval '1 second'
                     FROM expired WHERE q.token_hash=expired.hash
                     """)
                 wait_for('SELECT count(*) FROM verification_email_queue', '2')

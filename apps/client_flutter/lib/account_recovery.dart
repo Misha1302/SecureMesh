@@ -95,8 +95,10 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
       return;
     }
     await run(() async {
-      await widget.request(
+      await requestEmail(
+        widget.request,
         '/v1/auth/recovery/request',
+        active: () => mounted,
         data: {'email': email.text.trim()},
       );
       if (!mounted) return;
@@ -164,7 +166,10 @@ class _AccountRecoveryPageState extends State<AccountRecoveryPage> {
     } catch (failure) {
       if (!mounted) return;
       setState(() {
-        error = failure is ApiFailure && failure.code == 'INVALID_RECOVERY'
+        error =
+            failure is ApiFailure && failure.status == 429 && account == null
+            ? tr(emailQueueBusy.ru, emailQueueBusy.en)
+            : failure is ApiFailure && failure.code == 'INVALID_RECOVERY'
             ? tr(
                 'Код или имя аккаунта не подошли. Проверьте их и при необходимости запросите новый код.',
                 'The code or username did not match. Check them and request a new code if needed.',

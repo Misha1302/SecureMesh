@@ -13,6 +13,21 @@ internal sealed class VerificationEmailQueue(
     private const int MaxAttempts = 5;
     private readonly IDataProtector protector = protection.CreateProtector("SecureMesh.VerificationEmail.v1");
 
+    // Callers hold the owner row until commit. Observe the queue and cooldown in one
+    // snapshot so racing completion cannot leave a gap between the two checks.
+    public async Task<bool> PendingOrRecentAsync(NpgsqlConnection connection, Guid user, string purpose,
+        CancellationToken ct)
+    {
+        await using var find = Sql.Cmd(connection, """
+            SELECT 1 FROM email_tokens t LEFT JOIN verification_email_queue q ON q.token_hash=t.hash
+            WHERE t.user_id=$1 AND t.purpose=$2 AND (
+                t.expires_at>statement_timestamp()+interval '25 minutes'
+                OR coalesce(CASE WHEN q.attempts=0 THEN q.wait_until END,q.expires_at)>statement_timestamp())
+            LIMIT 1
+            """, user, purpose);
+        return await find.ExecuteScalarAsync(ct) is not null;
+    }
+
     public async Task EnqueueAsync(NpgsqlConnection connection, Guid user, string recipient,
         CancellationToken cancellationToken, string purpose = "verification")
     {
@@ -30,8 +45,8 @@ internal sealed class VerificationEmailQueue(
                 VALUES($1,$2,now()+interval '30 minutes',$3)
                 RETURNING hash,expires_at
             )
-            INSERT INTO verification_email_queue(token_hash,payload,expires_at)
-            SELECT hash,$4,expires_at FROM created
+            INSERT INTO verification_email_queue(token_hash,payload,expires_at,wait_until,next_attempt_at)
+            SELECT hash,$4,expires_at,statement_timestamp()+interval '24 hours',statement_timestamp() FROM created
             """, hash, user, purpose, payload);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -101,12 +116,20 @@ internal sealed class VerificationEmailQueue(
         // The reservation covers failures and process loss so retries also count against the cap.
         await using var claim = db.CreateCommand("""
             WITH candidate AS (
-                SELECT token_hash FROM verification_email_queue
-                WHERE least(next_attempt_at,notice_due_at) <= now() AND expires_at > now() AND attempts < $1
-                ORDER BY least(next_attempt_at,notice_due_at) LIMIT 1 FOR UPDATE SKIP LOCKED
+                SELECT token_hash,CASE WHEN attempts=0 THEN wait_until END AS wait_until
+                FROM verification_email_queue
+                WHERE least(next_attempt_at,notice_due_at) <= now()
+                  AND coalesce(CASE WHEN attempts=0 THEN wait_until END,expires_at) > now() AND attempts < $1
+                ORDER BY least(next_attempt_at,notice_due_at),token_hash LIMIT 1 FOR UPDATE SKIP LOCKED
+            ), eligible AS (
+                -- A token may be locked by account deletion or verification. Never
+                -- wait on it while holding the queue row, or consume provider quota.
+                SELECT token_hash,wait_until FROM candidate c WHERE wait_until IS NULL OR EXISTS (
+                    SELECT 1 FROM email_tokens WHERE hash=c.token_hash FOR UPDATE SKIP LOCKED
+                )
             ), reservation AS (
                 INSERT INTO verification_email_budget AS budget (singleton,hour_started_at,attempts)
-                SELECT true,date_trunc('hour',now(),'UTC'),1 FROM candidate
+                SELECT true,date_trunc('hour',now(),'UTC'),1 FROM eligible
                 ON CONFLICT (singleton) DO UPDATE
                 SET hour_started_at=excluded.hour_started_at,
                     attempts=CASE WHEN budget.hour_started_at=excluded.hour_started_at
@@ -114,12 +137,21 @@ internal sealed class VerificationEmailQueue(
                 WHERE budget.hour_started_at < excluded.hour_started_at
                     OR (budget.hour_started_at=excluded.hour_started_at AND budget.attempts < $2)
                 RETURNING singleton
+            ), activated AS (
+                -- Only the first lease starts the 30-minute clock. A retry or a
+                -- worker crash cannot extend a code already disclosed over SMTP.
+                UPDATE email_tokens t SET expires_at=now()+interval '30 minutes'
+                FROM eligible e CROSS JOIN reservation
+                WHERE e.wait_until IS NOT NULL AND t.hash=e.token_hash
+                RETURNING t.hash,t.expires_at
             )
             UPDATE verification_email_queue q
-            SET attempts=q.attempts+1,
+            SET attempts=q.attempts+1,wait_until=NULL,
+                expires_at=coalesce(a.expires_at,q.expires_at),
                 next_attempt_at=CASE WHEN q.notice_due_at IS NULL THEN now()+interval '30 seconds' ELSE q.next_attempt_at END,
                 notice_due_at=CASE WHEN q.notice_due_at IS NOT NULL THEN now()+interval '30 seconds' END
-            FROM candidate CROSS JOIN reservation WHERE q.token_hash=candidate.token_hash
+            FROM eligible e LEFT JOIN activated a ON a.hash=e.token_hash CROSS JOIN reservation
+            WHERE q.token_hash=e.token_hash AND (e.wait_until IS NULL OR a.hash IS NOT NULL)
             RETURNING q.token_hash,q.payload,q.attempts
             """);
         claim.Parameters.AddWithValue(MaxAttempts);
@@ -135,8 +167,13 @@ internal sealed class VerificationEmailQueue(
         if (claimed is null)
         {
             await using var cleanup = db.CreateCommand("""
-                DELETE FROM verification_email_queue
-                WHERE expires_at <= now() OR (attempts >= $1 AND least(next_attempt_at,notice_due_at) <= now())
+                WITH expired AS (
+                    SELECT token_hash FROM verification_email_queue
+                    WHERE coalesce(CASE WHEN attempts=0 THEN wait_until END,expires_at) <= now()
+                       OR (attempts >= $1 AND least(next_attempt_at,notice_due_at) <= now())
+                    LIMIT 100 FOR UPDATE SKIP LOCKED
+                )
+                DELETE FROM verification_email_queue q USING expired e WHERE q.token_hash=e.token_hash
                 """);
             cleanup.Parameters.AddWithValue(MaxAttempts);
             await cleanup.ExecuteNonQueryAsync(cancellationToken);

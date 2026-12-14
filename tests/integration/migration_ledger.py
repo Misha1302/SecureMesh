@@ -44,4 +44,5 @@ MIGRATIONS = [
     '202612110001_CallRelayBudget',
     '202612110201_GroupFoundingPending',
     '202612110202_GroupFoundingActivation',
+    '202612150001_EmailBacklog',
 ]

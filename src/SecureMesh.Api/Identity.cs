@@ -41,6 +41,23 @@ public static class Identity
             var username = Usernames.CanonicalizeV1(input.Username, 400, "INVALID_REGISTRATION");
             if (input.Email is not { Length: <= 254 } || (version == 1 && new StringInfo(secret).LengthInTextElements < 16) || (version == 2 && display.Length == 0) || !MailAddress.TryCreate(input.Email, out var mail) || mail.Address != input.Email)
                 throw new ApiError(400, "INVALID_REGISTRATION");
+            // Spend one password derivation on either path. Only an exact pending signup can
+            // retry delivery; never change its address, account type, password or display name.
+            var address = input.Email.ToLowerInvariant();
+            await using (var lookup = db.CreateCommand("""
+                SELECT password_hash FROM users WHERE username=$1 AND email=$2 AND NOT verified
+                """))
+            {
+                lookup.Parameters.AddWithValue(username);
+                lookup.Parameters.AddWithValue(address);
+                if (await lookup.ExecuteScalarAsync(cancellationToken) is string stored)
+                {
+                    if (await Passwords.VerifyVersion(version, secret, stored, DummyPhc)
+                        && stored.StartsWith(Passwords.BootstrapMarker, StringComparison.Ordinal) == bootstrapOnly)
+                        return await RetryVerification(username, stored, address, db, email, cancellationToken);
+                    return Results.Accepted();
+                }
+            }
             var phc = (bootstrapOnly ? Passwords.BootstrapMarker : Passwords.Marker(version)) + await Passwords.Hash(secret);
             var user = Guid.NewGuid();
             await using var c = await db.OpenConnectionAsync(cancellationToken);
@@ -48,7 +65,7 @@ public static class Identity
             await using var insert = Sql.Cmd(c, """
                 INSERT INTO users(id,username,email,password_hash,display_name)
                 VALUES($1,$2,$3,$4,NULLIF($5,'')) ON CONFLICT DO NOTHING
-                """, user, username, input.Email.ToLowerInvariant(), phc, display);
+                """, user, username, address, phc, display);
             if (await insert.ExecuteNonQueryAsync(cancellationToken) == 0)
                 return Results.Accepted();
 
@@ -73,46 +90,49 @@ public static class Identity
                 if (!await Passwords.VerifyVersion(version, secret, phc ?? DummyPhc, DummyPhc) || phc is null)
                     return Results.Accepted();
 
-                await using var c = await db.OpenConnectionAsync(cancellationToken);
-                await using var tx = await c.BeginTransactionAsync(cancellationToken);
-                await using var owner = Sql.Cmd(c, """
-                    SELECT id,email FROM users WHERE username=$1 AND password_hash=$2 AND NOT verified FOR UPDATE
-                    """, username, phc);
-                Guid user;
-                string recipient;
-                await using (var row = await owner.ExecuteReaderAsync(cancellationToken))
-                {
-                    if (!await row.ReadAsync(cancellationToken)) return Results.Accepted();
-                    user = row.GetGuid(0);
-                    recipient = row.GetString(1);
-                }
-
-                // A freshly issued token blocks additional sends for five minutes.
-                await using var recent = Sql.Cmd(c, """
-                    SELECT 1 FROM email_tokens WHERE user_id=$1 AND purpose='verification'
-                      AND expires_at>now()+interval '25 minutes' LIMIT 1
-                    """, user);
-                if (await recent.ExecuteScalarAsync(cancellationToken) is not null)
-                    return Results.Accepted();
-                // Require at most five explicit resends in each account's 24-hour window.
-                await using var budget = Sql.Cmd(c, """
-                    UPDATE users SET
-                        verification_resends=CASE WHEN verification_resend_window > now()-interval '24 hours'
-                            THEN verification_resends+1 ELSE 1 END,
-                        verification_resend_window=CASE WHEN verification_resend_window > now()-interval '24 hours'
-                            THEN verification_resend_window ELSE now() END
-                    WHERE id=$1 AND (verification_resend_window IS NULL
-                        OR verification_resend_window <= now()-interval '24 hours' OR verification_resends < 5)
-                    """, user);
-                if (await budget.ExecuteNonQueryAsync(cancellationToken) == 0)
-                    return Results.Accepted();
-
-                await using var invalidate = Sql.Cmd(c, "DELETE FROM email_tokens WHERE user_id=$1 AND purpose='verification'", user);
-                await invalidate.ExecuteNonQueryAsync(cancellationToken);
-                await email.EnqueueAsync(c, user, recipient, cancellationToken);
-                await tx.CommitAsync(cancellationToken);
-                return Results.Accepted();
+                return await RetryVerification(username, phc, null, db, email, cancellationToken);
             });
+
+        static async Task<IResult> RetryVerification(string username, string phc, string? expectedAddress,
+            NpgsqlDataSource db, VerificationEmailQueue email, CancellationToken cancellationToken)
+        {
+            await using var c = await db.OpenConnectionAsync(cancellationToken);
+            await using var tx = await c.BeginTransactionAsync(cancellationToken);
+            await using var owner = Sql.Cmd(c, """
+                SELECT id,email FROM users WHERE username=$1 AND password_hash=$2 AND NOT verified FOR UPDATE
+                """, username, phc);
+            Guid user;
+            string recipient;
+            await using (var row = await owner.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await row.ReadAsync(cancellationToken)) return Results.Accepted();
+                user = row.GetGuid(0);
+                recipient = row.GetString(1);
+            }
+
+            if (expectedAddress is not null && recipient != expectedAddress)
+                return Results.Accepted();
+            if (await email.PendingOrRecentAsync(c, user, "verification", cancellationToken))
+                return Results.Accepted();
+            // Require at most five explicit resends in each account's 24-hour window.
+            await using var budget = Sql.Cmd(c, """
+                UPDATE users SET
+                    verification_resends=CASE WHEN verification_resend_window > statement_timestamp()-interval '24 hours'
+                        THEN verification_resends+1 ELSE 1 END,
+                    verification_resend_window=CASE WHEN verification_resend_window > statement_timestamp()-interval '24 hours'
+                        THEN verification_resend_window ELSE statement_timestamp() END
+                WHERE id=$1 AND (verification_resend_window IS NULL
+                    OR verification_resend_window <= statement_timestamp()-interval '24 hours' OR verification_resends < 5)
+                """, user);
+            if (await budget.ExecuteNonQueryAsync(cancellationToken) == 0)
+                return Results.Accepted();
+
+            await using var invalidate = Sql.Cmd(c, "DELETE FROM email_tokens WHERE user_id=$1 AND purpose='verification'", user);
+            await invalidate.ExecuteNonQueryAsync(cancellationToken);
+            await email.EnqueueAsync(c, user, recipient, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return Results.Accepted();
+        }
 
         app.MapPost("/v1/auth/verify-email", async (Verification input, NpgsqlDataSource db, CancellationToken cancellationToken) =>
         {
@@ -159,12 +179,8 @@ public static class Identity
             }
 
             // One message per five minutes, at most five requests in the rolling day.
-            await using (var recent = Sql.Cmd(c, """
-                SELECT 1 FROM email_tokens WHERE user_id=$1 AND purpose='account_recovery'
-                  AND expires_at>statement_timestamp()+interval '25 minutes' LIMIT 1
-                """, user))
-                if (await recent.ExecuteScalarAsync(cancellationToken) is not null)
-                    return Results.Accepted();
+            if (await email.PendingOrRecentAsync(c, user, "account_recovery", cancellationToken))
+                return Results.Accepted();
             await using (var budget = Sql.Cmd(c, """
                 UPDATE users SET
                     recovery_requests=CASE WHEN recovery_window>statement_timestamp()-interval '24 hours'

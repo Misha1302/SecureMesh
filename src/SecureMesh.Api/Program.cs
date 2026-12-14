@@ -45,17 +45,24 @@ builder.Services.AddSingleton<PublicFoundingValidator>();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode=429;
+    o.OnRejected = (context, _) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var delay))
+            context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds))
+                .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        else
+            context.HttpContext.Response.Headers.RetryAfter = "1";
+        return ValueTask.CompletedTask;
+    };
     var perClient = PartitionedRateLimiter.Create<HttpContext,string>(ctx=>RateLimitPartition.GetTokenBucketLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",_=>new TokenBucketRateLimiterOptions {TokenLimit=120,TokensPerPeriod=60,ReplenishmentPeriod=TimeSpan.FromSeconds(10),QueueLimit=0,AutoReplenishment=true}));
-    if (production is null)
-    {
-        o.GlobalLimiter = perClient;
-        return;
-    }
     // Each concurrent Argon2 derivation uses 64 MiB in addition to the API heap.
     var authConcurrency = PartitionedRateLimiter.Create<HttpContext,string>(ctx =>
         ctx.Request.Path.StartsWithSegments("/v1/auth") || ctx.Request.Path.StartsWithSegments("/v2/auth")
-            ? RateLimitPartition.GetConcurrencyLimiter("auth", _ => new ConcurrencyLimiterOptions { PermitLimit = 3, QueueLimit = 0 })
+            ? RateLimitPartition.GetConcurrencyLimiter("auth", _ => new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 3, QueueLimit = 24, QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            })
             : RateLimitPartition.GetNoLimiter("other"));
     o.GlobalLimiter = PartitionedRateLimiter.CreateChained(perClient, authConcurrency);
 });

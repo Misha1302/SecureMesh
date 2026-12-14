@@ -32,7 +32,15 @@ make demo
 
 The API connects to smtp.resend.com on port 587 using mandatory STARTTLS and the SMTP username resend. Resend receives the recipient address and verification code. Restart the API after key rotation. To verify delivery, register a fresh test account with a mailbox you control and submit the code received there. Check delivery status in the Resend Emails dashboard. Production requires the mounted Resend secret.
 
-Set `VerificationEmail__MaxAttemptsPerUtcHour` to the same positive value on all API workers that share a database and sender. The default is 60. Initial sends, resends and retries share this persisted cap. Each worker reserves capacity before contacting SMTP, so a timeout or interrupted attempt still counts. When capacity runs out, pending messages keep their existing queue state and retry eligibility until the next UTC hour. Verification codes retain their 30-minute expiration and expired messages are removed. Workers that share the queue need the same persistent ASP.NET Data Protection key directory.
+Set `VerificationEmail__MaxAttemptsPerUtcHour` to the same positive value on all API workers that share a database and sender. The default is 60. Initial sends, resends and retries share this persisted cap. Each worker reserves capacity before contacting SMTP, so a timeout or interrupted attempt still counts. When capacity runs out, pending messages keep their existing queue state and retry eligibility until the next UTC hour. Workers that share the queue need the same persistent ASP.NET Data Protection key directory.
+
+### Signup and recovery backlog (migration 202612150001)
+
+* Use a coordinated upgrade of the API workers. The migration keeps the earliest live unattempted job per account and purpose, and preserves any job whose SMTP result could be uncertain. A previous binary still uses its original 30-minute cutoff and cannot provide the longer backlog window during rollback.
+* A pending verification or recovery email can wait up to 24 hours for the first provider attempt. That lease sets both expiration timestamps to 30 minutes from the lease. Subsequent attempts do not extend the deadline. Up to five provider attempts share the same token. A crash after SMTP acceptance and before database completion may deliver the same code again.
+* An exact signup replay with the same credential, email and registration mode can request another code for a pending account. Pending work keeps its queue position. The five-minute cooldown and per-account daily caps still apply. The generic HTTP 202 response also covers conflicting signup details and confirmed accounts.
+* Each instance admits three concurrent authentication operations and queues up to 24 more in arrival order. The per-address limit remains separate. HTTP 429 includes Retry-After. The native email request screens retry twice at most on short explicit hints. The durable database queue begins at transaction commit.
+* To test a populated upgrade, supply the previous 43-migration API DLL to `python tests/integration/email_backlog_upgrade.py PATH_TO_PREVIOUS_DLL` on the isolated Compose fixture with Mailpit. The main integration case is `python tests/integration/verification_email_queue.py`.
 
 ### Public demo registration rollout
 

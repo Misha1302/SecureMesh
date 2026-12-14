@@ -261,10 +261,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   }
 
   Future<void> sendRegistration(Uri base) async {
-    await meshHttp(
-      http!,
-      base,
+    await requestEmail(
+      bindLoginRequest(http!, base),
       passkeyDraft == null ? '/v2/auth/register' : '/v2/auth/passkeys/register',
+      active: () => mounted,
       notFoundCode: 'REGISTRATION_V2_UNAVAILABLE',
       data: {
         'username': setupUsername,
@@ -345,10 +345,10 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       final base = httpsServerOrigin(endpoint.text);
       if (base == null) throw ApiFailure(400, 'TLS_REQUIRED');
       http ??= nativeHttpClient();
-      await meshHttp(
-        http!,
-        base,
+      await requestEmail(
+        bindLoginRequest(http!, base),
         '/v2/auth/resend-verification',
+        active: () => mounted,
         data: {
           'username': setupUsername,
           if (passkeyDraft != null)
@@ -366,13 +366,15 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         cooldown.start();
         setState(() => resendRequested = true);
       }
-    } catch (_) {
+    } catch (failure) {
       if (mounted) {
         setState(() {
-          error = (
-            ru: 'Не удалось запросить письмо. Проверьте соединение и повторите.',
-            en: 'Could not request a new email. Check the connection and try again.',
-          );
+          error = failure is ApiFailure && failure.status == 429
+              ? emailQueueBusy
+              : (
+                  ru: 'Не удалось запросить письмо. Проверьте соединение и повторите.',
+                  en: 'Could not request a new email. Check the connection and try again.',
+                );
         });
       }
     } finally {
@@ -598,11 +600,12 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       }
       if (mounted) {
         setState(() {
-          error =
-              step == 0 &&
-                  failure is ApiFailure &&
-                  failure.status == 404 &&
-                  failure.code == 'REGISTRATION_V2_UNAVAILABLE'
+          error = step == 0 && failure is ApiFailure && failure.status == 429
+              ? emailQueueBusy
+              : step == 0 &&
+                    failure is ApiFailure &&
+                    failure.status == 404 &&
+                    failure.code == 'REGISTRATION_V2_UNAVAILABLE'
               ? (
                   ru: 'Сервер несовместим с этой версией приложения. Для регистрации укажите сервер с поддержкой SecureMesh API v2.',
                   en: 'This server is incompatible with this app version. To create an account, use a server that supports SecureMesh API v2.',

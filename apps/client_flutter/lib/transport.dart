@@ -12,7 +12,8 @@ import 'src/wire/wire.pb.dart' as wire;
 class ApiFailure implements Exception {
   final int status;
   final String code;
-  ApiFailure(this.status, [this.code = '']);
+  final int? retryAfterSeconds;
+  ApiFailure(this.status, [this.code = '', this.retryAfterSeconds]);
 }
 
 /// The exact local envelope was already durably accepted before this write.
