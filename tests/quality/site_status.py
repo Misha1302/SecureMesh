@@ -20,6 +20,25 @@ class PublicGuide(unittest.TestCase):
             self.assertIn(f"PRODUCTION_APPROVED={json.dumps(REGISTRY['productionApproved'])}.", page)
             self.assertFalse((Path(output) / "app").exists())
 
+    def test_android_and_linux_downloads_match_current_release(self):
+        prefix = REGISTRY["releaseUrl"].replace("/tag/", "/download/") + "/"
+        urls = [
+            entry["url"]
+            for platform in REGISTRY["platforms"]
+            if platform["name"] in ("Android", "Linux")
+            for entry in platform["links"]
+        ]
+        self.assertCountEqual([Path(url).suffix for url in urls], [".apk", ".deb", ".AppImage"])
+        self.assertEqual(REGISTRY["checksums"], prefix + "SHA256SUMS")
+        with tempfile.TemporaryDirectory() as output:
+            subprocess.run([sys.executable, SITE / "render.py", output], check=True)
+            for name in ("index.html", "status.html"):
+                page = (Path(output) / name).read_text(encoding="utf-8")
+                for url in [*urls, REGISTRY["checksums"]]:
+                    self.assertTrue(url.startswith(prefix))
+                    self.assertEqual(page.count(f'href="{url}"'), 1)
+                self.assertNotIn("sslip.io", page)
+
     def test_pending_decision_is_visible_and_note_escaped(self):
         page = render(dict(REGISTRY, productionApproved=False, productionApprovalNote="<pending>"))
         self.assertIn("PRODUCTION_APPROVED=false. &lt;pending&gt;", page)
