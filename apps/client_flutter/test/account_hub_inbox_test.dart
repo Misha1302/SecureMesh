@@ -714,12 +714,19 @@ void main() {
       me.complete({'trustState': 'DEVICE_TRUSTED', 'userId': 'me'});
       await tester.pumpAndSettle();
       expect(patches.single, {'userId': 'me'});
-      await tester.tap(find.byTooltip('New chat'));
+      await tester.tap(find.byTooltip('Search chats'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Contact username'),
-        '@ALICE',
-      );
+      final search = find.byKey(const ValueKey('search-chats'));
+      await tester.enterText(search, 'not a handle');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('New chat with'), findsNothing);
+      await tester.enterText(search, '@ALICE');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New chat with @alice'));
+      await tester.pumpAndSettle();
+      expect(find.text('@alice'), findsOneWidget);
+      expect(lookups, isEmpty);
+      expect(writes, isEmpty);
       await tester.tap(find.text('Send chat request'));
       await tester.pumpAndSettle();
       final originalOwner = owner;

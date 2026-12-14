@@ -68,8 +68,9 @@ class _EmailCodeFieldState extends State<EmailCodeField> {
     } on PlatformException {
       // The system can deny clipboard access.
     }
-    if (!mounted || !widget.enabled || original != widget.controller.value)
+    if (!mounted || !widget.enabled || original != widget.controller.value) {
       return;
+    }
     if (value == null || !_format.hasMatch(value)) {
       setState(() => pasteFailed = true);
       return;
