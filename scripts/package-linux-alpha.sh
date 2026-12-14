@@ -77,7 +77,12 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 exec "$here/opt/securemesh/securemesh_client" "$@"
 RUN
 chmod 755 "$dir/AppRun" "$dir"
-mksquashfs "$dir" "$stage/fs" -noappend -all-root -no-xattrs -processors 3 -comp xz -no-progress
+mksquashfs "$dir" "$stage/fs" -noappend -all-root -no-xattrs -processors 3 -comp zstd -Xcompression-level 15 -no-progress
 cat "$runtime" "$stage/fs" > "$stage/$image"
 chmod 755 "$stage/$image"
+# Validate extraction with the embedded reader. Host unsquashfs can accept
+# compression formats the selected runtime does not support.
+(cd "$stage" && "./$image" --appimage-extract > /dev/null)
+test -x "$stage/squashfs-root/AppRun"
+cmp "$bundle/lib/libsecuremesh_crypto.so" "$stage/squashfs-root/opt/securemesh/lib/libsecuremesh_crypto.so"
 mv "$stage/$deb" "$stage/$image" "$dest/"
