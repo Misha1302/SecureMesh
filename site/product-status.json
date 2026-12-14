@@ -1,11 +1,38 @@
 {
-  "updated": "27.11.2026",
-  "version": "0.1.0 · iPhone alpha 1",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-ios-alpha.1",
-  "releaseCommit": "15695667be182e0e7c7b1856b4d7966304b67489",
-  "releaseCI": "https://github.com/Misha1302/SecureMesh/actions/runs/45909648698",
+  "updated": "14.12.2026",
+  "version": "0.1.0 · alpha 2003",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2003",
+  "releaseCommit": "87164d840510b7ac0c88fb2cc66a517056e2a905",
   "productionApproved": false,
   "platforms": [
+    {
+      "name": "Android",
+      "status": "experimental",
+      "label": "Android 7.0 и новее",
+      "detail": "Универсальный APK с тестовой подписью. Поддерживает ARM64, ARMv7 и x86-64.",
+      "links": [
+        {
+          "label": "Скачать APK",
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SecureMesh-0.1.0-2003-android.apk"
+        }
+      ]
+    },
+    {
+      "name": "Linux",
+      "status": "experimental",
+      "label": "Ubuntu 24.04 · x86-64",
+      "detail": "Для установки через APT выберите DEB. Для запуска из файла используйте AppImage. Нужны GTK 3 и GStreamer.",
+      "links": [
+        {
+          "label": "Скачать DEB",
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SecureMesh-0.1.0-2003-amd64.deb"
+        },
+        {
+          "label": "Скачать AppImage",
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SecureMesh-0.1.0-2003-x86_64.AppImage"
+        }
+      ]
+    },
     {
       "name": "iPhone / iOS 15+",
       "status": "experimental",
@@ -19,30 +46,10 @@
         {
           "label": "SHA256SUMS",
           "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-ios-alpha.1/SHA256SUMS"
-        }
-      ]
-    },
-    {
-      "name": "Linux",
-      "status": "experimental",
-      "label": "Тестовый клиент",
-      "detail": "Есть лабораторные GUI и сетевые испытания. Публичного установщика в Releases пока нет.",
-      "links": [
+        },
         {
-          "label": "Сборка из исходников",
-          "url": "#linux-build"
-        }
-      ]
-    },
-    {
-      "name": "Android",
-      "status": "experimental",
-      "label": "Лабораторный APK · кандидат",
-      "detail": "Регистрация на физическом Xiaomi; текст и файлы проверялись между эмулятором и Linux. Публичного подписанного релиза нет.",
-      "links": [
-        {
-          "label": "Проверка и ограничения",
-          "url": "https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PLATFORM_RELEASE_RU.md"
+          "label": "Проверка IPA",
+          "url": "https://github.com/Misha1302/SecureMesh/actions/runs/45909648698"
         }
       ]
     },
@@ -95,6 +102,11 @@
   ],
   "changes": [
     {
+      "date": "14.12.2026",
+      "title": "Android и Linux · alpha 2003",
+      "detail": "Обновили первый экран, переписку и настройки. На Android регистрация проходит в три шага. Для Linux доступны два варианта установки."
+    },
+    {
       "date": "27.11.2026",
       "title": "Интеграционный кандидат",
       "detail": "Переработка UX, медиа, каналы, обновление OpenMLS/SQLCipher и платформенные сборки. PR #3 не включён в публичный релиз."
@@ -109,5 +121,6 @@
       "title": "Регистрация и подключение",
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
-  ]
+  ],
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SHA256SUMS"
 }
