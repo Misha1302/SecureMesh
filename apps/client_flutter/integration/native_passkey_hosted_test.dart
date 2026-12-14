@@ -163,7 +163,9 @@ void main() {
           () => recoveryCode(email, subject: 'verification'),
         ))!;
         await tester.enterText(codeField, code);
-        await tap('Verify email');
+        // Rebuild the button after the previously empty field becomes valid.
+        await tester.pump();
+        await setupAction('Verify email');
         final incomplete = find.text(
           'Passkey setup is unfinished. Your profile is saved. Check your connection and continue on this device.',
         );
