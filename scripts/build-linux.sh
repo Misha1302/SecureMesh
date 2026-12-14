@@ -23,11 +23,16 @@ docker build -t securemesh-linux-builder:local -f tests/linux-builder.Dockerfile
 docker run --rm --security-opt label=disable --user "$(id -u):$(id -g)" \
   "${mounts[@]}" -w "$PWD/apps/client_flutter" -e HOME=/tmp/build-home \
   -e CI=true -e FLUTTER_SUPPRESS_ANALYTICS=true -e PUB_CACHE="$pub_cache" \
+  -e SECUREMESH_API_ORIGIN="${SECUREMESH_API_ORIGIN:-}" \
   securemesh-linux-builder:local bash -ec '
     mkdir -p "$HOME"
     export PATH="/opt/securemesh-rust/bin:$PATH"
     if ! "$1" --no-version-check pub get --offline --enforce-lockfile; then
       "$1" --no-version-check pub get --enforce-lockfile
     fi
-    exec "$1" --no-version-check build linux "$2" --no-pub
+    options=()
+    if [[ -n $SECUREMESH_API_ORIGIN ]]; then
+      options+=("--dart-define=SECUREMESH_API_ORIGIN=$SECUREMESH_API_ORIGIN")
+    fi
+    exec "$1" --no-version-check build linux "$2" --no-pub "${options[@]}"
   ' bash "$flutter/bin/flutter" "$mode"
