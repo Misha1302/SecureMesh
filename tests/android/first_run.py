@@ -50,9 +50,23 @@ def main(apk):
     ui.tap(ui.text_node(*create))
     ui.text_node('Телефон не нужен', 'No phone number is required')
     ui.text_node('Шаг 1 из 3', 'Step 1 of 3')
-    ui.text_node('Имя в профиле', 'Name on profile')
-    ui.text_node('Имя для поиска', 'Username')
-    ui.text_node('Продолжить', 'Continue')
+    ui.text_node('Как вас зовут?', 'What’s your name?')
+    # UIAutomator does not serialize Flutter's empty EditText hint on API 35.
+    # Check the profile fields' semantics and positions here, labels in layout_test.
+    editors = [node for node in ui.snapshot() if node.get('package') == ui.PACKAGE
+               and node.get('class') == 'android.widget.EditText']
+    if len(editors) not in (2, 3) or any(
+        field.get('password') != 'false' or field.get('focusable') != 'true'
+        for field in editors
+    ):
+        raise RuntimeError('Expected profile name, username and optional server')
+    if len(editors) == 3:
+        ui.text_node('организатора или администратора', 'organizer or server administrator')
+    button = ui.text_node('Продолжить', 'Continue')
+    controls = [*editors, button]
+    for first, second in zip(controls, controls[1:]):
+        if ui.bounds(first)[3] > ui.bounds(second)[1]:
+            raise RuntimeError('Overlapping registration controls')
     print(f'PASS Android first run, recovery, sign-in and signup navigation. APK SHA256 {digest}')
 
 
