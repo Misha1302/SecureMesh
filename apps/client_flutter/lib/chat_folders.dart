@@ -99,75 +99,91 @@ class InboxFolderTab extends StatelessWidget {
     required this.onPressed,
   });
   final String label;
-  final int count;
+  final int? count;
   final bool selected;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+
+  static const _labelStyle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+  );
+  static const _countStyle = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    letterSpacing: 0,
+  );
+
+  // Measure whole tabs before deciding which folders need the overflow menu.
+  double width(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        style: DefaultTextStyle.of(context).style,
+        children: [
+          TextSpan(text: label, style: _labelStyle),
+          if (count != null) TextSpan(text: '$count', style: _countStyle),
+        ],
+      ),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: Directionality.of(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble() + (count == null ? 40 : 30);
+    painter.dispose();
+    return width;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final fg = selected ? colors.primary : colors.onSurfaceVariant;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onPressed,
-        child: ConstrainedBox(
+    final tab = Stack(
+      alignment: AlignmentDirectional.center,
+      children: [
+        ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: selected
-                    ? colors.primaryContainer
-                    : colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? colors.primary
-                            : colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        child: Text(
-                          '$count',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: selected
-                                ? colors.onPrimary
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    style: _labelStyle.copyWith(color: fg),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
+                if (count != null) ...[
+                  const SizedBox(width: 5),
+                  Text('$count', style: _countStyle.copyWith(color: fg)),
+                ],
+                if (onPressed == null)
+                  Icon(Icons.expand_more, size: 18, color: fg),
+              ],
             ),
           ),
         ),
-      ),
+        if (selected)
+          Positioned(
+            bottom: 0,
+            left: 10,
+            right: 10,
+            height: 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+      ],
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: onPressed == null ? tab : InkWell(onTap: onPressed, child: tab),
     );
   }
 }

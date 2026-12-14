@@ -6,6 +6,79 @@ import 'package:securemesh_client/account_hub.dart';
 
 void main() {
   testWidgets(
+    'multiple requests expand without accepting and stay searchable',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AccountHub(
+              profile: {'trustState': 'DEVICE_TRUSTED', 'deviceId': 'mine'},
+              api: (route, {data}) async {
+                expect(data, isNull);
+                return switch (route) {
+                  '/v1/users/me' => {'trustState': 'DEVICE_TRUSTED'},
+                  '/v1/chat-requests' => [
+                    for (final name in ['roma', 'katya', 'ira'])
+                      {
+                        'id': name,
+                        'username': name,
+                        'recipientDevice': 'mine',
+                        'outgoing': name == 'katya',
+                        'accepted': name != 'ira',
+                      },
+                    {
+                      'id': 'established',
+                      'username': 'old',
+                      'established': true,
+                    },
+                  ],
+                  '/v1/conversations' => [
+                    {'id': 'dm', 'peerName': 'alice'},
+                  ],
+                  _ => [],
+                };
+              },
+              crypto: (_, [args = const {}]) async => {},
+              saveProfile: (_) async {},
+              openChat: (_, _, _, _) async => fail('must not join on expand'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final summary = find.byKey(const ValueKey('chat-request-summary'));
+      expect(find.text('Запросы на чат · 3'), findsOneWidget);
+      expect(find.text('@katya ждёт создания чата'), findsOneWidget);
+      // Allow the wide test font to wrap both lines.
+      expect(tester.getSize(summary).height, inInclusiveRange(76, 96));
+      expect(find.text('Создать чат'), findsNothing);
+      expect(find.text('alice').hitTestable(), findsOneWidget);
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.text('Создать чат'), findsOneWidget);
+      expect(find.byTooltip('Принять'), findsOneWidget);
+      expect(find.text('Мой код'), findsOneWidget);
+      await tester.tap(find.byTooltip('Свернуть'));
+      await tester.pumpAndSettle();
+      expect(summary, findsOneWidget);
+      await tester.tap(find.byTooltip('Поиск по чатам'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('search-chats')), '@a');
+      await tester.pumpAndSettle();
+      expect(summary, findsNothing);
+      expect(find.text('@katya'), findsOneWidget);
+      expect(find.text('@roma'), findsOneWidget);
+      expect(find.text('Создать чат'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'invitations precede chats, track acceptance and remain searchable',
     (tester) async {
       tester.view.physicalSize = const Size(320, 740);

@@ -129,18 +129,24 @@ void main() {
         final name = env['SECUREMESH_TEST_SIGNUP']!;
         final email = '$name@securemesh.test';
         await tap('Create account');
-        await waitFor(find.text('Local vault passphrase'));
-        expect(find.text('Account password'), findsNothing);
-        for (final entry in {
-          'Unique @username': name,
-          'Name on profile': 'Passkey user',
-          'Email': email,
-          'Local vault passphrase': env['SECUREMESH_TEST_LOCAL_PASSWORD']!,
-        }.entries) {
-          final field = find.widgetWithText(TextFormField, entry.key);
+        await tester.pumpAndSettle();
+        Future<void> enter(String label, String value) async {
+          final field = find.widgetWithText(TextFormField, label);
+          await waitFor(field);
           await tester.ensureVisible(field);
-          await tester.enterText(field, entry.value);
+          await tester.enterText(field, value);
         }
+
+        await enter('Name on profile', 'Passkey user');
+        await enter('Username', name);
+        await tap('Continue');
+        await enter('Email', email);
+        await tap('Continue');
+        await enter(
+          'Local vault passphrase',
+          env['SECUREMESH_TEST_LOCAL_PASSWORD']!,
+        );
+        expect(find.text('Account password'), findsNothing);
         await tap('I saved my local vault passphrase');
         await tap('Create account');
         await waitFor(find.text('Email verification code'));

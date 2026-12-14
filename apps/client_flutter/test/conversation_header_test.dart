@@ -182,6 +182,10 @@ void main() {
 
       final beforeUnverified = List.of(actions);
       await render(verified: false);
+      expect(find.byIcon(Icons.lock_outline), findsNothing);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      await tester.tap(find.text('Проверьте ключи'));
+      expect(actions.removeLast(), 'verify');
       await tester.tap(find.byTooltip('Действия чата'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Аудиозвонок'));

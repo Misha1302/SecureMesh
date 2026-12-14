@@ -47,6 +47,14 @@ void main() {
       await tester.enterText(find.byType(TextField), 'замки');
       await tester.pumpAndSettle();
       expect(find.text('Настроек не найдено'), findsOneWidget);
+      await tester.tap(find.byTooltip('Очистить поиск'));
+      await tester.pumpAndSettle();
+      expect(find.text('Настроек не найдено'), findsNothing);
+      expect(find.text('Язык'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
       await tester.enterText(find.byType(TextField), 'БЛОК');
       await tester.pumpAndSettle();
       expect(find.text('Язык'), findsNothing);

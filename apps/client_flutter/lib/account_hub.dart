@@ -1338,10 +1338,115 @@ class _AccountHubState extends State<AccountHub> {
         .toList();
     bool actionable(Map r) =>
         (r['outgoing'] == true) == (r['accepted'] == true);
-    final items = <Widget>[
-      for (final w in welcomes.whereType<Map>().where(
-        (w) => matches(w['invitation']),
-      ))
+    final matchingWelcomes = welcomes
+        .whereType<Map>()
+        .where((w) => matches(w['invitation']))
+        .toList();
+    final count = pending.length + matchingWelcomes.length;
+    if (count == 0) return const [];
+    final title = tr('Запросы на чат', 'Chat requests');
+    final grouped = count > 1 && !filtering;
+    if (grouped && !showAllRequests) {
+      final colors = Theme.of(context).colorScheme;
+      final String hint;
+      if (matchingWelcomes.isNotEmpty) {
+        final name = handles[matchingWelcomes.first['invitation']];
+        hint = [
+          if (name != null) '@$name',
+          tr('Проверьте приглашение', 'Check the invitation'),
+        ].join(' · ');
+      } else {
+        final first = pending.firstWhere(
+          actionable,
+          orElse: () => pending.first,
+        );
+        final who = '@${first['username']}';
+        if (first['outgoing'] == true) {
+          hint = first['accepted'] == true
+              ? tr(
+                  '$who ждёт создания чата',
+                  '$who is waiting for you to create the chat',
+                )
+              : tr('Ждём ответа от $who', 'Waiting for $who to accept');
+        } else if (first['accepted'] != true) {
+          hint = tr('$who хочет начать чат', '$who wants to chat');
+        } else if (first['recipientDevice'] == account['deviceId']) {
+          hint = tr(
+            'Ждём, пока $who создаст чат',
+            'Waiting for $who to create the chat',
+          );
+        } else {
+          hint = tr(
+            '$who · Принято на другом устройстве',
+            '$who · Accepted on another device',
+          );
+        }
+      }
+      return [
+        ListTile(
+          key: const ValueKey('chat-request-summary'),
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 76,
+          horizontalTitleGap: 12,
+          leading: CircleAvatar(
+            radius: 24,
+            backgroundColor: colors.primaryContainer,
+            foregroundColor: colors.primary,
+            child: const Icon(Icons.mail_outline_rounded, size: 23),
+          ),
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$title · $count',
+                style: const TextStyle(
+                  height: 1.25,
+                  letterSpacing: 0,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                hint,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.primary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  height: 1.25,
+                  letterSpacing: 0,
+                ),
+              ),
+            ],
+          ),
+          trailing: const Icon(Icons.chevron_right, size: 20),
+          onTap: () => setState(() => showAllRequests = true),
+        ),
+        const Divider(height: 1),
+      ];
+    }
+    return [
+      Row(
+        children: [
+          if (grouped)
+            IconButton(
+              tooltip: tr('Свернуть', 'Show fewer'),
+              icon: const Icon(Icons.expand_less),
+              onPressed: () => setState(() => showAllRequests = false),
+            ),
+          Expanded(
+            child: Text(
+              count > 1 ? '$title · $count' : title,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          localKeyButton(compact: true),
+        ],
+      ),
+      for (final w in matchingWelcomes)
         ListTile(
           key: ValueKey('welcome-${w['group']}'),
           contentPadding: EdgeInsets.zero,
@@ -1363,33 +1468,6 @@ class _AccountHubState extends State<AccountHub> {
         ),
       for (final r in pending.where(actionable)) _requestTile(r),
       for (final r in pending.where((r) => !actionable(r))) _requestTile(r),
-    ];
-    if (items.isEmpty) return const [];
-    return [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              tr('Запросы на чат', 'Chat requests'),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-          ),
-          localKeyButton(compact: true),
-        ],
-      ),
-      ...items.take(showAllRequests ? items.length : 2),
-      if (items.length > 2)
-        TextButton(
-          onPressed: () => setState(() => showAllRequests = !showAllRequests),
-          child: Text(
-            showAllRequests
-                ? tr('Свернуть', 'Show fewer')
-                : tr(
-                    'Все запросы (${items.length})',
-                    'All requests (${items.length})',
-                  ),
-          ),
-        ),
       const Divider(),
     ];
   }
@@ -1755,13 +1833,11 @@ class _AccountHubState extends State<AccountHub> {
             !widget.desktopPane &&
             !archiveOpen &&
             (chats.isNotEmpty || offlineChats.isNotEmpty || folders.isNotEmpty))
-          _folderTabs(colors),
+          _folderTabs(),
         Divider(height: 1, thickness: 0.5, color: colors.outlineVariant),
         Expanded(
-          child: Stack(
-            children: [
-              if (deviceTools && trusted)
-                ListView(
+          child: deviceTools && trusted
+              ? ListView(
                   padding: EdgeInsets.fromLTRB(
                     16,
                     16,
@@ -1780,15 +1856,12 @@ class _AccountHubState extends State<AccountHub> {
                     ..._deviceControls(),
                   ],
                 )
-              else
-                RefreshIndicator(
+              : RefreshIndicator(
                   onRefresh: refresh,
                   child: ListView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.only(
-                      bottom:
-                          MediaQuery.paddingOf(context).bottom +
-                          (listPage ? 88 : 20),
+                      bottom: MediaQuery.paddingOf(context).bottom + 20,
                     ),
                     itemCount: header.length + visible.length + (empty ? 1 : 0),
                     itemBuilder: (context, index) {
@@ -1856,25 +1929,6 @@ class _AccountHubState extends State<AccountHub> {
                     },
                   ),
                 ),
-              if (listPage &&
-                  !widget.desktopPane &&
-                  !filtering &&
-                  selectedChats.isEmpty)
-                PositionedDirectional(
-                  end: 16,
-                  bottom: MediaQuery.paddingOf(context).bottom + 12,
-                  child: FloatingActionButton(
-                    heroTag: null,
-                    shape: const CircleBorder(),
-                    backgroundColor: colors.primary,
-                    foregroundColor: colors.onPrimary,
-                    tooltip: tr('Новый чат', 'New chat'),
-                    onPressed: () => openInboxPage(_InboxPage.compose),
-                    child: const Icon(Icons.edit_outlined),
-                  ),
-                ),
-            ],
-          ),
         ),
       ],
     );
@@ -1934,7 +1988,11 @@ class _AccountHubState extends State<AccountHub> {
     final inline =
         widget.desktopPane && trusted && !inner && !widget.contactsOnly;
     final seenPeers = <String>{};
-    final faces = !inner && trusted && !widget.contactsOnly
+    final faces =
+        !inner &&
+            trusted &&
+            !widget.contactsOnly &&
+            (inline || widget.onShowContacts != null)
         ? chats
               .whereType<Map>()
               .where(
@@ -1954,7 +2012,9 @@ class _AccountHubState extends State<AccountHub> {
         : deviceTools
         ? tr('Подключение устройств', 'Link devices')
         : trusted
-        ? (widget.contactsOnly ? tr('Контакты', 'Contacts') : 'SecureMesh')
+        ? (widget.contactsOnly
+              ? tr('Контакты', 'Contacts')
+              : tr('Чаты', 'Chats'))
         : tr('Ваш аккаунт', 'Your account');
     final avatars = faces.isEmpty
         ? null
@@ -1992,7 +2052,7 @@ class _AccountHubState extends State<AccountHub> {
                     ],
                   ),
                 );
-                if (widget.onShowContacts == null) {
+                if (!inline || widget.onShowContacts == null) {
                   return ExcludeSemantics(child: stack);
                 }
                 return Semantics(
@@ -2013,9 +2073,16 @@ class _AccountHubState extends State<AccountHub> {
             ),
           );
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 50),
+      constraints: BoxConstraints(minHeight: widget.desktopPane ? 50 : 56),
       child: Padding(
-        padding: EdgeInsetsDirectional.only(start: inner ? 4 : 10, end: 4),
+        padding: EdgeInsetsDirectional.only(
+          start: inner
+              ? 4
+              : widget.desktopPane
+              ? 10
+              : 16,
+          end: 4,
+        ),
         child: Row(
           children: [
             if (inner)
@@ -2024,7 +2091,6 @@ class _AccountHubState extends State<AccountHub> {
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => inboxPage?.remove(),
               ),
-            if (avatars != null && !inline) avatars,
             Expanded(
               child: searching || inline
                   ? Focus(
@@ -2091,8 +2157,10 @@ class _AccountHubState extends State<AccountHub> {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: !inner && !widget.desktopPane ? 26 : null,
+                      ),
                     ),
             ),
             if (avatars != null && inline && chatSearch.text.isEmpty) avatars,
@@ -2111,6 +2179,12 @@ class _AccountHubState extends State<AccountHub> {
                   icon: const Icon(Icons.search),
                   onPressed: () => openInboxPage(_InboxPage.search),
                 ),
+              if (!inline && !widget.contactsOnly)
+                IconButton(
+                  tooltip: tr('Новый чат', 'New chat'),
+                  icon: Icon(Icons.edit_outlined, color: colors.primary),
+                  onPressed: () => openInboxPage(_InboxPage.compose),
+                ),
               PopupMenuButton<String>(
                 tooltip: widget.contactsOnly
                     ? tr('Меню контактов', 'Contacts menu')
@@ -2120,6 +2194,8 @@ class _AccountHubState extends State<AccountHub> {
                   switch (choice) {
                     case 'compose':
                       openInboxPage(_InboxPage.compose);
+                    case 'contacts':
+                      widget.onShowContacts?.call();
                     case 'refresh':
                       unawaited(refresh());
                     case 'channels':
@@ -2132,6 +2208,22 @@ class _AccountHubState extends State<AccountHub> {
                   }
                 },
                 itemBuilder: (_) => [
+                  if (!inline &&
+                      !widget.contactsOnly &&
+                      widget.onShowContacts != null)
+                    PopupMenuItem(
+                      value: 'contacts',
+                      child: Tooltip(
+                        message: tr('Открыть контакты', 'Open contacts'),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ?avatars,
+                            Flexible(child: Text(tr('Контакты', 'Contacts'))),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (inline)
                     PopupMenuItem(
                       value: 'compose',
@@ -2265,6 +2357,12 @@ class _AccountHubState extends State<AccountHub> {
     final unreadCount = active
         .where((id) => (previews[id]?.unread ?? 0) > 0)
         .length;
+    final unread = (
+      label: tr('Непрочитанные', 'Unread'),
+      count: unreadCount,
+      folder: null,
+      unread: true,
+    );
     return [
       (
         label: tr('Все', 'All'),
@@ -2272,12 +2370,7 @@ class _AccountHubState extends State<AccountHub> {
         folder: null,
         unread: false,
       ),
-      (
-        label: tr('Непрочитанные', 'Unread'),
-        count: unreadCount,
-        folder: null,
-        unread: true,
-      ),
+      if (widget.desktopPane) unread,
       for (final entry in folders.entries)
         (
           label: entry.key,
@@ -2285,6 +2378,7 @@ class _AccountHubState extends State<AccountHub> {
           folder: entry.key,
           unread: false,
         ),
+      if (!widget.desktopPane) unread,
     ];
   }
 
@@ -2399,47 +2493,75 @@ class _AccountHubState extends State<AccountHub> {
     );
   }
 
-  Widget _folderTabs(ColorScheme colors) {
+  Widget _folderTabs() {
     final options = _folderOptions();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: SizedBox(
-        width: double.infinity,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              top: 7,
-              bottom: 7,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Row(
-                children: [
-                  for (final option in options)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: InboxFolderTab(
-                        label: option.label,
-                        count: option.count,
-                        selected:
-                            selectedFolder == option.folder &&
-                            unreadOnly == option.unread,
-                        onPressed: () =>
-                            selectFolder(option.folder, option.unread),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
+    final tabs = [
+      for (final option in options)
+        InboxFolderTab(
+          label: option.label,
+          count: option.count,
+          selected:
+              selectedFolder == option.folder && unreadOnly == option.unread,
+          onPressed: () => selectFolder(option.folder, option.unread),
         ),
+    ];
+    final more = tr('Ещё', 'More');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final menu = InboxFolderTab(
+            label: more,
+            count: null,
+            selected: false,
+            onPressed: null,
+          );
+          var space = bounds.maxWidth;
+          final reserve = menu.width(context);
+          var visible = 0;
+          for (final tab in tabs) {
+            final width = tab.width(context);
+            if (space < width + (tab == tabs.last ? 0 : reserve)) break;
+            space -= width;
+            visible++;
+          }
+          final overflow = tabs.skip(visible).toList();
+          final selected = overflow.where((tab) => tab.selected).firstOrNull;
+          return Row(
+            children: [
+              ...tabs.take(visible),
+              if (overflow.isNotEmpty)
+                Flexible(
+                  child: PopupMenuButton<({String? folder, bool unread})>(
+                    tooltip: tr('Другие папки', 'More folders'),
+                    onSelected: (option) =>
+                        selectFolder(option.folder, option.unread),
+                    itemBuilder: (_) => [
+                      for (final option in options.skip(visible))
+                        PopupMenuItem(
+                          value: (folder: option.folder, unread: option.unread),
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(option.label)),
+                              const SizedBox(width: 12),
+                              Text('${option.count}'),
+                            ],
+                          ),
+                        ),
+                    ],
+                    child: selected == null
+                        ? menu
+                        : InboxFolderTab(
+                            label: selected.label,
+                            count: selected.count,
+                            selected: true,
+                            onPressed: null,
+                          ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -2933,14 +3055,17 @@ class _AccountHubState extends State<AccountHub> {
                     colors.surface,
                   )
                 : colors.primaryContainer.withValues(alpha: .42),
-            contentPadding: const EdgeInsetsDirectional.fromSTEB(10, 0, 12, 0),
-            minTileHeight: desktop ? 53 : 61,
-            minVerticalPadding: desktop ? 2 : 4,
-            horizontalTitleGap: desktop ? 6 : 10,
+            contentPadding: desktop
+                ? const EdgeInsetsDirectional.fromSTEB(10, 0, 12, 0)
+                : const EdgeInsets.symmetric(horizontal: 16),
+            minTileHeight: desktop ? 53 : 72,
+            minVerticalPadding: desktop ? 2 : 8,
+            horizontalTitleGap: desktop ? 6 : 12,
+            titleAlignment: ListTileTitleAlignment.center,
             leading: selecting
                 ? ExcludeSemantics(
                     child: SizedBox.square(
-                      dimension: 48,
+                      dimension: desktop ? 48 : 52,
                       child: Stack(
                         children: [
                           Positioned.fill(child: contactAvatar(c)),
@@ -2971,7 +3096,7 @@ class _AccountHubState extends State<AccountHub> {
                 : IconButton(
                     tooltip: '${tr('Профиль', 'Profile')} · ${contactName(c)}',
                     padding: EdgeInsets.zero,
-                    iconSize: desktop ? 40 : 48,
+                    iconSize: desktop ? 40 : 52,
                     onPressed: blocked
                         ? null
                         : () => action(() => inspectContact(c)),
@@ -2982,45 +3107,54 @@ class _AccountHubState extends State<AccountHub> {
                           )
                         : contactAvatar(c),
                   ),
-            title: Row(
+            title: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Flexible(
-                  child: Text(
-                    contactName(c),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: desktop ? 14 : 16,
-                      color: colors.onSurface,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        contactName(c),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: desktop ? 14 : 17,
+                          height: 1.3,
+                          letterSpacing: 0,
+                          color: colors.onSurface,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (muted) ...[
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.notifications_off_outlined,
+                        size: 15,
+                        color: colors.onSurfaceVariant,
+                        semanticLabel: tr(
+                          'Уведомления отключены',
+                          'Notifications muted',
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (muted) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.notifications_off_outlined,
-                    size: 15,
+                SizedBox(height: desktop ? 2 : 4),
+                Text(
+                  info?.summary(widget.russian) ?? '@${c['peerName']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: desktop ? 13 : 15,
+                    fontWeight: FontWeight.w400,
+                    height: 1.3,
+                    letterSpacing: 0,
                     color: colors.onSurfaceVariant,
-                    semanticLabel: tr(
-                      'Уведомления отключены',
-                      'Notifications muted',
-                    ),
                   ),
-                ],
-              ],
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                info?.summary(widget.russian) ?? '@${c['peerName']}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: desktop ? 13 : 14,
-                  color: colors.onSurfaceVariant,
                 ),
-              ),
+              ],
             ),
             trailing: Tooltip(
               message: selecting
@@ -3052,8 +3186,13 @@ class _AccountHubState extends State<AccountHub> {
                             time,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
+                            style: TextStyle(
+                              fontSize: desktop ? 11 : 12,
+                              fontWeight: FontWeight.w400,
+                              color: unread > 0 && !muted
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       if (unread > 0) ...[
@@ -3064,7 +3203,12 @@ class _AccountHubState extends State<AccountHub> {
                           child: ExcludeSemantics(
                             child: Badge.count(
                               count: unread,
-                              largeSize: 20,
+                              largeSize: desktop ? 20 : 22,
+                              textStyle: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                               backgroundColor: muted
                                   ? colors.surfaceContainerHighest
                                   : colors.primary,
@@ -3076,8 +3220,8 @@ class _AccountHubState extends State<AccountHub> {
                         ),
                       ] else if (isPinned)
                         Icon(
-                          Icons.push_pin,
-                          size: 15,
+                          Icons.push_pin_outlined,
+                          size: desktop ? 15 : 18,
                           color: colors.onSurfaceVariant,
                           semanticLabel: tr('Закреплён', 'Pinned'),
                         )
@@ -3086,7 +3230,9 @@ class _AccountHubState extends State<AccountHub> {
                           Icons.more_horiz,
                           size: 18,
                           color: colors.onSurfaceVariant,
-                        ),
+                        )
+                      else if (!desktop)
+                        const SizedBox(height: 22),
                     ],
                   ),
                 ),
@@ -3102,8 +3248,8 @@ class _AccountHubState extends State<AccountHub> {
           Divider(
             height: 1,
             thickness: .5,
-            indent: 72,
-            color: colors.outlineVariant.withValues(alpha: .28),
+            indent: desktop ? 72 : 80,
+            color: colors.outlineVariant.withValues(alpha: .45),
           ),
         ],
       ),

@@ -42,6 +42,7 @@ import 'history_transfer.dart';
 import 'earlier_history.dart';
 import 'saved_messages.dart';
 import 'onboarding.dart';
+import 'welcome_screen.dart';
 import 'profile_files.dart';
 import 'official_help.dart';
 import 'profile_archive.dart';
@@ -2381,15 +2382,15 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       profile?['group'] as String?,
       scheme.brightness == Brightness.dark,
     );
-    final desktop = usesDesktopConversationLayout(context);
-    final dark = scheme.brightness == Brightness.dark;
-    final dimming = chatDimming(profile, profile?['group'] as String?, dark);
-    final background = desktop && dark && wallpaper == 'default'
-        ? Color.alphaBlend(
-            Colors.black.withValues(alpha: dimming / 100),
-            const Color(0xff0e1621),
-          )
-        : chatBackgroundColor(scheme, wallpaper, dimming: dimming);
+    final background = chatBackgroundColor(
+      scheme,
+      wallpaper,
+      dimming: chatDimming(
+        profile,
+        profile?['group'] as String?,
+        scheme.brightness == Brightness.dark,
+      ),
+    );
     final factor = switch (profile?['chatTextSize']) {
       'larger' => 1.15,
       'largest' => 1.3,
@@ -2402,23 +2403,11 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       },
       child: ColoredBox(
         color: background,
-        child: CustomPaint(
-          painter:
-              !desktop &&
-                  wallpaper == 'default' &&
-                  !lite &&
-                  !MediaQuery.highContrastOf(context)
-              ? ChatContours(scheme.onSurface.withValues(alpha: .055))
-              : null,
-          child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: ChatTextScaler(
-                MediaQuery.textScalerOf(context),
-                factor,
-              ),
-            ),
-            child: Builder(builder: chat),
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: ChatTextScaler(MediaQuery.textScalerOf(context), factor),
           ),
+          child: Builder(builder: chat),
         ),
       ),
     );
@@ -2467,7 +2456,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         final wide = desktopSplit || width >= 980;
         final rail = width >= 760 && store != null;
         final compactChat = inChat && !rail;
-        final floatingTabs = store != null && !rail && !compactChat;
+        final bottomTabs = store != null && !rail && !compactChat;
         final trustedOwner =
             profile?['trustState'] == 'DEVICE_TRUSTED' &&
             (profile?['requiresEnrollment'] != true ||
@@ -2475,8 +2464,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         final destinations = [
           (Icons.forum_outlined, Icons.forum, tr('Чаты', 'Chats')),
           (
-            Icons.account_circle_outlined,
-            Icons.account_circle,
+            Icons.people_outline_rounded,
+            Icons.people_rounded,
             tr('Контакты', 'Contacts'),
           ),
           (
@@ -2504,7 +2493,6 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             }
           },
           child: Scaffold(
-            extendBody: floatingTabs,
             drawer: desktopSplit && tab == 0 && store != null
                 ? Drawer(
                     child: SafeArea(
@@ -2533,7 +2521,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 : null,
             appBar: store == null
                 ? AppBar(
-                    title: const Text('SecureMesh'),
+                    title: showLocalUnlock
+                        ? const Text('SecureMesh')
+                        : Text(
+                            tr('Тестовая версия', 'Test version'),
+                            style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                     actions: [
                       TextButton(
                         onPressed: loading
@@ -2545,7 +2540,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   )
                 : null,
             body: SafeArea(
-              bottom: !floatingTabs,
+              bottom: !bottomTabs,
               child: store == null
                   ? (showLocalUnlock ? unlockScreen(ctx) : welcomeScreen(ctx))
                   : Row(
@@ -2640,7 +2635,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       ],
                     ),
             ),
-            bottomNavigationBar: floatingTabs
+            bottomNavigationBar: bottomTabs
                 ? MessengerTabBar(
                     destinations: destinations,
                     selected: tab,
@@ -2664,111 +2659,58 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       },
     ),
   );
-  Widget welcomeScreen(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(20),
+  Widget welcomeScreen(BuildContext context) => WelcomeScreen(
+    russian: ru,
+    hasSavedProfiles: hasSavedProfiles,
+    onOpenProfile: () => openSavedProfile(context, signIn: true),
+    onCreate: () => showAccount(context),
+    onSignIn: () => hasSavedProfiles
+        ? showAccount(context, signIn: true)
+        : openSavedProfile(context, signIn: true),
+    onRecover: () => showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Как вернуть доступ', 'Regain access')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr(
+                  'Откройте прежний профиль с паролем хранилища. На новом устройстве войдите в аккаунт и подтвердите подключение на доверенном устройстве. История не перенесётся автоматически.\n\nСохранённую копию можно открыть с её паролем только для чтения. Без ключей восстановить переписку через сервер нельзя.',
+                  'Open your original profile with its store passphrase. On a new device, sign in and approve linking on a trusted device. History is not transferred automatically.\n\nOpen a saved copy with its passphrase for read-only access. The server cannot recover messages without your keys.',
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Icon(
-                    Icons.forum_rounded,
-                    color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    size: 34,
+              ),
+              const SizedBox(height: 12),
+              ProfileArchiveAction(
+                russian: ru,
+                events: archiveEvents.stream,
+              ),
+              if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() {
+                      showLocalUnlock = true;
+                      resumeAccountOnUnlock = true;
+                    });
+                    unawaited(pickOriginalProfile(context));
+                  },
+                  child: Text(
+                    tr('Открыть исходный файл профиля', 'Open original profile file'),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              tr('Добро пожаловать в SecureMesh', 'Welcome to SecureMesh'),
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr(
-                'Личные сообщения защищены сквозным шифрованием.',
-                'Personal messages use end-to-end encryption.',
-              ),
-            ),
-            const SizedBox(height: 24),
-            if (hasSavedProfiles) ...[
-              FilledButton(
-                onPressed: () => openSavedProfile(context, signIn: true),
-                child: Text(tr('Открыть сохранённый профиль', 'Open a saved profile')),
-              ),
-              OutlinedButton(
-                onPressed: () => showAccount(context, signIn: true),
-                child: Text(tr('Войти в другой аккаунт', 'Sign in to another account')),
-              ),
-              TextButton(
-                onPressed: () => showAccount(context),
-                child: Text(tr('Создать аккаунт', 'Create account')),
-              ),
-            ] else ...[
-              FilledButton(
-                onPressed: () => showAccount(context),
-                child: Text(tr('Создать аккаунт', 'Create account')),
-              ),
-              OutlinedButton(
-                onPressed: () => openSavedProfile(context, signIn: true),
-                child: Text(tr('Войти на этом устройстве', 'Sign in on this device')),
-              ),
+              OfficialHelp(russian: ru),
             ],
-            TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(tr('Как вернуть доступ', 'Regain access')),
-                  content: SingleChildScrollView(
-                    child: Text(
-                      tr(
-                        'Откройте прежний профиль с паролем хранилища. На новом устройстве войдите в аккаунт и подтвердите подключение на доверенном устройстве. История не перенесётся автоматически.\n\nСохранённую копию можно открыть с её паролем только для чтения. Без ключей восстановить переписку через сервер нельзя.',
-                        'Open your original profile with its store passphrase. On a new device, sign in and approve linking on a trusted device. History is not transferred automatically.\n\nOpen a saved copy with its passphrase for read-only access. The server cannot recover messages without your keys.',
-                      ),
-                    ),
-                  ),
-                  actions: [
-                    ProfileArchiveAction(
-                      russian: ru,
-                      events: archiveEvents.stream,
-                    ),
-                    if (Platform.isLinux || Platform.isWindows || Platform.isMacOS)
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          setState(() {
-                            showLocalUnlock = true;
-                            resumeAccountOnUnlock = true;
-                          });
-                          unawaited(pickOriginalProfile(context));
-                        },
-                        child: Text(
-                          tr('Открыть исходный файл профиля', 'Open original profile file'),
-                        ),
-                      ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(tr('Закрыть', 'Close')),
-                    ),
-                  ],
-                ),
-              ),
-              child: Text(tr('Как вернуть доступ', 'Regain access')),
-            ),
-            OfficialHelp(russian: ru),
-          ],
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Закрыть', 'Close')),
+          ),
+        ],
       ),
     ),
   );
@@ -3315,7 +3257,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         avatar: PeerAvatar(
           key: ValueKey(profile!['group']),
           username: currentPeerLabel,
-          radius: 19,
+          radius: 21,
           route: currentPeerDetails?.photo,
           fetch: (route, {data}) => api(route, data: data),
         ),
@@ -4717,7 +4659,7 @@ class ConversationHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = verified
         ? tr('Приватный чат · ключи проверены', 'Private chat · keys verified')
-        : tr('Приватный чат · OpenMLS', 'Private chat · OpenMLS');
+        : tr('Приватный чат · проверьте ключи', 'Private chat · check keys');
     final audio = tr('Аудиозвонок', 'Audio call');
     final video = tr('Видеозвонок', 'Video call');
     final search = tr('Поиск в переписке', 'Search conversation');
@@ -4728,13 +4670,9 @@ class ConversationHeader extends StatelessWidget {
         final compact = constraints.maxWidth < 480;
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
-        final capsule = colors.brightness == Brightness.dark
-            ? const Color(0xff202b37)
-            : colors.surface;
         final smallStatus = verified
             ? tr('Ключи проверены', 'Keys verified')
             : tr('Проверьте ключи', 'Check keys');
-        const radius = BorderRadius.all(Radius.circular(28));
         final desktop = usesDesktopConversationLayout(context);
         final back = tr('Все чаты', 'All chats');
         final menu = PopupMenuButton<_ChatAction>(
@@ -4846,151 +4784,100 @@ class ConversationHeader extends StatelessWidget {
             ),
           );
         }
-        return Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(6, 5, 6, 4),
-          child: Row(
-            children: [
-              Material(
-                color: capsule,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: IconButton(
-                  tooltip: tr('Все чаты', 'All chats'),
+        final showCall = constraints.maxWidth >= 360 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 21;
+        final statusColor = verified ? colors.primary : colors.error;
+        return Material(
+          color: colors.surface,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: back,
                   onPressed: onBack,
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Material(
-                  color: capsule,
-                  borderRadius: radius,
-                  clipBehavior: Clip.antiAlias,
+                const SizedBox(width: 4),
+                Expanded(
                   child: Tooltip(
                     message: '$verify · $peerName',
                     child: InkWell(
                       onTap: onVerify,
+                      borderRadius: BorderRadius.circular(12),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            3,
-                            3,
-                            7,
-                            3,
-                          ),
-                          child: Row(
-                            children: [
-                              ExcludeSemantics(
-                                child:
-                                    avatar ??
-                                    ChatAvatar(name: peerName, radius: 19),
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      peerName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            color: colors.onSurface,
-                                            fontSize: 16,
-                                            height: 1.15,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                        constraints: const BoxConstraints(minHeight: 50),
+                        child: Row(
+                          children: [
+                            ExcludeSemantics(
+                              child: avatar ?? ChatAvatar(name: peerName, radius: 21),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    peerName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      fontSize: 17,
+                                      height: 1.24,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    Text(
-                                      compact ? smallStatus : status,
-                                      semanticsLabel: status,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                            fontSize: 12,
-                                            height: 1.2,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        verified ? Icons.lock_outline : Icons.warning_amber_rounded,
+                                        size: 14,
+                                        color: statusColor,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          smallStatus,
+                                          semanticsLabel: status,
+                                          maxLines: verified ? 1 : 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall?.copyWith(
+                                            color: statusColor,
+                                            fontSize: 13,
+                                            height: 1.25,
+                                            letterSpacing: 0,
                                           ),
-                                    ),
-                                  ],
-                                ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 5),
-              Material(
-                color: capsule,
-                borderRadius: radius,
-                clipBehavior: Clip.antiAlias,
-                child: IconTheme.merge(
-                  data: const IconThemeData(size: 21),
-                  child: compact
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (constraints.maxWidth >= 360)
-                              IconButton(
-                                tooltip: audio,
-                                iconSize: 21,
-                                onPressed: canCall ? () => onCall(false) : null,
-                                icon: const Icon(Icons.call_rounded),
-                              ),
-                            menu,
-                          ],
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PopupMenuButton<bool>(
-                              tooltip: tr('Позвонить', 'Call'),
-                              icon: const Icon(Icons.call_outlined),
-                              enabled: canCall,
-                              itemBuilder: (_) => [
-                                PopupMenuItem(value: false, child: Text(audio)),
-                                PopupMenuItem(value: true, child: Text(video)),
-                              ],
-                              onSelected: onCall,
-                            ),
-                            if (onTransfer != null)
-                              IconButton(
-                                tooltip: tr(
-                                  'Перенос истории',
-                                  'History transfer',
-                                ),
-                                onPressed: onTransfer,
-                                icon: const Icon(Icons.history),
-                              ),
-                            if (onSaved != null)
-                              IconButton(
-                                tooltip: saved,
-                                onPressed: onSaved,
-                                icon: const Icon(Icons.bookmark_outline),
-                              ),
-                            IconButton(
-                              tooltip: search,
-                              icon: const Icon(Icons.search),
-                              onPressed: onSearch,
-                            ),
-                            IconButton(
-                              tooltip: verify,
-                              icon: const Icon(Icons.key_outlined),
-                              onPressed: onVerify,
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                if (!compact)
+                  IconButton(
+                    tooltip: search,
+                    icon: const Icon(Icons.search_rounded),
+                    onPressed: onSearch,
+                  ),
+                if (showCall)
+                  IconButton(
+                    tooltip: audio,
+                    onPressed: canCall ? () => onCall(false) : null,
+                    icon: const Icon(Icons.call_outlined, size: 22),
+                  ),
+                menu,
+              ],
+            ),
           ),
         );
       },

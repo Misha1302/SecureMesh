@@ -1,4 +1,4 @@
-"""Check the first-run controls of a fresh debug APK on a disposable emulator.
+"""Check the first-run controls of an APK without saved profiles on a disposable emulator.
 
 The caller supplies ANDROID_SERIAL and installs the APK on an empty emulator.
 This check never clears profiles, enters credentials or submits a form.
@@ -49,6 +49,10 @@ def main(apk):
     ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     ui.tap(ui.text_node(*create))
     ui.text_node('Телефон не нужен', 'No phone number is required')
+    ui.text_node('Шаг 1 из 3', 'Step 1 of 3')
+    ui.text_node('Имя в профиле', 'Name on profile')
+    ui.text_node('Имя для поиска', 'Username')
+    ui.text_node('Продолжить', 'Continue')
     print(f'PASS Android first run, recovery, sign-in and signup navigation. APK SHA256 {digest}')
 
 

@@ -196,13 +196,14 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
                         radius: 45,
                       ),
                     ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   Text(
                     identity,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
+                  const SizedBox(height: 3),
                   if (widget.username.isNotEmpty)
                     Text(
                       '@${widget.username}',
@@ -216,7 +217,7 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
               PositionedDirectional(
                 start: 0,
                 top: 0,
-                child: IconButton.filledTonal(
+                child: IconButton(
                   icon: const Icon(Icons.qr_code_rounded),
                   tooltip: tr('QR-код профиля', 'Profile QR code'),
                   onPressed: () => showDialog<void>(
@@ -271,7 +272,7 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
             Card(
               margin: EdgeInsets.zero,
               elevation: 0,
-              color: colors.surfaceContainer,
+              color: colors.surfaceContainerLow,
               child: Column(
                 children: [
                   if (widget.username.isNotEmpty)

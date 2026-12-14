@@ -141,12 +141,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Chats'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(tester.getTopLeft(find.byTooltip('New chat')).dy, lessThan(56));
+      final alice = find.byKey(const ValueKey('chat-alice'));
+      expect(tester.getSize(alice).height, 72);
+      expect(
+        tester.getSize(
+          find.descendant(of: alice, matching: find.byType(CircleAvatar)),
+        ),
+        const Size.square(52),
+      );
+      await tester.tap(find.byTooltip('Chats menu'));
+      await tester.pumpAndSettle();
       final shortcut = find.byTooltip('Open contacts');
       final faces = tester.widgetList<PeerAvatar>(
         find.descendant(of: shortcut, matching: find.byType(PeerAvatar)),
       );
       expect(faces.map((a) => a.username), unorderedEquals(['alice', 'bob']));
       await tester.tap(shortcut);
+      await tester.pumpAndSettle();
       expect(contactsOpened, 1);
       expect(unreadFromDirectory, 1);
       expect(calls, ['conversation_previews']);
@@ -313,6 +327,68 @@ void main() {
       expect(find.text('Team'), findsNothing);
       expect(search, findsNothing);
       expect(find.text('alice'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'narrow folder overflow lists names and filters with large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const folder = 'Совместный проект';
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.7)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: AccountHub(
+              profile: {
+                'trustState': 'DEVICE_TRUSTED',
+                'chatFolders': {
+                  'Личные': ['a'],
+                  folder: ['b'],
+                },
+              },
+              api: (route, {data}) async => switch (route) {
+                '/v1/users/me' => {'trustState': 'DEVICE_TRUSTED'},
+                '/v1/conversations' => [
+                  {'id': 'a', 'peerName': 'alice'},
+                  {'id': 'b', 'peerName': 'bob'},
+                ],
+                _ => [],
+              },
+              crypto: (_, [args = const {}]) async => {},
+              saveProfile: (_) async {},
+              openChat: (_, _, _, _) async =>
+                  fail('Filtering cannot open a chat'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final menu = find.byTooltip('Другие папки');
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Непрочитанные'), findsOneWidget);
+      await tester.tap(find.text(folder));
+      await tester.pumpAndSettle();
+      final selected = tester.widget<InboxFolderTab>(
+        find.widgetWithText(InboxFolderTab, folder),
+      );
+      expect(selected.selected, isTrue);
+      expect(selected.count, 1);
+      expect(find.text('alice'), findsNothing);
+      expect(find.text('bob'), findsOneWidget);
+      await tester.tap(find.text('Все'));
+      await tester.pumpAndSettle();
+      expect(find.text('alice'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

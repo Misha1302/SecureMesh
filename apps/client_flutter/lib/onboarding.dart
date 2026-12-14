@@ -57,6 +57,8 @@ class AccountOnboarding extends StatefulWidget {
   State<AccountOnboarding> createState() => _AccountOnboardingState();
 }
 
+enum _SignupPage { profile, email, security }
+
 class _AccountOnboardingState extends State<AccountOnboarding> {
   final endpoint = TextEditingController();
   bool editingServer = false;
@@ -97,7 +99,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       });
     }
     registrationKeys = null;
-    if (base == null || resuming || widget.signIn || draft != null) return;
+    if (base == null || resuming || step != 0 || draft != null) return;
     capabilityTimer = Timer(const Duration(milliseconds: 200), () async {
       final keys = keysFor(base);
       final available = await keys.signupAvailable;
@@ -131,6 +133,22 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
       !(resuming && !legacy) &&
       !profileComplete &&
       draft?['session'] == null;
+  _SignupPage signupPage = _SignupPage.profile;
+  // Only collect a fresh Android registration in stages. A saved draft owns
+  // its fields and retry actions, even when it is still at "register".
+  bool get staged =>
+      step == 0 &&
+      draft == null &&
+      !resuming &&
+      Theme.of(context).platform == TargetPlatform.android;
+
+  bool get androidSignIn =>
+      step == 2 &&
+      !resuming &&
+      !verifiedRegistrationHere &&
+      draft == null &&
+      Theme.of(context).platform == TargetPlatform.android;
+
   int step = 0; // register, email verification, login
   String tr(String a, String b) => ru ? a : b;
 
@@ -142,11 +160,11 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         Platform.environment['SECUREMESH_API_ORIGIN'] ?? widget.defaultServer;
     endpoint.text = httpsServerOrigin(configured)?.origin ?? '';
     editingServer = endpoint.text.isEmpty;
-    if (!widget.signIn && widget.resumePath == null) {
+    if (widget.signIn) step = 2;
+    if (widget.resumePath == null) {
       endpoint.addListener(probePasskeys);
       probePasskeys();
     }
-    if (widget.signIn) step = 2;
     if (widget.resumePath != null) {
       busy = true;
       resuming = true;
@@ -391,7 +409,12 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   }
 
   Future<void> submit() async {
-    if (busy || !form.currentState!.validate()) return;
+    if (busy ||
+        (step == 0 && !remembered) ||
+        (staged && signupPage != _SignupPage.security) ||
+        !form.currentState!.validate()) {
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -583,6 +606,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
+      key: ObjectKey(controller),
       controller: controller,
       enabled: !busy,
       readOnly:
@@ -609,8 +633,36 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
           ? const [AutofillHints.username]
           : null,
       keyboardType: keyboard,
+      onChanged: !staged && !androidSignIn
+          ? null
+          : (_) {
+              if (controller == endpoint) {
+                // A different server needs a fresh choice of credentials.
+                password.clear();
+                localPassword.clear();
+                revealed.clear();
+              }
+              if (remembered && (controller == endpoint || secret)) {
+                setState(() => remembered = false);
+              }
+            },
+      textCapitalization: staged && controller == displayName
+          ? TextCapitalization.words
+          : TextCapitalization.none,
+      textInputAction: staged && controller == displayName
+          ? TextInputAction.next
+          : null,
       decoration: InputDecoration(
         labelText: label,
+        floatingLabelBehavior: staged || androidSignIn
+            ? FloatingLabelBehavior.always
+            : null,
+        prefixIcon: (staged || androidSignIn) && controller == username
+            ? Icon(
+                Icons.alternate_email,
+                color: Theme.of(context).colorScheme.primary,
+              )
+            : null,
         suffixIcon: secret
             ? IconButton(
                 tooltip: revealed.contains(controller)
@@ -630,7 +682,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
         helperMaxLines: 8,
         errorMaxLines: 5,
         hintText: example,
-        border: const OutlineInputBorder(),
+        border: staged || androidSignIn ? null : const OutlineInputBorder(),
       ),
       validator: (v) {
         if (controller == displayName) {
@@ -695,13 +747,21 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
     ),
   );
 
-  Widget serverDetails() {
+  bool get customServer =>
+      Platform.environment.containsKey('SECUREMESH_API_ORIGIN') ||
+      httpsServerOrigin(widget.defaultServer)?.origin != endpoint.text;
+
+  Widget serverDetails({bool editable = true}) {
     final details = ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(tr('Сервер аккаунта', 'Account server')),
       subtitle: Text(endpoint.text),
       trailing:
-          step != 1 && !verifiedRegistrationHere && !resuming && draft == null
+          editable &&
+              step != 1 &&
+              !verifiedRegistrationHere &&
+              !resuming &&
+              draft == null
           ? IconButton(
               tooltip: tr('Изменить сервер', 'Change server'),
               icon: const Icon(Icons.edit_outlined),
@@ -712,31 +772,388 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
           : null,
     );
     // Always surface manual overrides and the endpoint of a resumed profile.
-    if (Platform.environment.containsKey('SECUREMESH_API_ORIGIN') ||
-        draft != null ||
-        resuming ||
-        httpsServerOrigin(widget.defaultServer)?.origin != endpoint.text) {
+    if (customServer || draft != null || resuming) {
       return details;
     }
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
+      leading: staged || androidSignIn ? const Icon(Icons.tune) : null,
+      collapsedIconColor: staged || androidSignIn
+          ? Theme.of(context).colorScheme.primary
+          : null,
+      collapsedTextColor: staged || androidSignIn
+          ? Theme.of(context).colorScheme.primary
+          : null,
       title: Text(tr('Настройки подключения', 'Connection settings')),
       children: [details],
     );
   }
 
+  List<Widget> serverFields() => [
+    if (editingServer &&
+        step != 1 &&
+        !verifiedRegistrationHere &&
+        !resuming &&
+        draft == null)
+      field(
+        endpoint,
+        tr('Сервер HTTPS', 'HTTPS server'),
+        help: tr(
+          'Введите адрес, полученный от организатора или администратора сервера.',
+          'Enter the address supplied by your organizer or server administrator.',
+        ),
+        example: 'https://chat.example.org',
+        keyboard: TextInputType.url,
+      )
+    else if (endpoint.text.isNotEmpty)
+      serverDetails(),
+  ];
+
+  List<Widget> securityFields() => [
+    if (step == 0 && passkeyOffered && draft == null)
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: choosePasskey,
+        onChanged: busy
+            ? null
+            : (value) => setState(() {
+                choosePasskey = value;
+                revealed.clear();
+                password.clear();
+                localPassword.clear();
+                remembered = false;
+              }),
+        title: Text(
+          tr(
+            'Создать аккаунт с ключом доступа',
+            'Create account with a passkey',
+          ),
+        ),
+      ),
+    if (step == 0 || (step == 2 && needsAccountPassword))
+      field(
+        withPasskey ? localPassword : password,
+        withPasskey
+            ? tr('Фраза для открытия переписки', 'Local vault passphrase')
+            : tr('Пароль аккаунта', 'Account password'),
+        help: withPasskey
+            ? tr(
+                'Фраза из 16–256 символов открывает переписку на этом устройстве. После подтверждения почты вы создадите ключ доступа для входа в аккаунт.',
+                'This 16–256 character phrase opens chats on this device. After verifying your email you will create a passkey for your account.',
+              )
+            : step == 0
+            ? tr(
+                'Придумайте уникальный пароль из 16–256 символов и сохраните в менеджере паролей. Он также открывает переписку на этом устройстве.',
+                'Choose a unique password of 16–256 characters and save it in your password manager. It also unlocks chats on this device.',
+              )
+            : androidSignIn && !legacy
+            ? null
+            : tr(
+                'Введите пароль, который указали при регистрации.',
+                'Enter the password you chose at registration.',
+              ),
+        secret: true,
+        min: legacy ? 12 : 16,
+      ),
+    if (step == 0)
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        value: remembered,
+        onChanged: busy ? null : (v) => setState(() => remembered = v == true),
+        title: Text(
+          withPasskey
+              ? tr(
+                  'Я сохранил фразу для переписки',
+                  'I saved my local vault passphrase',
+                )
+              : tr(
+                  'Я запомнил или сохранил пароль',
+                  'I remember or have saved my password',
+                ),
+        ),
+      ),
+  ];
+
+  List<Widget> submitControls() => [
+    if (error != null)
+      Semantics(
+        liveRegion: true,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(
+            ru ? error!.ru : error!.en,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      ),
+    FilledButton(
+      onPressed:
+          busy ||
+              (step == 0 && !remembered) ||
+              (resuming && setup == null && !profileComplete)
+          ? null
+          : submit,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          busy
+              ? tr('Выполняем…', 'Working…')
+              : step == 0
+              ? tr('Создать аккаунт', 'Create account')
+              : step == 1
+              ? tr('Подтвердить почту', 'Verify email')
+              : profileComplete || draft?['session'] != null
+              ? tr('Завершить вход', 'Finish signing in')
+              : resuming
+              ? tr('Продолжить вход', 'Continue sign-in')
+              : tr('Войти', 'Sign in'),
+        ),
+      ),
+    ),
+  ];
+
+  Widget switchModeButton() => TextButton(
+    onPressed: busy
+        ? null
+        : () {
+            FocusScope.of(context).unfocus();
+            setState(() {
+              password.clear();
+              localPassword.clear();
+              revealed.clear();
+              remembered = false;
+              legacy = false;
+              step = step == 0 ? 2 : 0;
+              signupPage = _SignupPage.profile;
+              if (step == 0) verifiedRegistrationHere = false;
+              error = null;
+            });
+            probePasskeys();
+          },
+    child: Text(
+      step == 0
+          ? tr('Уже есть аккаунт', 'I have an account')
+          : tr('Создать аккаунт', 'Create account'),
+    ),
+  );
+
+  void showSignupPage(_SignupPage destination) {
+    if (busy || destination == signupPage) return;
+    if (destination.index > signupPage.index &&
+        !form.currentState!.validate()) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      signupPage = destination;
+      revealed.clear();
+      error = null;
+    });
+  }
+
+  Widget signupWizard() {
+    final theme = Theme.of(context);
+    final first = signupPage == _SignupPage.profile;
+    final page = signupPage.index + 1;
+    final total = _SignupPage.values.length;
+    void back() =>
+        showSignupPage(page == total ? _SignupPage.email : _SignupPage.profile);
+    final (title, description) = switch (signupPage) {
+      _SignupPage.profile => (
+        tr('Как вас зовут?', 'What’s your name?'),
+        tr(
+          'Это имя увидят ваши собеседники. Телефон не нужен.',
+          'People you chat with will see this name. No phone number is required.',
+        ),
+      ),
+      _SignupPage.email => (
+        tr('Ваша почта', 'Your email'),
+        tr(
+          'После создания аккаунта мы отправим сюда код подтверждения.',
+          'We’ll send a verification code here when you create your account.',
+        ),
+      ),
+      _SignupPage.security => (
+        tr('Защитите аккаунт', 'Secure your account'),
+        tr(
+          'Приватные ключи остаются на ваших устройствах.',
+          'Private keys stay on your devices.',
+        ),
+      ),
+    };
+
+    final fields = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 5,
+          children: [
+            for (final segment in _SignupPage.values)
+              Expanded(
+                child: Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: segment.index < page
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 28),
+        Semantics(
+          header: true,
+          liveRegion: true,
+          child: Text(
+            title,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          description,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 32),
+        if (first) ...[
+          field(
+            displayName,
+            tr('Имя в профиле', 'Name on profile'),
+            example: tr('Алексей Морозов', 'Alex Morgan'),
+          ),
+          const SizedBox(height: 8),
+          field(
+            username,
+            tr('Имя для поиска', 'Username'),
+            help: tr(
+              'От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _.',
+              'Use 3–32 Latin letters, digits or underscores.',
+            ),
+            example: 'alex_m',
+            min: 3,
+            max: 32,
+          ),
+        ] else if (signupPage == _SignupPage.email)
+          field(
+            email,
+            tr('Электронная почта', 'Email'),
+            example: 'alex@example.org',
+            max: 254,
+            keyboard: TextInputType.emailAddress,
+          )
+        else
+          ...securityFields(),
+      ],
+    );
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (first)
+          ...serverFields()
+        else if (customServer)
+          serverDetails(editable: false),
+        const SizedBox(height: 8),
+        if (signupPage == _SignupPage.security)
+          ...submitControls()
+        else
+          FilledButton(
+            onPressed: () => showSignupPage(
+              first ? _SignupPage.email : _SignupPage.security,
+            ),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+            child: Text(tr('Продолжить', 'Continue')),
+          ),
+        const SizedBox(height: 6),
+        switchModeButton(),
+      ],
+    );
+    return PopScope(
+      canPop: !busy && first,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !first) back();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: first ? null : BackButton(onPressed: busy ? null : back),
+          title: Text(
+            tr('Шаг $page из $total', 'Step $page of $total'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          actions: [languageButton()],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 488),
+              child: Form(
+                key: form,
+                child: AutofillGroup(
+                  child: LayoutBuilder(
+                    builder: (context, bounds) => SingleChildScrollView(
+                      key: ValueKey(signupPage),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: bounds.maxHeight,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [fields, actions],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget legacyModeButton() => TextButton(
+    onPressed: busy
+        ? null
+        : () => setState(() {
+            legacy = !legacy;
+            password.clear();
+            localPassword.clear();
+            revealed.clear();
+            error = null;
+          }),
+    child: Text(
+      legacy
+          ? tr('Вход с единым паролем', 'Use single-password sign-in')
+          : tr('Вход в аккаунт старой версии', 'Sign in to a legacy account'),
+    ),
+  );
+
+  Widget languageButton() => TextButton(
+    onPressed: busy ? null : () => setState(() => ru = !ru),
+    child: const Text('RU / EN'),
+  );
+
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) => staged ? signupWizard() : accountForm();
+
+  Widget accountForm() => PopScope(
     canPop: !busy,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(tr('Аккаунт', 'Account')),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : () => setState(() => ru = !ru),
-            child: const Text('RU / EN'),
-          ),
-        ],
+        title: androidSignIn ? null : Text(tr('Аккаунт', 'Account')),
+        actions: [languageButton()],
       ),
       body: SafeArea(
         child: Center(
@@ -761,7 +1178,8 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                                 'Войти на этом устройстве',
                                 'Sign in on this device',
                               ),
-                        style: Theme.of(context).textTheme.headlineMedium,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 12),
                       Text(
@@ -817,31 +1235,19 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           ),
                         ),
                       const SizedBox(height: 24),
-                      if (editingServer &&
-                          step != 1 &&
-                          !verifiedRegistrationHere &&
-                          !resuming &&
-                          draft == null)
-                        field(
-                          endpoint,
-                          tr('Сервер HTTPS', 'HTTPS server'),
-                          help: tr(
-                            'Введите адрес, полученный от организатора или администратора сервера.',
-                            'Enter the address supplied by your organizer or server administrator.',
-                          ),
-                          example: 'https://chat.example.org',
-                          keyboard: TextInputType.url,
-                        )
-                      else if (endpoint.text.isNotEmpty)
-                        serverDetails(),
+                      ...serverFields(),
                       if (step != 1)
                         field(
                           username,
-                          tr('Уникальный @username', 'Unique @username'),
-                          help: tr(
-                            'От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _. Регистр не важен.',
-                            'Use 3–32 Latin letters, digits or underscores. Case does not matter.',
-                          ),
+                          androidSignIn
+                              ? tr('Имя для поиска', 'Username')
+                              : tr('Уникальный @username', 'Unique @username'),
+                          help: androidSignIn
+                              ? null
+                              : tr(
+                                  'От 3 до 32 символов. Подойдут латинские буквы, цифры и знак _. Регистр не важен.',
+                                  'Use 3–32 Latin letters, digits or underscores. Case does not matter.',
+                                ),
                           example: 'marina_24',
                           min: 3,
                           max: 32,
@@ -866,70 +1272,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           max: 254,
                           keyboard: TextInputType.emailAddress,
                         ),
-                      if (step == 0 && passkeyOffered && draft == null)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: choosePasskey,
-                          onChanged: busy
-                              ? null
-                              : (value) => setState(() {
-                                  choosePasskey = value;
-                                  password.clear();
-                                  localPassword.clear();
-                                  remembered = false;
-                                }),
-                          title: Text(
-                            tr(
-                              'Создать аккаунт с ключом доступа',
-                              'Create account with a passkey',
-                            ),
-                          ),
-                        ),
-                      if (step == 0 || (step == 2 && needsAccountPassword))
-                        field(
-                          withPasskey ? localPassword : password,
-                          withPasskey
-                              ? tr(
-                                  'Фраза для открытия переписки',
-                                  'Local vault passphrase',
-                                )
-                              : tr('Пароль аккаунта', 'Account password'),
-                          help: withPasskey
-                              ? tr(
-                                  'Эта фраза открывает переписку на этом устройстве. После подтверждения почты вы создадите ключ доступа для входа в аккаунт.',
-                                  'This phrase opens chats on this device. After verifying your email you will create a passkey for your account.',
-                                )
-                              : step == 0
-                              ? tr(
-                                  'Придумайте уникальный пароль из 16–256 символов и сохраните в менеджере паролей. Он также открывает переписку на этом устройстве.',
-                                  'Choose a unique password of 16–256 characters and save it in your password manager. It also unlocks chats on this device.',
-                                )
-                              : tr(
-                                  'Введите пароль, который указали при регистрации.',
-                                  'Enter the password you chose at registration.',
-                                ),
-                          secret: true,
-                          min: legacy ? 12 : 16,
-                        ),
-                      if (step == 0)
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: remembered,
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() => remembered = v == true),
-                          title: Text(
-                            withPasskey
-                                ? tr(
-                                    'Я сохранил фразу для переписки',
-                                    'I saved my local vault passphrase',
-                                  )
-                                : tr(
-                                    'Я запомнил или сохранил пароль',
-                                    'I remember or have saved my password',
-                                  ),
-                          ),
-                        ),
+                      ...securityFields(),
                       if (step == 1)
                         field(
                           verification,
@@ -944,29 +1287,9 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                       if (step == 2 &&
                           !resuming &&
                           !verifiedRegistrationHere &&
-                          draft == null)
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => setState(() {
-                                  legacy = !legacy;
-                                  password.clear();
-                                  localPassword.clear();
-                                  revealed.clear();
-                                  error = null;
-                                }),
-                          child: Text(
-                            legacy
-                                ? tr(
-                                    'Вход с единым паролем',
-                                    'Use single-password sign-in',
-                                  )
-                                : tr(
-                                    'Вход в аккаунт старой версии',
-                                    'Sign in to a legacy account',
-                                  ),
-                          ),
-                        ),
+                          draft == null &&
+                          (!androidSignIn || legacy))
+                        legacyModeButton(),
                       if (step == 2 && legacy && !resuming) ...[
                         Text(
                           tr(
@@ -988,43 +1311,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           min: 16,
                         ),
                       ],
-                      if (error != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Text(
-                              ru ? error!.ru : error!.en,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                          ),
-                        ),
-                      FilledButton(
-                        onPressed:
-                            busy ||
-                                (step == 0 && !remembered) ||
-                                (resuming && setup == null && !profileComplete)
-                            ? null
-                            : submit,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(
-                            busy
-                                ? tr('Выполняем…', 'Working…')
-                                : step == 0
-                                ? tr('Создать аккаунт', 'Create account')
-                                : step == 1
-                                ? tr('Подтвердить почту', 'Verify email')
-                                : profileComplete || draft?['session'] != null
-                                ? tr('Завершить вход', 'Finish signing in')
-                                : resuming
-                                ? tr('Продолжить вход', 'Continue sign-in')
-                                : tr('Войти', 'Sign in'),
-                          ),
-                        ),
-                      ),
+                      ...submitControls(),
                       if (step == 2 &&
                           !legacy &&
                           !resuming &&
@@ -1037,6 +1324,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                             tr('Забыли пароль?', 'Forgot account password?'),
                           ),
                         ),
+                      if (androidSignIn && !legacy) legacyModeButton(),
                       if (step == 1)
                         TextButton(
                           onPressed: busy ? null : resendVerification,
@@ -1091,29 +1379,7 @@ class _AccountOnboardingState extends State<AccountOnboarding> {
                           draft == null &&
                           !resuming &&
                           !profileComplete)
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => setState(() {
-                                  password.clear();
-                                  localPassword.clear();
-                                  revealed.clear();
-                                  remembered = false;
-                                  legacy = false;
-                                  step = step == 0 ? 2 : 0;
-                                  if (step == 0 && verifiedRegistrationHere) {
-                                    verifiedRegistrationHere = false;
-                                    password.clear();
-                                    localPassword.clear();
-                                  }
-                                  error = null;
-                                }),
-                          child: Text(
-                            step == 0
-                                ? tr('Уже есть аккаунт', 'I have an account')
-                                : tr('Создать аккаунт', 'Create account'),
-                          ),
-                        ),
+                        switchModeButton(),
                     ],
                   ),
                 ),

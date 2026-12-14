@@ -131,16 +131,6 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
         SettingsSection.advanced,
       ],
     ];
-    const tints = {
-      SettingsSection.profile: Color(0xff1679c5),
-      SettingsSection.notifications: Color(0xffbc405c),
-      SettingsSection.privacy: Color(0xff318251),
-      SettingsSection.devices: Color(0xff168190),
-      SettingsSection.storage: Color(0xff526bc2),
-      SettingsSection.appearance: Color(0xffab601b),
-      SettingsSection.language: Color(0xff3976ad),
-      SettingsSection.advanced: Color(0xff7458a6),
-    };
     String label(SettingsSection section) =>
         widget.russian ? section.ru : section.en;
     String menuLabel(SettingsSection section) => switch (section) {
@@ -160,9 +150,7 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
         ? (widget.russian ? 'Настройки' : 'Settings')
         : label(current);
     return Material(
-      color: colors.brightness == Brightness.dark
-          ? colors.surfaceContainerLow
-          : colors.surfaceContainerLowest,
+      color: colors.surface,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -223,6 +211,17 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
                             ),
                           ),
                         ),
+                        if (query.isNotEmpty)
+                          IconButton(
+                            tooltip: widget.russian
+                                ? 'Очистить поиск'
+                                : 'Clear search',
+                            onPressed: () => setState(() {
+                              search.clear();
+                              query = '';
+                            }),
+                            icon: const Icon(Icons.close),
+                          ),
                       ],
                     )
                   else
@@ -238,7 +237,7 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
                           PositionedDirectional(
                             top: 0,
                             end: 0,
-                            child: IconButton.filledTonal(
+                            child: IconButton(
                               tooltip: widget.russian
                                   ? 'Поиск по настройкам'
                                   : 'Search settings',
@@ -266,16 +265,17 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
                       child: Card(
                         margin: EdgeInsets.zero,
                         elevation: 0,
-                        color: colors.brightness == Brightness.dark
-                            ? colors.surface
-                            : colors.surfaceContainerLow,
+                        color: colors.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
                         clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: [
                             for (final section in group.where(visible))
                               ListTile(
-                                minTileHeight: 56,
-                                minVerticalPadding: 5,
+                                minTileHeight: 60,
+                                minVerticalPadding: 8,
                                 horizontalTitleGap: 12,
                                 contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 14,
@@ -291,19 +291,15 @@ class SettingsHierarchyState extends State<SettingsHierarchy> {
                                     .textTheme
                                     .bodySmall
                                     ?.copyWith(color: colors.onSurfaceVariant),
-                                leading: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: tints[section],
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: SizedBox.square(
-                                    dimension: 29,
-                                    child: Icon(
-                                      section.icon,
-                                      size: 19,
-                                      color: Colors.white,
-                                    ),
-                                  ),
+                                leading: Icon(
+                                  section.icon,
+                                  size: 23,
+                                  color: colors.primary,
+                                ),
+                                trailing: Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: colors.onSurfaceVariant,
                                 ),
                                 title: Text(menuLabel(section)),
                                 subtitle: switch (widget.summary(section)) {

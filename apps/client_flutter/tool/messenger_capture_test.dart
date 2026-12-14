@@ -296,6 +296,62 @@ void main() {
       ),
     );
     final dynamic state = tester.state(find.byType(ClientApp));
+    Future<void> save(String name) async {
+      expect(tester.takeException(), isNull);
+      final boundary =
+          captureKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: desktop ? 1 : 2);
+        final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        await File('${target.path}/$name.png').writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+        image.dispose();
+      });
+    }
+
+    final theme = env['MESH_CAPTURE_LIGHT'] == '1'
+        ? ThemeMode.light
+        : ThemeMode.dark;
+    if (!desktop && env['MESH_CAPTURE_ENTRY'] == '1') {
+      state.setState(() {
+        state.theme = theme;
+        state.ru = true;
+      });
+      await tester.pumpAndSettle();
+      await save('welcome');
+      await tester.tap(find.text('Создать аккаунт'));
+      await tester.pumpAndSettle();
+      expect(find.text('Шаг 1 из 3'), findsOneWidget);
+      await save('create');
+      if (const String.fromEnvironment('SECUREMESH_API_ORIGIN').isNotEmpty) {
+        Future<void> enter(String label, String example) => tester.enterText(
+          find.widgetWithText(TextFormField, label),
+          example,
+        );
+        Future<void> next(int step) async {
+          await tester.tap(find.text('Продолжить'));
+          await tester.pumpAndSettle();
+          expect(find.text('Шаг $step из 3'), findsOneWidget);
+        }
+
+        await enter('Имя в профиле', displayName);
+        await enter('Имя для поиска', userName);
+        await next(2);
+        await save('signup-email');
+        await enter('Электронная почта', 'alex@example.test');
+        await next(3);
+        await save('signup-security');
+        await tester.tap(find.text('Уже есть аккаунт'));
+        await tester.pumpAndSettle();
+        await save('login');
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      return;
+    }
     final profile = <String, dynamic>{
       'username': userName,
       'displayName': displayName,
@@ -322,34 +378,12 @@ void main() {
       state.store = FixtureStore();
       state.session = FixtureSession();
       state.profile = profile;
-      state.theme = ThemeMode.dark;
+      state.theme = theme;
       state.ru = true;
       state.online = true;
       state.connectionState = 'connected';
     });
-    Future<void> save(String name) async {
-      expect(tester.takeException(), isNull);
-      final boundary =
-          captureKey.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
-      await tester.runAsync(() async {
-        final image = await boundary.toImage(pixelRatio: desktop ? 1 : 2);
-        final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-        await File('${target.path}/$name.png').writeAsBytes(
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        );
-        image.dispose();
-      });
-    }
-
     await tester.pumpAndSettle();
-    if (env['MESH_CAPTURE_REQUESTS'] == '1') {
-      expect(find.text('Создать чат'), findsOneWidget);
-      expect(find.textContaining('пока @roma'), findsOneWidget);
-      await save('requests');
-      await tester.pumpWidget(const SizedBox());
-      return;
-    }
     expect(find.text(contacts.first.$2), findsOneWidget);
     Future<void> waitForAvatars() async {
       final faces = <ImageProvider>[
@@ -365,6 +399,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    if (env['MESH_CAPTURE_REQUESTS'] == '1') {
+      final summary = find.byKey(const ValueKey('chat-request-summary'));
+      expect(summary, findsOneWidget);
+      expect(find.textContaining('@katya'), findsOneWidget);
+      await waitForAvatars();
+      await save('requests-collapsed');
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.text('Создать чат'), findsOneWidget);
+      expect(find.textContaining('пока @roma'), findsOneWidget);
+      await save('requests');
+      await tester.pumpWidget(const SizedBox());
+      return;
+    }
     final rowAvatars = find.descendant(
       of: find.byType(ListTile),
       matching: find.byType(CircleAvatar),

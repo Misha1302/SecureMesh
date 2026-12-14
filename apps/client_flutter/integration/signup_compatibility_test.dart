@@ -57,16 +57,25 @@ void main() {
         ),
       ),
     );
-    for (final field in {
-      'Unique @username': 'tester_1',
-      'Name on profile': 'Test User',
-      'Email': 'tester@example.test',
-      'Account password': password,
-    }.entries) {
-      final input = find.widgetWithText(TextFormField, field.key);
+    Future<void> enter(String label, String value) async {
+      final input = find.widgetWithText(TextFormField, label);
       await tester.ensureVisible(input);
-      await tester.enterText(input, field.value);
+      await tester.enterText(input, value);
     }
+
+    Future<void> advance() async {
+      final button = find.widgetWithText(FilledButton, 'Continue');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await enter('Name on profile', 'Test User');
+    await enter('Username', 'tester_1');
+    await advance();
+    await enter('Email', 'tester@example.test');
+    await advance();
+    await enter('Account password', password);
     final savedPassword = find.byType(CheckboxListTile);
     await tester.ensureVisible(savedPassword);
     await tester.tap(savedPassword);
@@ -95,6 +104,9 @@ void main() {
     expect(request.method, 'POST');
     expect(request.path, '/v2/auth/register');
     final body = jsonDecode(request.body) as Map<String, dynamic>;
+    expect(body['username'], 'tester_1');
+    expect(body['displayName'], 'Test User');
+    expect(body['email'], 'tester@example.test');
     expect(body['credential'], allOf(isA<String>(), isNotEmpty));
     expect(body, isNot(contains('password')));
     expect(request.body, isNot(contains(password)));

@@ -733,6 +733,96 @@ void main() {
     },
   );
 
+  testWidgets('wrapped messages share only a free last line with the time', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final start = DateTime(2026, 12, 12, 14, 30);
+    const shortEnd = 'ABCDEFGHIJKLM X';
+    const fullEnd = 'ABCDEFGHIJKLM ABCDEFGHIJKLM';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationTimeline(
+            tr: (ru, _) => ru,
+            scroll: scroll,
+            messages: [
+              message(0, time: start, own: true)..['text'] = shortEnd,
+              message(1, time: start.add(const Duration(minutes: 1)), own: true)
+                ..['text'] = fullEnd,
+              message(2, time: start.add(const Duration(hours: 1)), own: true),
+            ],
+            replyPreview: (_, _) => '',
+            attachment: (_, _, _) => const SizedBox(),
+            onReply: null,
+          ),
+        ),
+      ),
+    );
+    final first = tester.getRect(find.text(shortEnd));
+    final second = tester.getRect(find.text(fullEnd));
+    final time = tester.getRect(find.text('14:30'));
+    expect(first.height, greaterThan(32));
+    expect(time.bottom, closeTo(first.bottom, 1));
+    expect(time.left, greaterThan(first.left + 16));
+    expect(
+      tester.getRect(find.text('14:31')).top,
+      greaterThanOrEqualTo(second.bottom),
+    );
+    Rect bubble(String text) => tester.getRect(
+      find.ancestor(of: find.text(text), matching: find.byType(Material)).first,
+    );
+    expect(
+      bubble(fullEnd).top - bubble(shortEnd).bottom,
+      lessThan(bubble('message 2').top - bubble(fullEnd).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'paused sending at 320dp keeps enlarged status and recovery separate',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.reset);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      String? copied;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConversationTimeline(
+              tr: (ru, _) => ru,
+              scroll: scroll,
+              messages: [message(1, own: true)..['status'] = 'held'],
+              replyPreview: (_, _) => '',
+              attachment: (_, _, _) => const SizedBox(),
+              onCopyToDraft: (_, text) => copied = text,
+              onReply: null,
+            ),
+          ),
+        ),
+      );
+      final notice = find.textContaining('Отправка приостановлена');
+      final button = find.widgetWithText(TextButton, 'Скопировать в черновик');
+      final body = find.text('message 1');
+      expect(
+        tester.getRect(notice).top,
+        greaterThan(tester.getRect(body).bottom),
+      );
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      await tester.tap(button);
+      expect(copied, 'message 1');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('short histories sit above the composer in light and dark', (
     tester,
   ) async {
@@ -815,9 +905,9 @@ void main() {
       final mike = tester.getCenter(find.byTooltip('Record a voice note'));
       final clip = tester.getCenter(find.byTooltip('Attachments'));
       final camera = tester.getCenter(find.byTooltip('Record video message'));
-      expect(mike.dx, lessThan(tester.getCenter(field).dx));
+      expect(camera.dx, lessThan(tester.getCenter(field).dx));
       expect(clip.dx, greaterThan(tester.getCenter(field).dx));
-      expect(camera.dx, greaterThan(clip.dx));
+      expect(mike.dx, greaterThan(clip.dx));
       for (final name in [
         'Attach file (up to 4 MiB)',
         'Record a voice note',
@@ -841,6 +931,7 @@ void main() {
       expect(find.byTooltip('Record video message'), findsNothing);
       expect(find.byTooltip('Formatting'), findsOneWidget);
       expect(find.byTooltip('Queue message'), findsOneWidget);
+      expect(tester.getCenter(find.byTooltip('Queue message')).dx, mike.dx);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);

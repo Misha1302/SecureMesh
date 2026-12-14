@@ -51,16 +51,21 @@ class ConversationComposer extends StatelessWidget {
         ),
       (voice, Icons.mic_none, onVoice),
     ];
-    final dark = colors.brightness == Brightness.dark;
     final desktop = usesDesktopConversationLayout(context);
-    // Keep the mic in place when recording temporarily disables attachments.
-    final cameraAtEnd = videoSupported && editor == null;
-    Widget mic({required bool filled}) => _HoldMicButton(
+    // Keep the hold target mounted while an active recording disables actions.
+    final showCamera = videoSupported && editor == null;
+    final camera = IconButton(
+      tooltip: video,
+      onPressed: onVideo,
+      color: colors.onSurfaceVariant,
+      icon: Icon(Icons.videocam_outlined, semanticLabel: video),
+    );
+    final mic = _HoldMicButton(
       key: microphoneKey,
       label: voice,
       tap: onVoice,
       hold: onVoiceHold,
-      filled: filled,
+      filled: !desktop,
     );
     final editorWidget =
         editor ??
@@ -69,14 +74,18 @@ class ConversationComposer extends StatelessWidget {
           focusNode: focusNode,
           toolbarAtEnd: desktop,
           tr: tr,
-          leadingWhenEmpty: cameraAtEnd ? mic(filled: false) : null,
+          leadingWhenEmpty: showCamera ? (desktop ? mic : camera) : null,
           onSubmitted: (_) => onSend?.call(),
         );
     final attachment = PopupMenuButton<int>(
       tooltip: attachments,
       icon: Transform.rotate(
         angle: .48,
-        child: Icon(Icons.attach_file_rounded, semanticLabel: attachments),
+        child: Icon(
+          Icons.attach_file_rounded,
+          color: colors.onSurfaceVariant,
+          semanticLabel: attachments,
+        ),
       ),
       itemBuilder: (_) => [
         for (var i = 0; i < media.length; i++)
@@ -95,108 +104,110 @@ class ConversationComposer extends StatelessWidget {
       ],
       onSelected: (i) => media[i].$3?.call(),
     );
+    final action = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        if (editor == null && value.text.trim().isNotEmpty) {
+          return IconButton.filled(
+            tooltip: send,
+            onPressed: onSend,
+            icon: Icon(
+              Icons.send_rounded,
+              semanticLabel: send,
+              color: desktop && onSend != null ? colors.primary : null,
+            ),
+          );
+        }
+        return desktop && showCamera ? camera : mic;
+      },
+    );
     return Padding(
       padding: desktop
           ? EdgeInsets.zero
-          : const EdgeInsetsDirectional.fromSTEB(6, 3, 6, 5),
-      child: Material(
-        color: desktop
-            ? colors.surfaceContainerLow
-            : dark
-            ? const Color(0xff202d39)
-            : colors.surfaceContainerLowest,
-        shape: desktop
-            ? null
-            : RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(26),
-                side: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: .28),
+          : MediaQuery.sizeOf(context).width < 360
+          ? const EdgeInsets.fromLTRB(8, 6, 8, 8)
+          : const EdgeInsets.fromLTRB(13, 6, 13, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Material(
+              color: desktop ? colors.surfaceContainerLow : colors.surface,
+              shape: desktop
+                  ? null
+                  : RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+              child: Padding(
+                padding: desktop
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (desktop) attachment,
+                    Expanded(
+                      key: const ValueKey('composer-editor'),
+                      child: CallbackShortcuts(
+                        bindings: {
+                          if (onFile != null) ...{
+                            const SingleActivator(
+                              LogicalKeyboardKey.keyO,
+                              control: true,
+                            ): onFile!,
+                            const SingleActivator(
+                              LogicalKeyboardKey.keyO,
+                              meta: true,
+                            ): onFile!,
+                          },
+                          if (editor == null && onSend != null)
+                            for (final key in [
+                              LogicalKeyboardKey.enter,
+                              LogicalKeyboardKey.numpadEnter,
+                            ]) ...{
+                              SingleActivator(key, control: true): onSend!,
+                              SingleActivator(key, meta: true): onSend!,
+                            },
+                        },
+                        child: editorWidget,
+                      ),
+                    ),
+                    if (!desktop) attachment,
+                    if (desktop)
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButtonTheme(
+                          data: IconButtonThemeData(
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.transparent,
+                              foregroundColor: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          child: action,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (desktop) attachment,
-            Expanded(
-              key: const ValueKey('composer-editor'),
-              child: CallbackShortcuts(
-                bindings: {
-                  if (onFile != null) ...{
-                    const SingleActivator(
-                      LogicalKeyboardKey.keyO,
-                      control: true,
-                    ): onFile!,
-                    const SingleActivator(LogicalKeyboardKey.keyO, meta: true):
-                        onFile!,
-                  },
-                  if (editor == null && onSend != null)
-                    for (final key in [
-                      LogicalKeyboardKey.enter,
-                      LogicalKeyboardKey.numpadEnter,
-                    ]) ...{
-                      SingleActivator(key, control: true): onSend!,
-                      SingleActivator(key, meta: true): onSend!,
-                    },
-                },
-                child: editorWidget,
               ),
             ),
-            if (!desktop) attachment,
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 1),
-              child: SizedBox.square(
-                dimension: 48,
-                child: IconButtonTheme(
-                  data: IconButtonThemeData(
-                    style: IconButton.styleFrom(
-                      backgroundColor: desktop
-                          ? Colors.transparent
-                          : dark
-                          ? const Color(0xff2188c6)
-                          : const Color(0xff1579b5),
-                      foregroundColor: desktop
-                          ? colors.onSurfaceVariant
-                          : Colors.white,
-                      minimumSize: const Size.square(40),
-                      maximumSize: const Size.square(40),
-                      // A 40dp painted disc keeps a 48dp touch target.
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                  ),
-                  child: ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: controller,
-                    builder: (context, value, _) {
-                      if (editor == null && value.text.trim().isNotEmpty) {
-                        return IconButton.filled(
-                          tooltip: send,
-                          onPressed: onSend,
-                          icon: Icon(
-                            Icons.send_rounded,
-                            semanticLabel: send,
-                            color: desktop && onSend != null
-                                ? colors.primary
-                                : null,
-                          ),
-                        );
-                      }
-                      if (cameraAtEnd) {
-                        return IconButton.filled(
-                          tooltip: video,
-                          onPressed: onVideo,
-                          icon: Icon(
-                            Icons.camera_alt_rounded,
-                            semanticLabel: video,
-                          ),
-                        );
-                      }
-                      return mic(filled: !desktop);
-                    },
+          ),
+          if (!desktop) ...[
+            const SizedBox(width: 8),
+            SizedBox.square(
+              dimension: 52,
+              child: IconButtonTheme(
+                data: IconButtonThemeData(
+                  style: IconButton.styleFrom(
+                    backgroundColor: colors.primary,
+                    foregroundColor: colors.onPrimary,
+                    fixedSize: const Size.square(52),
                   ),
                 ),
+                child: action,
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

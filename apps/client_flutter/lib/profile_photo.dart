@@ -225,12 +225,13 @@ class ChatAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const palette = [
-      Color(0xff34698e),
-      Color(0xff75609a),
-      Color(0xffa15166),
-      Color(0xff317461),
-      Color(0xff995d39),
-      Color(0xff356f77),
+      (Color(0xffe3e1ff), Color(0xff585296)),
+      (Color(0xfff6e1ce), Color(0xff884728)),
+      (Color(0xffe3edcc), Color(0xff4a6529)),
+      (Color(0xfffce0e2), Color(0xff8e3c54)),
+      (Color(0xffd7e9f9), Color(0xff245988)),
+      (Color(0xffd5eeea), Color(0xff1e6a60)),
+      (Color(0xffd3ebf0), Color(0xff235866)),
     ];
     final index = name.runes.fold<int>(
       0,
@@ -249,13 +250,22 @@ class ChatAvatar extends StatelessWidget {
           ].join().toUpperCase();
     return CircleAvatar(
       radius: radius,
-      backgroundColor: palette[index],
-      foregroundColor: Colors.white,
+      backgroundColor: palette[index].$1,
+      foregroundColor: palette[index].$2,
       foregroundImage: image,
-      child: Text(
-        initials,
-        maxLines: 1,
-        style: TextStyle(fontSize: radius * .75, fontWeight: FontWeight.w600),
+      child: Padding(
+        padding: EdgeInsets.all(radius * .15),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            initials,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: radius * .7,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       ),
     );
   }

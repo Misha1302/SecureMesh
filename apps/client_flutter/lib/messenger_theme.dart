@@ -10,33 +10,25 @@ bool usesDesktopConversationLayout(BuildContext context) {
 
 ThemeData messengerTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
+  Color tone(int day, int night) => Color(dark ? night : day);
   final colors =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xff3390ec),
+        seedColor: const Color(0xff00695e),
         brightness: brightness,
       ).copyWith(
-        primary: dark ? const Color(0xff68c4ff) : const Color(0xff1265ab),
-        onPrimary: dark ? const Color(0xff062c49) : Colors.white,
-        surface: dark ? const Color(0xff1d2834) : Colors.white,
-        surfaceContainerLow: dark
-            ? const Color(0xff17212b)
-            : const Color(0xfff4f7fa),
-        surfaceContainerHigh: dark
-            ? const Color(0xff2a3948)
-            : const Color(0xffeaf0f6),
-        onSurface: dark ? const Color(0xfff1f5f9) : const Color(0xff17212b),
-        onSurfaceVariant: dark
-            ? const Color(0xffa7b6c4)
-            : const Color(0xff526575),
-        outlineVariant: dark
-            ? const Color(0xff354350)
-            : const Color(0xffdbe3eb),
-        primaryContainer: dark
-            ? const Color(0xff1d4660)
-            : const Color(0xffdbedff),
-        onPrimaryContainer: dark
-            ? const Color(0xffe2f2ff)
-            : const Color(0xff103451),
+        primary: tone(0xff00695e, 0xff82decc),
+        onPrimary: tone(0xffffffff, 0xff0c2826),
+        primaryContainer: tone(0xffd5f3ec, 0xff204740),
+        onPrimaryContainer: tone(0xff004e45, 0xffb7f5e8),
+        surface: tone(0xfffcfdfd, 0xff10191c),
+        surfaceContainerLowest: tone(0xffffffff, 0xff0e1619),
+        surfaceContainerLow: tone(0xfff0f6f5, 0xff18262a),
+        surfaceContainer: tone(0xffedf4f3, 0xff1a292d),
+        surfaceContainerHigh: tone(0xffe6f0ee, 0xff203236),
+        surfaceContainerHighest: tone(0xffdeebe9, 0xff2a3e41),
+        onSurface: tone(0xff112829, 0xfff2f8f6),
+        onSurfaceVariant: tone(0xff52676a, 0xffa1b7b9),
+        outlineVariant: tone(0xffdce7e5, 0xff2c3c40),
       );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
   return ThemeData(
@@ -50,11 +42,22 @@ ThemeData messengerTheme(Brightness brightness) {
       foregroundColor: colors.onSurface,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
+      scrolledUnderElevation: 0,
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: colors.surfaceContainerLow,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      hintStyle: TextStyle(color: colors.onSurfaceVariant),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      enabledBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: colors.primary, width: 2),
+        borderRadius: BorderRadius.circular(14),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -92,19 +95,21 @@ class MessengerTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final largeText = MediaQuery.textScalerOf(context).scale(12) > 17;
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(14, 3, 14, 7),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Material(
-            shape: const StadiumBorder(),
-            color: colors.surfaceContainerHigh.withValues(alpha: .97),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(3),
+    return Material(
+      color: colors.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: colors.outlineVariant, width: .7),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.symmetric(vertical: 4),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
               child: Row(
                 children: [
                   for (final (index, item) in destinations.indexed)
@@ -120,70 +125,74 @@ class MessengerTabBar extends StatelessWidget {
                         child: Tooltip(
                           message: item.$3,
                           excludeFromSemantics: true,
-                          child: Material(
-                            color: selected == index
-                                ? colors.primaryContainer
-                                : Colors.transparent,
-                            shape: const StadiumBorder(),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => onSelect(index),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 50,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
-                                    horizontal: 2,
+                          child: InkWell(
+                            onTap: () => onSelect(index),
+                            borderRadius: BorderRadius.circular(16),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 64),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  AnimatedContainer(
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 160),
+                                    width: 58,
+                                    height: 32,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      color: selected == index
+                                          ? colors.primaryContainer
+                                          : Colors.transparent,
+                                    ),
+                                    child: index == destinations.length - 1
+                                        ? SizedBox.square(
+                                            dimension: 24,
+                                            child: FittedBox(
+                                              child: profileAvatar,
+                                            ),
+                                          )
+                                        : Badge.count(
+                                            count: unreadChats,
+                                            isLabelVisible:
+                                                index == 0 && unreadChats > 0,
+                                            backgroundColor: colors.primary,
+                                            textColor: colors.onPrimary,
+                                            offset: const Offset(7, -3),
+                                            child: Icon(
+                                              selected == index
+                                                  ? item.$2
+                                                  : item.$1,
+                                              size: 23,
+                                              color: selected == index
+                                                  ? colors.onPrimaryContainer
+                                                  : colors.onSurfaceVariant,
+                                            ),
+                                          ),
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      if (index == destinations.length - 1)
-                                        SizedBox.square(
-                                          dimension: 21,
-                                          child: FittedBox(
-                                            child: profileAvatar,
-                                          ),
-                                        )
-                                      else
-                                        Badge.count(
-                                          count: unreadChats,
-                                          isLabelVisible:
-                                              index == 0 && unreadChats > 0,
-                                          backgroundColor: colors.primary,
-                                          textColor: colors.onPrimary,
-                                          child: Icon(
-                                            selected == index
-                                                ? item.$2
-                                                : item.$1,
-                                            size: 21,
-                                            color: selected == index
-                                                ? colors.primary
-                                                : colors.onSurface,
-                                          ),
+                                  if (!largeText || selected == index)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 3),
+                                      child: Text(
+                                        item.$3,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          height: 1.25,
+                                          fontWeight: selected == index
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: selected == index
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant,
                                         ),
-                                      if (!largeText || selected == index)
-                                        Text(
-                                          item.$3,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            height: 1.3,
-                                            fontWeight: selected == index
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                            color: selected == index
-                                                ? colors.primary
-                                                : colors.onSurface,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),

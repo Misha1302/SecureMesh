@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'message_markup.dart';
-import 'messenger_theme.dart';
 
 typedef _MessageKey = (String, String);
 _MessageKey _key(dynamic message) =>
@@ -395,16 +394,19 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         ? _localTime(widget.messages[i + 1])
         : null;
     final showDate = time != null && !DateUtils.isSameDay(previous, time);
-    final prevSame =
-        i > 0 &&
-        widget.messages[i - 1]['sender'] == key.$1 &&
-        DateUtils.isSameDay(previous, time) &&
-        key != firstUnread;
+    bool groupedWith(int index, DateTime? other) {
+      if (time == null || other == null || !DateUtils.isSameDay(time, other)) {
+        return false;
+      }
+      final adjacent = widget.messages[index];
+      return adjacent['sender'] == key.$1 &&
+          adjacent['own'] == own &&
+          time.difference(other).abs() <= const Duration(minutes: 5);
+    }
+
+    final prevSame = key != firstUnread && groupedWith(i - 1, previous);
     final nextSame =
-        i + 1 < widget.messages.length &&
-        widget.messages[i + 1]['sender'] == key.$1 &&
-        DateUtils.isSameDay(next, time) &&
-        _key(widget.messages[i + 1]) != firstUnread;
+        groupedWith(i + 1, next) && _key(widget.messages[i + 1]) != firstUnread;
     final tr = widget.tr;
     final colors = Theme.of(ctx).colorScheme;
     final selectedHere = selected.contains(key);
@@ -430,7 +432,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
         platform == TargetPlatform.android || platform == TargetPlatform.iOS;
     final isPinned = widget.pin?['id'] == key.$2 && widget.pin?['own'] == own;
     final menuColor = colors.brightness == Brightness.dark
-        ? const Color(0xff293949)
+        ? colors.surfaceContainerHigh
         : colors.surfaceContainerLowest;
 
     // Give keyboard users an entry point at the first enabled menu action.
@@ -443,30 +445,31 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
 
     final dark = colors.brightness == Brightness.dark;
     final highlighted = key == quoteTarget && quoteHighlight != null;
-    // Nearby outgoing messages share a hue, moving from violet to blue as
-    // the recent conversation unfolds. Recipients retain a neutral surface.
-    final recentSpan = math.min(8, widget.messages.length - 1);
-    final recentPosition = recentSpan == 0
-        ? 1.0
-        : (1 - (widget.messages.length - 1 - i) / recentSpan).clamp(0.0, 1.0);
     final bubbleColor = selectedHere
         ? colors.secondaryContainer
         : highlighted
         ? colors.tertiaryContainer
         : own
-        ? (dark
-              ? usesDesktopConversationLayout(ctx)
-                    ? const Color(0xff2b5278)
-                    : Color.lerp(
-                        const Color(0xff763cb7),
-                        const Color(0xff2e62b9),
-                        recentPosition,
-                      )!
-              : const Color(0xffdbf2d5))
-        : (dark ? const Color(0xff242e3a) : colors.surfaceContainerLowest);
-    final metaColor = own && !selectedHere && !highlighted
-        ? (dark ? const Color(0xffedf2ff) : const Color(0xff43694c))
+        ? (dark ? const Color(0xff174f48) : const Color(0xffccf2e7))
+        : (dark ? const Color(0xff202f34) : colors.surfaceContainerLowest);
+    final bodyColor = selectedHere
+        ? colors.onSecondaryContainer
+        : highlighted
+        ? colors.onTertiaryContainer
+        : own
+        ? (dark ? const Color(0xfff0fff8) : const Color(0xff12342f))
+        : colors.onSurface;
+    final metaColor = selectedHere || highlighted
+        ? bodyColor
+        : own
+        ? colors.primary
         : colors.onSurfaceVariant;
+    final bodyStyle = Theme.of(ctx).textTheme.bodyLarge!.copyWith(
+      color: bodyColor,
+      fontSize: 16,
+      height: 1.32,
+      letterSpacing: 0,
+    );
     final clock = time == null
         ? null
         : tr(
@@ -476,16 +479,20 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
               alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(ctx),
             ),
           );
-    final upper = Radius.circular(prevSame ? 6 : 17);
-    final lower = Radius.circular(nextSame ? 6 : 3);
-    const round = Radius.circular(17);
+    const round = Radius.circular(19);
+    const joined = Radius.circular(7);
+    final upper = prevSame ? joined : round;
+    final lower = nextSame ? joined : const Radius.circular(5);
     final content = Padding(
-      padding: EdgeInsets.only(top: prevSame ? 2 : 8),
+      padding: EdgeInsets.only(top: prevSame ? 3 : 7),
       child: Align(
         alignment: own ? Alignment.centerRight : Alignment.centerLeft,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: math.min(560, MediaQuery.sizeOf(ctx).width * .85),
+            maxWidth: math.min(
+              560,
+              (viewportWidth ?? MediaQuery.sizeOf(ctx).width) * .78,
+            ),
           ),
           child: _SwipeReplyBubble(
             key: ValueKey((key, selected.isEmpty && canReply)),
@@ -723,300 +730,263 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                           openMenu(position: details.localPosition),
                       child: Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(
-                          11,
-                          5,
+                          13,
                           9,
-                          5,
+                          12,
+                          9,
                         ),
-                        child: Wrap(
-                          spacing: 6,
-                          alignment: WrapAlignment.end,
-                          crossAxisAlignment: WrapCrossAlignment.end,
-                          children: [
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (!deleted)
-                                  if (m['replyTo'] case {
-                                    'id': String id,
-                                    'sender': String sender,
-                                  })
-                                    Tooltip(
-                                      message: tr(
-                                        'Перейти к оригиналу',
-                                        'Show original message',
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 3,
+                        child: _MessageLayout(
+                          bodyStyle: bodyStyle,
+                          text:
+                              !held &&
+                                  m['edited'] != true &&
+                                  m['mutationPending'] != true &&
+                                  m['reactionsPending'] != true &&
+                                  (m['reactions'] as List? ?? const []).isEmpty
+                              ? text
+                              : null,
+                          clock: clock,
+                          icon: selectedHere
+                              ? Icons.check_circle
+                              : own
+                              ? statusIcon
+                              : clock == null
+                              ? Icons.more_horiz
+                              : null,
+                          metaColor: metaColor,
+                          actionLabel: tr(
+                            'Действия сообщения',
+                            'Message actions',
+                          ),
+                          onTap: selected.isEmpty
+                              ? openMenu
+                              : () => toggle(key),
+                          body: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (!deleted)
+                                if (m['replyTo'] case {
+                                  'id': String id,
+                                  'sender': String sender,
+                                })
+                                  Tooltip(
+                                    message: tr(
+                                      'Перейти к оригиналу',
+                                      'Show original message',
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 3),
+                                      child: Material(
+                                        color: colors.primary.withValues(
+                                          alpha: dark ? .10 : .065,
                                         ),
-                                        child: Material(
-                                          color: Colors.black.withValues(
-                                            alpha: .1,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            5,
-                                          ),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: InkWell(
-                                            onTap: selected.isEmpty
-                                                ? () => openQuote((sender, id))
-                                                : null,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsetsDirectional.fromSTEB(
-                                                    7,
-                                                    3,
-                                                    7,
-                                                    4,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                border: BorderDirectional(
-                                                  start: BorderSide(
-                                                    color: metaColor,
-                                                    width: 3,
-                                                  ),
+                                        borderRadius: BorderRadius.circular(5),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          onTap: selected.isEmpty
+                                              ? () => openQuote((sender, id))
+                                              : null,
+                                          child: Container(
+                                            padding:
+                                                const EdgeInsetsDirectional.fromSTEB(
+                                                  7,
+                                                  3,
+                                                  7,
+                                                  4,
+                                                ),
+                                            decoration: BoxDecoration(
+                                              border: BorderDirectional(
+                                                start: BorderSide(
+                                                  color: metaColor,
+                                                  width: 3,
                                                 ),
                                               ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Text(
-                                                    tr(
-                                                      'В ответ на сообщение',
-                                                      'In reply to',
-                                                    ),
-                                                    style: Theme.of(ctx)
-                                                        .textTheme
-                                                        .labelMedium
-                                                        ?.copyWith(
-                                                          color: metaColor,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  tr(
+                                                    'В ответ на сообщение',
+                                                    'In reply to',
                                                   ),
-                                                  Text(
-                                                    widget.replyPreview(
-                                                      id,
-                                                      sender,
-                                                    ),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(ctx)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                          color: metaColor,
-                                                        ),
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        color: metaColor,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  widget.replyPreview(
+                                                    id,
+                                                    sender,
                                                   ),
-                                                ],
-                                              ),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: bodyColor,
+                                                        fontSize: 13,
+                                                      ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                if (!deleted)
-                                  if (m['forwardFrom'] case {
-                                    'id': String _,
-                                    'sender': String sender,
-                                  })
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 3),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.forward_to_inbox,
-                                            size: 13,
-                                            color: metaColor,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
-                                              tr(
-                                                'Переслано от ${widget.senderLabel?.call(sender) ?? sender}',
-                                                'Forwarded from ${widget.senderLabel?.call(sender) ?? sender}',
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(ctx)
-                                                  .textTheme
-                                                  .labelMedium
-                                                  ?.copyWith(
-                                                    color: metaColor,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                if (deleted)
-                                  Text(
-                                    tr('Сообщение удалено', 'Message deleted'),
-                                    style: Theme.of(ctx).textTheme.bodyMedium
-                                        ?.copyWith(
-                                          fontStyle: FontStyle.italic,
+                                  ),
+                              if (!deleted)
+                                if (m['forwardFrom'] case {
+                                  'id': String _,
+                                  'sender': String sender,
+                                })
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 3),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.forward_to_inbox,
+                                          size: 13,
                                           color: metaColor,
                                         ),
-                                  )
-                                else if (m['attachment']
-                                    case final Map<String, dynamic> data)
-                                  widget.attachment(ctx, key.$2, data)
-                                else
-                                  MessageMarkup(
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            tr(
+                                              'Переслано от ${widget.senderLabel?.call(sender) ?? sender}',
+                                              'Forwarded from ${widget.senderLabel?.call(sender) ?? sender}',
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(ctx)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(
+                                                  color: metaColor,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              if (deleted)
+                                Text(
+                                  tr('Сообщение удалено', 'Message deleted'),
+                                  style: Theme.of(ctx).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        fontStyle: FontStyle.italic,
+                                        color: metaColor,
+                                      ),
+                                )
+                              else if (m['attachment']
+                                  case final Map<String, dynamic> data)
+                                widget.attachment(ctx, key.$2, data)
+                              else
+                                DefaultTextStyle(
+                                  style: bodyStyle,
+                                  child: MessageMarkup(
                                     text ?? '',
                                     tr: tr,
                                     selectable: !touchMenu,
                                     onContextMenu: openMenu,
                                   ),
-                                if (held && !deleted)
-                                  ExcludeSemantics(
-                                    // The bubble already announces the delivery status.
-                                    child: Text(
-                                      statusLabel,
-                                      style: Theme.of(ctx).textTheme.labelMedium
-                                          ?.copyWith(color: metaColor),
-                                    ),
-                                  ),
-                                if (copyDraft != null)
-                                  TextButton(
-                                    onPressed: copyDraft,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: metaColor,
-                                    ),
-                                    child: Text(draftLabel),
-                                  ),
-                                if (!deleted && m['edited'] == true)
-                                  Text(
-                                    tr('изменено', 'edited'),
-                                    style: Theme.of(ctx).textTheme.labelSmall
-                                        ?.copyWith(color: metaColor),
-                                  ),
-                                if (m['mutationPending'] == true)
-                                  Text(
-                                    deleted
-                                        ? tr(
-                                            'Удаление в очереди',
-                                            'Deletion queued',
-                                          )
-                                        : tr(
-                                            'Изменение в очереди',
-                                            'Edit queued',
+                                ),
+                              if (held && !deleted)
+                                _DeliveryNotice(
+                                  paused: m['status'] == 'held',
+                                  statusLabel: statusLabel,
+                                  draftLabel: draftLabel,
+                                  copyDraft: copyDraft,
+                                ),
+                              if (!deleted && m['edited'] == true)
+                                Text(
+                                  tr('изменено', 'edited'),
+                                  style: Theme.of(ctx).textTheme.labelSmall
+                                      ?.copyWith(color: metaColor),
+                                ),
+                              if (m['mutationPending'] == true)
+                                Text(
+                                  deleted
+                                      ? tr(
+                                          'Удаление в очереди',
+                                          'Deletion queued',
+                                        )
+                                      : tr(
+                                          'Изменение в очереди',
+                                          'Edit queued',
+                                        ),
+                                  style: Theme.of(ctx).textTheme.labelSmall
+                                      ?.copyWith(color: metaColor),
+                                ),
+                              if (!deleted)
+                                if (m['reactions'] case final List reactions)
+                                  Wrap(
+                                    spacing: 4,
+                                    children: [
+                                      if (m['reactionsPending'] == true)
+                                        Tooltip(
+                                          message: tr(
+                                            'Изменение реакции в очереди',
+                                            'Reaction change queued',
                                           ),
-                                    style: Theme.of(ctx).textTheme.labelSmall
-                                        ?.copyWith(color: metaColor),
-                                  ),
-                                if (!deleted)
-                                  if (m['reactions'] case final List reactions)
-                                    Wrap(
-                                      spacing: 4,
-                                      children: [
-                                        if (m['reactionsPending'] == true)
-                                          Tooltip(
-                                            message: tr(
+                                          child: Icon(
+                                            Icons.schedule,
+                                            size: 18,
+                                            semanticLabel: tr(
                                               'Изменение реакции в очереди',
                                               'Reaction change queued',
                                             ),
-                                            child: Icon(
-                                              Icons.schedule,
-                                              size: 18,
-                                              semanticLabel: tr(
-                                                'Изменение реакции в очереди',
-                                                'Reaction change queued',
-                                              ),
+                                          ),
+                                        ),
+                                      for (final reaction in reactions)
+                                        if (reaction case {
+                                          'emoji': String emoji,
+                                          'count': int count,
+                                          'own': bool mine,
+                                        })
+                                          Tooltip(
+                                            message: mine
+                                                ? tr(
+                                                    'Убрать свою реакцию $emoji',
+                                                    'Remove your reaction $emoji',
+                                                  )
+                                                : tr(
+                                                    'Реакция $emoji',
+                                                    'React with $emoji',
+                                                  ),
+                                            child: FilterChip(
+                                              label: Text('$emoji $count'),
+                                              selected: mine,
+                                              showCheckmark: false,
+                                              onSelected:
+                                                  held ||
+                                                      widget.onReaction ==
+                                                          null ||
+                                                      selected.isNotEmpty
+                                                  ? null
+                                                  : (_) => widget.onReaction!(
+                                                      key.$2,
+                                                      key.$1,
+                                                      mine ? '' : emoji,
+                                                    ),
                                             ),
                                           ),
-                                        for (final reaction in reactions)
-                                          if (reaction case {
-                                            'emoji': String emoji,
-                                            'count': int count,
-                                            'own': bool mine,
-                                          })
-                                            Tooltip(
-                                              message: mine
-                                                  ? tr(
-                                                      'Убрать свою реакцию $emoji',
-                                                      'Remove your reaction $emoji',
-                                                    )
-                                                  : tr(
-                                                      'Реакция $emoji',
-                                                      'React with $emoji',
-                                                    ),
-                                              child: FilterChip(
-                                                label: Text('$emoji $count'),
-                                                selected: mine,
-                                                showCheckmark: false,
-                                                onSelected:
-                                                    held ||
-                                                        widget.onReaction ==
-                                                            null ||
-                                                        selected.isNotEmpty
-                                                    ? null
-                                                    : (_) => widget.onReaction!(
-                                                        key.$2,
-                                                        key.$1,
-                                                        mine ? '' : emoji,
-                                                      ),
-                                              ),
-                                            ),
-                                      ],
-                                    ),
-                              ],
-                            ),
-                            Tooltip(
-                              message: tr(
-                                'Действия сообщения',
-                                'Message actions',
-                              ),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: selected.isEmpty
-                                    ? openMenu
-                                    : () => toggle(key),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                    vertical: 3,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (clock != null)
-                                        Text(
-                                          clock,
-                                          style: Theme.of(ctx)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: metaColor,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                        ),
-                                      if (clock != null &&
-                                          (own || selectedHere))
-                                        const SizedBox(width: 3),
-                                      if (selectedHere || own || clock == null)
-                                        Icon(
-                                          selectedHere
-                                              ? Icons.check_circle
-                                              : own
-                                              ? statusIcon
-                                              : Icons.more_horiz,
-                                          size: 15,
-                                          color: metaColor,
-                                        ),
                                     ],
                                   ),
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -1033,25 +1003,13 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
       children: [
         if (showDate)
           Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 4),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: dark ? const Color(0xff273441) : const Color(0xffd0dbd9),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 3,
-                ),
-                child: Text(
-                  _dateLabel(ctx, time, tr),
-                  style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                    color: dark
-                        ? const Color(0xffeff6f8)
-                        : const Color(0xff354b4a),
-                  ),
-                ),
+            padding: const EdgeInsets.only(top: 8, bottom: 2),
+            child: Text(
+              _dateLabel(ctx, time, tr),
+              style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                fontSize: 13,
+                letterSpacing: 0,
+                color: colors.onSurfaceVariant,
               ),
             ),
           ),
@@ -1120,53 +1078,56 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
     return Column(
       children: [
         if (pin != null && selected.isEmpty)
-          Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => openPinned(pin),
-                  child: Container(
-                    margin: const EdgeInsetsDirectional.fromSTEB(16, 5, 4, 5),
-                    padding: const EdgeInsetsDirectional.only(start: 10),
-                    decoration: BoxDecoration(
-                      border: BorderDirectional(
-                        start: BorderSide(
-                          width: 3,
-                          color: Theme.of(context).colorScheme.primary,
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => openPinned(pin),
+                    child: Container(
+                      margin: const EdgeInsetsDirectional.fromSTEB(20, 8, 4, 8),
+                      padding: const EdgeInsetsDirectional.only(start: 12),
+                      decoration: BoxDecoration(
+                        border: BorderDirectional(
+                          start: BorderSide(
+                            width: 3,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr(
-                            'Закреплено на устройстве',
-                            'Pinned on this device',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr(
+                              'Закреплено на устройстве',
+                              'Pinned on this device',
+                            ),
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
                           ),
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                        ),
-                        Text(
-                          pin['attachmentName'] as String? ??
-                              messagePreview(pin['text'] as String, tr),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+                          Text(
+                            pin['attachmentName'] as String? ??
+                                messagePreview(pin['text'] as String, tr),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (widget.onPin != null)
-                IconButton(
-                  tooltip: tr('Открепить', 'Unpin message'),
-                  onPressed: () => setPin(pin, false),
-                  icon: const Icon(Icons.close),
-                ),
-            ],
+                if (widget.onPin != null)
+                  IconButton(
+                    tooltip: tr('Открепить', 'Unpin message'),
+                    onPressed: () => setPin(pin, false),
+                    icon: const Icon(Icons.close),
+                  ),
+              ],
+            ),
           ),
         if (selected.isNotEmpty)
           Row(
@@ -1254,7 +1215,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                               ),
                             ),
                           SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
                             sliver: rows(
                               0,
                               boundary < 0 ? widget.messages.length : boundary,
@@ -1271,7 +1232,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                             ),
                             SliverPadding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 14,
                               ),
                               sliver: rows(
                                 boundary,
@@ -1279,7 +1240,7 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
                               ),
                             ),
                           ],
-                          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                          const SliverToBoxAdapter(child: SizedBox(height: 4)),
                         ],
                       ),
                     );
@@ -1325,6 +1286,160 @@ class _ConversationTimelineState extends State<ConversationTimeline> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DeliveryNotice extends StatelessWidget {
+  const _DeliveryNotice({
+    required this.paused,
+    required this.statusLabel,
+    required this.draftLabel,
+    required this.copyDraft,
+  });
+  final bool paused;
+  final String statusLabel, draftLabel;
+  final VoidCallback? copyDraft;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = paused ? colors.onErrorContainer : colors.onSurface;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Material(
+        color: paused ? colors.errorContainer : colors.surface,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(10, 8, 10, copyDraft == null ? 8 : 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // The parent bubble already announces this status.
+              ExcludeSemantics(
+                child: Text(
+                  statusLabel,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w500, color: ink),
+                ),
+              ),
+              if (copyDraft != null)
+                TextButton.icon(
+                  onPressed: copyDraft,
+                  style: TextButton.styleFrom(
+                    foregroundColor: ink,
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(draftLabel),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageLayout extends StatelessWidget {
+  const _MessageLayout({
+    required this.body,
+    required this.bodyStyle,
+    required this.text,
+    required this.clock,
+    required this.icon,
+    required this.metaColor,
+    required this.actionLabel,
+    required this.onTap,
+  });
+
+  final Widget body;
+  final TextStyle bodyStyle;
+  final String? text, clock;
+  final IconData? icon;
+  final Color metaColor;
+  final String actionLabel;
+  final VoidCallback onTap;
+
+  static final _markup = RegExp(r'[\n\\*_~|`\[]|^[->] ');
+  static const _gap = 10.0;
+  static const _iconSize = 16.0;
+  static const _iconGap = 4.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final clockStyle = Theme.of(context).textTheme.bodySmall!.copyWith(
+      color: metaColor,
+      fontSize: 12,
+      height: 1.25,
+      letterSpacing: 0,
+    );
+    final metadata = Tooltip(
+      message: actionLabel,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (clock != null) Flexible(child: Text(clock!, style: clockStyle)),
+            if (clock != null && icon != null) const SizedBox(width: _iconGap),
+            if (icon != null) Icon(icon, size: _iconSize, color: metaColor),
+          ],
+        ),
+      ),
+    );
+    final flow = Wrap(
+      spacing: _gap,
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [body, metadata],
+    );
+    // Wrap handles short messages, custom markup, attachments and status rows.
+    // Plain wrapped text can share the last line with the timestamp.
+    final source = text;
+    final timestamp = clock;
+    if (timestamp == null ||
+        source == null ||
+        _markup.hasMatch(source) ||
+        Directionality.of(context) != TextDirection.ltr ||
+        MediaQuery.boldTextOf(context)) {
+      return flow;
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+          locale: Localizations.maybeLocaleOf(context),
+          text: TextSpan(text: source, style: bodyStyle),
+        );
+        try {
+          painter.layout(maxWidth: constraints.maxWidth);
+          final lines = painter.computeLineMetrics();
+          if (lines.length < 2) return flow;
+          final last = lines.last;
+          var available = constraints.maxWidth - last.left - last.width - _gap;
+          if (icon != null) available -= _iconSize + _iconGap;
+          painter.text = TextSpan(text: timestamp, style: clockStyle);
+          painter.layout();
+          if (painter.height > last.height || available < painter.width) {
+            return flow;
+          }
+          return SizedBox(
+            width: constraints.maxWidth,
+            child: Stack(
+              alignment: Alignment.bottomRight,
+              children: [body, metadata],
+            ),
+          );
+        } finally {
+          painter.dispose();
+        }
+      },
     );
   }
 }

@@ -16,6 +16,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
+            body: const SizedBox.expand(key: ValueKey('inbox')),
             bottomNavigationBar: StatefulBuilder(
               builder: (_, update) => MessengerTabBar(
                 selected: selected,
@@ -39,6 +40,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('3'), findsOneWidget);
+      final content = tester.getRect(find.byKey(const ValueKey('inbox')));
+      final bar = tester.getRect(find.byType(MessengerTabBar));
+      expect(content.bottom, bar.top);
+      expect(bar.bottom, 600);
+      expect(bar.height, greaterThanOrEqualTo(48));
       for (final (index, label) in [
         'Чаты',
         'Контакты',
