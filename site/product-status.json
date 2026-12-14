@@ -1,8 +1,8 @@
 {
   "updated": "14.12.2026",
   "version": "0.1.0 · alpha 2003",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2003",
-  "releaseCommit": "42fea84d2f27807cd9b8bdfb7d7faa0239c4e0b8",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2003.1",
+  "releaseCommit": "152a50c89aff76363803c84d6c06c56b5500d4c8",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,7 +13,7 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SecureMesh-0.1.0-2003-android.apk"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-android.apk"
         }
       ]
     },
@@ -25,11 +25,11 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SecureMesh-0.1.0-2003-amd64.deb"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-amd64.deb"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SecureMesh-0.1.0-2003-x86_64.AppImage"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-x86_64.AppImage"
         }
       ]
     },
@@ -122,5 +122,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SHA256SUMS"
 }
