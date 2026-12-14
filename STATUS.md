@@ -1,3 +1,7 @@
+## Публикация страницы установки — 2026-12-14
+
+На [сайте проекта](https://misha1302.github.io/SecureMesh/) опубликована версия d7645a6. Проверены команды из браузера на Fedora 43 и Ubuntu 24.04, скачивание APK и его тестовая подпись. [Отчёт о публикации и незакрытых проверках main](reports/SITE_PUBLICATION_20261214_RU.md). `PRODUCTION_APPROVED=false`.
+
 ## Публичные загрузки Android и Linux — 2026-12-14
 
 На [сайте проекта](https://misha1302.github.io/SecureMesh/#downloads) доступны APK с тестовой подписью, DEB, AppImage для Linux x86-64 и контрольные суммы из выпуска `v0.1.0-alpha.2003.1`. Linux проверен на Ubuntu 24.04. [Проверки и ограничения](reports/ALPHA_2003_DOWNLOADS_RU.md). `PRODUCTION_APPROVED=false`.
