@@ -58,28 +58,75 @@ def label(item):
     return LABELS[item["status"]]
 
 
+DOCUMENTS = {
+    "guide": "Руководство",
+    "security": "Безопасность",
+    "architecture": "Архитектура",
+    "network": "Слабая сеть",
+    "status": "Версии",
+}
+
+
+def document_chrome(home, name, forest):
+    # Share the landing page's logo, controls and landscape without loading
+    # another document or requiring a client-side navigation framework.
+    header = home[home.index('<svg class="symbols"') : home.index('<nav id="menu"')]
+    menu = ""
+    for slug, title in DOCUMENTS.items():
+        current = ' aria-current="page"' if slug == name else ""
+        menu += f'<a href="{slug}.html"{current}>{title}</a>\n'
+    header += f'<nav id="menu" aria-label="Разделы сайта">{menu}</nav></div></header>'
+    scene = home[home.index('<svg class="scene"') : home.index("</main>")]
+    scene = scene.replace("{{forest}}", forest)
+    banner = f"""{scene}
+<svg class="illustration" aria-hidden="true" viewBox="0 0 540 240">
+<g class="spark" fill="currentColor">
+<path d="M149 19q0 11 10 11-10 0-10 11 0-11-10-11 10 0 10-11M434 68q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8M115 153q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8"/>
+<circle cx="70" cy="72" r="2"/><circle cx="365" cy="18" r="2"/><circle cx="485" cy="45" r="1.5"/><circle cx="385" cy="143" r="2"/>
+</g>
+<path d="M8 145C47 162 106 64 66 86S136 161 229 91M314 95C414 58 367 2 349 47S385 93 456 30" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="5 8"/>
+<use href="#letter" x="431" y="2" width="70" height="59"/>
+<g transform="translate(245 109) rotate(-8)" stroke="#044a48" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+"""
+    next_slug = list(DOCUMENTS)[(list(DOCUMENTS).index(name) + 1) % len(DOCUMENTS)]
+    footer = f'''<div class="next"><a href="#top">Наверх ↑</a>
+<a href="{next_slug}.html">{DOCUMENTS[next_slug]} →</a></div>
+</div></div></main>
+<footer><div class="wrap"><a href="index.html" class="brand"><svg width="35" height="32" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
+<a href="https://github.com/Misha1302/SecureMesh">GitHub ↗</a>
+<a href="https://github.com/Misha1302/SecureMesh/pull/3">Изменения в разработке ↗</a>
+<a href="https://github.com/Misha1302/SecureMesh/issues">Сообщить об ошибке ↗</a></div></footer>'''
+    return {"header": header, "panorama": banner, "footer": footer}
+
+
 def download_cards(d):
-    cards = []
+    rows = []
     by_name = {item["name"]: item for item in d["platforms"]}
     for name in ("Android", "Linux"):
         platform = by_name[name]
         if not platform["links"]:
             raise ValueError(f"No downloads configured for {name}")
         buttons = "".join(
-            f'<a class="btn{"" if i == 0 else " secondary"}" href="{link(asset["url"])}">{e(asset["label"])}</a>'
-            for i, asset in enumerate(platform["links"])
+            f'<a class="btn" href="{link(asset["url"])}"><svg width="19" height="19" aria-hidden="true"><use href="#download"/></svg>{e(asset["label"])}</a>'
+            for asset in platform["links"]
         )
-        cards.append(f"""<article class="card">
-<span class="tag">{e(platform["label"])}</span><h3>{e(platform["name"])}</h3>
-<p>{e(platform["detail"])}</p><div class="actions">{buttons}</div></article>""")
-    return f"""<section id="downloads"><div class="eyebrow">{e(d["version"])}</div>
-<h2>Скачать SecureMesh</h2>
-<p class="intro">Это тестовые сборки. Используйте отдельный аккаунт без личных данных.</p>
-<div class="grid download-options">{"".join(cards)}</div>
-<div class="actions download-more"><a href="index.html#downloads">Установка из терминала</a><a href="guide.html#install">Инструкция</a>
-<a href="{link(d["checksums"])}">Контрольные суммы SHA-256</a>
-<a href="{link(d["releaseUrl"])}">Описание выпуска на GitHub</a>
-<a href="status.html#other-platforms">Другие платформы</a></div></section>"""
+        icon = (
+            '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/>'
+            if name == "Android"
+            else '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22M8 8l2 2-2 2m5 0h3"/>'
+        )
+        rows.append(f"""<article class="package">
+<svg width="27" height="27" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">{icon}</svg>
+<div><h3>{e(platform["label"])}</h3>
+<p>{e(platform["detail"])}</p><div class="actions">{buttons}</div></div></article>""")
+    return f'''<section id="downloads"><h2>Скачать SecureMesh</h2>
+<p>Версия {e(d["version"])}. Для проверки используйте отдельный аккаунт без личных данных.</p>
+{"".join(rows)}
+<div class="more"><a href="guide.html#install">Как установить</a>
+<a href="guide.html#portable">Команда для Linux</a>
+<a href="{link(d["checksums"])}">SHA256SUMS</a>
+<a href="{link(d["releaseUrl"])}">Релиз на GitHub ↗</a>
+<a href="#other-platforms">Другие платформы</a></div></section>'''
 
 
 def render(d):
@@ -105,9 +152,9 @@ def render(d):
         f'<article class="card"><span class="stage-label">{e(f["date"])}</span><h3>{e(f["title"])}</h3><p>{e(f["detail"])}</p></article>'
         for f in d["changes"]
     )
-    return f'''{download_cards(d)}<section id="features"><div class="eyebrow">Возможности</div><h2>Что уже умеет SecureMesh</h2><p class="intro">Статус тестовой версии: функции не означают готовность к использованию с чувствительными данными.</p><div class="grid">{features}</div></section>
+    return f'''{download_cards(d)}<section id="features"><h2>Возможности приложения</h2><div class="grid">{features}</div></section>
 <section id="other-platforms"><h2>Другие платформы</h2><div class="grid product-grid">{"".join(platforms)}</div></section>
-<section id="updates"><div class="eyebrow">Журнал обновлений</div><h2>Что нового</h2><div class="grid">{changes}</div><p class="quiet">Реестр обновлён: {e(d["updated"])}. <a href="{link(d["releaseUrl"])}">Последний релиз</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/main/STATUS.md">Технический статус проекта</a>.</p></section>'''
+<section id="updates"><h2>Что нового</h2><div class="timeline">{changes}</div><p class="quiet">Реестр обновлён: {e(d["updated"])}. <a href="{link(d["releaseUrl"])}">Последний релиз</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/main/STATUS.md">Технический статус проекта</a>.</p></section>'''
 
 
 def landscape():
@@ -148,9 +195,7 @@ def populate(pages, d):
     files = release_files(d)
     commands = installers(files)
     home = pages["index.html"]
-    controls = home[home.index('<button id="theme"') : home.index('<nav id="menu"')]
     fields = {
-        "controls": controls,
         "forest": landscape(),
         "build": BUILD,
         "release": link(d["releaseUrl"]),
@@ -163,6 +208,8 @@ def populate(pages, d):
         "portableCommand": e(commands["portable"]),
     }
     for name, value in pages.items():
+        if name != "index.html":
+            fields.update(document_chrome(home, Path(name).stem, fields["forest"]))
         pages[name] = re.sub(r"{{(\w+)}}", lambda m: fields[m[1]], value)
 
 

@@ -39,6 +39,16 @@ class SiteTest(unittest.TestCase):
                 self.assertEqual(script, (ROOT / "site.js").read_text())
                 for src in re.findall(r'\bsrc="([^"]+)"', markup):
                     self.assertIn(src, {file.name for file in out.iterdir()})
+                if page.name != "index.html":
+                    self.assertIn(f'href="{page.name}" aria-current="page"', markup)
+                    self.assertEqual(markup.count('aria-current="page"'), 1)
+                    outline = re.search(r'<nav id="outline".*?</nav>', markup, re.S)
+                    self.assertIsNotNone(outline)
+                    self.assertEqual(
+                        re.findall(r'href="#([^"]+)"', outline[0]),
+                        re.findall(r'<section id="([^"]+)">', markup),
+                        page.name,
+                    )
             files = release_files(self.data)
             home = (out / "index.html").read_text()
             status = (out / "status.html").read_text()
@@ -52,6 +62,11 @@ class SiteTest(unittest.TestCase):
                 match = re.search(
                     rf'<textarea id="{method}Code"[^>]*>(.*?)</textarea>', home, re.S
                 )
+                guide_match = re.search(
+                    rf'<textarea id="{method}Code"[^>]*>(.*?)</textarea>', guide, re.S
+                )
+                self.assertEqual(guide_match[1], match[1])
+                self.assertIn(f'data-method="{method}"', guide)
                 cmd = html.unescape(match[1])
                 url, digest = files[ext]
                 self.assertIn(url, cmd)

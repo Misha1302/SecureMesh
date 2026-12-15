@@ -1,11 +1,78 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="description" content="Официальный alpha-релиз, кандидаты, совместимость API и статус испытаний."><meta name="theme-color" content="#102d27"><title>Скачать и статус · SecureMesh</title><link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css"></head>
-<body><a class="skip" href="#main">К содержанию</a><header><div class="nav"><a class="brand" href="index.html"><img width="40" height="36" src="logo.svg" alt="">SecureMesh</a>{{controls}}<nav id="menu" aria-label="Основная навигация"><a href="index.html">Главная</a><a href="guide.html">Руководство</a><a href="security.html">Безопасность</a><a href="architecture.html">Архитектура</a><a href="network.html">Слабые сети</a><a href="status.html" aria-current="page">Скачать и статус</a></nav></div></header>
-<main id="main"><div class="pageintro"><div class="eyebrow">Документация / 05</div><h1>Сборки и статус проекта</h1><p class="lead">Выберите пакет для своего устройства. Перед установкой сохраните резервную копию профиля.</p></div><nav class="toc" aria-label="Содержание"><a href="#downloads">Платформы</a><a href="#features">Функции</a><a href="#server-status">Сервер</a><a href="#linux-build">Сборка</a><a href="#updates">Изменения</a><a href="#evidence">Проверки</a></nav><!-- PRODUCT_STATUS_START -->
-<!-- PRODUCT_STATUS_END --><section id="server-status"><h2>Сервер для тестирования</h2><code class="server-address">https://nodata-messenger.online</code><p>Этот адрес уже указан в Android и Linux {{build}}. Его можно изменить в настройках подключения. <a href="https://nodata-messenger.online/health/ready">Проверить доступность</a></p><p>Ответ сервера сам по себе не подтверждает регистрацию или доставку сообщений.</p></section><section id="linux-build"><h2>Самостоятельная сборка</h2><p>Для исторического main: Linux, Docker/Compose, Python, OpenSSL, .NET SDK 10.0.111, Rust 1.93.1 и закреплённый Flutter. В отдельном терминале запустите клиент после сборки и demo.</p><pre><code>make bootstrap
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="light dark" name="color-scheme"/>
+<meta content="Официальный alpha-релиз, кандидаты, совместимость API и статус испытаний." name="description"/>
+<meta content="#f6fbf7" name="theme-color"/>
+<title>Версии и загрузки · SecureMesh</title>
+<link href="logo.svg" rel="icon"/>
+<link href="style.css?v=2005.1" rel="stylesheet"/>
+</head>
+<body class="docs">
+<a class="skip" href="#main">К содержанию</a>
+{{header}}
+<main id="main">
+<div class="banner">
+<div class="wrap">
+<h1>Версии и загрузки</h1>
+<p>Сборки для Android и Linux, изменения в приложении и результаты проверок.</p>
+{{panorama}}
+<path fill="#35b69d" d="M-84-33 0-61 84-33V54L0 86-84 54Z"/>
+<path fill="#93ebd1" d="M-84-33 0-2V86L-84 54Z"/>
+<path fill="#074b4a" d="M-84-33 0-61 84-33 0-2Z"/>
+<path fill="#fffdf6" d="M-84-33-103-6-21 26 0-2 22 26 104-6 84-33 0-2Z"/>
+<path fill="#81e5c8" d="M-17-91H17V-55H43L0-13-43-55H-17Z"/>
+<path d="M-64 32-35 43M-64 43-48 49" stroke-width="5"/>
+</g></svg>
+</div></div>
+<div class="layout wrap">
+<aside class="contents">
+<button id="sections" aria-controls="outline" aria-expanded="false">На этой странице</button>
+<nav id="outline" aria-label="На этой странице">
+<a href="#downloads">Скачать</a>
+<a href="#features">Возможности</a>
+<a href="#other-platforms">Другие платформы</a>
+<a href="#updates">Что нового</a>
+<a href="#server-status">Тестовый сервер</a>
+<a href="#linux-build">Собрать из исходников</a>
+<a href="#evidence">Проверки и риски</a>
+</nav>
+</aside>
+<div class="article">
+<!-- PRODUCT_STATUS_START -->
+<!-- PRODUCT_STATUS_END -->
+<section id="server-status">
+<h2>Сервер для тестирования</h2><code class="server-address">https://nodata-messenger.online</code>
+<p>Этот адрес уже указан в Android и Linux {{build}}. Его можно изменить в настройках подключения. <a href="https://nodata-messenger.online/health/ready">Проверить доступность</a></p>
+<p>Ответ сервера сам по себе не подтверждает регистрацию или доставку сообщений.</p>
+</section>
+<section id="linux-build">
+<h2>Самостоятельная сборка</h2>
+<p>Для исторического main: Linux, Docker/Compose, Python, OpenSSL, .NET SDK 10.0.111, Rust 1.93.1 и закреплённый Flutter. В отдельном терминале запустите клиент после сборки и demo.</p>
+<pre><code>make bootstrap
 bash scripts/install-flutter.sh
 make build-linux
 make demo
 # В другом терминале:
-make client</code></pre><p>Для кандидата требования изменены: Rust 1.94.1, Flutter 3.50.0; используйте точную ревизию и соответствующее руководство. Не переносите реальный профиль без резервной копии.</p><p><a href="https://github.com/Misha1302/SecureMesh/blob/857208f1f8743342eea6371bd0e63ecbbe841fd5/CONTRIBUTING.md">Руководство участника</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PLATFORM_RELEASE_RU.md">Сборка кандидата для всех ОС</a></p></section><section id="evidence"><h2>Проверки и открытые риски</h2><div class="tablewrap"><table><thead><tr><th scope="col">Артефакт / срез</th><th scope="col">Подтверждение</th></tr></thead><tbody><tr><td>iOS alpha 1</td><td><a href="https://github.com/Misha1302/SecureMesh/actions/runs/45909648698">Успешная сборка</a>; физическое устройство не проверено.</td></tr><tr><td>Кандидат 6f57d7f0</td><td><a href="https://github.com/Misha1302/SecureMesh/actions/runs/46064029659">iOS CI</a> · <a href="https://github.com/Misha1302/SecureMesh/actions/runs/46064029583">Desktop CI</a>; общие проверки не завершены на момент среза.</td></tr><tr><td>Android ↔ Linux</td><td><a href="https://github.com/Misha1302/SecureMesh/actions/runs/45965981253/job/140402816829">Успешный отдельный обмен</a>; <a href="https://github.com/Misha1302/SecureMesh/actions/runs/46062075526">более поздний interop FAIL</a>.</td></tr><tr><td>V3 (срез 4b0f0bb)</td><td>2 PASS / 41 NOT_RUN / 1 BLOCKED; не процент реализованных функций.</td></tr></tbody></table></div><p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECURITY_LIMITATIONS.md">Ограничения безопасности</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECUREMESH_MODERNIZATION_STATUS.md">Отчёт модернизации</a></p></section></main>
-<footer><div class="footer"><div><a class="brand" href="index.html"><img width="40" height="36" src="logo.svg" alt="">SecureMesh</a><p>Открытый исходный код. Альфа-версия для тестирования.</p></div><div><h3>Продукт</h3><a href="guide.html">Руководство</a><a href="status.html">Сборки и статус</a><a href="network.html">Сетевые испытания</a></div><div><h3>Инженерия</h3><a href="security.html">Модель угроз</a><a href="architecture.html">Архитектура</a><a href="https://github.com/Misha1302/SecureMesh">GitHub</a><a href="https://github.com/Misha1302/SecureMesh/pull/3">Кандидат модернизации</a></div></div><p class="fine">Срез источников: 27 ноября 2026 года. Не используйте alpha с чувствительными данными.</p></footer></body></html>
+make client</code></pre>
+<p>Для кандидата требования изменены: Rust 1.94.1, Flutter 3.50.0; используйте точную ревизию и соответствующее руководство. Не переносите реальный профиль без резервной копии.</p>
+<p><a href="https://github.com/Misha1302/SecureMesh/blob/857208f1f8743342eea6371bd0e63ecbbe841fd5/CONTRIBUTING.md">Руководство участника</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PLATFORM_RELEASE_RU.md">Сборка кандидата для всех ОС</a></p>
+</section>
+<section id="evidence">
+<h2>Проверки и открытые риски</h2>
+<div class="tablewrap">
+<table><thead>
+<tr><th scope="col">Артефакт / срез</th><th scope="col">Подтверждение</th></tr></thead><tbody>
+<tr><td>iOS alpha 1</td><td data-label="Подтверждение"><a href="https://github.com/Misha1302/SecureMesh/actions/runs/45909648698">Успешная сборка</a>; физическое устройство не проверено.</td></tr>
+<tr><td>Кандидат 6f57d7f0</td><td data-label="Подтверждение"><a href="https://github.com/Misha1302/SecureMesh/actions/runs/46064029659">iOS CI</a> · <a href="https://github.com/Misha1302/SecureMesh/actions/runs/46064029583">Desktop CI</a>; общие проверки не завершены на момент среза.</td></tr>
+<tr><td>Android ↔ Linux</td><td data-label="Подтверждение"><a href="https://github.com/Misha1302/SecureMesh/actions/runs/45965981253/job/140402816829">Успешный отдельный обмен</a>; <a href="https://github.com/Misha1302/SecureMesh/actions/runs/46062075526">более поздний interop FAIL</a>.</td></tr>
+<tr><td>V3 (срез 4b0f0bb)</td><td data-label="Подтверждение">2 PASS / 41 NOT_RUN / 1 BLOCKED; не процент реализованных функций.</td></tr></tbody>
+</table>
+</div>
+<p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECURITY_LIMITATIONS.md">Ограничения безопасности</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECUREMESH_MODERNIZATION_STATUS.md">Отчёт модернизации</a></p>
+</section>
+{{footer}}
+</body>
+</html>
