@@ -1,24 +1,12 @@
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1" name="viewport"/>
-<meta content="light dark" name="color-scheme"/>
-<meta content="MLS, ключи, SQLCipher, пароли, метаданные и границы защиты." name="description"/>
-<meta content="#f6fbf7" name="theme-color"/>
-<title>Безопасность · SecureMesh</title>
-<link href="logo.svg" rel="icon"/>
-<link href="style.css?v=2005.1" rel="stylesheet"/>
-</head>
-<body class="docs">
-<a class="skip" href="#main">К содержанию</a>
-{{header}}
-<main id="main">
-<div class="banner">
-<div class="wrap">
-<h1>Безопасность</h1>
-<p>Что защищает шифрование, какие данные видит сервер и как проверить собеседника.</p>
-{{panorama}}
+<section id="security" class="chapter">
+<div class="wrap pair">
+<div class="foreword">
+<span class="overline">Безопасность</span>
+<h2>Личная переписка</h2>
+<p class="introtext">Сообщение шифруется на вашем устройстве. Сервер видит время передачи и идентификаторы участников, а текст открывается у собеседника. Независимый аудит ещё не завершён.</p>
+<svg class="emblem" aria-hidden="true" viewBox="0 0 270 210">
+<path d="M5 129C35 162 95 59 55 76S99 135 145 99 230 95 262 36" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="4 7"/>
+<g transform="translate(137 105) rotate(-8)" stroke="#044a48" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
 <path fill="#00685e" d="M-76-49Q-28-63 7-85Q38-64 83-53V-8Q83 56 7 92Q-69 56-76-8Z"/>
 <path fill="#81e6cc" d="M-77-56Q-35-66 0-88Q35-66 77-56V-15Q77 50 0 86Q-77 50-77-15Z"/>
 <path fill="#c6f7e6" stroke="none" d="M0-85Q-34-64-74-54V-15Q-74 48 0 83Z"/>
@@ -26,23 +14,11 @@
 <rect fill="#fffdf3" x="-37" y="-9" width="74" height="53" rx="12"/>
 <circle cy="13" r="6" fill="#005550"/><path d="M0 17V27" stroke-width="7"/>
 </g></svg>
-</div></div>
-<div class="layout wrap">
-<aside class="contents">
-<button id="sections" aria-controls="outline" aria-expanded="false">На этой странице</button>
-<nav id="outline" aria-label="На этой странице">
-<a href="#encryption">Шифрование</a>
-<a href="#storage">Хранение данных</a>
-<a href="#access">Кто что видит</a>
-<a href="#identity">Проверка ключей</a>
-<a href="#passwords">Пароли и ключи</a>
-<a href="#media">Медиа и звонки</a>
-<a href="#limits">Ограничения</a>
-</nav>
-</aside>
-<div class="article">
-<section id="encryption">
-<h2>Два независимых слоя защиты</h2>
+</div>
+<div class="topics">
+<details id="encryption" class="topic">
+<summary>Два независимых слоя защиты</summary>
+<div class="answer">
 <div class="flow">
 <div><b>Отправитель</b>Текст и идентификаторы обрабатываются MLS.
 </div>
@@ -56,9 +32,10 @@
 <aside class="notice">Альфа-версия ещё не прошла независимый аудит. Для тестов используйте отдельный аккаунт без личных данных.</aside>
 <p>Выбранный набор MLS: X25519, AES-128-GCM, SHA-256, Ed25519. TLS заканчивается на сервере, MLS — на устройстве участника. SQLCipher шифрует файл локальной базы.</p>
 <p><a href="https://www.rfc-editor.org/rfc/rfc9420.html">RFC 9420 / MLS</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/src/crypto_core/src/lib.rs">Реализация ядра</a></p>
-</section>
-<section id="storage">
-<h2>Какие данные где хранятся</h2>
+</div></details>
+<details id="storage" class="topic">
+<summary>Какие данные где хранятся</summary>
+<div class="answer">
 <div class="tablewrap">
 <table><thead>
 <tr><th scope="col">Данные</th><th scope="col">Устройство</th><th scope="col">Сервер</th></tr></thead><tbody>
@@ -71,9 +48,10 @@
 <tr><td>Приватные вложения (кандидат)</td><td data-label="Устройство">Дескриптор и ключ</td><td data-label="Сервер">Шифротекст, размер, хеш, идентификаторы</td></tr></tbody>
 </table>
 </div>
-</section>
-<section id="access">
-<h2>Что может узнать противник</h2>
+</div></details>
+<details id="access" class="topic">
+<summary>Что может узнать противник</summary>
+<div class="answer">
 <div class="tablewrap">
 <table><thead>
 <tr><th scope="col">Уровень доступа</th><th scope="col">Что возможно</th><th scope="col">Граница</th></tr></thead><tbody>
@@ -87,15 +65,17 @@
 <tr><td>Собеседник</td><td data-label="Что возможно">Полученные сообщения</td><td data-label="Граница">Может сохранить и передать их</td></tr></tbody>
 </table>
 </div>
-</section>
-<section id="identity">
-<h2>Проверка личности и устройства</h2>
+</div></details>
+<details id="identity" class="topic">
+<summary>Проверка личности и устройства</summary>
+<div class="answer">
 <p>Публичные ключи можно передавать; закрытые ключи остаются у владельца. Сверяйте ключ/QR через независимый канал. Закреплённый ключ не должен незаметно заменяться. Новый ключ требует отдельного решения.</p>
 <p>Дополнительное устройство проходит подписанную заявку и активацию. Для отзыва криптографического доступа нужны MLS Remove и обновление эпохи, а не только отзыв токенов. История, уже сохранённая на старом устройстве, может оставаться доступной.</p>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/DEVICE_TRUST.md">Доверие устройств</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/MODERNIZATION_SECURITY_RU.md">Условия приёмки безопасности</a></p>
-</section>
-<section id="passwords">
-<h2>Пароль, токен и ключ</h2>
+</div></details>
+<details id="passwords" class="topic">
+<summary>Пароль, токен и ключ</summary>
+<div class="answer">
 <div class="grid">
 <article class="card">
 <h3>v1: старый протокол</h3>
@@ -112,15 +92,17 @@
 </div>
 <aside class="notice">v2 не является PAKE. Получив credential, злонамеренный сервер может проверять догадки о пароле офлайн. Используйте уникальный случайный пароль; потеря пароля и профиля может означать потерю истории.</aside>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/ACCOUNT_CREDENTIALS_V2.md">Точный формат v2</a></p>
-</section>
-<section id="media">
-<h2>Вложения, каналы, звонки</h2>
+</div></details>
+<details id="security-media" class="topic">
+<summary>Вложения, каналы, звонки</summary>
+<div class="answer">
 <p>Вложения кандидата используют случайный ключ AES-256-GCM и 96-битный nonce. Ключ, имя и тип вложения передаются внутри MLS; сервер хранит шифротекст и метаданные. Экспорт и временные файлы воспроизведения могут содержать открытые данные.</p>
 <p>Каналы по приглашению не имеют E2EE. Сигналинг экспериментальных звонков идёт через MLS; DTLS-SRTP защищает медиапуть WebRTC. Полная приёмка звонков и произвольных сетей отсутствует.</p>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PRIVATE_ATTACHMENTS_RU.md">Приватные вложения</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/CALL_SIGNALS_RU.md">Звонки</a></p>
-</section>
-<section id="limits">
-<h2>Ограничения защиты</h2>
+</div></details>
+<details id="security-limits" class="topic">
+<summary>Ограничения защиты</summary>
+<div class="answer">
 <ul>
 <li>Независимый аудит криптографии, клиентов и инфраструктуры.</li>
 <li>Приёмка обновлённого OpenMLS 0.10.0-rc.1 и SQLCipher на всех целевых ОС.</li>
@@ -128,7 +110,6 @@
 <li>Отсутствие открытого приватного содержимого в серверных логах, бэкапах и crash-отчётах.</li>
 <li>Безопасность поставки подписанных обновлений; приватный Web отключён.</li></ul>
 <p>Зафиксированный скан кандидата сообщил 0 vulnerability advisories и одно предупреждение о сопровождении. Это не сертификат безопасности; старый релиз сохраняет прежние зависимости. <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECURITY_LIMITATIONS.md">Актуальные ограничения</a>.</p>
-</section>
-{{footer}}
-</body>
-</html>
+</div></details>
+</div>
+</div></section>

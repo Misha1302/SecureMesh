@@ -29,7 +29,6 @@ class SiteTest(unittest.TestCase):
             self.assertFalse(any(out.glob("*.py")))
             for page in pages:
                 markup = page.read_text()
-                self.assertIn('id="theme"', markup)
                 self.assertFalse(re.search(r"{{\w+}}", markup))
                 (script,) = re.findall(r"<script>(.*?)</script>", markup, re.S)
                 digest = base64.b64encode(
@@ -40,33 +39,51 @@ class SiteTest(unittest.TestCase):
                 for src in re.findall(r'\bsrc="([^"]+)"', markup):
                     self.assertIn(src, {file.name for file in out.iterdir()})
                 if page.name != "index.html":
-                    self.assertIn(f'href="{page.name}" aria-current="page"', markup)
-                    self.assertEqual(markup.count('aria-current="page"'), 1)
-                    outline = re.search(r'<nav id="outline".*?</nav>', markup, re.S)
-                    self.assertIsNotNone(outline)
-                    self.assertEqual(
-                        re.findall(r'href="#([^"]+)"', outline[0]),
-                        re.findall(r'<section id="([^"]+)">', markup),
-                        page.name,
-                    )
+                    self.assertIn(f'data-bookmark="{page.stem}"', markup)
+                    self.assertIn(f'href="index.html#{page.stem}"', markup)
+                    self.assertNotIn("<main", markup)
             files = release_files(self.data)
             home = (out / "index.html").read_text()
-            status = (out / "status.html").read_text()
-            guide = (out / "guide.html").read_text()
+            self.assertIn('id="theme"', home)
+            self.assertEqual(home.count("<main>"), 1)
+            self.assertNotIn("<dialog", home)
+            self.assertNotRegex(home, r'href="[^"/]+\.html')
+            menu = re.search(r'<nav id="menu".*?</nav>', home, re.S)
+            chapters = re.findall(r'<section id="([^"]+)" class="chapter">', home)
+            self.assertEqual(
+                chapters,
+                [
+                    "install",
+                    "guide",
+                    "network",
+                    "security",
+                    "architecture",
+                    "status",
+                    "faq",
+                ],
+            )
+            self.assertEqual(re.findall(r'href="#([^"]+)"', menu[0]), chapters)
+            for tag in (
+                "architecture-media",
+                "security-media",
+                "network-limits",
+                "security-limits",
+                "packages",
+                "measurements",
+                "mail",
+                "demo",
+            ):
+                self.assertIn(f'id="{tag}"', home)
             self.assertIn(f'href="{self.data["releaseUrl"]}"', home)
-            self.assertIn(f'href="{self.data["checksums"]}"', guide)
+            self.assertIn(f'href="{self.data["checksums"]}"', home)
             for url, _ in files.values():
-                for doc in (home, status, guide):
-                    self.assertIn(f'href="{url}"', doc)
+                self.assertIn(f'href="{url}"', home)
             for ext, method in [(".deb", "deb"), (".AppImage", "portable")]:
                 match = re.search(
                     rf'<textarea id="{method}Code"[^>]*>(.*?)</textarea>', home, re.S
                 )
-                guide_match = re.search(
-                    rf'<textarea id="{method}Code"[^>]*>(.*?)</textarea>', guide, re.S
-                )
-                self.assertEqual(guide_match[1], match[1])
-                self.assertIn(f'data-method="{method}"', guide)
+                self.assertEqual(home.count(f'id="{method}Code"'), 1)
+                self.assertIn(f'data-method="{method}"', home)
                 cmd = html.unescape(match[1])
                 url, digest = files[ext]
                 self.assertIn(url, cmd)

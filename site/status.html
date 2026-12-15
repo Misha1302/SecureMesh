@@ -1,55 +1,28 @@
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1" name="viewport"/>
-<meta content="light dark" name="color-scheme"/>
-<meta content="Официальный alpha-релиз, кандидаты, совместимость API и статус испытаний." name="description"/>
-<meta content="#f6fbf7" name="theme-color"/>
-<title>Версии и загрузки · SecureMesh</title>
-<link href="logo.svg" rel="icon"/>
-<link href="style.css?v=2005.1" rel="stylesheet"/>
-</head>
-<body class="docs">
-<a class="skip" href="#main">К содержанию</a>
-{{header}}
-<main id="main">
-<div class="banner">
-<div class="wrap">
-<h1>Версии и загрузки</h1>
-<p>Сборки для Android и Linux, изменения в приложении и результаты проверок.</p>
-{{panorama}}
-<path fill="#35b69d" d="M-84-33 0-61 84-33V54L0 86-84 54Z"/>
-<path fill="#93ebd1" d="M-84-33 0-2V86L-84 54Z"/>
-<path fill="#074b4a" d="M-84-33 0-61 84-33 0-2Z"/>
-<path fill="#fffdf6" d="M-84-33-103-6-21 26 0-2 22 26 104-6 84-33 0-2Z"/>
-<path fill="#81e5c8" d="M-17-91H17V-55H43L0-13-43-55H-17Z"/>
-<path d="M-64 32-35 43M-64 43-48 49" stroke-width="5"/>
-</g></svg>
-</div></div>
-<div class="layout wrap">
-<aside class="contents">
-<button id="sections" aria-controls="outline" aria-expanded="false">На этой странице</button>
-<nav id="outline" aria-label="На этой странице">
-<a href="#downloads">Скачать</a>
-<a href="#features">Возможности</a>
-<a href="#other-platforms">Другие платформы</a>
-<a href="#updates">Что нового</a>
-<a href="#server-status">Тестовый сервер</a>
-<a href="#linux-build">Собрать из исходников</a>
-<a href="#evidence">Проверки и риски</a>
-</nav>
-</aside>
-<div class="article">
-<!-- PRODUCT_STATUS_START -->
-<!-- PRODUCT_STATUS_END -->
-<section id="server-status">
-<h2>Сервер для тестирования</h2><code class="server-address">https://nodata-messenger.online</code>
+<section id="status" class="chapter">
+<div class="wrap pair">
+<div class="foreword">
+<span class="overline">Версии и загрузки</span>
+<h2>Открытая альфа</h2>
+{{latest}}
+<div class="quick-files" aria-label="Загрузки">
+<a href="{{apk}}"><svg width="18" height="18" aria-hidden="true"><use href="#download"/></svg>APK</a>
+<a href="{{appimage}}"><svg width="18" height="18" aria-hidden="true"><use href="#download"/></svg>AppImage</a>
+<a href="{{deb}}"><svg width="18" height="18" aria-hidden="true"><use href="#download"/></svg>DEB</a>
+</div>
+<div class="more"><a href="{{release}}">Релиз на GitHub ↗</a><a href="{{hashes}}">SHA-256</a></div>
+</div>
+<div class="topics">
+{{registry}}
+<details id="server-status" class="topic">
+<summary>Сервер для тестирования</summary>
+<div class="answer">
+<code class="server-address">https://nodata-messenger.online</code>
 <p>Этот адрес уже указан в Android и Linux {{build}}. Его можно изменить в настройках подключения. <a href="https://nodata-messenger.online/health/ready">Проверить доступность</a></p>
 <p>Ответ сервера сам по себе не подтверждает регистрацию или доставку сообщений.</p>
-</section>
-<section id="linux-build">
-<h2>Самостоятельная сборка</h2>
+</div></details>
+<details id="linux-build" class="topic">
+<summary>Самостоятельная сборка</summary>
+<div class="answer">
 <p>Для исторического main: Linux, Docker/Compose, Python, OpenSSL, .NET SDK 10.0.111, Rust 1.93.1 и закреплённый Flutter. В отдельном терминале запустите клиент после сборки и demo.</p>
 <pre><code>make bootstrap
 bash scripts/install-flutter.sh
@@ -59,9 +32,10 @@ make demo
 make client</code></pre>
 <p>Для кандидата требования изменены: Rust 1.94.1, Flutter 3.50.0; используйте точную ревизию и соответствующее руководство. Не переносите реальный профиль без резервной копии.</p>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/857208f1f8743342eea6371bd0e63ecbbe841fd5/CONTRIBUTING.md">Руководство участника</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PLATFORM_RELEASE_RU.md">Сборка кандидата для всех ОС</a></p>
-</section>
-<section id="evidence">
-<h2>Проверки и открытые риски</h2>
+</div></details>
+<details id="evidence" class="topic">
+<summary>Проверки и открытые риски</summary>
+<div class="answer">
 <div class="tablewrap">
 <table><thead>
 <tr><th scope="col">Артефакт / срез</th><th scope="col">Подтверждение</th></tr></thead><tbody>
@@ -72,7 +46,5 @@ make client</code></pre>
 </table>
 </div>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECURITY_LIMITATIONS.md">Ограничения безопасности</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECUREMESH_MODERNIZATION_STATUS.md">Отчёт модернизации</a></p>
-</section>
-{{footer}}
-</body>
-</html>
+</div></details>
+</div></div></section>

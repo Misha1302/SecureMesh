@@ -27,8 +27,6 @@ ASSETS = (
     "bold.woff2",
     "inter-license.txt",
 )
-START = "<!-- PRODUCT_STATUS_START -->"
-END = "<!-- PRODUCT_STATUS_END -->"
 LABELS = {
     "available": "Доступно",
     "experimental": "Экспериментально",
@@ -67,38 +65,6 @@ DOCUMENTS = {
 }
 
 
-def document_chrome(home, name, forest):
-    # Share the landing page's logo, controls and landscape without loading
-    # another document or requiring a client-side navigation framework.
-    header = home[home.index('<svg class="symbols"') : home.index('<nav id="menu"')]
-    menu = ""
-    for slug, title in DOCUMENTS.items():
-        current = ' aria-current="page"' if slug == name else ""
-        menu += f'<a href="{slug}.html"{current}>{title}</a>\n'
-    header += f'<nav id="menu" aria-label="Разделы сайта">{menu}</nav></div></header>'
-    scene = home[home.index('<svg class="scene"') : home.index("</main>")]
-    scene = scene.replace("{{forest}}", forest)
-    banner = f"""{scene}
-<svg class="illustration" aria-hidden="true" viewBox="0 0 540 240">
-<g class="spark" fill="currentColor">
-<path d="M149 19q0 11 10 11-10 0-10 11 0-11-10-11 10 0 10-11M434 68q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8M115 153q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8"/>
-<circle cx="70" cy="72" r="2"/><circle cx="365" cy="18" r="2"/><circle cx="485" cy="45" r="1.5"/><circle cx="385" cy="143" r="2"/>
-</g>
-<path d="M8 145C47 162 106 64 66 86S136 161 229 91M314 95C414 58 367 2 349 47S385 93 456 30" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="5 8"/>
-<use href="#letter" x="431" y="2" width="70" height="59"/>
-<g transform="translate(245 109) rotate(-8)" stroke="#044a48" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-"""
-    next_slug = list(DOCUMENTS)[(list(DOCUMENTS).index(name) + 1) % len(DOCUMENTS)]
-    footer = f'''<div class="next"><a href="#top">Наверх ↑</a>
-<a href="{next_slug}.html">{DOCUMENTS[next_slug]} →</a></div>
-</div></div></main>
-<footer><div class="wrap"><a href="index.html" class="brand"><svg width="35" height="32" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
-<a href="https://github.com/Misha1302/SecureMesh">GitHub ↗</a>
-<a href="https://github.com/Misha1302/SecureMesh/pull/3">Изменения в разработке ↗</a>
-<a href="https://github.com/Misha1302/SecureMesh/issues">Сообщить об ошибке ↗</a></div></footer>'''
-    return {"header": header, "panorama": banner, "footer": footer}
-
-
 def download_cards(d):
     rows = []
     by_name = {item["name"]: item for item in d["platforms"]}
@@ -119,14 +85,7 @@ def download_cards(d):
 <svg width="27" height="27" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">{icon}</svg>
 <div><h3>{e(platform["label"])}</h3>
 <p>{e(platform["detail"])}</p><div class="actions">{buttons}</div></div></article>""")
-    return f'''<section id="downloads"><h2>Скачать SecureMesh</h2>
-<p>Версия {e(d["version"])}. Для проверки используйте отдельный аккаунт без личных данных.</p>
-{"".join(rows)}
-<div class="more"><a href="guide.html#install">Как установить</a>
-<a href="guide.html#portable">Команда для Linux</a>
-<a href="{link(d["checksums"])}">SHA256SUMS</a>
-<a href="{link(d["releaseUrl"])}">Релиз на GitHub ↗</a>
-<a href="#other-platforms">Другие платформы</a></div></section>'''
+    return f'<details id="packages"><summary>Android и Linux</summary>{"".join(rows)}<a href="#install">Как установить ↑</a></details>'
 
 
 def render(d):
@@ -152,9 +111,12 @@ def render(d):
         f'<article class="card"><span class="stage-label">{e(f["date"])}</span><h3>{e(f["title"])}</h3><p>{e(f["detail"])}</p></article>'
         for f in d["changes"]
     )
-    return f'''{download_cards(d)}<section id="features"><h2>Возможности приложения</h2><div class="grid">{features}</div></section>
-<section id="other-platforms"><h2>Другие платформы</h2><div class="grid product-grid">{"".join(platforms)}</div></section>
-<section id="updates"><h2>Что нового</h2><div class="timeline">{changes}</div><p class="quiet">Реестр обновлён: {e(d["updated"])}. <a href="{link(d["releaseUrl"])}">Последний релиз</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/main/STATUS.md">Технический статус проекта</a>.</p></section>'''
+    return f"""<details id="updates"><summary>Что нового</summary>
+<div class="timeline">{changes}</div>
+<p class="quiet">Обновлено {e(d["updated"])}. <a href="https://github.com/Misha1302/SecureMesh/blob/main/STATUS.md">Технический статус проекта</a></p></details>
+{download_cards(d)}
+<details id="other-platforms"><summary>Другие платформы</summary>{"".join(platforms)}</details>
+<details id="features"><summary>Возможности приложения</summary>{features}</details>"""
 
 
 def landscape():
@@ -191,12 +153,19 @@ def landscape():
     return forest
 
 
-def populate(pages, d):
+def compose(d):
     files = release_files(d)
     commands = installers(files)
-    home = pages["index.html"]
+    home = (ROOT / "index.html").read_text(encoding="utf-8")
+    # Keep the chapters independently editable. Only index.html is a full page.
+    for slug in DOCUMENTS:
+        chapter = (ROOT / f"{slug}.html").read_text(encoding="utf-8")
+        home = home.replace("{{" + slug + "}}", chapter)
+    latest = d["changes"][0]
     fields = {
         "forest": landscape(),
+        "registry": render(d),
+        "latest": f"<h3>{e(latest['title'])}</h3><p>{e(latest['detail'])}</p>",
         "build": BUILD,
         "release": link(d["releaseUrl"]),
         "apk": link(files[".apk"][0]),
@@ -207,10 +176,17 @@ def populate(pages, d):
         "debCommand": e(commands["deb"]),
         "portableCommand": e(commands["portable"]),
     }
-    for name, value in pages.items():
-        if name != "index.html":
-            fields.update(document_chrome(home, Path(name).stem, fields["forest"]))
-        pages[name] = re.sub(r"{{(\w+)}}", lambda m: fields[m[1]], value)
+    return re.sub(r"{{(\w+)}}", lambda m: fields[m[1]], home)
+
+
+def bookmark(slug, title):
+    # The script preserves old deep links. Without JS the link still opens the chapter.
+    return f"""<!doctype html>
+<html lang="ru" data-bookmark="{slug}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)} · SecureMesh</title><link rel="canonical" href="index.html">
+<link rel="stylesheet" href="landing.css?v=long1">
+</head><body><p class="wrap"><a href="index.html#{slug}">SecureMesh · {e(title)} →</a></p></body></html>"""
 
 
 def enhance(page):
@@ -233,22 +209,9 @@ def main():
     d = json.loads((ROOT / "product-status.json").read_text(encoding="utf-8"))
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
-    names = (
-        "index.html",
-        "guide.html",
-        "security.html",
-        "architecture.html",
-        "network.html",
-        "status.html",
-    )
-    pages = {name: (ROOT / name).read_text(encoding="utf-8") for name in names}
-    populate(pages, d)
-    page = pages["status.html"]
-    if page.count(START) != 1 or page.count(END) != 1:
-        raise ValueError("Expected one registry block")
-    before, rest = page.split(START, 1)
-    _, after = rest.split(END, 1)
-    pages["status.html"] = before + START + "\n" + render(d) + "\n" + END + after
+    pages = {"index.html": compose(d)}
+    for slug, title in DOCUMENTS.items():
+        pages[f"{slug}.html"] = bookmark(slug, title)
     # Keep the published site static and validate all cross-page fragment links.
     ids = {}
     for name, result in pages.items():

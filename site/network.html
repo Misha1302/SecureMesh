@@ -1,45 +1,15 @@
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1" name="viewport"/>
-<meta content="light dark" name="color-scheme"/>
-<meta content="Лабораторные GPRS и severe испытания, методика и ограничения." name="description"/>
-<meta content="#f6fbf7" name="theme-color"/>
-<title>Слабая сеть · SecureMesh</title>
-<link href="logo.svg" rel="icon"/>
-<link href="style.css?v=2005.1" rel="stylesheet"/>
-</head>
-<body class="docs">
-<a class="skip" href="#main">К содержанию</a>
-{{header}}
-<main id="main">
-<div class="banner">
-<div class="wrap">
-<h1>Слабая сеть</h1>
-<p>Почему сообщения ждут подключения и сколько заняла доставка в тестах с эмуляцией 2G.</p>
-{{panorama}}
-<g transform="rotate(8)">
-<path stroke-width="13" d="M-39 80 0-26 39 80M-27 53 17 21M27 53-17 21M-47 80H47" fill="none"/>
-<path stroke="#81e5c7" stroke-width="6" d="M-39 80 0-26 39 80M-27 53 17 21M27 53-17 21M-47 80H47" fill="none"/>
-<g stroke-width="16"><path id="radio" d="M-33-61Q-62-32-33-3M33-61Q62-32 33-3M-53-81Q-100-32-53 17M53-81Q100-32 53 17" fill="none"/></g>
-<use href="#radio" stroke="#7ee8cb" stroke-width="8"/>
-<circle cy="-32" r="19" fill="#ffe392"/></g>
-</g></svg>
-</div></div>
-<div class="layout wrap">
-<aside class="contents">
-<button id="sections" aria-controls="outline" aria-expanded="false">На этой странице</button>
-<nav id="outline" aria-label="На этой странице">
-<a href="#network">Время доставки</a>
-<a href="#mechanisms">Очередь и повторы</a>
-<a href="#blackout">Обрыв связи</a>
-<a href="#limits">Ограничения</a>
-</nav>
-</aside>
-<div class="article">
-<section id="network">
-<h2>Время доставки в тестах</h2>
+<section id="network" class="chapter">
+<div class="wrap pair">
+<div class="foreword">
+<span class="overline">Слабая сеть</span>
+<h2>Если связь пропадёт</h2>
+<p class="introtext">Приложение сохранит сообщение в очереди на устройстве. Когда связь вернётся, SecureMesh повторит отправку. Набирать текст заново не придётся.</p>
+<details id="research" class="group">
+<summary>Как проверяли доставку</summary>
+<div class="answer">
+<details id="measurements" class="topic">
+<summary>Время доставки в тестах</summary>
+<div class="answer">
 <p>В каждом прогоне на Linux отправляли 400 сообщений, по 200 в каждую сторону. В таблице показано, за сколько секунд доставлялись 95% сообщений (P95). Чем меньше, тем быстрее.</p>
 <p class="quiet">Сравниваем старую версию V2 и сборку 4b0f0bb в эмуляторе сети. Число рядом с профилем обозначает начальное значение генератора (seed). Скорость на телефоне может отличаться.</p>
 <div class="tablewrap">
@@ -68,9 +38,10 @@
 </article>
 </div>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/857208f1f8743342eea6371bd0e63ecbbe841fd5/reports/NATIVE_2G_REPORT.md">Исторический отчёт V2</a> · <a href="https://github.com/Misha1302/SecureMesh/actions/runs/45990167297">Проверки кандидата</a> · <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/SECUREMESH_MODERNIZATION_STATUS.md">Контекст измерений</a></p>
-</section>
-<section id="mechanisms">
-<h2>Как работают очередь и повторы</h2>
+</div></details>
+<details id="mechanisms" class="topic">
+<summary>Как работают очередь и повторы</summary>
+<div class="answer">
 <div class="grid">
 <article class="card">
 <h3>Долговечная очередь</h3>
@@ -89,21 +60,49 @@
 <p>Кандидат позволяет вручную инициировать медиа; файлы передаются блоками с возобновлением.</p>
 </article>
 </div>
-</section>
-<section id="blackout">
-<h2>Что происходит без сети</h2>
+</div></details>
+<details id="blackout" class="topic">
+<summary>Что происходит без сети</summary>
+<div class="answer">
 <p>Отдельное историческое испытание V2 подтвердило восстановление 1 000 упорядоченных событий после 60 секунд полного обрыва WSS и HTTPS. GUI-тесты также проверяли перезапуск с офлайн-очередью.</p>
 <p>Открывайте тот же локальный профиль и повторяйте отправку после восстановления доступности. Полный комбинированный сценарий с падением БД, потерей ACK, файлами и мобильной батареей ещё требует проверки.</p>
-</section>
-<section id="limits">
-<h2>Чего эти данные не доказывают</h2>
+</div></details>
+<details id="network-limits" class="topic">
+<summary>Чего эти данные не доказывают</summary>
+<div class="answer">
 <ul>
 <li>Не доказано превосходство над Telegram или Signal: одинаковых сравнительных испытаний нет.</li>
 <li>Не гарантируется доступность при блокировке сервера, отсутствии интернета или произвольном операторе.</li>
 <li>Цифры Linux не распространяются автоматически на Android, iOS и Windows.</li>
 <li>Вызовы и тяжёлые медиа не имеют заявленного SLA на 2G.</li></ul>
-<p><a href="guide.html#delivery">Практические советы по отправке</a></p>
-</section>
-{{footer}}
-</body>
-</html>
+<p><a href="#delivery">Практические советы по отправке</a></p>
+</div></details>
+</div></details>
+</div>
+<div class="demo" id="signal">
+<div class="air" aria-hidden="true">
+<svg viewBox="0 0 520 230">
+<path d="M32 146Q109 92 173 121C231 149 231 103 252 63C283 5 331 99 296 95S240 48 466 52" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 8" fill="none"/>
+<g class="traveller"><use href="#letter" x="48" y="71" width="94" height="80"/></g>
+<g transform="translate(435 84) rotate(-8) scale(.66)" stroke="#044a48" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<g transform="rotate(8)">
+<path stroke-width="13" d="M-39 80 0-26 39 80M-27 53 17 21M27 53-17 21M-47 80H47" fill="none"/>
+<path stroke="#81e5c7" stroke-width="6" d="M-39 80 0-26 39 80M-27 53 17 21M27 53-17 21M-47 80H47" fill="none"/>
+<g stroke-width="16"><path id="radio" d="M-33-61Q-62-32-33-3M33-61Q62-32 33-3M-53-81Q-100-32-53 17M53-81Q100-32 53 17" fill="none"/></g>
+<use href="#radio" stroke="#7ee8cb" stroke-width="8"/>
+<circle cy="-32" r="19" fill="#ffe392"/></g>
+</g>
+<path fill="#468c84" d="M0 192 76 156 131 166 171 142 267 187 337 138 370 148 448 116 520 133V230H0Z"/>
+<path fill="#286760" d="M0 182 53 187 119 165 232 199 283 177 344 189 425 138 476 131 520 101V230H0Z"/>
+<path fill="#113c40" d="M0 153Q73 212 144 202T286 209Q429 161 520 160V230H0Z"/>
+<g fill="#092b32">
+<use href="#fir" transform="translate(20 180) scale(1.3)"/><use href="#fir" transform="translate(47 192) scale(.8)"/>
+<use href="#fir" transform="translate(72 199) scale(.65)"/><use href="#fir" transform="translate(478 193) scale(1.1)"/>
+<use href="#fir" transform="translate(505 190) scale(1.75)"/>
+<path d="M0 156Q134 219 265 217T520 148V230H0Z"/>
+</g></svg>
+</div>
+<div class="sample"><span>Встретимся у озера?</span><small role="status" id="receipt">В очереди</small></div>
+<div class="simulation"><small>Пример доставки</small><button id="connect" aria-pressed="false">Вернуть связь</button></div>
+</div>
+</div></section>

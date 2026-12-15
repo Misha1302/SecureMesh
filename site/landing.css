@@ -131,7 +131,7 @@ nav a:last-child {
 #toggle {
   display: none;
 }
-main {
+.opening {
   position: relative;
   isolation: isolate;
   margin-top: -100px;
@@ -432,7 +432,7 @@ h1 span {
     min-height: 49px;
     font-size: 16px;
   }
-  main {
+  .opening {
     margin-top: -72px;
     min-height: 100svh;
     padding: 102px 0 54px;
@@ -555,33 +555,34 @@ nav {
   align-items: stretch;
   gap: 2px;
 }
-.android a {
+.android a.btn {
   border-radius: 16px 3px 3px 16px;
 }
 #qrButton {
   border-radius: 3px 16px 16px 3px;
+  text-decoration: none;
   min-width: 52px;
 }
 #linuxButton,
-.onLinux .android :is(a, button) {
+.onLinux .android a {
   border: 1.3px solid var(--rule);
   background: var(--secondary);
   box-shadow: none;
   color: var(--ink);
 }
 #linuxButton:hover,
-.onLinux .android :is(a, button):hover {
+.onLinux .android a:hover {
   background: var(--wash);
   transform: translateY(-2px);
 }
-.android :is(a, button),
+.android a,
 .onLinux #linuxButton {
   border: 0;
   background: var(--primary);
   color: var(--btntext);
   box-shadow: 0 6px 12px #062e2610;
 }
-.android :is(a, button):hover,
+.android a:hover,
 .onLinux #linuxButton:hover,
 .copyCmd:hover {
   filter: brightness(0.93);
@@ -590,7 +591,7 @@ nav {
 .onAndroid #qrButton {
   display: none;
 }
-.onAndroid .android a {
+.onAndroid .android a.btn {
   border-radius: 16px;
 }
 [hidden] {
@@ -610,7 +611,7 @@ nav {
   --secondary: #152e34;
   --rule: #49706d;
 }
-[data-theme="dark"] main {
+[data-theme="dark"] .opening {
   background: linear-gradient(172deg, #0b171f 16%, #10292f 56%, #18504e 96%);
 }
 [data-theme="dark"] .version:before {
@@ -675,94 +676,6 @@ nav {
   outline: 3px solid #ffc96e;
   outline-offset: 3px;
 }
-body:has(dialog[open]) {
-  overflow: hidden;
-}
-dialog {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  padding: 26px 30px 21px;
-  width: min(562px, 94vw);
-  max-width: 96vw;
-  max-height: 92dvh;
-  border-radius: 26px;
-  box-shadow: 0 24px 96px #0005;
-  overscroll-behavior: contain;
-}
-dialog::backdrop {
-  background: #041517aa;
-  backdrop-filter: blur(6px);
-}
-.topline,
-.bar,
-.methods {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-h2,
-h3 {
-  letter-spacing: -0.04em;
-  margin: 0;
-}
-h2 {
-  font-size: clamp(22px, 3vw, 30px);
-}
-h3 {
-  font-size: 19px;
-}
-.close {
-  font-size: 28px;
-  width: 44px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  color: var(--muted);
-}
-.methods {
-  border-radius: 14px;
-  padding: 4px;
-  gap: 4px;
-  background: var(--wash);
-  margin: 18px 0 24px;
-}
-.methods button {
-  width: 50%;
-  border-radius: 11px;
-  font-size: 15px;
-  letter-spacing: -0.02em;
-  color: var(--muted);
-}
-.methods [aria-pressed="true"] {
-  background: var(--surface);
-  box-shadow: 0 2px 6px #0001;
-  font-weight: 700;
-  color: var(--green);
-}
-dialog p {
-  margin: 10px 0 14px;
-  letter-spacing: -0.014em;
-  font-size: 15px;
-  line-height: 1.48;
-  color: var(--muted);
-  text-wrap: pretty;
-}
-.terminal {
-  border: 1px solid #314247;
-  background: #09191f;
-  color: #e5fff7;
-  border-radius: 15px;
-  overflow: hidden;
-}
-.copyCmd {
-  background: #80e7ce;
-  color: #073532;
-  font-weight: 700;
-  font-size: 14px;
-  border-radius: 10px;
-  padding: 0 15px;
-}
 textarea {
   display: block;
   resize: vertical;
@@ -793,52 +706,6 @@ textarea:focus-visible {
 .feedback:empty {
   margin: 0;
 }
-.hint {
-  margin: 15px 0 0;
-}
-kbd {
-  font: inherit;
-  font-weight: 700;
-  color: var(--ink);
-}
-.manual,
-.foot a {
-  font-size: 14px;
-  color: var(--green);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  font-weight: 700;
-}
-.foot {
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.5;
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-  margin-top: 8px;
-}
-.foot a {
-  min-height: 0;
-  display: inline;
-}
-#qr {
-  width: min(440px, 94vw);
-  text-align: center;
-}
-#qr .foot {
-  text-align: left;
-}
-#qr img {
-  display: block;
-  width: min(100%, 260px);
-  height: auto;
-  margin: auto;
-  image-rendering: pixelated;
-  border-radius: 16px;
-}
-#qr p {
-  margin-bottom: 5px;
-}
 @media (min-width: 971px) and (max-width: 1130px) {
   .actions .btn {
     font-size: 15px;
@@ -852,7 +719,7 @@ kbd {
   .android {
     width: min(100%, 310px);
   }
-  .android a {
+  .android a.btn {
     flex: 1;
   }
   #theme {
@@ -885,7 +752,7 @@ kbd {
   .android {
     width: 100%;
   }
-  .android a {
+  .android a.btn {
     flex: 1;
   }
   .stars {
@@ -903,38 +770,6 @@ kbd {
     display: none;
   }
 }
-@media (max-width: 480px) {
-  dialog {
-    padding: 16px 16px 18px;
-    border-radius: 21px;
-  }
-  .methods {
-    margin: 10px 0 16px;
-  }
-  .methods button {
-    font-size: 14px;
-  }
-  .topline {
-    gap: 4px;
-  }
-  .bar {
-    padding: 6px;
-    gap: 4px;
-    justify-content: center;
-  }
-  .bar span {
-    display: none;
-  }
-  .copyCmd {
-    width: 100%;
-  }
-  dialog p {
-    font-size: 14px;
-  }
-  h3 {
-    font-size: 17px;
-  }
-}
 @media (max-width: 360px) {
   .brand {
     font-size: 19px;
@@ -950,61 +785,13 @@ kbd {
     font-size: 15px;
   }
 }
-.copyCmd {
-  width: 100%;
-  min-height: 54px;
-  font-size: 16px;
-  border-radius: 14px;
-  color: var(--btntext);
-  background: var(--primary);
-  margin-top: 5px;
-}
-.inspect {
-  width: 100%;
-  margin-top: 10px;
-}
-.inspect summary {
-  font-size: 14px;
-  color: var(--green);
-  font-weight: 700;
-}
-.inspect summary::before {
-  content: "+";
-  font-size: 20px;
-  font-weight: 400;
-}
-.inspect[open] summary::before {
-  content: "−";
-}
-.inspect .terminal {
-  margin-bottom: 6px;
-}
-#linux .hint {
-  font-size: 15px;
-  line-height: 1.75;
-}
-#linux .manual {
-  font-weight: 400;
-}
-#linux .foot {
-  margin-top: 10px;
-}
-@media (max-width: 480px) {
-  #linux .hint {
-    font-size: 14px;
-  }
-  .copyCmd {
-    font-size: 15px;
-  }
-}
-
 .symbols {
   position: absolute;
 }
 html:not(.enhanced) :is(#linuxButton, #qrButton, #theme, #toggle) {
   display: none;
 }
-html:not(.enhanced) .android a {
+html:not(.enhanced) .android a.btn {
   border-radius: 16px;
 }
 html:not(.enhanced) .fallback {
@@ -1028,7 +815,7 @@ html:not(.enhanced) .links {
   }
 }
 @media (max-height: 740px) and (min-width: 971px) {
-  main {
+  .opening {
     min-height: 740px;
     padding: 96px 0 86px;
   }

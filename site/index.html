@@ -8,7 +8,7 @@
 <meta property="og:title" content="SecureMesh для Android и Linux"><meta property="og:description" content="Сообщения ждут подключения на вашем устройстве. Скачать альфа-версию.">
 <meta property="og:type" content="website"><meta name="theme-color" content="#f6fbf7">
 
-<link rel="icon" href="logo.svg"><link rel="stylesheet" href="landing.css">
+<link rel="icon" href="logo.svg"><link rel="stylesheet" href="landing.css?v=long1"><link rel="stylesheet" href="style.css?v=long1">
 </head>
 <body>
 <a href="#downloads" class="skip">Перейти к загрузкам</a>
@@ -24,35 +24,38 @@
 <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
 </defs></svg>
 <header id="top" class="nav"><div class="wrap">
-<a href="index.html" class="brand"><svg width="45" height="40" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
+<a href="#downloads" class="brand"><svg width="45" height="40" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
 <button id="theme" aria-label="Тёмная тема" aria-pressed="false">
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path class="moon" d="M20.7 14.2A9 9 0 0 1 9.8 3.3a9 9 0 1 0 10.9 10.9Z"/>
 <g class="sun"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></g>
 </svg></button>
 <button id="toggle" aria-controls="menu" aria-expanded="false" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-<nav id="menu" aria-label="О проекте">
-<a href="guide.html">Руководство</a>
-<a href="security.html">Безопасность</a>
-<a href="status.html">Статус версии</a>
-<a href="https://github.com/Misha1302/SecureMesh">GitHub <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg></a>
+<nav id="menu" aria-label="Разделы сайта">
+<a href="#install">Установка</a>
+<a href="#guide">Руководство</a>
+<a href="#network">Сеть</a>
+<a href="#security">Защита</a>
+<a href="#architecture">Архитектура</a>
+<a href="#status">Версии</a>
+<a href="#faq">Помощь</a>
 </nav></div></header>
-<main id="downloads">
+<main><div id="downloads" class="opening">
 <section id="main" class="hero wrap" aria-labelledby="title">
 <div class="copy" data-enter>
-<div class="version">Открытая альфа · {{build}} <a href="{{release}}">Что нового</a></div>
+<div class="version">Открытая альфа · {{build}} <a href="#updates">Что нового</a></div>
 <h1 id="title">Мессенджер для <span>слабой сети</span></h1>
 <p class="lead">Личные чаты со сквозным шифрованием. Если связь пропадёт, SecureMesh сохранит сообщение и повторит отправку при подключении.</p>
 <div class="actions">
 <div class="android">
 <a href="{{apk}}" class="btn" aria-label="Скачать APK для Android" aria-describedby="warning"><svg width="21" height="21" aria-hidden="true"><use href="#download"/></svg>Скачать для Android</a>
-<button id="qrButton" aria-haspopup="dialog" aria-controls="qr" aria-label="QR-код для загрузки на Android" title="Скачать на телефон">
-<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 13v4h3m0-4h4v4m-7 2v2h3m2-1h2v-1"/><path d="M6.5 5.5v2m11-2v2m-11 9v2"/></svg></button></div>
-<button class="btn" id="linuxButton" aria-controls="linux" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Установить на Linux</button>
+<a id="qrButton" href="#android" aria-label="QR-код для загрузки на Android" title="Скачать на телефон">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 13v4h3m0-4h4v4m-7 2v2h3m2-1h2v-1"/><path d="M6.5 5.5v2m11-2v2m-11 9v2"/></svg></a></div>
+<a class="btn" id="linuxButton" href="#portable"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>Установить на Linux</a>
 </div>
 <div class="fallback"><a href="{{deb}}">Скачать DEB</a> · <a href="{{appimage}}">Скачать AppImage</a></div>
 <p id="warning" class="note"><span id="spec">Android 7.0+ · 136,6 МБ · Тестовая подпись APK</span><br>Тестируйте без личных данных. Аудит не завершён.</p>
-<div class="links"><a href="guide.html#install">Как установить</a><a href="status.html#other-platforms">Другие устройства</a><a class="hashlink" href="{{hashes}}">SHA-256</a></div>
+<div class="links"><a href="#install">Как установить</a><a href="#other-platforms">Другие устройства</a><a class="hashlink" href="{{hashes}}">SHA-256</a></div>
 </div>
 <svg aria-hidden="true" class="stars" viewBox="0 0 540 800" fill="#b9f4e3">
 <circle cx="30" cy="123" r="1.5"/><circle cx="125" cy="201" r="2"/><circle cx="450" cy="90" r="1"/><circle cx="480" cy="186" r="1.5"/><circle cx="475" cy="344" r="1.7"/><circle cx="440" cy="245" r="1"/><circle cx="110" cy="496" r="1.5"/><circle cx="75" cy="375" r="1.4"/><circle cx="45" cy="483" r="1"/>
@@ -63,7 +66,7 @@
 <use href="#letter" x="125" y="-2" width="101" height="85"/></svg>
 <div class="phone app-frame"><img src="chat.webp" alt="Чат в SecureMesh для Android в тёмной теме. Пример переписки о выставке на тестовых данных." width="780" height="1688"></div>
 </div></section>
-<svg class="scene" aria-hidden="true" viewBox="0 0 1600 470" preserveAspectRatio="none">
+<svg class="scene" id="landscape" aria-hidden="true" viewBox="0 0 1600 470" preserveAspectRatio="none">
 <defs>
 <path id="fir" d="M0-57 -4-42 -2-43 -8-31 -5-32 -11-21 -7-22 -15-8 -10-9 -16 0 16 0 10-9 15-8 7-22 11-21 5-32 8-31 2-43 4-42Z"/>
 <linearGradient id="water" x2="0" y2="1"><stop stop-color="#b3eadc"/><stop offset="1" stop-color="#229d96"/></linearGradient>
@@ -78,42 +81,54 @@
 {{forest}}
 <path fill="#062f32" d="M0 395Q194 379 289 413T633 470H0ZM1600 296Q1392 366 1346 399T974 470H1600Z"/>
 </svg>
-</main>
-<dialog id="linux" aria-labelledby="linuxTitle">
-<div class="topline"><h2 id="linuxTitle">Установка на Linux</h2><button class="close" aria-label="Закрыть">×</button></div>
-<div class="methods" role="group" aria-label="Способ установки">
-<button aria-pressed="true" data-method="deb">Ubuntu · DEB</button>
-<button aria-pressed="false" data-method="portable">AppImage</button>
 </div>
-<section id="deb">
-<h3>Ubuntu 24.04 · x86-64</h3>
-<p>Команда скачает пакет и проверит SHA-256. Для установки через APT понадобится пароль администратора.</p>
-<button class="copyCmd" data-source="debCode" aria-live="polite">Скопировать команду</button>
-<p class="feedback" aria-live="polite"></p>
-<p class="hint">В терминале нажмите <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, затем <kbd>Enter</kbd>. После установки найдите SecureMesh в меню приложений.</p>
-<details class="inspect"><summary>Показать команду</summary>
-<div class="terminal"><textarea id="debCode" readonly spellcheck="false" aria-label="Команда установки DEB" wrap="soft">{{debCommand}}</textarea></div></details>
-<a class="manual" href="{{deb}}">Скачать DEB вручную · 20,3 МБ</a>
-</section>
-<section id="portable" hidden>
-<h3>Без прав администратора · x86-64</h3>
-<p>Команда сохранит AppImage в <code>~/Applications</code> и проверит SHA-256. Распаковка в домашней папке требует ещё 70 МБ. При повторном запуске файл скачивать не нужно.</p>
-<button class="copyCmd" data-source="portableCode" aria-live="polite">Скопировать команду</button>
-<p class="feedback" aria-live="polite"></p>
-<p class="hint">Вставьте команду в терминал через <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> и нажмите <kbd>Enter</kbd>. Проверено на Fedora 43 и Ubuntu 24.04. Нужны GTK 3, GStreamer и glibc 2.39+.</p>
-<details class="inspect"><summary>Показать команду</summary>
-<div class="terminal"><textarea id="portableCode" readonly spellcheck="false" aria-label="Команда запуска AppImage" wrap="soft">{{portableCommand}}</textarea></div></details>
-<a class="manual" href="{{appimage}}">Скачать AppImage вручную · 25,9 МБ</a>
-</section>
-<div class="foot">Для загрузки нужен curl или wget. Пакеты без цифровой подписи. <a href="{{hashes}}">SHA-256</a></div>
-</dialog>
-<dialog id="qr" aria-labelledby="qrTitle">
-<div class="topline"><h2 id="qrTitle">Скачать на Android</h2><button class="close" aria-label="Закрыть">×</button></div>
-<p>Наведите камеру телефона на QR-код и откройте ссылку на APK с GitHub.</p>
-<img alt="QR-код прямой загрузки Android APK" src="android-2005.png" width="260" height="260">
-<p>Android 7.0+ · 136,6 МБ · Тестовая подпись</p>
-<a href="{{apk}}" class="manual">Скачать APK на это устройство</a>
-<div class="foot">Откройте файл из загрузок. Если Android запросит разрешение на установку, выдайте его только на время установки. <a href="guide.html#install">Инструкция</a></div>
-</dialog>
-
+<div class="article">
+{{guide}}
+{{network}}
+{{security}}
+{{architecture}}
+{{status}}
+<section id="faq" class="chapter">
+<div class="wrap pair">
+<div class="foreword"><span class="overline">Помощь</span>
+<h2>Частые вопросы</h2>
+<a class="shortcut" href="https://github.com/Misha1302/SecureMesh/issues">Сообщить об ошибке ↗</a>
+</div>
+<div class="topics">
+<details id="mail">
+<summary>Не пришёл код регистрации. Что делать?</summary>
+<p>Проверьте адрес на экране ввода кода и папку «Спам». Если вы уже создавали аккаунт с этой почтой, попробуйте войти. Для незавершённой регистрации используйте исходные логин и пароль. Дождитесь окончания таймера и запросите код ещё раз. Никому не сообщайте код и пароль.</p>
+</details>
+<details>
+<summary>Можно ли использовать сайт как мессенджер?</summary>
+<p>Нет. Приватные браузерные чаты отключены до отдельной проверки криптографического ядра.</p>
+</details>
+<details>
+<summary>Можно ли восстановить историю по почте?</summary>
+<p>Нет. Нужен исходный зашифрованный профиль и его секрет; восстановление всех потерянных устройств не завершено.</p>
+</details>
+<details>
+<summary>Нужен ли VPN?</summary>
+<p>Прямое HTTPS-подключение не требует VPN, если сервер доступен. Приложение не гарантирует обход блокировок.</p>
+</details>
+<details>
+<summary>Можно ли установить IPA одним нажатием?</summary>
+<p>Нет, нужна подпись Apple и provisioning profile.</p>
+</details>
+<details>
+<summary>Где сообщить об ошибке?</summary>
+<p>В <a href="https://github.com/Misha1302/SecureMesh/issues">GitHub Issues</a>. Не прикладывайте пароли, токены, приватные базы и личную переписку.</p>
+</details>
+</div></div></section>
+</div>
+</main>
+<footer>
+<div class="wrap">
+<a href="#downloads" class="brand"><svg width="40" height="35" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
+<a href="https://github.com/Misha1302/SecureMesh">GitHub ↗</a>
+<a href="https://github.com/Misha1302/SecureMesh/pull/3">В разработке ↗</a>
+<a href="#downloads">К загрузкам ↑</a>
+</div>
+<svg class="shore" viewBox="0 0 1600 150" preserveAspectRatio="none" aria-hidden="true"><use href="#landscape" width="1600" height="470" y="-180"/></svg>
+</footer>
 </body></html>

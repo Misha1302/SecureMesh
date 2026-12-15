@@ -1,95 +1,69 @@
-<!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1" name="viewport"/>
-<meta content="light dark" name="color-scheme"/>
-<meta content="Инструкции по аккаунту, чатам, файлам, голосу, видео, устройствам и восстановлению." name="description"/>
-<meta content="#f6fbf7" name="theme-color"/>
-<title>Руководство · SecureMesh</title>
-<link href="logo.svg" rel="icon"/>
-<link href="style.css?v=2005.1" rel="stylesheet"/>
-</head>
-<body class="docs">
-<a class="skip" href="#main">К содержанию</a>
-{{header}}
-<main id="main">
-<div class="banner">
+<section id="install" class="chapter">
 <div class="wrap">
-<h1>Руководство</h1>
-<p>Как установить SecureMesh, создать аккаунт и отправить первое сообщение.</p>
-{{panorama}}
-<path fill="#005550" d="M-94-52Q-42-68 0-46Q46-68 94-52V70Q49 55 0 78Q-43 55-94 70Z"/>
-<path fill="#6edbc3" d="M-94-59Q-42-75 0-53Q46-75 94-59V61Q49 46 0 69Q-43 46-94 61Z"/>
-<path fill="#fffff6" d="M-83-70Q-38-81 0-55Q39-80 83-70V48Q38 37 0 65Q-38 37-83 48Z"/>
-<path fill="#d2f6e8" d="M0-55Q39-80 83-70V48Q38 37 0 65Z"/>
-<path fill="#ffe395" d="M47-71Q56-74 66-72V-20L56-30L47-22Z"/>
-<path fill="none" stroke="#28897c" stroke-width="3" d="M-65-5q26-3 46 8M-65 10q26-3 46 8M-65 25q14-2 26 1M18-1q12-7 21-7M18 14q24-12 48-10M18 29q24-12 48-10"/>
-<use href="#letter" x="-67" y="-56" width="48" height="41" transform="rotate(19 -43 -35)"/>
-</g></svg>
-</div></div>
-<div class="layout wrap">
-<aside class="contents">
-<button id="sections" aria-controls="outline" aria-expanded="false">На этой странице</button>
-<nav id="outline" aria-label="На этой странице">
-<a href="#install">Установка</a>
-<a href="#start">Аккаунт</a>
-<a href="#chat">Первый чат</a>
-<a href="#delivery">Доставка сообщений</a>
-<a href="#media">Файлы и фотографии</a>
-<a href="#voice">Голос и видео</a>
-<a href="#calls">Звонки</a>
-<a href="#channels">Каналы</a>
-<a href="#organize">Поиск и чаты</a>
-<a href="#devices">Устройства</a>
-<a href="#profiles">Профили и архивы</a>
-<a href="#settings">Уведомления</a>
-<a href="#faq">Частые вопросы</a>
-</nav>
-</aside>
-<div class="article">
-<section id="install">
-<h2>Установка</h2>
-<p>Это альфа-версия для тестов без личных данных. Перед обновлением сохраните копию профиля и пароль к ней.</p>
+<div class="install-head"><div><span class="overline">Установка</span>
+<h2>Выберите устройство</h2></div>
 <div class="platforms" role="group" aria-label="Платформа">
 <button data-method="android" aria-controls="android" aria-pressed="true">Android</button>
 <button data-method="portable" aria-controls="portable" aria-pressed="false">AppImage</button>
 <button data-method="deb" aria-controls="deb" aria-pressed="false">Ubuntu</button>
 </div>
-<section class="method" id="android">
-<h3>Android 7.0 и новее</h3>
+</div>
+<section class="method pair" id="android">
+<div><h3>Android 7.0 и новее</h3>
 <p>Откройте скачанный APK. Если Android попросит разрешить установку из браузера, выдайте разрешение на время установки.</p>
-<a class="btn" href="{{apk}}"><svg width="19" height="19" aria-hidden="true"><use href="#download"/></svg>Скачать APK</a>
+<a class="btn" href="{{apk}}"><svg width="19" height="19" aria-hidden="true"><use href="#download"/></svg>Скачать APK · 136,6 МБ</a>
 <details><summary>Что делать, если подпись отличается?</summary><p>Сохраните старое приложение, пока не убедитесь, что у вас есть рабочая копия профиля и пароль. Удаление приложения может привести к потере истории.</p></details>
+</div>
+<div class="scan"><img alt="QR-код загрузки APK на Android" src="android-2005.png" width="220" height="220">
+<div><h3>Откройте на телефоне</h3><p>Наведите камеру на QR-код, чтобы скачать APK с GitHub.</p><small>136,6 МБ · Тестовая подпись</small></div></div>
 </section>
-<section class="method" id="portable">
-<h3>Linux x86-64 · AppImage</h3>
-<p>Проверено на Fedora 43 и Ubuntu 24.04. Нужны GTK 3, GStreamer и glibc 2.39 или новее. Права администратора и FUSE не нужны.</p>
-<p>Проверьте команду и вставьте её в терминал с помощью <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>. Нажмите <kbd>Enter</kbd>.</p>
-<div class="actions"><button class="copyCmd btn" data-source="portableCode">Скопировать команду</button><a href="{{appimage}}">Скачать AppImage</a></div>
+<section class="method pair" id="portable">
+<div><h3>Linux x86-64 · AppImage</h3>
+<p>Команда скачает и проверит файл. AppImage проверен на Fedora 43 и Ubuntu 24.04. Нужны GTK 3, GStreamer и glibc 2.39 или новее. Права администратора и FUSE не нужны.</p>
+<p>Проверьте команду, скопируйте её и вставьте в терминал с помощью <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>. Нажмите <kbd>Enter</kbd>.</p>
+<div class="actions"><button class="copyCmd btn" aria-live="polite" data-source="portableCode">Скопировать команду</button><a href="{{appimage}}">Скачать AppImage</a></div>
 <p class="feedback" role="status"></p>
-<details><summary>Показать команду</summary>
-<textarea id="portableCode" aria-label="Команда для AppImage" readonly spellcheck="false">{{portableCommand}}</textarea></details>
 <details><summary>Повторный запуск и Exec format error</summary>
 <p>Команда сохраняет файл в <code>~/Applications</code> и проверяет его при каждом запуске. Для распаковки в домашней папке нужно ещё около 70 МБ. Чтобы снова открыть приложение или исправить ошибку старой команды, выполните команду выше.</p>
 <p>Если вы скачали AppImage вручную, поместите его в <code>~/Applications</code> под исходным именем и разрешите запуск в свойствах файла.</p></details>
+</div>
+<div class="console">
+<div class="prompt"><span aria-hidden="true">❯_</span> Терминал <small>bash</small></div>
+<textarea id="portableCode" aria-label="Команда для AppImage" wrap="soft" readonly spellcheck="false">{{portableCommand}}</textarea>
+</div>
 </section>
-<section class="method" id="deb">
-<h3>Ubuntu 24.04 · DEB для x86-64</h3>
-<p>Проверьте команду и вставьте её в терминал с помощью <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>. Нажмите <kbd>Enter</kbd>. Для установки потребуются права администратора.</p>
-<div class="actions"><button class="copyCmd btn" data-source="debCode">Скопировать команду</button><a href="{{deb}}">Скачать DEB</a></div>
+<section class="method pair" id="deb">
+<div><h3>Ubuntu 24.04 · DEB для x86-64</h3>
+<p>Команда скачает DEB и проверит SHA-256. Проверьте команду и вставьте её в терминал с помощью <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>. Нажмите <kbd>Enter</kbd>. Для установки потребуются права администратора.</p>
+<div class="actions"><button class="copyCmd btn" aria-live="polite" data-source="debCode">Скопировать команду</button><a href="{{deb}}">Скачать DEB</a></div>
 <p class="feedback" role="status"></p>
-<details><summary>Показать команду</summary>
-<textarea id="debCode" aria-label="Команда для Ubuntu" readonly spellcheck="false">{{debCommand}}</textarea></details>
 <details><summary>Установить DEB вручную</summary>
 <p>Скачайте файл и проверьте контрольную сумму. В терминале откройте папку загрузок и выполните команду ниже. SecureMesh появится в меню приложений.</p>
 <pre><code>sudo apt install ./{{debName}}</code></pre></details>
+</div>
+<div class="console">
+<div class="prompt"><span aria-hidden="true">❯_</span> Терминал <small>bash</small></div>
+<textarea id="debCode" aria-label="Команда для Ubuntu" wrap="soft" readonly spellcheck="false">{{debCommand}}</textarea>
+</div>
 </section>
+<div class="safety">
+<p>Для команд нужен curl или wget. У пакетов Linux нет цифровой подписи. Используйте альфа-версию без личных данных. Перед обновлением сохраните копию профиля и пароль к ней.</p>
 <details><summary>Как проверить скачанный файл?</summary><p>Сохраните <a href="{{hashes}}">SHA256SUMS</a> рядом с пакетом. В этой папке на Linux выполните <code>sha256sum --ignore-missing -c SHA256SUMS</code>. Если сумма не совпала, не запускайте файл.</p></details>
-<p class="more"><a href="status.html#downloads">Все сборки</a><a href="#mail">Не пришёл код регистрации?</a></p>
-</section>
-<section id="start">
-<h2>Подключение и аккаунт</h2>
+</div>
+</div></section>
+
+<section id="guide" class="chapter">
+<div class="wrap pair">
+<div class="foreword">
+<span class="overline">Руководство</span>
+<h2>Первый разговор</h2>
+<p class="introtext">Создайте аккаунт, найдите собеседника по логину и сверьте ключи через независимый канал связи.</p>
+<a class="shortcut" href="#mail">Не пришёл код регистрации? ↓</a>
+</div>
+<div class="topics">
+<details id="start" class="topic">
+<summary>Подключение и аккаунт</summary>
+<div class="answer">
 <article class="card" id="demo">
 <h3>Сервер для тестирования</h3><code class="server-address">https://nodata-messenger.online</code>
 <p>В сборках {{build}} адрес уже заполнен. Если вам нужен другой сервер, откройте «Настройки подключения» до регистрации и проверьте адрес.</p>
@@ -114,9 +88,10 @@
 </article>
 </div>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/ACCOUNT_CREDENTIALS_V2.md">Протокол входа v2</a></p>
-</section>
-<section id="chat">
-<h2>Первый личный чат</h2>
+</div></details>
+<details id="chat" class="topic">
+<summary>Первый личный чат</summary>
+<div class="answer">
 <ol class="steps">
 <li>Откройте список чатов, введите username собеседника и отправьте запрос.</li>
 <li>Получатель принимает приглашение. Сверьте ключи лично или через независимый доверенный канал.</li>
@@ -124,9 +99,10 @@
 <li>После создания MLS-диалога напишите тестовое сообщение. При неожиданной смене ключа остановитесь и перепроверьте личность.</li>
 </ol>
 <aside class="notice">Подтверждённый ключ относится к конкретному устройству; полноценная прозрачность ключей и история всех устройств ещё не завершены.</aside>
-</section>
-<section id="delivery">
-<h2>Сообщения и слабая сеть</h2>
+</div></details>
+<details id="delivery" class="topic">
+<summary>Сообщения и слабая сеть</summary>
+<div class="answer">
 <div class="tablewrap">
 <table><thead>
 <tr><th scope="col">Состояние</th><th scope="col">Что означает</th></tr></thead><tbody>
@@ -136,10 +112,13 @@
 <tr><td>Ошибка</td><td data-label="Что означает">Проверьте подключение и вход в аккаунт. В меню сообщения выберите повторную отправку, если она доступна.</td></tr></tbody>
 </table>
 </div>
-<p>Очередь сохраняется при перезапуске; открывайте тот же профиль. При истечении сессии кандидат умеет повторно войти с тем же устройством, сохраняя очередь. <a href="network.html">Подробнее о транспорте</a>.</p>
-</section>
-<section id="media">
-<h2>Файлы и фотографии</h2><span class="tag">Тестовая версия</span>
+<p>Очередь сохраняется при перезапуске; открывайте тот же профиль. При истечении сессии кандидат умеет повторно войти с тем же устройством, сохраняя очередь. <a href="#network">Подробнее о транспорте</a>.</p>
+</div></details>
+<details class="topic group"><summary>Медиа, звонки и каналы</summary><div class="answer">
+<details id="media" class="topic">
+<summary>Файлы и фотографии</summary>
+<div class="answer">
+<span class="tag">Тестовая версия</span>
 <ol class="steps">
 <li>В проверенном личном диалоге откройте скрепку. Выберите файл или фото до 4 МиБ. Можно выбрать несколько файлов и добавить подпись к первому.</li>
 <li>Проверьте получателя и список файлов; подтвердите отправку. В экономном режиме можно запустить передачу вручную.</li>
@@ -147,9 +126,10 @@
 <li>В тестовой версии для Android, Linux и Windows можно вставить изображение из буфера и проверить его перед отправкой. На компьютере можно перетащить файлы в чат.</li>
 </ol>
 <p>Сохранённая системным диалогом копия уже не защищена SQLCipher. <a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PRIVATE_ATTACHMENTS_RU.md">Формат, лимиты и возобновление передачи</a>.</p>
-</section>
-<section id="voice">
-<h2>Голосовые и видеосообщения</h2>
+</div></details>
+<details id="voice" class="topic">
+<summary>Голосовые и видеосообщения</summary>
+<div class="answer">
 <div class="grid">
 <article class="card"><span class="tag">Тестовая версия</span>
 <h3>Голосовые</h3>
@@ -170,9 +150,11 @@
 <p>MP4 до 4 МиБ. Физические камера, микрофон и медиатракт iOS требуют проверки.</p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/VIDEO_MESSAGES_RU.md">Подробности</a>
 </article>
 </div>
-</section>
-<section id="calls">
-<h2>Аудио- и видеозвонки</h2><span class="tag">Эксперимент</span>
+</div></details>
+<details id="calls" class="topic">
+<summary>Аудио- и видеозвонки</summary>
+<div class="answer">
+<span class="tag">Эксперимент</span>
 <ol class="steps">
 <li>В проверенном диалоге откройте меню телефона, выберите аудио или видео.</li>
 <li>Оба участника подтверждают соединение; получатель отвечает или отклоняет.</li>
@@ -180,14 +162,40 @@
 </ol>
 <aside class="notice">TURN не настроен, вызовы в фоне и между произвольными сетями не квалифицированы. Не рассчитывайте на вызов при закрытом приложении.</aside>
 <p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/CALL_SIGNALS_RU.md">Технический контракт звонков</a></p>
-</section>
-<section id="channels">
-<h2>Каналы и сообщества</h2><span class="tag">Тестовая версия</span>
+</div></details>
+<details id="channels" class="topic">
+<summary>Каналы и сообщества</summary>
+<div class="answer">
+<span class="tag">Тестовая версия</span>
 <p>Создайте текстовый публичный канал или канал по приглашению. Владелец публикует, редактирует и удаляет записи. Подписчики читают доступные записи; закрытый канал требует приглашения на username.</p>
 <aside class="notice">Сервер видит текст и в открытых, и в закрытых каналах. Закрытый канал ограничивает круг читателей. Сквозного шифрования в нём нет. Приватные группы и медиа в каналах не завершены.</aside>
-</section>
-<section id="organize">
-<h2>Поиск и организация переписки</h2>
+</div></details>
+</div></details>
+<details class="topic group"><summary>Устройства, профили и настройки</summary><div class="answer">
+<details id="devices" class="topic">
+<summary>Новое устройство и сессии</summary>
+<div class="answer">
+<ol class="steps">
+<li>На новом устройстве начните подключение и войдите в аккаунт. Новый профиль не получает автоматического доступа к приватной доставке.</li>
+<li>На доверенном устройстве проверьте заявку и ключ, подтвердите подключение; завершите активацию на новом.</li>
+<li>В кандидате в настройках устройств видны имя, ОС, даты входа; доступ других сессий можно отозвать. Тайм-аут бездействия по умолчанию семь суток на совместимом сервере.</li>
+</ol>
+<aside class="notice">Отзыв API-сессии не равен исключению MLS-участника из всех групп. Перенос старой истории и полный multi-device recovery не завершены.</aside>
+</div></details>
+<details id="profiles" class="topic">
+<summary>Локальные профили и архивы</summary>
+<div class="answer">
+<ol class="steps">
+<li>При повторном входе выберите существующий профиль. Если вход прервался, откройте тот же файл и введите прежний пароль.</li>
+<li>Для резервной копии закройте приложение, затем сохраните автономный зашифрованный .db. Копирование открытой базы может пропустить записи из WAL.</li>
+<li>В кандидате выберите «Посмотреть сохранённую историю», файл .db до 512 МиБ и прежнюю фразу. Архив открывается только для чтения, без сети.</li>
+<li>Вход в архив не восстанавливает серверную сессию или доступ к новым сообщениям. Храните резервную копию и секрет отдельно.</li>
+</ol>
+<p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PROFILE_ARCHIVES.md">Просмотр архивов</a></p>
+</div></details>
+<details id="organize" class="topic">
+<summary>Поиск и организация переписки</summary>
+<div class="answer">
 <div class="grid">
 <article class="card"><span class="tag">Тестовая версия</span>
 <h3>Список чатов</h3>
@@ -202,58 +210,12 @@
 <p>Редактирование и удаление у всех, реакции и синхронизация локальных отметок между устройствами требуют отдельного протокола.</p>
 </article>
 </div>
-</section>
-<section id="devices">
-<h2>Новое устройство и сессии</h2>
-<ol class="steps">
-<li>На новом устройстве начните подключение и войдите в аккаунт. Новый профиль не получает автоматического доступа к приватной доставке.</li>
-<li>На доверенном устройстве проверьте заявку и ключ, подтвердите подключение; завершите активацию на новом.</li>
-<li>В кандидате в настройках устройств видны имя, ОС, даты входа; доступ других сессий можно отозвать. Тайм-аут бездействия по умолчанию семь суток на совместимом сервере.</li>
-</ol>
-<aside class="notice">Отзыв API-сессии не равен исключению MLS-участника из всех групп. Перенос старой истории и полный multi-device recovery не завершены.</aside>
-</section>
-<section id="profiles">
-<h2>Локальные профили и архивы</h2>
-<ol class="steps">
-<li>При повторном входе выберите существующий профиль. Если вход прервался, откройте тот же файл и введите прежний пароль.</li>
-<li>Для резервной копии закройте приложение, затем сохраните автономный зашифрованный .db. Копирование открытой базы может пропустить записи из WAL.</li>
-<li>В кандидате выберите «Посмотреть сохранённую историю», файл .db до 512 МиБ и прежнюю фразу. Архив открывается только для чтения, без сети.</li>
-<li>Вход в архив не восстанавливает серверную сессию или доступ к новым сообщениям. Храните резервную копию и секрет отдельно.</li>
-</ol>
-<p><a href="https://github.com/Misha1302/SecureMesh/blob/6f57d7f05eb1c2a96deb3a9a7b4e1e4d3887a913/docs/PROFILE_ARCHIVES.md">Просмотр архивов</a></p>
-</section>
-<section id="settings">
-<h2>Настройки и уведомления</h2>
+</div></details>
+<details id="settings" class="topic">
+<summary>Настройки и уведомления</summary>
+<div class="answer">
 <p>Кандидат: имя, биография и статус, язык, тема, фон и шрифт чата, устройства, уведомления, настройки приватности. Опциональное сохранение секрета через системное защищённое хранилище зависит от платформы.</p>
 <p>Android и Linux имеют нейтральные локальные уведомления для обработанных открытым профилем сообщений. Доступны отключение уведомлений для диалога и режим «Не беспокоить». Push при закрытом процессе и полная фоновая доставка не готовы.</p>
-</section>
-<section id="faq">
-<h2>Частые вопросы</h2>
-<details id="mail">
-<summary>Не пришёл код регистрации. Что делать?</summary>
-<p>Проверьте адрес на экране ввода кода и папку «Спам». Если вы уже создавали аккаунт с этой почтой, попробуйте войти. Для незавершённой регистрации используйте исходные логин и пароль. Дождитесь окончания таймера и запросите код ещё раз. Никому не сообщайте код и пароль.</p>
-</details>
-<details>
-<summary>Можно ли использовать сайт как мессенджер?</summary>
-<p>Нет. Приватные браузерные чаты отключены до отдельной проверки криптографического ядра.</p>
-</details>
-<details>
-<summary>Можно ли восстановить историю по почте?</summary>
-<p>Нет. Нужен исходный зашифрованный профиль и его секрет; восстановление всех потерянных устройств не завершено.</p>
-</details>
-<details>
-<summary>Нужен ли VPN?</summary>
-<p>Прямое HTTPS-подключение не требует VPN, если сервер доступен. Приложение не гарантирует обход блокировок.</p>
-</details>
-<details>
-<summary>Можно ли установить IPA одним нажатием?</summary>
-<p>Нет, нужна подпись Apple и provisioning profile.</p>
-</details>
-<details>
-<summary>Где сообщить об ошибке?</summary>
-<p>В <a href="https://github.com/Misha1302/SecureMesh/issues">GitHub Issues</a>. Не прикладывайте пароли, токены, приватные базы и личную переписку.</p>
-</details>
-</section>
-{{footer}}
-</body>
-</html>
+</div></details>
+</div></details>
+</div></div></section>
