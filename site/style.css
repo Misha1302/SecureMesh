@@ -250,14 +250,12 @@ pre, .article .server-address {
 :root {
   --dim: #406860;
   --tint: #dbf3e8;
-  --band: #ebf6f0;
   --bar: 100px;
   scroll-padding-top: var(--bar);
 }
 :root[data-theme="dark"] {
   --dim: #a3c4c0;
   --tint: #1d4242;
-  --band: #10232a;
 }
 header {
   position: sticky;
@@ -265,7 +263,7 @@ header {
   transition: background .18s;
 }
 header.stuck {
-  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  background: color-mix(in srgb, var(--paper) 84%, transparent);
   backdrop-filter: blur(15px);
   box-shadow: 0 1px var(--line);
 }
@@ -274,8 +272,8 @@ header.stuck {
 #menu a { font-weight: 400; }
 #menu a[aria-current] { color: var(--green); box-shadow: inset 0 -2px; }
 #menu a:hover { text-decoration: none; }
-.chapter { padding: clamp(68px, 7vw, 116px) 0; }
-#guide, #architecture, #faq { background: var(--band); }
+.chapter { position: relative; padding: var(--gap) 0; }
+
 .pair {
   display: grid;
   grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
@@ -391,16 +389,6 @@ header.stuck {
 .flow b { display: block; }
 
 /* An offline example with a local switch. */
-#network {
-  background: #0c2129;
-  color: #c3ded9;
-  --line: #39585d;
-  --wash: #183a40;
-  --dim: #bcd5d3;
-  --ink: #f5fffb;
-  --surface: #0e2930;
-  --green: #83e9ce;
-}
 #network .pair { align-items: center; }
 #network .foreword { grid-area: 1 / 2; }
 #network .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -408,7 +396,7 @@ header.stuck {
 #network .group > summary { color: var(--green); font-size: 17px; }
 #network .group > .answer { padding: 0; }
 #network:has(details[open]) .pair { align-items: start; }
-#network :focus-visible { outline-color: #ffe395; }
+#network .demo :focus-visible { outline-color: #ffe395; }
 .demo {
   padding-bottom: 22px;
   background: #092b32;
@@ -454,7 +442,6 @@ html:not(.enhanced) #connect { display: none; }
   .foreword:hover .emblem { transform: translateY(-4px) rotate(3deg); }
 }
 footer {
-  background: linear-gradient(var(--band),var(--tint));
   color: var(--ink);
 }
 footer .wrap {
@@ -467,7 +454,7 @@ footer .wrap {
   font-size: 15px;
 }
 footer .brand { margin-right: auto; font-size: 21px; }
-.shore { display: block; width: 100%; height: clamp(78px,11vw,200px); }
+
 @media (max-width: 1130px) {
   #menu { gap: 15px; font-size: 14px; }
   .scan { gap: 18px; }
@@ -524,7 +511,6 @@ footer .brand { margin-right: auto; font-size: 21px; }
   .onAndroid .scan { display: none; }
   .article .scan { flex-direction: row; text-align: left; }
   .article .actions { flex-direction: row; align-items: center; }
-  .chapter { padding: 54px 0; }
   .emblem { width: 104px; position: absolute; right: 0; top: -12px; }
   .foreword { position: relative; }
   .foreword:has(.emblem) h2 { max-width: calc(100% - 104px); }
@@ -655,4 +641,136 @@ html:not(.enhanced) header { position: relative; }
     position: sticky;
     top: calc(var(--bar) + 32px);
   }
+}
+
+/* The sky spans the document. New content lengthens the same stretch of sky. */
+:root {
+  --fade: clamp(92px, 10.5vw, 154px);
+  --gap: clamp(110px, 9.8vw, 168px);
+  --sky: #f3faf5;
+  --haze: #a0e1d183;
+  --light: #fff3c87a;
+  --veil: #c2e7f19e;
+  --crag: #ace0d5;
+  --snow: #f9fffc;
+  --ridge: #88cec2;
+  --near: #55b1a2;
+  --bough: #228379;
+  --roof: #0a514e;
+  --lamp: #ffe396;
+  --bird: #236960;
+  --lake: #91d9cb;
+  --sail: #fffcec;
+  --glint: #f9fff6;
+  --line: #afcfc6;
+}
+:root[data-theme=dark] {
+  --sky: #0b1c24;
+  --haze: #117c6f55;
+  --light: #327c7761;
+  --veil: #24457558;
+  --crag: #26525a;
+  --snow: #60918d;
+  --ridge: #1c464c;
+  --near: #12353e;
+  --bough: #092934;
+  --roof: #05151e;
+  --bird: #94d4c6;
+  --lake: #215657;
+  --sail: #9dd5c9;
+  --glint: #8be1d3;
+  --line: #375459;
+}
+body {
+  isolation: isolate;
+  background: var(--sky);
+}
+.article {
+  position: relative;
+  isolation: isolate;
+}
+.article::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -2;
+  inset: 0 0 -150px;
+  mask-image: linear-gradient(transparent, black 200px, black calc(100% - 340px), transparent);
+  background:
+    radial-gradient(ellipse 47% 13% at 100% 11%, var(--haze), transparent),
+    radial-gradient(ellipse 54% 14% at 0% 18%, var(--light), transparent),
+    radial-gradient(ellipse 51% 13% at 0 29%, var(--veil), transparent),
+    radial-gradient(ellipse 54% 11% at 95% 37%, var(--haze), transparent),
+    radial-gradient(ellipse 64% 12% at 5% 47%, var(--haze), transparent),
+    radial-gradient(ellipse 52% 12% at 100% 58%, var(--veil), transparent),
+    radial-gradient(ellipse 49% 10% at 3% 68%, var(--light), transparent),
+    radial-gradient(ellipse 51% 13% at 100% 77%, var(--haze), transparent),
+    radial-gradient(ellipse 66% 13% at 0% 91%, var(--veil), transparent);
+}
+[data-theme=dark] .article::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -2;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 31px 31px, #c5f0e580 .7px, transparent 1.35px),
+    radial-gradient(circle at 59px 94px, #7ad7c85e .9px, transparent 1.65px),
+    radial-gradient(circle at 73px 41px, #99f4ea3d .6px, transparent 1.15px);
+  background-size: 239px 227px, 367px 313px, 137px 197px;
+  mask-image: linear-gradient(90deg, black, #0005 21%, #0005 79%, black);
+}
+/* Leave the skyline in view below the sticky menu on chapter jumps. */
+.chapter { scroll-margin-top: min(calc(var(--gap) * .86), 12svh); }
+#install {
+  padding-top: calc(var(--fade) + 49px);
+  scroll-margin-top: calc(var(--fade) * -.52);
+}
+.scenery {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: 0;
+  transform: translateY(-50%);
+  left: 0;
+  width: 100%;
+  height: calc(var(--gap) * 2.35);
+  overflow: clip;
+}
+.vista {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: .86;
+  mask-image: linear-gradient(transparent 5%, #0009 22%, black 46%, #000c 57%, #0005 69%, #0001 78%, transparent 88%);
+}
+.vista.clearing, .vista.ridge, .vista.pass {
+  mask-image:
+    linear-gradient(transparent 5%, black 44%, #000c 54%, #0005 67%, #0001 77%, transparent 87%),
+    linear-gradient(90deg, black 18%, #0006 50%, transparent 67%);
+  mask-composite: intersect;
+}
+.vista.crossing {
+  mask-image:
+    linear-gradient(transparent 5%, black 42%, #000c 54%, #0005 67%, #0001 77%, transparent 87%),
+    linear-gradient(270deg, black 19%, transparent 61%);
+  mask-composite: intersect;
+}
+.shore {
+  width: 100%;
+  display: block;
+  height: clamp(165px, 23vw, 440px);
+  mask-image: linear-gradient(transparent, black 43%);
+}
+@media (max-width: 800px) {
+  :root { --fade: 86px; --gap: clamp(67px, 14vw, 92px); }
+  .vista {
+    width: max(100%, 810px);
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .vista.clearing, .vista.ridge, .vista.pass { left: 0; transform: none; }
+  .vista.crossing { left: 100%; transform: translateX(-100%); }
+  #install { padding-top: 112px; }
 }

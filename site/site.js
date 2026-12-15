@@ -141,7 +141,7 @@ function initPage() {
     let marked;
     function track() {
       $("header").classList.toggle("stuck", scrollY > 26);
-      const limit = $("header").offsetHeight + 65;
+      const limit = $("header").offsetHeight + Math.max(65, innerHeight * .12 + 3);
       let current = -1;
       for (const section of targets) {
         if (section.getBoundingClientRect().top > limit) break;

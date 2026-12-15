@@ -147,8 +147,14 @@ def landscape():
                 f'<use href="#fir" transform="translate({x} {y + 6}) scale({fac})"/>'
             )
             x += rng.randrange(4, 9)
-        edge = f"{end},{y} 680,437 745,470" if n == 0 else f"{end},{y} {end},470"
-        origin = "805,470 934,421" if n == 1 else f"{start},470"
+        edge = (
+            f"{end},{y} 680,437 745,470 759,483 661,503 0,603"
+            if n == 0
+            else f"{end},{y} {end},470"
+        )
+        origin = (
+            "1600,615 943,497 886,489 805,470 934,421" if n == 1 else f"{start},470"
+        )
         forest += f'<polygon points="{origin} {line}{edge}"/></g>'
     return forest
 
@@ -185,7 +191,7 @@ def bookmark(slug, title):
 <html lang="ru" data-bookmark="{slug}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)} · SecureMesh</title><link rel="canonical" href="index.html">
-<link rel="stylesheet" href="landing.css?v=long1">
+<link rel="stylesheet" href="landing.css?v=valley1">
 </head><body><p class="wrap"><a href="index.html#{slug}">SecureMesh · {e(title)} →</a></p></body></html>"""
 
 

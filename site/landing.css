@@ -139,8 +139,14 @@ nav a:last-child {
   padding: 112px 0 94px;
   display: grid;
   align-items: center;
-  overflow: clip;
+}
+.opening::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
   background: linear-gradient(176deg, #fafcf7 12%, #effaf5 51%, #c4f1e7 84%);
+  mask-image: linear-gradient(black calc(100% - 150px), transparent);
 }
 .hero {
   display: grid;
@@ -242,9 +248,25 @@ h1 span {
 .links a:hover {
   text-decoration-color: currentColor;
 }
+.horizon {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0 0 calc(-1 * var(--fade));
+  overflow: clip;
+  /* Ease into the mist with a longer reflection down the middle of the lake. */
+  mask-image:
+    linear-gradient(black calc(100% - var(--fade) * 1.68),
+      #000e calc(100% - var(--fade) * 1.32),
+      #0008 calc(100% - var(--fade) * .82),
+      #0002 calc(100% - var(--fade) * .38), transparent),
+    radial-gradient(ellipse 72% var(--fade) at 52% calc(100% - var(--fade)), #0009 7%, transparent 98%);
+  mask-composite: add;
+}
 .scene {
   position: absolute;
-  inset: auto 0 0;
+  overflow: visible;
+  inset: auto 0 var(--fade);
   width: 100%;
   height: clamp(310px, 42vh, 520px);
   z-index: -1;
@@ -494,7 +516,7 @@ h1 span {
     width: 100%;
   }
   .scene {
-    height: 46%;
+    height: calc(46% - var(--fade) * .46);
     width: 175%;
     left: -45%;
   }
@@ -611,7 +633,7 @@ nav {
   --secondary: #152e34;
   --rule: #49706d;
 }
-[data-theme="dark"] .opening {
+[data-theme="dark"] .opening::before {
   background: linear-gradient(172deg, #0b171f 16%, #10292f 56%, #18504e 96%);
 }
 [data-theme="dark"] .version:before {
@@ -657,13 +679,13 @@ nav {
   stroke: #99eade;
   opacity: 0.5;
 }
-[data-theme="dark"] .scene > path:last-child {
+[data-theme="dark"] .scene > path:last-of-type {
   fill: #05141a;
 }
 [data-theme="dark"] .scene > g:nth-of-type(-n + 2) {
   fill: #0c2b32;
 }
-[data-theme="dark"] .scene > g:nth-of-type(n + 3) {
+[data-theme="dark"] .scene > g:nth-of-type(n + 3):not(.shallows) {
   fill: #081d26;
 }
 [data-theme="dark"] #water stop:first-child {

@@ -8,7 +8,7 @@
 <meta property="og:title" content="SecureMesh для Android и Linux"><meta property="og:description" content="Сообщения ждут подключения на вашем устройстве. Скачать альфа-версию.">
 <meta property="og:type" content="website"><meta name="theme-color" content="#f6fbf7">
 
-<link rel="icon" href="logo.svg"><link rel="stylesheet" href="landing.css?v=long1"><link rel="stylesheet" href="style.css?v=long1">
+<link rel="icon" href="logo.svg"><link rel="stylesheet" href="landing.css?v=valley1"><link rel="stylesheet" href="style.css?v=valley1">
 </head>
 <body>
 <a href="#downloads" class="skip">Перейти к загрузкам</a>
@@ -22,6 +22,69 @@
 <circle cy="10" r="15" fill="#005550"/><path d="M-7 10l5 5L8 4" fill="none" stroke="#fff"/>
 </g></symbol>
 <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+<!-- Shared silhouettes. All chapter illustrations are decorative and use this palette. -->
+<g id="pine">
+<path d="M0 0v-52" stroke="currentColor" stroke-width="2"/>
+<path d="M0-78-4-64-2-65-8-54-5-55-12-41-7-43-15-30-10-31-19-16-13-18-21-6-4-10 0-8 7-11 19-6 13-18 18-15 9-33 15-29 7-46 12-40 5-54 8-53 2-66 4-63Z"/>
+</g>
+<g id="grove">
+<use href="#pine" transform="translate(-49 3) scale(.62)"/>
+<use href="#pine" transform="translate(-33 0) scale(.95)"/>
+<use href="#pine" transform="translate(-22 6) scale(.46)"/>
+<use href="#pine" transform="translate(-9 -1) scale(.72)"/>
+<use href="#pine" transform="translate(6 0) scale(1.24)"/>
+<use href="#pine" transform="translate(25 4) scale(.67)"/>
+<use href="#pine" transform="translate(40 6) scale(.93)"/>
+<use href="#pine" transform="translate(53 3) scale(.58)"/>
+</g>
+<g id="woods" fill="currentColor">
+<use href="#grove" transform="translate(0 -5) scale(1.25)"/>
+<use href="#grove" transform="translate(116 -2) scale(-.92 .92)"/>
+<use href="#grove" transform="translate(198 0) scale(.54)"/>
+<use href="#grove" transform="translate(244 4) scale(-.48 .48)"/>
+<path d="M-75-16Q-10-12 97-9T303 9Q250 24 170 39T-75 142Z"/>
+</g>
+<g id="lodge">
+<path fill="currentColor" d="M-32 3v-29l20-19h39l18 20h-6V3Z"/>
+<path fill="var(--bough)" d="M-39-23-12-50 15-23H8V3H-31V-23Z"/>
+<path fill="var(--roof)" d="M-41-24-12-53 27-53 52-24H9L-12-45-34-24Z"/>
+<path fill="var(--lamp)" d="M-22-20h8v8h-8zm11 0h8v8h-8zm28-1h10v11H17z"/>
+</g>
+<g id="birds" stroke="currentColor" stroke-linecap="round" stroke-width="2.4" fill="none">
+<path d="M0 18q8-2 13 5 1-7 10-9M32 0q10-1 16 7 2-9 13-12M70 15q6-1 10 4 1-5 8-7M52 35q4-1 7 3 2-5 7-6"/>
+</g>
+<g id="boat">
+<path fill="var(--sail)" d="M-5-71-39-10H-5ZM1-63V-10H22Z"/>
+<path fill="currentColor" d="M-4-76h3v71h-3ZM-50-6H32L17 5H-36Z"/>
+<path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M-52 10h73m-47 6h15m4 0h49" opacity=".45"/>
+</g>
+<g id="massif">
+<path fill="var(--crag)" d="M-10 3 53-8 104-30 179-43 233-92 271-65 322-111 346-103 406-173 457-130 482-123 544-73 588-68 639-94 716-46 766-24 796-31 875 2 921 16 1010 35H-10Z"/>
+<path fill="var(--snow)" d="m280-73 42-38 24 8 60-70 51 43 25 7 37 30-42-17 9 14-28-11-10 7-42-35-9 32-13-19-30 36-34-12Z"/>
+<path fill="var(--ridge)" d="M-10-17 48-70 138-82 182-58 221-43 346-66 405-37 477-54 495-48 552-33 670-41 753-16 818-22 969 31 1100 49 344 142H-10Z"/>
+<path fill="var(--near)" d="M-10-40Q57-51 143-45T325-24Q363-15 387-21T534-6Q702 20 769 21L955 48H-10Z"/>
+</g>
+<g id="lake-shine" stroke="var(--glint)" stroke-width="3" stroke-linecap="round" fill="none">
+<path d="M0 0h125m30 0h79m38 0h9m-232 15h38m40 0h6m-70 13h85m18 0h5m-72 17h20m40 0h88m25-22h114m-11 15h39m8 0h57m36-36h66m-59 12h9m7 0h60m-41 33h61"/>
+</g>
+<g id="cove">
+<use href="#massif" transform="translate(1610 -8) scale(-.9 .82)"/>
+<use href="#massif" transform="translate(-90 -3) scale(1.06 .54)"/>
+<path fill="var(--lake)" d="M0 0H1600V160H0Z"/>
+<use href="#lake-shine" transform="translate(386 11)"/>
+<use href="#lake-shine" transform="translate(1288 18) scale(-.68 .78)"/>
+<g color="var(--bough)">
+<use href="#woods" transform="translate(18 13) scale(1.26 .94)"/>
+<use href="#woods" transform="translate(1580 23) scale(-1.3 .7)"/>
+<path fill="currentColor" d="M0-17Q191-3 267 9T536 37L313 42 381 51 0 80ZM1600-5Q1481 2 1381 23T1192 38L1246 44 1178 48 1600 74Z"/>
+</g>
+</g>
+<clipPath id="shoreline"><rect x="-300" y="-190" width="600" height="208"/></clipPath>
+<g id="isle" clip-path="url(#shoreline)">
+<use href="#woods" transform="translate(-100 0) scale(.58 .46)"/>
+<use href="#woods" transform="translate(114 1) scale(-.76 .7)"/>
+<path fill="currentColor" d="M-254 18Q-184 10-166-5T-66-8Q125-2 166 5T228 18Z"/>
+</g>
 </defs></svg>
 <header id="top" class="nav"><div class="wrap">
 <a href="#downloads" class="brand"><svg width="45" height="40" aria-hidden="true"><use href="#letter"/></svg>SecureMesh</a>
@@ -66,22 +129,26 @@
 <use href="#letter" x="125" y="-2" width="101" height="85"/></svg>
 <div class="phone app-frame"><img src="chat.webp" alt="Чат в SecureMesh для Android в тёмной теме. Пример переписки о выставке на тестовых данных." width="780" height="1688"></div>
 </div></section>
+<div class="horizon">
 <svg class="scene" id="landscape" aria-hidden="true" viewBox="0 0 1600 470" preserveAspectRatio="none">
 <defs>
 <path id="fir" d="M0-57 -4-42 -2-43 -8-31 -5-32 -11-21 -7-22 -15-8 -10-9 -16 0 16 0 10-9 15-8 7-22 11-21 5-32 8-31 2-43 4-42Z"/>
-<linearGradient id="water" x2="0" y2="1"><stop stop-color="#b3eadc"/><stop offset="1" stop-color="#229d96"/></linearGradient>
+<linearGradient id="water" gradientUnits="userSpaceOnUse" x1="0" y1="310" x2="0" y2="490"><stop stop-color="#b3eadc"/><stop offset="1" stop-color="#229d96"/></linearGradient>
 </defs>
 <circle cx="1420" cy="147" r="104" fill="#ffefb9"/>
 <path fill="#a2dfd3" d="M0 240 96 245 180 261 209 251 344 269 450 262 521 280 690 232 749 246 819 206 898 219 1175 84 1279 118 1336 90 1430 163 1600 35V470H0Z"/>
 <path fill="#70c8bb" d="M0 261Q74 240 232 281T547 302Q699 284 813 243T1050 247L1320 152 1408 182 1524 114 1600 100V470H0Z"/>
 <path fill="#42afa4" d="M0 273Q146 242 199 285T441 303Q595 257 686 290T909 280Q1045 214 1251 215T1600 92V470H0Z"/>
-<path fill="url(#water)" d="M0 310H1600V470H0Z"/>
+<path fill="url(#water)" d="M0 310H1600V830H0Z"/>
 <path fill="#248c87" d="M0 287Q162 271 299 312T671 337L520 350 630 367 400 395H0ZM1600 126Q1453 171 1309 243T893 323L1049 333 892 356 1600 408Z"/>
 <path d="M583 321h42m7 0h9m8 22h55m44-20h27m-109 52h97m9 0h24m53-34h47m-302 57h96m8 0h34m9 50h58m-242-22h77m133-14h83m4 0h20m-32 23h148m-50-47h34" fill="none" stroke="#eff9d6" stroke-width="4" opacity=".88" stroke-linecap="round"/>
 {{forest}}
-<path fill="#062f32" d="M0 395Q194 379 289 413T633 470H0ZM1600 296Q1392 366 1346 399T974 470H1600Z"/>
+<path fill="#062f32" d="M0 395Q194 379 289 413T633 470C794 501 613 495 506 530S744 601 804 626L852 823H0ZM1600 296Q1392 366 1346 399T974 470C900 478 1006 494 805 525S1061 534 1258 665L1236 824H1600Z"/>
+<g class="shallows" fill="none" stroke="var(--glint)" stroke-width="2.4" stroke-linecap="round" opacity=".63">
+<path d="M759 478h26m4 0h6m-52 12h38m9 0h19m17 8h35m-68 9h20m-131 13h47m17 0h6m-100 10h45m19 10h10m-112-3h26"/>
+</g>
 </svg>
-</div>
+</div></div>
 <div class="article">
 {{guide}}
 {{network}}
@@ -89,6 +156,15 @@
 {{architecture}}
 {{status}}
 <section id="faq" class="chapter">
+<div class="scenery" aria-hidden="true">
+<svg class="vista pass" viewBox="0 0 1600 330" preserveAspectRatio="none">
+<g transform="translate(0 178)">
+<use href="#massif" transform="translate(-70 14) scale(1.36 .69)"/>
+<use href="#birds" transform="translate(736 -47) scale(.83)" color="var(--bird)"/>
+<use href="#woods" transform="translate(0 13) scale(1.4 1.15)" color="var(--bough)"/>
+<use href="#woods" transform="translate(0 65) scale(.8 1.58)" color="var(--roof)"/>
+</g></svg>
+</div>
 <div class="wrap pair">
 <div class="foreword"><span class="overline">Помощь</span>
 <h2>Частые вопросы</h2>
@@ -129,6 +205,6 @@
 <a href="https://github.com/Misha1302/SecureMesh/pull/3">В разработке ↗</a>
 <a href="#downloads">К загрузкам ↑</a>
 </div>
-<svg class="shore" viewBox="0 0 1600 150" preserveAspectRatio="none" aria-hidden="true"><use href="#landscape" width="1600" height="470" y="-180"/></svg>
+<svg class="shore" viewBox="0 0 1600 470" preserveAspectRatio="none" aria-hidden="true"><use href="#landscape" width="1600" height="470"/></svg>
 </footer>
 </body></html>
