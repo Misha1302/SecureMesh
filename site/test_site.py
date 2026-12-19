@@ -72,6 +72,7 @@ class SiteTest(unittest.TestCase):
                 "measurements",
                 "mail",
                 "demo",
+                "passwordless",
             ):
                 self.assertIn(f'id="{tag}"', home)
             self.assertIn(f'href="{self.data["releaseUrl"]}"', home)
