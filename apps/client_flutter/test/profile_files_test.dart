@@ -94,6 +94,90 @@ void main() {
     },
   );
 
+  test('discovers profiles in app, downloads and documents folders', () async {
+    final app = await Directory.systemTemp.createTemp('sm-profile-app-');
+    final downloads = await Directory.systemTemp.createTemp('sm-profile-dl-');
+    final documents = await Directory.systemTemp.createTemp('sm-profile-docs-');
+    addTearDown(() => app.delete(recursive: true));
+    addTearDown(() => downloads.delete(recursive: true));
+    addTearDown(() => documents.delete(recursive: true));
+
+    Future<File> write(String dir, String name, List<int> bytes) =>
+        File('$dir/$name').writeAsBytes(bytes);
+    final appFile = await write(app.path, 'app.db', List.filled(32, 3));
+    final downloaded = await write(
+      downloads.path,
+      'download.DB',
+      List.filled(32, 4),
+    );
+    final document = await write(
+      documents.path,
+      'document.db',
+      List.filled(32, 5),
+    );
+    final older = DateTime.now().subtract(const Duration(days: 2));
+    final newer = DateTime.now().subtract(const Duration(days: 1));
+    await appFile.setLastModified(older);
+    await downloaded.setLastModified(DateTime.now());
+    await document.setLastModified(newer);
+
+    // Ignored entries: wrong suffix, too short, plaintext SQLite, symlink.
+    await write(app.path, 'notes.txt', List.filled(32, 1));
+    await write(downloads.path, 'short.db', [1, 2, 3]);
+    await write(
+      documents.path,
+      'plain.db',
+      [...utf8.encode('SQLite format 3\x00'), ...List.filled(16, 1)],
+    );
+    if (!Platform.isWindows) {
+      await Link('${app.path}/link.db').create(downloaded.path);
+    }
+    final missing = Directory('${app.path}/missing-dir');
+
+    final found = await localProfiles(
+      location: app,
+      extraLocations: [
+        ProfileSearchLocation(downloads, ProfileOrigin.downloads),
+        ProfileSearchLocation(missing, ProfileOrigin.documents),
+        ProfileSearchLocation(documents, ProfileOrigin.documents),
+      ],
+    );
+    expect(found.map((p) => p.file.path).toList(), [
+      downloaded.path,
+      document.path,
+      appFile.path,
+    ]);
+    expect(found[0].origin, ProfileOrigin.downloads);
+    expect(found[0].originLabel(true), 'Загрузки');
+    expect(found[1].origin, ProfileOrigin.documents);
+    expect(found[1].originLabel(false), 'Documents');
+    expect(found[2].origin, ProfileOrigin.appStorage);
+    expect(found[2].originLabel(true), '');
+  });
+
+  test('deduplicates the same directory across app and extra locations', () async {
+    final extra = await localProfiles(
+      location: dir,
+      extraLocations: [ProfileSearchLocation(dir, ProfileOrigin.downloads)],
+    );
+    expect(extra, hasLength(1));
+    expect(extra.single.origin, ProfileOrigin.appStorage);
+  });
+
+  test('foreign files do not consume the .db candidate limit', () async {
+    final big = await Directory.systemTemp.createTemp('sm-profile-many-');
+    addTearDown(() => big.delete(recursive: true));
+    for (var i = 0; i < 2001; i++) {
+      await File('${big.path}/file-$i.txt').create();
+    }
+    await File('${big.path}/target.db').writeAsBytes(List.filled(32, 9));
+    final found = await localProfiles(
+      location: big,
+      extraLocations: const [],
+    );
+    expect(found.map((p) => p.filename), ['target.db']);
+  });
+
   test('ignores a linked labels directory', () async {
     final other = Directory('${dir.path}/other');
     await label.parent.rename(other.path);

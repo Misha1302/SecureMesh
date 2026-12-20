@@ -35,6 +35,8 @@ import 'voice_wave.dart';
 import 'video_message.dart';
 import 'linux_notifications.dart';
 import 'android_notifications.dart';
+import 'background_sync.dart';
+import 'background_policy.dart';
 import 'notification_preferences.dart';
 import 'message_markup.dart';
 import 'history_search.dart';
@@ -91,7 +93,9 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   bool? notificationBackend;
   bool changingNotifications = false;
   bool notificationSaveFailed = false;
+  bool backgroundSyncStopped = false;
   final androidNotifications = const AndroidNotifications();
+  final backgroundSync = const AndroidBackgroundSync();
   late final desktopNotifications = LinuxNotifications(
     bridge: Platform.isAndroid ? androidNotifications : null,
     allowsGroup: (group) =>
@@ -122,8 +126,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     vaultEvents.setMethodCallHandler((call) async {
       if (call.method == 'lock') {
+        if (backgroundNotificationsWanted) return;
         systemLockEpoch++;
         lock();
+      } else if (call.method == 'syncStopped') {
+        if (mounted && store != null && backgroundNotificationsWanted) {
+          vaultLifecycle.setBackgroundKeepAlive(false);
+          setState(() => backgroundSyncStopped = true);
+        }
       }
     });
     unawaited(restoreAppearance());
@@ -154,6 +164,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     if (store != null && state == AppLifecycleState.detached) lock();
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
+      vaultLifecycle.setBackgroundKeepAlive(backgroundNotificationsWanted);
       vaultLifecycle.hide();
     }
     if ((state == AppLifecycleState.hidden ||
@@ -161,6 +172,13 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         store != null &&
         profile?['lockWhenHidden'] == true) {
       lock();
+    }
+    if (state == AppLifecycleState.resumed) {
+      if (store == null) {
+        unawaited(checkSavedProfiles());
+      } else {
+        unawaited(updateBackgroundKeepAlive());
+      }
     }
     if (state == AppLifecycleState.resumed) unawaited(refreshPeerLabel());
     if (state == AppLifecycleState.resumed ||
@@ -407,6 +425,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     drafts = null;
     store = null;
     vaultLifecycle.close();
+    stopBackgroundService();
     if (current != null) {
       closingStore = () async {
         try {
@@ -656,6 +675,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       final unlocked = opening;
       store = unlocked;
       vaultLifecycle.open();
+      unawaited(updateBackgroundKeepAlive());
       voicePlaybackPositions = VoicePlaybackPositions();
       opening = null;
       drafts = ConversationDrafts(
@@ -851,14 +871,57 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   }
 
   bool hasSavedProfiles = false;
+  List<ProfileFileInfo> savedProfiles = const [];
   int profileSelection = 0;
+
+  bool get backgroundNotificationsWanted => backgroundNotificationsPolicy(
+    platformSupports: Platform.isLinux || Platform.isAndroid,
+    unlocked: store != null,
+    notifications: profile?['desktopNotifications'] == true,
+    lockWhenHidden: profile?['lockWhenHidden'] == true,
+    stopped: backgroundSyncStopped,
+  );
+
+  Future<void> updateBackgroundKeepAlive() async {
+    final wanted = backgroundNotificationsWanted;
+    if (!Platform.isAndroid) {
+      vaultLifecycle.setBackgroundKeepAlive(wanted);
+      return;
+    }
+    try {
+      if (wanted) {
+        if (!await backgroundSync.active()) await backgroundSync.start(ru);
+        vaultLifecycle.setBackgroundKeepAlive(true);
+        if (mounted && backgroundSyncStopped) {
+          setState(() => backgroundSyncStopped = false);
+        }
+      } else {
+        vaultLifecycle.setBackgroundKeepAlive(false);
+        await backgroundSync.stop();
+      }
+    } catch (_) {
+      vaultLifecycle.setBackgroundKeepAlive(false);
+      if (mounted && !backgroundSyncStopped) {
+        setState(() => backgroundSyncStopped = true);
+      }
+    }
+  }
+
+  void stopBackgroundService() {
+    if (Platform.isAndroid) {
+      unawaited(backgroundSync.stop().catchError((_) {}));
+    }
+  }
 
   Future<void> checkSavedProfiles() async {
     final selection = profileSelection;
     try {
       final profiles = await localProfiles();
       if (mounted && selection == profileSelection) {
-        setState(() => hasSavedProfiles = profiles.isNotEmpty);
+        setState(() {
+          savedProfiles = profiles;
+          hasSavedProfiles = profiles.isNotEmpty;
+        });
       }
     } catch (_) {
       // The sign-in action retries discovery and reports any storage error.
@@ -881,7 +944,20 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   Future<void> openSavedProfile(
     BuildContext context, {
     bool signIn = false,
+    ProfileFileInfo? selected,
   }) async {
+    if (selected != null) {
+      setState(() {
+        selectedProfile = selected;
+        path.text = selected.file.path;
+        pass.clear();
+        showUnlockPassword = false;
+        error = null;
+        showLocalUnlock = true;
+        resumeAccountOnUnlock = signIn;
+      });
+      return;
+    }
     setState(() {
       showLocalUnlock = true;
       resumeAccountOnUnlock = signIn;
@@ -895,7 +971,12 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       );
     } else {
       final value = path.text;
-      final info = await inspectProfile(File(value));
+      ProfileFileInfo? info;
+      try {
+        info = await inspectProfile(File(value));
+      } catch (_) {
+        info = null;
+      }
       if (mounted && path.text == value) setState(() => selectedProfile = info);
     }
   }
@@ -1005,7 +1086,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
       if (!mounted || selection != profileSelection || !pageContext.mounted) {
         return;
       }
-      hasSavedProfiles = files.isNotEmpty;
+      setState(() {
+        savedProfiles = files;
+        hasSavedProfiles = files.isNotEmpty;
+      });
       if (files.isEmpty) {
         if (signInWhenEmpty) {
           setState(() {
@@ -1047,12 +1131,22 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            for (final info in files)
+            for (final info in files.take(100))
               ListTile(
                 leading: const Icon(Icons.lock_outline),
                 title: Text(info.title(ru)),
                 subtitle: Text(info.details(context, ru)),
                 onTap: () => Navigator.pop(context, info),
+              ),
+            if (files.length > 100)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                child: Text(
+                  tr(
+                    'Показаны 100 самых свежих профилей из ${files.length}. Укажите путь к файлу вручную или уберите лишние файлы из папок.',
+                    'Showing the 100 most recent of ${files.length}. Enter the profile path manually or remove extra files from the folders.',
+                  ),
+                ),
               ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -2111,6 +2205,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     enrollingPasskey = false;
     savingBackgroundLock = backgroundLockSaveFailed = false;
     desktopNotifications.cancel();
+    backgroundSyncStopped = false;
     changingNotifications = notificationSaveFailed = false;
     notificationBackend = null;
     timer?.cancel();
@@ -2661,8 +2756,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
   );
   Widget welcomeScreen(BuildContext context) => WelcomeScreen(
     russian: ru,
-    hasSavedProfiles: hasSavedProfiles,
-    onOpenProfile: () => openSavedProfile(context, signIn: true),
+    profiles: savedProfiles,
+    onOpenProfile: (info) =>
+        openSavedProfile(context, signIn: true, selected: info),
+    onOpenSaved: () => openSavedProfile(context, signIn: true),
     onCreate: () => showAccount(context),
     onSignIn: () => hasSavedProfiles
         ? showAccount(context, signIn: true)
@@ -3887,6 +3984,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         sessionOnly: true,
         backgroundLockPreference: enabled,
       );
+      await updateBackgroundKeepAlive();
       if (!mounted || epoch != generation) return;
       final state = WidgetsBinding.instance.lifecycleState;
       if (enabled &&
@@ -3938,6 +4036,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
     setState(() {
       changingNotifications = true;
       notificationSaveFailed = false;
+      backgroundSyncStopped = false;
     });
     try {
       if (Platform.isAndroid &&
@@ -3954,6 +4053,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         sessionOnly: true,
         notificationPreference: enabled,
       );
+      await updateBackgroundKeepAlive();
       if (generation == epoch && enabled) await desktopNotifications.probe();
     } catch (_) {
       if (mounted && generation == epoch) notificationSaveFailed = true;
@@ -4274,9 +4374,19 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                       'Системные уведомления недоступны.',
                       'System notifications are unavailable.',
                     )
+                  : profile?['lockWhenHidden'] == true
+                  ? tr(
+                      'Пока профиль открыт. При скрытии профиль блокируется, поэтому в фоне уведомления не приходят. Имя и текст скрыты.',
+                      'While the profile is open. Locking when hidden stops background notifications. Names and message text stay hidden.',
+                    )
+                  : backgroundSyncStopped
+                  ? tr(
+                      'Фоновые уведомления остановлены системой. Выключите и включите уведомления о сообщениях, чтобы запустить их снова. Имя и текст скрыты.',
+                      'Background notifications were stopped by the system. Turn message notifications off and on to start them again. Names and message text stay hidden.',
+                    )
                   : tr(
-                      'Пока окно в фоне и профиль открыт. Имя и текст скрыты.',
-                      'While the profile is unlocked and the window is in the background. Names and message text stay hidden.',
+                      'Пока профиль открыт, в том числе в фоне. Имя и текст скрыты.',
+                      'While the profile is unlocked, including in the background. Names and message text stay hidden.',
                     ),
             ),
             value: profile?['desktopNotifications'] == true,
@@ -4327,8 +4437,8 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
             ),
             subtitle: Text(
               tr(
-                'Блокировка через 5 минут без действий или через 30 секунд в фоне. Повышенный и максимальный режимы недоступны в этой сборке: аппаратная защита ключей и сроки хранения истории ещё не подтверждены.',
-                'Locks after 5 minutes idle or 30 seconds in the background. High and Maximum are unavailable in this build pending verification of hardware key protection and history retention.',
+                'Блокировка через 5 минут без действий или через 30 секунд в фоне, если уведомления о сообщениях выключены. При включённых уведомлениях и выключенной блокировке при скрытии профиль остаётся открытым в фоне. Повышенный и максимальный режимы недоступны в этой сборке: аппаратная защита ключей и сроки хранения истории ещё не подтверждены.',
+                'Locks after 5 minutes idle or 30 seconds in the background when message notifications are off. With message notifications on and lock when hidden off, the profile stays open in the background. High and Maximum are unavailable in this build pending verification of hardware key protection and history retention.',
               ),
             ),
           ),

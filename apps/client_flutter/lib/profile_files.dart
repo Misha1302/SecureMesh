@@ -21,12 +21,32 @@ Future<Directory> localProfileDirectory() async {
       : Directory(location);
 }
 
+enum ProfileOrigin { appStorage, downloads, documents }
+
+class ProfileSearchLocation {
+  const ProfileSearchLocation(this.directory, this.origin);
+  final Directory directory;
+  final ProfileOrigin origin;
+}
+
 class ProfileFileInfo {
-  const ProfileFileInfo(this.file, this.modified, this.bytes);
+  const ProfileFileInfo(
+    this.file,
+    this.modified,
+    this.bytes, {
+    this.origin = ProfileOrigin.appStorage,
+  });
   final File file;
   final DateTime modified;
   final int bytes;
+  final ProfileOrigin origin;
   String get filename => file.uri.pathSegments.last;
+
+  String originLabel(bool ru) => switch (origin) {
+    ProfileOrigin.appStorage => '',
+    ProfileOrigin.downloads => ru ? 'Загрузки' : 'Downloads',
+    ProfileOrigin.documents => ru ? 'Документы' : 'Documents',
+  };
 
   String title(bool ru) {
     final stem = filename.replaceFirst(
@@ -50,14 +70,56 @@ class ProfileFileInfo {
     final time = locale.formatTimeOfDay(
       TimeOfDay.fromDateTime(modified.toLocal()),
     );
-    return '${ru ? "Изменён" : "Modified"} $date, $time · ${(bytes / 1024).ceil()} ${ru ? "КиБ" : "KiB"}';
+    final base =
+        '${ru ? "Изменён" : "Modified"} $date, $time · ${(bytes / 1024).ceil()} ${ru ? "КиБ" : "KiB"}';
+    final where = originLabel(ru);
+    return where.isEmpty ? base : '$base · $where';
   }
 }
 
-Future<ProfileFileInfo?> inspectProfile(File file) async {
+const _sqlitePlaintextHeader = 'SQLite format 3\x00';
+
+Future<ProfileFileInfo?> inspectProfile(
+  File file, {
+  ProfileOrigin origin = ProfileOrigin.appStorage,
+}) async {
   final stat = await file.stat();
   if (stat.type != FileSystemEntityType.file || stat.size < 16) return null;
-  return ProfileFileInfo(file, stat.modified, stat.size);
+  final handle = await file.open();
+  try {
+    final header = await handle.read(16);
+    if (String.fromCharCodes(header) == _sqlitePlaintextHeader) return null;
+  } finally {
+    await handle.close();
+  }
+  return ProfileFileInfo(file, stat.modified, stat.size, origin: origin);
+}
+
+Future<List<ProfileSearchLocation>> extraProfileDirectories() async {
+  if (!Platform.isLinux && !Platform.isWindows && !Platform.isMacOS) {
+    return const [];
+  }
+  if (Platform.environment['SECUREMESH_PROFILE_DIRECTORY'] != null) {
+    return const [];
+  }
+  final result = <ProfileSearchLocation>[];
+  try {
+    final dir = await getDownloadsDirectory();
+    if (dir != null && await dir.exists()) {
+      result.add(ProfileSearchLocation(dir, ProfileOrigin.downloads));
+    }
+  } catch (_) {
+    /* An unavailable standard folder does not hide the others. */
+  }
+  try {
+    final dir = await getApplicationDocumentsDirectory();
+    if (await dir.exists()) {
+      result.add(ProfileSearchLocation(dir, ProfileOrigin.documents));
+    }
+  } catch (_) {
+    /* An unavailable standard folder does not hide the others. */
+  }
+  return result;
 }
 
 bool validProfileLabel(String value) =>
@@ -135,18 +197,52 @@ Future<void> removeLegacyProfileLabel(File profile, Directory directory) async {
   if (label != null) await label.delete();
 }
 
-Future<List<ProfileFileInfo>> localProfiles({Directory? location}) async {
+Future<List<ProfileFileInfo>> localProfiles({
+  Directory? location,
+  List<ProfileSearchLocation>? extraLocations,
+}) async {
   final directory = location ?? await localProfileDirectory();
-  if (!await directory.exists()) return [];
+  final extras =
+      extraLocations ??
+      (location == null
+          ? await extraProfileDirectories()
+          : const <ProfileSearchLocation>[]);
   final profiles = <ProfileFileInfo>[];
-  await for (final entry in directory.list(followLinks: false)) {
-    if (entry is! File || !entry.path.toLowerCase().endsWith('.db')) continue;
+  final seen = <String>{};
+  final scanned = <String>{};
+  Future<void> scan(Directory target, ProfileOrigin origin) async {
     try {
-      final info = await inspectProfile(entry);
-      if (info != null) profiles.add(info);
+      if (!await target.exists()) return;
+      String realDir;
+      try {
+        realDir = await target.resolveSymbolicLinks();
+      } catch (_) {
+        realDir = target.absolute.path;
+      }
+      if (!scanned.add(realDir)) return;
+      var count = 0;
+      await for (final entry in target.list(followLinks: false)) {
+        if (entry is! File || !entry.path.toLowerCase().endsWith('.db')) {
+          continue;
+        }
+        if (count++ >= 2000) break;
+        final name = entry.uri.pathSegments.last;
+        if (!seen.add('$realDir/$name')) continue;
+        try {
+          final info = await inspectProfile(entry, origin: origin);
+          if (info != null) profiles.add(info);
+        } on FileSystemException {
+          /* A removed file does not hide the others. */
+        }
+      }
     } on FileSystemException {
-      /* A removed file does not hide the others. */
+      /* An unreadable directory does not hide the others. */
     }
+  }
+
+  await scan(directory, ProfileOrigin.appStorage);
+  for (final extra in extras) {
+    await scan(extra.directory, extra.origin);
   }
   profiles.sort((a, b) {
     final order = b.modified.compareTo(a.modified);

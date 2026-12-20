@@ -1,25 +1,32 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'profile_files.dart';
+
 /// Authentication remains in ClientApp. This screen only chooses a route.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({
     super.key,
-    required this.hasSavedProfiles,
+    required this.profiles,
     required this.russian,
     required this.onCreate,
     required this.onSignIn,
     required this.onOpenProfile,
+    required this.onOpenSaved,
     required this.onRecover,
   });
 
-  final bool hasSavedProfiles, russian;
-  final VoidCallback onCreate, onSignIn, onOpenProfile, onRecover;
+  final List<ProfileFileInfo> profiles;
+  final bool russian;
+  final VoidCallback onCreate, onSignIn, onOpenSaved, onRecover;
+  final ValueChanged<ProfileFileInfo> onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     String tr(String ru, String en) => russian ? ru : en;
+    final hasSavedProfiles = profiles.isNotEmpty;
+    final shown = profiles.take(3).toList();
     final create = tr('Создать аккаунт', 'Create account');
     return LayoutBuilder(
       builder: (context, bounds) {
@@ -72,10 +79,15 @@ class WelcomeScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         Text(
                           hasSavedProfiles
-                              ? tr(
-                                  'На этом устройстве есть сохранённый профиль.',
-                                  'A saved profile is available on this device.',
-                                )
+                              ? profiles.length == 1
+                                    ? tr(
+                                        'На этом устройстве есть сохранённый профиль.',
+                                        'A saved profile is available on this device.',
+                                      )
+                                    : tr(
+                                        'Найдены сохранённые профили: ${profiles.length}',
+                                        'Saved profiles found: ${profiles.length}',
+                                      )
                               : tr(
                                   'Личные сообщения со сквозным шифрованием. Без номера телефона.',
                                   'End-to-end encrypted messaging. No phone number required.',
@@ -94,52 +106,109 @@ class WelcomeScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 54),
-                              textStyle: actionText,
+                          if (hasSavedProfiles) ...[
+                            for (var i = 0; i < shown.length; i++) ...[
+                              if (i > 0) const SizedBox(height: 8),
+                              Card(
+                                margin: EdgeInsets.zero,
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 4,
+                                  ),
+                                  leading: const Icon(Icons.lock_outline),
+                                  title: Text(
+                                    shown[i].title(russian),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    shown[i].details(context, russian),
+                                  ),
+                                  trailing: FilledButton(
+                                    onPressed: () => onOpenProfile(shown[i]),
+                                    child: Text(tr('Войти', 'Sign in')),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (profiles.length > 3) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                tr(
+                                  'Показаны первые 3 из ${profiles.length}. Полный список — по кнопке «Открыть сохранённый профиль».',
+                                  'Showing the first 3 of ${profiles.length}. Use “Open a saved profile” for the full list.',
+                                ),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 54),
+                                textStyle: actionText,
+                              ),
+                              onPressed: onOpenSaved,
+                              child: Text(
+                                tr(
+                                  'Открыть сохранённый профиль',
+                                  'Open a saved profile',
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
                             ),
-                            onPressed: hasSavedProfiles
-                                ? onOpenProfile
-                                : onCreate,
-                            child: Text(
-                              hasSavedProfiles
-                                  ? tr(
-                                      'Открыть сохранённый профиль',
-                                      'Open a saved profile',
-                                    )
-                                  : create,
-                              textAlign: TextAlign.center,
+                            const SizedBox(height: 12),
+                            FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(48, 54),
+                                backgroundColor: colors.primaryContainer,
+                                foregroundColor: colors.onPrimaryContainer,
+                                textStyle: actionText,
+                              ),
+                              onPressed: onSignIn,
+                              child: Text(
+                                tr(
+                                  'Войти в другой аккаунт',
+                                  'Sign in to another account',
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton.tonal(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 54),
-                              backgroundColor: colors.primaryContainer,
-                              foregroundColor: colors.onPrimaryContainer,
-                              textStyle: actionText,
-                            ),
-                            onPressed: onSignIn,
-                            child: Text(
-                              hasSavedProfiles
-                                  ? tr(
-                                      'Войти в другой аккаунт',
-                                      'Sign in to another account',
-                                    )
-                                  : tr(
-                                      'Войти на этом устройстве',
-                                      'Sign in on this device',
-                                    ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          if (hasSavedProfiles)
+                            const SizedBox(height: 8),
                             TextButton(
                               onPressed: onCreate,
                               child: Text(create),
                             ),
+                          ] else ...[
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(48, 54),
+                                textStyle: actionText,
+                              ),
+                              onPressed: onCreate,
+                              child: Text(create, textAlign: TextAlign.center),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(48, 54),
+                                backgroundColor: colors.primaryContainer,
+                                foregroundColor: colors.onPrimaryContainer,
+                                textStyle: actionText,
+                              ),
+                              onPressed: onSignIn,
+                              child: Text(
+                                tr(
+                                  'Войти на этом устройстве',
+                                  'Sign in on this device',
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           TextButton(
                             onPressed: onRecover,
                             child: Text(

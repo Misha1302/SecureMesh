@@ -20,12 +20,17 @@ class MainActivity : FlutterActivity() {
     private val passkeys by lazy { AccountPasskeys(this) }
     private val biometrics by lazy { ProfileBiometrics(this) }
     private val notifications by lazy { MessageNotifications(this) }
+    private val backgroundSync by lazy {
+        BackgroundSync(this) { vaultEvents?.invokeMethod("syncStopped", null) }
+    }
     private var vaultEvents: MethodChannel? = null
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 nearbyProbe.cancel()
-                vaultEvents?.invokeMethod("lock", null)
+                if (!BackgroundSync.running && !BackgroundSync.isStarting()) {
+                    vaultEvents?.invokeMethod("lock", null)
+                }
             }
         }
     }
@@ -69,6 +74,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/message_notifications").setMethodCallHandler(notifications::handle)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/profile_biometrics")
             .setMethodCallHandler(biometrics::handle)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/background_sync")
+            .setMethodCallHandler(backgroundSync::handle)
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/attachment-export")
             .setMethodCallHandler { call, result ->
                 if (call.method != "save") {
@@ -139,6 +146,11 @@ class MainActivity : FlutterActivity() {
         }
         pending = null
         archivePicker.cancel()
+        stopService(Intent(this, BackgroundSyncService::class.java))
+        BackgroundSync.running = false
+        BackgroundSync.starting = false
+        BackgroundSync.startingAt = 0L
+        BackgroundSync.onStopped = null
         super.onDestroy()
     }
 
@@ -177,6 +189,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(null)
         notifications.detach()
         MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/message_notifications").setMethodCallHandler(null)
+        stopService(Intent(this, BackgroundSyncService::class.java))
+        BackgroundSync.running = false
+        BackgroundSync.starting = false
+        BackgroundSync.startingAt = 0L
+        BackgroundSync.onStopped = null
+        MethodChannel(engine.dartExecutor.binaryMessenger, "securemesh/background_sync").setMethodCallHandler(null)
         super.cleanUpFlutterEngine(engine)
     }
 }

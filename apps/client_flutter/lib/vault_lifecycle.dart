@@ -15,10 +15,37 @@ class VaultLifecycle {
   static const idle = Duration(minutes: 5), grace = Duration(seconds: 30);
   DateTime? _idleUntil, _hiddenUntil, _last;
   Timer? _timer;
+  bool _keepAlive = false, _hidden = false;
+
+  bool get _suspended => _hidden && _keepAlive;
 
   void close() {
     _timer?.cancel();
     _idleUntil = _hiddenUntil = _last = null;
+    _hidden = false;
+    _keepAlive = false;
+  }
+
+  void setBackgroundKeepAlive(bool enabled) {
+    if (_keepAlive == enabled) return;
+    if (_idleUntil == null) {
+      _keepAlive = enabled;
+      return;
+    }
+    final time = _check();
+    if (time == null) {
+      _keepAlive = enabled;
+      return;
+    }
+    _keepAlive = enabled;
+    if (!_hidden) return;
+    if (enabled) {
+      _hiddenUntil = null;
+      _timer?.cancel();
+    } else {
+      _hiddenUntil = time.add(grace);
+      _schedule(time);
+    }
   }
 
   void open() {
@@ -32,6 +59,11 @@ class VaultLifecycle {
   DateTime? _check() {
     if (_idleUntil == null) return null;
     final time = now();
+    if (_suspended) {
+      _last = time;
+      _idleUntil = time.add(idle);
+      return time;
+    }
     if (time.isBefore(_last!) || !time.isBefore(_deadline)) {
       _expire();
       return null;
@@ -50,6 +82,7 @@ class VaultLifecycle {
 
   void _schedule(DateTime time) {
     _timer?.cancel();
+    if (_suspended) return;
     _timer = Timer(_deadline.difference(time), _expire);
   }
 
@@ -62,14 +95,26 @@ class VaultLifecycle {
 
   void hide() {
     final time = _check();
-    if (time == null || _hiddenUntil != null) return;
+    if (time == null || _hidden) return;
+    _hidden = true;
+    if (_keepAlive) {
+      _timer?.cancel();
+      return;
+    }
     _hiddenUntil = time.add(grace);
     _schedule(time);
   }
 
   void resume() {
     final time = _check();
-    if (time == null || _hiddenUntil == null) return;
+    if (time == null || !_hidden) return;
+    if (_keepAlive && _hiddenUntil == null) {
+      _hidden = false;
+      _idleUntil = time.add(idle);
+      _schedule(time);
+      return;
+    }
+    _hidden = false;
     _hiddenUntil = null;
     _schedule(time);
   }

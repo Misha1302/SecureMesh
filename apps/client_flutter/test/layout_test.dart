@@ -385,10 +385,12 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
 
-    await waitForText('Открыть сохранённый профиль');
-    expect(find.text('Войти на этом устройстве'), findsNothing);
-    await tester.tap(find.text('Открыть сохранённый профиль'));
     await waitForText('alice');
+    await waitForText('Войти');
+    expect(find.text('Войти на этом устройстве'), findsNothing);
+    await tester.tap(find.text('Войти'));
+    await tester.pumpAndSettle();
+    expect(find.text('alice'), findsOneWidget);
     expect(find.text('Открыть профиль'), findsOneWidget);
     expect(find.text('Пароль хранилища'), findsOneWidget);
     await tester.ensureVisible(find.text('К выбору способа входа'));

@@ -50,6 +50,70 @@ void main() {
     },
   );
   testWidgets(
+    'keep-alive keeps the profile open in background and restarts idle on return',
+    (t) async {
+      var locks = 0;
+      final vault = VaultLifecycle(() => locks++, now: t.binding.clock.now)
+        ..open()
+        ..setBackgroundKeepAlive(true)
+        ..hide();
+      await t.pump(const Duration(minutes: 30));
+      expect(locks, 0);
+      vault.resume();
+      await t.pump(const Duration(minutes: 4));
+      expect(locks, 0);
+      await t.pump(const Duration(minutes: 1));
+      expect(locks, 1);
+    },
+  );
+  testWidgets('disabling keep-alive while hidden restores grace period', (
+    t,
+  ) async {
+    var locks = 0;
+    final vault = VaultLifecycle(() => locks++, now: t.binding.clock.now)
+      ..open()
+      ..setBackgroundKeepAlive(true)
+      ..hide();
+    await t.pump(const Duration(seconds: 10));
+    vault.setBackgroundKeepAlive(false);
+    await t.pump(const Duration(seconds: 30));
+    expect(locks, 1);
+  });
+  testWidgets(
+    'disabling keep-alive after a long background wait starts a fresh grace',
+    (t) async {
+      var locks = 0;
+      final vault = VaultLifecycle(() => locks++, now: t.binding.clock.now)
+        ..open()
+        ..setBackgroundKeepAlive(true)
+        ..hide();
+      await t.pump(const Duration(minutes: 10));
+      vault.setBackgroundKeepAlive(false);
+      expect(locks, 0);
+      await t.pump(const Duration(seconds: 29));
+      expect(locks, 0);
+      await t.pump(const Duration(seconds: 1));
+      expect(locks, 1);
+    },
+  );
+  testWidgets('keep-alive enabled while already hidden suspends grace', (
+    t,
+  ) async {
+    var locks = 0;
+    final vault = VaultLifecycle(() => locks++, now: t.binding.clock.now)
+      ..open()
+      ..hide();
+    await t.pump(const Duration(seconds: 10));
+    vault.setBackgroundKeepAlive(true);
+    await t.pump(const Duration(minutes: 30));
+    expect(locks, 0);
+    vault.resume();
+    await t.pump(const Duration(minutes: 4));
+    expect(locks, 0);
+    await t.pump(const Duration(minutes: 1));
+    expect(locks, 1);
+  });
+  testWidgets(
     'return inside grace keeps original idle deadline; explicit close cancels timer',
     (t) async {
       var locks = 0;
