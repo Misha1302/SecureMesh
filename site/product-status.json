@@ -1,8 +1,8 @@
 {
-  "updated": "21.12.2026",
-  "version": "0.1.0 · alpha 2007",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2007",
-  "releaseCommit": "89c0ccfdd05588a31f00d3daa04edf3ba2fdffae",
+  "updated": "20.12.2026",
+  "version": "0.1.0 · alpha 2008",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2008",
+  "releaseCommit": "5bc9123361f29ee8c00cd1cf46fc501f673fa754",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,8 +13,8 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2007/SecureMesh-0.1.0-2007-android.apk",
-          "sha256": "e06ffaaeb317917d2d1678429a4f68f4a7aa8bf3c6b49cf5bb922fadf274af03"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2008/SecureMesh-0.1.0-2008-android.apk",
+          "sha256": "d1f26be84576c21272f3197165901ba21bf73af48e94599c88dceac58fba000a"
         }
       ]
     },
@@ -26,13 +26,13 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2007/SecureMesh-0.1.0-2007-amd64.deb",
-          "sha256": "0d336ad84d5a947a13c2ace683dc95ca6f4886ff6bcec58e2353ed732b7e4893"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2008/SecureMesh-0.1.0-2008-amd64.deb",
+          "sha256": "2bf1527b788928074a4bd757d365285c9a68c8c21da9c94212fa1da654eda2e0"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2007/SecureMesh-0.1.0-2007-x86_64.AppImage",
-          "sha256": "57b6c8dd4174feb104bce8ca4886892d239a65e6e0aa40a6a6e38a67a5e4bf75"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2008/SecureMesh-0.1.0-2008-x86_64.AppImage",
+          "sha256": "25170337ca3a9e52d0f34cb3cbeeca5f863803496a656bbfb62bc6a21cbf93ff"
         }
       ]
     },
@@ -111,6 +111,11 @@
   "changes": [
     {
       "date": "20.12.2026",
+      "title": "Android и Linux · alpha 2008",
+      "detail": "Point the site at alpha 2007 and fix the automatic publication push"
+    },
+    {
+      "date": "20.12.2026",
       "title": "Android и Linux · alpha 2007",
       "detail": "Первый выпуск, собранный и опубликованный автоматически после слияния в main: проверки клиента, APK, DEB и AppImage, GitHub release, обновление site/ и перепубликация Pages. Клиентский код выпуска тот же, что в 2006."
     },
@@ -145,5 +150,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2007/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2008/SHA256SUMS"
 }
