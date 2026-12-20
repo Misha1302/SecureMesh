@@ -1,10 +1,9 @@
 {
-  "updated": "14.12.2026",
-  "version": "0.1.0 · alpha 2003",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2003.1",
-  "releaseCommit": "152a50c89aff76363803c84d6c06c56b5500d4c8",
+  "updated": "19.12.2026",
+  "version": "0.1.0 · alpha 2005",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2005",
+  "releaseCommit": "fb41db209e8c5d4a36d5e9acdacef71192104e91",
   "productionApproved": false,
-  "productionApprovalNote": "Текущий локальный кандидат не допущен к production. Независимые аудиты, обязательная приёмка и явное разрешение владельца на запуск остаются открытыми.",
   "platforms": [
     {
       "name": "Android",
@@ -14,23 +13,26 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-android.apk"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-android.apk",
+          "sha256": "5f5c12369ec83056eee9665653cef67291478aeb116f3f216cd427c3dc7aaff0"
         }
       ]
     },
     {
       "name": "Linux",
       "status": "experimental",
-      "label": "Ubuntu 24.04 · x86-64",
-      "detail": "Для установки через APT выберите DEB. Для запуска из файла используйте AppImage. Нужны GTK 3 и GStreamer.",
+      "label": "Linux x86-64",
+      "detail": "DEB для Ubuntu 24.04. AppImage проверен на Fedora 43 и Ubuntu 24.04. Нужны GTK 3, GStreamer и glibc 2.39 или новее.",
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-amd64.deb"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-amd64.deb",
+          "sha256": "c29881f37a75b74703a91482aeea21ec597d69ebe6d72d960af6e7e141f55d47"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SecureMesh-0.1.0-2003-x86_64.AppImage"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-x86_64.AppImage",
+          "sha256": "665daa79d7751ab217ec75f0530a3863b5f1a12e3cd50644e1b203dcffbb01fa"
         }
       ]
     },
@@ -68,27 +70,17 @@
     },
     {
       "name": "Браузер",
-      "status": "experimental",
-      "label": "Лабораторный PWA для iPhone",
-      "detail": "Кандидат для личных текстовых диалогов один на один. В Chromium проверены локальный профиль и запуск без сети. Обмен между WASM и нативным ядром проверен отдельно. Публичного веб-адреса для переписки пока нет. Приёмка на физическом iPhone и независимый аудит остаются открытыми.",
-      "links": [
-        {
-          "label": "Статус кандидата и исходники",
-          "url": "https://github.com/Misha1302/SecureMesh/pull/3"
-        }
-      ]
+      "status": "development",
+      "label": "Приватные чаты недоступны",
+      "detail": "Необходима отдельная проверка браузерного криптографического ядра.",
+      "links": []
     }
   ],
   "features": [
     {
-      "name": "Ключи доступа и восстановление входа",
-      "status": "experimental",
-      "detail": "В рабочей сборке проверены вход с ключом доступа в браузере и возврат в сохранённый профиль Flutter. Новое устройство ожидает подтверждения. Проверка системного входа на физических телефонах продолжается."
-    },
-    {
       "name": "Защищённые личные сообщения",
       "status": "experimental",
-      "detail": "В испытании клиенты Android и Linux расшифровали сообщения друг друга. Одна галочка означает, что сервер принял сообщение. Подтверждение прочтения пока недоступно."
+      "detail": "Нативный Linux-клиент, OpenMLS, независимая сверка ключей."
     },
     {
       "name": "Хранение истории и ключей на устройстве",
@@ -106,41 +98,26 @@
       "detail": "Есть механизм доверия устройств, но перенос истории и полноценный multi-device MLS не завершены."
     },
     {
+      "name": "Вход без пароля и доверенные лица",
+      "status": "planned",
+      "detail": "Проект для обсуждения. В опубликованных сборках не реализован; два согласия в интерфейсе сами по себе не образуют безопасный протокол."
+    },
+    {
       "name": "Модернизированный клиент",
       "status": "development",
       "detail": "Отдельный PR #3: файлы и фото до 4 МиБ, голосовые, видеосообщения, текстовые каналы, обновлённый интерфейс, QR и экспериментальные звонки. Это не функции опубликованной iPhone IPA."
-    },
-    {
-      "name": "Файлы и фото в личных сообщениях",
-      "status": "experimental",
-      "detail": "В тестовой ветке два устройства передали файл до 4 МиБ и PNG. Файл шифруется до отправки, имя и ключ передаются внутри MLS. Получатель проверяет целостность перед сохранением."
-    },
-    {
-      "name": "Звонки и уведомления",
-      "status": "planned",
-      "detail": "Голосовые и видеозвонки, показ системных уведомлений и доставка в фоне пока не прошли приёмку на Android и Linux."
-    },
-    {
-      "name": "Текстовые каналы",
-      "status": "experimental",
-      "detail": "Публичные каналы доступны по адресу, закрытые — по приглашению на имя пользователя. Владелец публикует, редактирует и удаляет записи. Сервер видит текст в обоих режимах."
-    },
-    {
-      "name": "Приватные группы и медиа в каналах",
-      "status": "planned",
-      "detail": "Полный пользовательский сценарий создания приватной группы и публикации медиа в канале остаётся в разработке."
     }
   ],
   "changes": [
     {
+      "date": "15.12.2026",
+      "title": "Android и Linux · alpha 2005",
+      "detail": "Теперь код можно вставить целиком. При возврате на предыдущий шаг сохраняется адрес почты. Если сервер просит немного подождать, приложение повторяет запрос письма до двух раз."
+    },
+    {
       "date": "14.12.2026",
       "title": "Android и Linux · alpha 2003",
       "detail": "Обновили первый экран, переписку и настройки. На Android регистрация проходит в три шага. Для Linux доступны два варианта установки."
-    },
-    {
-      "date": "28.11.2026",
-      "title": "Браузерный клиент для испытаний",
-      "detail": "Подготовлен отдельный пакет PWA с локальным профилем, запуском без сети и экспериментальной личной перепиской. Пакет предназначен для лабораторного стенда."
     },
     {
       "date": "27.11.2026",
@@ -158,5 +135,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2003.1/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SHA256SUMS"
 }
