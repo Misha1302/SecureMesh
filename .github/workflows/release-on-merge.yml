@@ -1,0 +1,216 @@
+name: Publish release on merge
+# A merge to main that changes the client or its native core builds the next
+# alpha packages, publishes the GitHub release, moves site/ to that build and
+# republishes Pages. Site and documentation merges do not create a release.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/client_flutter/**'
+      - 'src/crypto_core/**'
+      - 'src/key_directory/**'
+      - 'scripts/build-android-release.sh'
+      - 'scripts/package-linux-alpha.sh'
+      - 'scripts/publish_alpha_site.py'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-on-merge
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: dtolnay/rust-toolchain@1.94.1
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+
+      - name: Install pinned Android SDK packages and cargo-ndk
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          cargo install cargo-ndk --locked --version 4.1.2
+
+      - name: Use the Google Cloud Maven Central mirror on the CI runner
+        run: install -Dm644 .github/gradle/central-mirror.init.gradle ~/.gradle/init.d/central-mirror.gradle
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-good \
+            libgles2 libegl1 libgl1
+
+      - name: Install Python dependencies for packaging the site
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install qrcode==8.3.1 pillow==13.0.0
+          echo "SITE_PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+
+      - name: Test the client before building packages
+        working-directory: apps/client_flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub test
+
+      - name: Resolve the client version and the next build number
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+.*/\1/p' apps/client_flutter/pubspec.yaml)
+          test -n "$version"
+          build=$(python3 scripts/publish_alpha_site.py --print-build)
+          while git rev-parse -q --verify "refs/tags/v${version}-alpha.${build}" >/dev/null; do
+            build=$((build + 1))
+          done
+          prev=$(git tag -l 'v*-alpha.*' --sort=-v:refname | head -1)
+          old_build=$(python3 scripts/publish_alpha_site.py --print-current)
+          {
+            echo "VERSION=$version"
+            echo "BUILD=$build"
+            echo "TAG=v${version}-alpha.${build}"
+            echo "PREV_TAG=$prev"
+            echo "OLD_BUILD=$old_build"
+          } >> "$GITHUB_ENV"
+          echo "Releasing v${version}-alpha.${build} after ${prev:-nothing}"
+
+      - name: Build the signed Android APK
+        env:
+          SECUREMESH_API_ORIGIN: https://nodata-messenger.online
+          SECUREMESH_SIGNER_SHA256: ${{ secrets.SECUREMESH_ANDROID_SIGNER_SHA256 }}
+          SECUREMESH_KEY_ALIAS: ${{ secrets.SECUREMESH_ANDROID_KEY_ALIAS }}
+          SECUREMESH_STORE_PASSWORD: ${{ secrets.SECUREMESH_ANDROID_STORE_PASSWORD }}
+          SECUREMESH_KEY_PASSWORD: ${{ secrets.SECUREMESH_ANDROID_KEY_PASSWORD }}
+          SECUREMESH_KEYSTORE_BASE64: ${{ secrets.SECUREMESH_ANDROID_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          test -n "$SECUREMESH_KEYSTORE_BASE64"
+          test -n "$SECUREMESH_SIGNER_SHA256"
+          export SECUREMESH_SIGNING_STORE="$RUNNER_TEMP/securemesh-release.jks"
+          printf '%s' "$SECUREMESH_KEYSTORE_BASE64" | base64 -d > "$SECUREMESH_SIGNING_STORE"
+          chmod 600 "$SECUREMESH_SIGNING_STORE"
+          export SECUREMESH_BUILD_NUMBER="$BUILD"
+          scripts/build-android-release.sh
+
+      - name: Build the Linux release bundle
+        working-directory: apps/client_flutter
+        env:
+          SECUREMESH_API_ORIGIN: https://nodata-messenger.online
+        run: |
+          set -euo pipefail
+          flutter build linux --release --no-pub --build-number="$BUILD" \
+            --dart-define=SECUREMESH_API_ORIGIN=https://nodata-messenger.online
+
+      - name: Package the DEB and AppImage
+        run: |
+          set -euo pipefail
+          runtime="$RUNNER_TEMP/runtime-x86_64"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 \
+            -o "$runtime"
+          mkdir -p "$RUNNER_TEMP/gles"
+          cp /usr/lib/x86_64-linux-gnu/libGLESv2.so.2 "$RUNNER_TEMP/gles/"
+          cp /usr/share/doc/libgles2/copyright "$RUNNER_TEMP/gles/"
+          export SECUREMESH_GLES_DIR="$RUNNER_TEMP/gles"
+          export PUB_CACHE="${PUB_CACHE:-$HOME/.pub-cache}"
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          bash scripts/package-linux-alpha.sh \
+            apps/client_flutter/build/linux/x64/release/bundle "$runtime" "$out" "$BUILD"
+          apk="apps/client_flutter/build/app/outputs/flutter-apk/app-release.apk"
+          cp "$apk" "$out/SecureMesh-${VERSION}-${BUILD}-android.apk"
+          cd "$out"
+          sha256sum "SecureMesh-${VERSION}-${BUILD}-android.apk" \
+            "SecureMesh-${VERSION}-${BUILD}-amd64.deb" \
+            "SecureMesh-${VERSION}-${BUILD}-x86_64.AppImage" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Compute the AppImage tree hash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$RUNNER_TEMP/tree"
+          cd "$RUNNER_TEMP/tree"
+          "$out/SecureMesh-${VERSION}-${BUILD}-x86_64.AppImage" --appimage-extract >/dev/null
+          tree=$(find squashfs-root -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          test -n "$tree"
+          echo "TREE_HASH=$tree" >> "$GITHUB_ENV"
+
+      - name: Prepare release notes and the site update
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"
+          : > "$RUNNER_TEMP/commits.txt"
+          if [[ -n "$PREV_TAG" ]]; then
+            git log --format='%s' "${PREV_TAG}..HEAD" -- apps/client_flutter src docs site scripts \
+              | head -8 > "$RUNNER_TEMP/commits.txt" || true
+          fi
+          "$SITE_PYTHON" scripts/publish_alpha_site.py \
+            --build "$BUILD" --version "$VERSION" --commit "$GITHUB_SHA" \
+            --apk "$out/SecureMesh-${VERSION}-${BUILD}-android.apk" \
+            --deb "$out/SecureMesh-${VERSION}-${BUILD}-amd64.deb" \
+            --appimage "$out/SecureMesh-${VERSION}-${BUILD}-x86_64.AppImage" \
+            --tree-hash "$TREE_HASH" --previous-build "$OLD_BUILD" \
+            --commits-file "$RUNNER_TEMP/commits.txt" \
+            --notes-out "$RUNNER_TEMP/release-notes.md"
+          python3 site/test_site.py
+          python3 site/render.py "$RUNNER_TEMP/public-site"
+          cat "$RUNNER_TEMP/release-notes.md"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "SecureMesh ${VERSION} · Android и Linux · alpha ${BUILD}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --prerelease
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" \
+            "$out/SecureMesh-${VERSION}-${BUILD}-android.apk" \
+            "$out/SecureMesh-${VERSION}-${BUILD}-amd64.deb" \
+            "$out/SecureMesh-${VERSION}-${BUILD}-x86_64.AppImage" \
+            "$out/SHA256SUMS"
+
+      - name: Commit the site update and republish Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site .github/workflows/pages.yml
+          if git diff --cached --quiet; then
+            echo 'site already current'
+            exit 0
+          fi
+          git commit -m "Publish alpha ${BUILD} downloads, install commands, checksums and APK QR"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          # Pushes made with GITHUB_TOKEN do not start push workflows; dispatch Pages explicitly.
+          gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main

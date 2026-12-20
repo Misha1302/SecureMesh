@@ -13,6 +13,10 @@ build_options=()
 if [[ -n "${SECUREMESH_API_ORIGIN:-}" ]]; then
   build_options+=("--dart-define=SECUREMESH_API_ORIGIN=$SECUREMESH_API_ORIGIN")
 fi
+if [[ -n "${SECUREMESH_BUILD_NUMBER:-}" ]]; then
+  [[ $SECUREMESH_BUILD_NUMBER =~ ^[1-9][0-9]*$ ]] || { echo 'SECUREMESH_BUILD_NUMBER must be a positive integer' >&2; exit 2; }
+  build_options+=("--build-number=$SECUREMESH_BUILD_NUMBER")
+fi
 flutter build apk --release --no-pub "${build_options[@]}"
 apk=build/app/outputs/flutter-apk/app-release.apk
 android_tools="$ANDROID_HOME/build-tools/36.0.0/apksigner"
