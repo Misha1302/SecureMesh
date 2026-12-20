@@ -27,8 +27,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          png=$(git ls-tree --name-only HEAD:site | grep -E '^android-[0-9]+[.]png$')
+          test "$(printf '%s\n' "$png" | wc -l)" -eq 1
           expected=$(printf '%s\n' \
-            '100644 blob .nojekyll' '100644 blob android-2006.png' '040000 tree app' \
+            '100644 blob .nojekyll' "100644 blob $png" '040000 tree app' \
             '100644 blob architecture.html' '100644 blob bold.woff2' '100644 blob chat.webp' \
             '100644 blob guide.html' '100644 blob index.html' '100644 blob install.py' \
             '100644 blob inter-license.txt' '100644 blob landing.css' '100644 blob logo.svg' \
@@ -41,7 +43,7 @@ jobs:
           python3 site/test_site.py
           python3 site/render.py "$RUNNER_TEMP/public-site"
           tar -C "$RUNNER_TEMP/public-site" -cf "$RUNNER_TEMP/artifact.tar" ./.nojekyll ./index.html ./guide.html ./security.html ./architecture.html ./network.html ./status.html \
-            ./style.css ./landing.css ./logo.svg ./android-2006.png ./chat.webp \
+            ./style.css ./landing.css ./logo.svg "./$png" ./chat.webp \
             ./regular.woff2 ./bold.woff2 ./inter-license.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

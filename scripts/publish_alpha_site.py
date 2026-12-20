@@ -133,11 +133,6 @@ def main():
         re.sub(r'src="android-\d+\.png"', f'src="android-{build}.png"', guide.read_text(encoding="utf-8")),
         encoding="utf-8",
     )
-    pages = site.resolve().parent / ".github/workflows/pages.yml"
-    pages.write_text(
-        re.sub(r"android-\d+\.png", f"android-{build}.png", pages.read_text(encoding="utf-8")),
-        encoding="utf-8",
-    )
     for old in site.glob("android-*.png"):
         if old.name != f"android-{build}.png":
             old.unlink()

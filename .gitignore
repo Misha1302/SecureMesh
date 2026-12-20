@@ -21,3 +21,5 @@ build/
 .node_modules/
 .codex-runner/
 .tmp/
+__pycache__/
+*.pyc
