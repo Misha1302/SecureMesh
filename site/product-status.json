@@ -1,8 +1,8 @@
 {
-  "updated": "19.12.2026",
-  "version": "0.1.0 · alpha 2005",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2005",
-  "releaseCommit": "fb41db209e8c5d4a36d5e9acdacef71192104e91",
+  "updated": "20.12.2026",
+  "version": "0.1.0 · alpha 2006",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2006",
+  "releaseCommit": "e1c2d4ca0b24e94a694d401db22dc92c14c09d5e",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,8 +13,8 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-android.apk",
-          "sha256": "5f5c12369ec83056eee9665653cef67291478aeb116f3f216cd427c3dc7aaff0"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2006/SecureMesh-0.1.0-2006-android.apk",
+          "sha256": "0e8b78ac681d91ab41ce0814458306b38aedb408efad8ce1f8413be9094081bd"
         }
       ]
     },
@@ -26,13 +26,13 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-amd64.deb",
-          "sha256": "c29881f37a75b74703a91482aeea21ec597d69ebe6d72d960af6e7e141f55d47"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2006/SecureMesh-0.1.0-2006-amd64.deb",
+          "sha256": "ce53159690a3650edc4228ed0052ee9ae64e4905646cc09e3113f3734d431e15"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SecureMesh-0.1.0-2005-x86_64.AppImage",
-          "sha256": "665daa79d7751ab217ec75f0530a3863b5f1a12e3cd50644e1b203dcffbb01fa"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2006/SecureMesh-0.1.0-2006-x86_64.AppImage",
+          "sha256": "1ff729b5810f16954cb03cfb07ca676b6db71bedff45acdde6830e728c6352e3"
         }
       ]
     },
@@ -110,6 +110,11 @@
   ],
   "changes": [
     {
+      "date": "20.12.2026",
+      "title": "Android и Linux · alpha 2006",
+      "detail": "На стартовом экране показаны найденные профили с кнопкой входа; на компьютере ищутся профили в Загрузках и Документах. Пока включены уведомления о сообщениях, профиль остаётся открытым в фоне, а Android удерживает его через foreground service с нейтральным уведомлением."
+    },
+    {
       "date": "15.12.2026",
       "title": "Android и Linux · alpha 2005",
       "detail": "Теперь код можно вставить целиком. При возврате на предыдущий шаг сохраняется адрес почты. Если сервер просит немного подождать, приложение повторяет запрос письма до двух раз."
@@ -135,5 +140,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2005/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2006/SHA256SUMS"
 }

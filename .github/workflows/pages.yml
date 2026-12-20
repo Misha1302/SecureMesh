@@ -27,18 +27,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected=$(printf '100644 blob %s\n' \
-            .nojekyll android-2005.png architecture.html bold.woff2 chat.webp \
-            guide.html index.html install.py inter-license.txt landing.css logo.svg \
-            network.html product-status.json regular.woff2 render.py security.html \
-            site.js status.html style.css test_site.py)
+          expected=$(printf '%s\n' \
+            '100644 blob .nojekyll' '100644 blob android-2006.png' '040000 tree app' \
+            '100644 blob architecture.html' '100644 blob bold.woff2' '100644 blob chat.webp' \
+            '100644 blob guide.html' '100644 blob index.html' '100644 blob install.py' \
+            '100644 blob inter-license.txt' '100644 blob landing.css' '100644 blob logo.svg' \
+            '100644 blob network.html' '100644 blob product-status.json' '100644 blob regular.woff2' \
+            '100644 blob render.py' '100644 blob security.html' '100644 blob site.js' \
+            '100644 blob status.html' '100644 blob style.css' '100644 blob test_site.py')
           actual=$(git ls-tree --format='%(objectmode) %(objecttype) %(path)' HEAD:site)
           [[ "$actual" == "$expected" ]]
           mkdir -p "$RUNNER_TEMP/public-site"
           python3 site/test_site.py
           python3 site/render.py "$RUNNER_TEMP/public-site"
           tar -C "$RUNNER_TEMP/public-site" -cf "$RUNNER_TEMP/artifact.tar" ./.nojekyll ./index.html ./guide.html ./security.html ./architecture.html ./network.html ./status.html \
-            ./style.css ./landing.css ./logo.svg ./android-2005.png ./chat.webp \
+            ./style.css ./landing.css ./logo.svg ./android-2006.png ./chat.webp \
             ./regular.woff2 ./bold.woff2 ./inter-license.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
