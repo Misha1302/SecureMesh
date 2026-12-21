@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/delivery_diagnostics.dart';
+import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/official_help.dart';
 import 'package:securemesh_client/support_channel.dart';
 
@@ -473,6 +475,53 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recover dialog at 320 dp reaches the report channel', (
+    tester,
+  ) async {
+    final profiles = Directory.systemTemp.createTempSync('mesh-support-');
+    addTearDown(() => profiles.deleteSync(recursive: true));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => profiles.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    messenger.setMockMethodCallHandler(launcher, (_) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    tester.view.physicalSize = const Size(320, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(const ClientApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Как вернуть доступ'));
+    await tester.pumpAndSettle();
+    final entry = find.text('Как сообщить о проблеме');
+    expect(entry, findsOneWidget);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.textContaining('GitHub Security Advisory'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining('Не прикладывайте личную переписку'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Скопировать шаблон обращения'));
+    await tester.pumpAndSettle();
+    expect(find.text('Скопировать шаблон обращения'), findsOneWidget);
+    expect(find.text('Сохранить диагностику'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('help website fallback keeps the report channel and warning', (

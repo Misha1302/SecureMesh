@@ -25,6 +25,7 @@ class DeliveryDiagnostics {
 
   List<String> get lastFailure => _lastFailure;
 
+  /// Snapshot of the current bounded journal: `+<sec>s <event>[ <failure>]`.
   List<String> get events => List.unmodifiable(_recent);
 
   void record(DeliveryEvent event, [DeliveryFailure? failure]) {
