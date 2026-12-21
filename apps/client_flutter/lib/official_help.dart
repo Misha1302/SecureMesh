@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'support_channel.dart';
+
 final _helpSite = Uri.https('misha1302.github.io', '/SecureMesh/');
 
 class OfficialHelp extends StatelessWidget {
@@ -26,7 +28,17 @@ class OfficialHelp extends StatelessWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(russian ? 'Сайт помощи' : 'Help website'),
-          content: SelectableText(_helpSite.toString()),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(_helpSite.toString()),
+                const SizedBox(height: 12),
+                SupportChannelInfo(russian: russian),
+              ],
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),

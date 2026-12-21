@@ -47,6 +47,7 @@ import 'onboarding.dart';
 import 'welcome_screen.dart';
 import 'profile_files.dart';
 import 'official_help.dart';
+import 'support_channel.dart';
 import 'profile_archive.dart';
 import 'profile_biometrics.dart';
 import 'desktop_profile_keyring.dart';
@@ -2799,6 +2800,10 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
                   ),
                 ),
               OfficialHelp(russian: ru),
+              SupportChannelTile(
+                russian: ru,
+                diagnostics: delivery?.diagnostics,
+              ),
             ],
           ),
         ),
@@ -4689,6 +4694,7 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
         SettingsSection.advanced => [
           if (Platform.isAndroid) NearbySupport(russian: ru),
           OfficialHelp(russian: ru),
+          SupportChannelTile(russian: ru, diagnostics: delivery?.diagnostics),
           if (delivery?.diagnostics.lastFailure case final events?
               when events.isNotEmpty)
             ExpansionTile(

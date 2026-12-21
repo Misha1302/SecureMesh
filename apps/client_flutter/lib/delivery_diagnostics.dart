@@ -25,6 +25,8 @@ class DeliveryDiagnostics {
 
   List<String> get lastFailure => _lastFailure;
 
+  List<String> get events => List.unmodifiable(_recent);
+
   void record(DeliveryEvent event, [DeliveryFailure? failure]) {
     if (_closed) return;
     if (_recent.length == capacity) _recent.removeFirst();
