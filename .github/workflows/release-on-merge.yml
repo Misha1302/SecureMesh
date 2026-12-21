@@ -1,17 +1,11 @@
-name: Publish release on merge
-# A merge to main that changes the client or its native core builds the next
+name: Publish release on main
+# Every push to main (a merge, a direct commit, a web edit) builds the next
 # alpha packages, publishes the GitHub release, moves site/ to that build and
-# republishes Pages. Site and documentation merges do not create a release.
+# republishes Pages. Pushes made by this workflow with GITHUB_TOKEN do not
+# start another run, so the site commit cannot loop.
 on:
   push:
     branches: [main]
-    paths:
-      - 'apps/client_flutter/**'
-      - 'src/crypto_core/**'
-      - 'src/key_directory/**'
-      - 'scripts/build-android-release.sh'
-      - 'scripts/package-linux-alpha.sh'
-      - 'scripts/publish_alpha_site.py'
   workflow_dispatch:
 
 permissions: {}
