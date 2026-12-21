@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'display_name.dart';
@@ -127,6 +128,19 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
 
     void editText() =>
         edit(ProfileTextEditor(api: widget.api, russian: widget.russian));
+
+    Future<void> copyUsername() async {
+      final messenger = ScaffoldMessenger.of(context);
+      await Clipboard.setData(ClipboardData(text: '@${widget.username}'));
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Имя пользователя скопировано', 'Username copied'),
+          ),
+        ),
+      );
+    }
 
     Widget field(String label, String? value, VoidCallback? action) => ListTile(
       title: Text(value ?? label),
@@ -276,10 +290,20 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
               child: Column(
                 children: [
                   if (widget.username.isNotEmpty)
-                    field(
-                      tr('Имя пользователя', 'Username'),
-                      '@${widget.username}',
-                      null,
+                    ListTile(
+                      title: Text('@${widget.username}'),
+                      subtitle: Text(
+                        tr('Имя пользователя', 'Username'),
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.copy, size: 19),
+                        tooltip: tr(
+                          'Скопировать имя пользователя',
+                          'Copy username',
+                        ),
+                        onPressed: copyUsername,
+                      ),
+                      onTap: copyUsername,
                     ),
                   field(tr('О себе', 'Bio'), bio, editText),
                   field(

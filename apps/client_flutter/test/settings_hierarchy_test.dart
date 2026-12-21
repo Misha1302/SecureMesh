@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:securemesh_client/settings_hierarchy.dart';
@@ -125,6 +126,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Test Robot'), findsOneWidget);
     expect(find.text('Synthetic bio'), findsOneWidget);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = call.arguments['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.byTooltip('Copy username'));
+    await tester.pumpAndSettle();
+    expect(copied, '@test_owner');
+    expect(find.text('Username copied'), findsOneWidget);
     await tester.tap(find.byTooltip('Profile QR code'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);

@@ -1,3 +1,7 @@
+## Канал уязвимостей, план и копирование @username — 2026-12-21
+
+В репозитории включены приватный канал сообщений об уязвимостях (`PUT /repos/.../private-vulnerability-reporting` → `204`, затем `{"enabled":true}`) и Discussions (`has_discussions=true`), добавлены `SECURITY.md` и `ROADMAP.md`, обновлены `README.md`, `site/index.html`, `site/security.html` и `CHANGELOG.md`. В профиле владельца `@username` копируется нажатием и кнопкой (RU/EN); добавлен widget-тест. Проверки: `flutter analyze --no-pub` — «No issues found!», `flutter test --no-pub test` — «+258 ~4: All tests passed!», `python3 site/test_site.py` — «Ran 3 tests … OK». Публичные загрузки, сервер и релизный workflow не менялись; независимый аудит по-прежнему не пройден.
+
 ## Проверка автоматической публикации — 2026-12-21
 
 Слияние `5bc9123` в `main` запустило `release-on-merge.yml` целиком: проверки клиента, APK с подписью из секретов, DEB и AppImage, выпуск `v0.1.0-alpha.2008`, перевод `site/` на 2008 и перепубликация Pages — все шаги успешны. Скачанные с релиза файлы сверены с SHA256SUMS, APK — с сертификатом `035d64…`, versionCode 2008, 21 `.so`; QR на сайте ведёт на APK 2008, дерево AppImage совпадает с `TREE_HASH`. Первая попытка (`89c0ccf`) упала на push: workflow пытался изменить `pages.yml` токеном без прав на workflows; исправлено — Pages принимает единственный `android-<build>.png` без правки workflow. Отдельный `local-checks` по-прежнему падает на прежних пунктах, не связанных с выпуском.
