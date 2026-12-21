@@ -48,6 +48,7 @@ import 'welcome_screen.dart';
 import 'profile_files.dart';
 import 'official_help.dart';
 import 'support_channel.dart';
+import 'advanced_settings.dart';
 import 'profile_archive.dart';
 import 'profile_biometrics.dart';
 import 'desktop_profile_keyring.dart';
@@ -65,7 +66,6 @@ import 'linked_roster.dart';
 import 'display_name.dart';
 import 'device_tile.dart';
 import 'other_sessions.dart';
-import 'nearby_support.dart';
 import 'settings_hierarchy.dart';
 import 'profile_photo.dart';
 import 'transport.dart';
@@ -4692,53 +4692,14 @@ class _ClientAppState extends State<ClientApp> with WidgetsBindingObserver {
           if (appearanceSaveFailed) saveError,
         ],
         SettingsSection.advanced => [
-          if (Platform.isAndroid) NearbySupport(russian: ru),
-          OfficialHelp(russian: ru),
-          SupportChannelTile(russian: ru, diagnostics: delivery?.diagnostics),
-          if (delivery?.diagnostics.lastFailure case final events?
-              when events.isNotEmpty)
-            ExpansionTile(
-              leading: const Icon(Icons.info_outline),
-              title: Text(
-                tr('Последняя ошибка доставки', 'Last delivery failure'),
-              ),
-              subtitle: Text(
-                tr(
-                  'Локальный журнал до блокировки профиля',
-                  'Local history until profile lock',
-                ),
-              ),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SelectableText(events.join('\n')),
-                ),
-              ],
-            ),
-          ListTile(
-            title: const Text('SecureMesh'),
-            subtitle: Text(
-              tr(
-                'Экспериментальная версия. Независимый аудит безопасности ещё не завершён.',
-                'Experimental release. The independent security audit is pending.',
-              ),
-            ),
+          AdvancedSettingsContent(
+            russian: ru,
+            diagnostics: delivery?.diagnostics,
+            showLabRemoval:
+                trusted &&
+                (labRemovalAvailable || profile?['labAccountRemoval'] == true),
+            onRemoveLabAccount: () => removeLabAccount(context),
           ),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: Text(tr('Лицензии', 'Licenses')),
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: 'SecureMesh',
-            ),
-          ),
-          if (trusted &&
-              (labRemovalAvailable || profile?['labAccountRemoval'] == true))
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: Text(tr('Удалить тестовый аккаунт', 'Delete lab account')),
-              onTap: () => removeLabAccount(context),
-            ),
         ],
       },
     );

@@ -4,9 +4,11 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:securemesh_client/advanced_settings.dart';
 import 'package:securemesh_client/delivery_diagnostics.dart';
 import 'package:securemesh_client/native.dart';
 import 'package:securemesh_client/official_help.dart';
+import 'package:securemesh_client/settings_hierarchy.dart';
 import 'package:securemesh_client/support_channel.dart';
 
 void main() {
@@ -474,6 +476,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(label), findsOneWidget);
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('advanced settings section opens the report channel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final diagnostics = DeliveryDiagnostics();
+    diagnostics.record(DeliveryEvent.sendFailed, DeliveryFailure.timeout);
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (_) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    String? copied;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = call.arguments['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsHierarchy(
+            russian: true,
+            sections: const [SettingsSection.advanced],
+            profileHeader: const SizedBox(height: 76),
+            summary: (_) => null,
+            content: (section) => section == SettingsSection.advanced
+                ? [AdvancedSettingsContent(russian: true, diagnostics: diagnostics)]
+                : const [],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Дополнительно'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Последняя ошибка доставки'), findsOneWidget);
+    final entry = find.text('Как сообщить о проблеме');
+    expect(entry, findsOneWidget);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.textContaining('GitHub Security Advisory'),
+      findsAtLeastNWidgets(1),
+    );
+    expect(
+      find.textContaining('Не прикладывайте личную переписку'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Скопировать шаблон обращения'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Скопировать шаблон обращения'));
+    await tester.pumpAndSettle();
+    expect(find.text('Шаблон обращения скопирован.'), findsOneWidget);
+    expect(copied, contains('sendFailed timeout'));
     expect(tester.takeException(), isNull);
   });
 
