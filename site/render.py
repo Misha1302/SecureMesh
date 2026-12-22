@@ -21,7 +21,7 @@ ASSETS = (
     "style.css",
     "landing.css",
     "logo.svg",
-    "android-2011.png",
+    "android-2012.png",
     "chat.webp",
     "regular.woff2",
     "bold.woff2",

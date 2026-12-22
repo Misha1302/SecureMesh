@@ -1,8 +1,8 @@
 {
-  "updated": "21.12.2026",
-  "version": "0.1.0 · alpha 2011",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2011",
-  "releaseCommit": "23e97872e29b0a4933b1d060fe8c69265787a9fc",
+  "updated": "22.12.2026",
+  "version": "0.1.0 · alpha 2012",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2012",
+  "releaseCommit": "b69952900638220080c60c48c8ea429ea80f1e0d",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,8 +13,8 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2011/SecureMesh-0.1.0-2011-android.apk",
-          "sha256": "d8c21edea3bbae8033a5a2a9a63915eab89de7d1300fd07a2c4695cf624549c7"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SecureMesh-0.1.0-2012-android.apk",
+          "sha256": "29a9d9ef50bccdc88f28128eb34135fc027e1fcbbcfd2fb563b6af2bf256f5c8"
         }
       ]
     },
@@ -26,13 +26,13 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2011/SecureMesh-0.1.0-2011-amd64.deb",
-          "sha256": "38f9154b3202f0a561df96e8bf71b782bf7b506a65cc77cf76869673ee5b59e9"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SecureMesh-0.1.0-2012-amd64.deb",
+          "sha256": "f88d1ae55b3a19738247b0c2bba038035a7e87ad59aceacd16ab5fc5b72ba16a"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2011/SecureMesh-0.1.0-2011-x86_64.AppImage",
-          "sha256": "3e163d66a2740b3ac025540c53d0df8cd6c5d4168148964b8768600d99440fb9"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SecureMesh-0.1.0-2012-x86_64.AppImage",
+          "sha256": "f7209b64e691ea3b61c2054df3f8c6844de3d7da6b2817f6a48883bb7d2cb16a"
         }
       ]
     },
@@ -110,6 +110,11 @@
   ],
   "changes": [
     {
+      "date": "22.12.2026",
+      "title": "Android и Linux · alpha 2012",
+      "detail": "Read public channels in a browser without installing the app; Publish alpha 2011 downloads, install commands, checksums and APK QR"
+    },
+    {
       "date": "21.12.2026",
       "title": "Android и Linux · alpha 2011",
       "detail": "Extract the advanced settings section and cover it through the settings hierarchy; Cover the report channel entry in the recover dialog and document diagnostics events; Add in-app report channel, safe template and diagnostics export; Publish alpha 2010 downloads, install commands, checksums and APK QR"
@@ -165,5 +170,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2011/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SHA256SUMS"
 }
