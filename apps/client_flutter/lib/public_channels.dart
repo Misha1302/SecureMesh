@@ -1,6 +1,8 @@
 import 'account_username.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
+import 'channel_web_link.dart';
 import 'display_name.dart';
 import 'channel_comments.dart';
 import 'local_client.dart';
@@ -12,10 +14,15 @@ class PublicChannels extends StatefulWidget {
     required this.api,
     required this.russian,
     required this.close,
+    this.endpoint,
   });
   final DisplayNameApi api;
   final bool russian;
   final VoidCallback close;
+
+  /// Account API origin. When it also serves the browser reader, public
+  /// channels get a copyable link for reading without installation.
+  final String? endpoint;
   @override
   State<PublicChannels> createState() => _PublicChannelsState();
 }
@@ -40,6 +47,17 @@ class _PublicChannelsState extends State<PublicChannels> {
   String? createId, creationKey, postId, postKey;
   String tr(String ru, String en) => widget.russian ? ru : en;
   String get roomPath => '$path/${room!['id']}';
+
+  String? publicLink() {
+    final origin = widget.endpoint;
+    final open = room;
+    if (origin == null || open == null || open['inviteOnly'] == true) {
+      return null;
+    }
+    final slug = open['slug'];
+    if (slug is! String) return null;
+    return publicChannelWebLink(origin, slug);
+  }
 
   @override
   void initState() {
@@ -722,6 +740,25 @@ class _PublicChannelsState extends State<PublicChannels> {
           action('Ещё каналы', 'More channels', () => catalog(more: true)),
       ] else ...[
         Text('@${room!['slug']}'),
+        if (publicLink() case final String link) ...[
+          SelectableText(link),
+          action('Скопировать ссылку', 'Copy link', () async {
+            await Clipboard.setData(ClipboardData(text: link));
+            if (!mounted) return;
+            inviteNote = tr(
+              'Ссылка скопирована. Её можно открыть в браузере без установки и без аккаунта.',
+              'Link copied. It opens in a browser without installation or an account.',
+            );
+          }),
+          Text(
+            tr(
+              'Читать канал в браузере могут все, у кого есть ссылка. Сервер видит текст публикаций.',
+              'Anyone with the link can read the channel in a browser. The server can read the posts.',
+            ),
+          ),
+          if (inviteNote != null)
+            Semantics(liveRegion: true, child: Text(inviteNote!)),
+        ],
         if (room!['owner'] == true && room!['inviteOnly'] == true) ...[
           TextField(
             controller: inviteName,

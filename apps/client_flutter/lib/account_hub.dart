@@ -1313,6 +1313,7 @@ class _AccountHubState extends State<AccountHub> {
             child: PublicChannels(
               api: widget.channelApi!,
               russian: widget.russian,
+              endpoint: account['endpoint'] as String?,
               close: () => setState(() => channelsOpen = false),
             ),
           )

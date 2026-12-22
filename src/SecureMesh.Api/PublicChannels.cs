@@ -25,6 +25,11 @@ public static partial class PublicChannels
         count(*) FILTER (WHERE r.kind='smile'),
         max(r.kind) FILTER (WHERE r.user_id=$1)
         """;
+    private const string AnonymousReactionProjection = """
+        count(*) FILTER (WHERE r.kind='like'),
+        count(*) FILTER (WHERE r.kind='heart'),
+        count(*) FILTER (WHERE r.kind='smile')
+        """;
 
     public static void MapPublicChannels(this WebApplication app)
     {
@@ -49,6 +54,11 @@ public static partial class PublicChannels
         comments.MapDelete("/{comment:long}", DeleteComment);
         routes.MapPost("/{id:guid}/posts", Publish);
         routes.MapDelete("/{id:guid}/posts/{seq:long}", RemovePost);
+        // Anonymous read-only browsing exposes only NOT invite_only channels; the server still sees their text.
+        var anonymous = routes.MapGroup("/public");
+        anonymous.MapGet("", PublicList);
+        anonymous.MapGet("/{slug}", PublicChannel);
+        anonymous.MapGet("/{slug}/posts", PublicFeed);
     }
 
     private static string Text(string? value, int limit, bool multiline = false)
@@ -155,6 +165,86 @@ public static partial class PublicChannels
                 inviteOnly=r.GetBoolean(5),invited=r.GetBoolean(6)});
         }
         return Results.Ok(new {items, next=more?last:null});
+    }
+
+    // Anonymous catalog: only NOT invite_only channels, without accounting fields.
+    private static async Task<IResult> PublicList(string? q, string? after, HttpContext ctx, NpgsqlDataSource db)
+    {
+        q=(q??"").ToLowerInvariant();
+        var parts=(after??"").Split('~',2);
+        var afterSlug=parts[0];
+        var afterId=Guid.Empty;
+        if(!Prefix.IsMatch(q) || !Prefix.IsMatch(afterSlug) ||
+            (parts.Length==2 && !Guid.TryParseExact(parts[1],"D",out afterId)))
+            throw new ApiError(400,"INVALID_CHANNEL_FILTER");
+        if(parts.Length==1 && afterSlug.Length!=0) afterId=Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        await using var c=await db.OpenConnectionAsync(ctx.RequestAborted);
+        await using var cmd=Sql.Cmd(c,"""
+            SELECT p.id,p.slug,p.title FROM channel_catalog p
+            WHERE (p.slug,p.id)>($1,$2) AND p.slug>=$3 AND p.slug<$4 AND NOT p.invite_only
+            ORDER BY p.slug,p.id LIMIT 26
+            """,afterSlug,afterId,q,q+"{");
+        await using var r=await cmd.ExecuteReaderAsync(ctx.RequestAborted);
+        var items=new List<object>(); string? last=null; bool more=false;
+        while(await r.ReadAsync(ctx.RequestAborted))
+        {
+            if(items.Count==25){more=true;break;}
+            var id=r.GetGuid(0); var slug=r.GetString(1);
+            last=$"{slug}~{id:D}";
+            items.Add(new{id,slug,title=r.GetString(2)});
+        }
+        return Results.Ok(new{items,next=more?last:null});
+    }
+
+    private static async Task<IResult> PublicChannel(string slug, HttpContext ctx, NpgsqlDataSource db)
+    {
+        if(!Slug.IsMatch(slug)) throw new ApiError(400,"INVALID_CHANNEL_FILTER");
+        await using var c=await db.OpenConnectionAsync(ctx.RequestAborted);
+        await using var cmd=Sql.Cmd(c,"SELECT id,slug,title FROM channel_catalog WHERE slug=$1 AND NOT invite_only LIMIT 1",slug);
+        await using var r=await cmd.ExecuteReaderAsync(ctx.RequestAborted);
+        if(!await r.ReadAsync(ctx.RequestAborted)) throw new ApiError(404,"CHANNEL_NOT_FOUND");
+        return Results.Ok(new{id=r.GetGuid(0),slug=r.GetString(1),title=r.GetString(2)});
+    }
+
+    private static async Task<IResult> PublicFeed(string slug, long? before, HttpContext ctx, NpgsqlDataSource db)
+    {
+        if(!Slug.IsMatch(slug)) throw new ApiError(400,"INVALID_CHANNEL_FILTER");
+        if(before<=0) throw new ApiError(400,"INVALID_CHANNEL_CURSOR");
+        await using var c=await db.OpenConnectionAsync(ctx.RequestAborted);
+        Guid channel; long pinRevision; object? pinned=null;
+        await using(var pin=Sql.Cmd(c,"""
+            SELECT c.id,c.pin_revision,p.seq,p.body FROM channel_catalog c
+            LEFT JOIN public_channel_posts p ON p.channel_id=c.id AND p.seq=c.pinned_seq AND p.body IS NOT NULL
+            WHERE c.slug=$1 AND NOT c.invite_only LIMIT 1
+            """,slug))
+        await using(var pr=await pin.ExecuteReaderAsync(ctx.RequestAborted))
+        {
+            if(!await pr.ReadAsync(ctx.RequestAborted)) throw new ApiError(404,"CHANNEL_NOT_FOUND");
+            channel=pr.GetGuid(0);
+            pinRevision=pr.GetInt64(1);
+            if(!pr.IsDBNull(2)) pinned=new{seq=pr.GetInt64(2),body=pr.GetString(3)};
+        }
+        await using var cmd=Sql.Cmd(c,$$"""
+            WITH page AS MATERIALIZED (
+                SELECT seq,body,published_at,revision,edited_at FROM public_channel_posts
+                WHERE channel_id=$1 AND body IS NOT NULL AND seq<$2 ORDER BY seq DESC LIMIT 9
+            )
+            SELECT p.*, reactions.* FROM page p
+            CROSS JOIN LATERAL (
+                SELECT {{AnonymousReactionProjection}} FROM public_channel_reactions r WHERE r.post_seq=p.seq
+            ) reactions ORDER BY p.seq DESC
+            """,channel,before??long.MaxValue);
+        await using var r=await cmd.ExecuteReaderAsync(ctx.RequestAborted);
+        var items=new List<object>(); long? last=null; bool more=false;
+        while(await r.ReadAsync(ctx.RequestAborted))
+        {
+            if(items.Count==8){more=true;break;}
+            last=r.GetInt64(0);
+            items.Add(new{seq=last,body=r.GetString(1),publishedAt=r.GetDateTime(2),revision=r.GetInt32(3),
+                editedAt=ReadEditTime(r,4),
+                reactions=new{like=r.GetInt64(5),heart=r.GetInt64(6),smile=r.GetInt64(7)}});
+        }
+        return Results.Ok(new{items,next=more?last:null,pinned,pinRevision});
     }
 
     private static Task<IResult> CreatePublic(ChannelInput input,HttpContext ctx,NpgsqlDataSource db) =>

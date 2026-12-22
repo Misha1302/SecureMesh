@@ -11,9 +11,9 @@ class ClientApp extends StatelessWidget {
     home: Scaffold(
       appBar: AppBar(title: const Text('SecureMesh')),
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: const Column(
@@ -28,11 +28,11 @@ class ClientApp extends StatelessWidget {
                   ),
                   SizedBox(height: 16),
                   Text(
-                    'Интеграция OpenMLS/WASM ещё не прошла проверку. Для переписки и каналов используйте приложение SecureMesh.',
+                    'Интеграция OpenMLS/WASM ещё не прошла проверку. Для переписки и публикации в каналах используйте приложение SecureMesh. Открытые публичные каналы можно читать в браузере на странице channels.html; сервер видит их текст.',
                   ),
                   SizedBox(height: 16),
                   Text(
-                    'Private chats are disabled until the browser crypto integration is verified. Use the SecureMesh app for messaging and channels.',
+                    'Private chats are disabled until the browser crypto integration is verified. Use the SecureMesh app for messaging and channel publishing. Public channels can be read in a browser at channels.html; the server can read their text.',
                   ),
                 ],
               ),

@@ -120,3 +120,4 @@ jobs:
           .local/venv/bin/python tests/pwa/history_search_browser.py
           .local/venv/bin/python tests/pwa/recovery_browser.py
           .local/venv/bin/python tests/pwa/private_image_browser.py
+          .local/venv/bin/python tests/pwa/channels_browser.py

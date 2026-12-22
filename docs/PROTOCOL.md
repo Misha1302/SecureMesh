@@ -78,7 +78,19 @@ Verified, trusted devices can browse the catalog. Public channel content is read
 | DELETE /v1/public-channels/{id}/posts/{seq} | Owner clears post content. The request identifier remains reserved for at least 24 hours to handle late retries. |
 | DELETE /v1/public-channels/{id} | Owner deletes the channel, posts and subscriptions. Its creator's request ID remains reserved for at least 24 hours. |
 
-Each account can own eight channels and subscribe to 128 others. Each channel holds up to 2,000 visible posts. The API accepts up to ten new channels, 120 new publications and 180 new subscriptions per account per hour. The PostgreSQL transaction combines state changes and quota accounting. Deletions prevent future retrieval from the service. Recipients may retain earlier copies. Public text channels currently lack media, additional administrators, moderation reports, push delivery and external share links.
+Each account can own eight channels and subscribe to 128 others. Each channel holds up to 2,000 visible posts. The API accepts up to ten new channels, 120 new publications and 180 new subscriptions per account per hour. The PostgreSQL transaction combines state changes and quota accounting. Deletions prevent future retrieval from the service. Recipients may retain earlier copies. Public text channels currently lack media, additional administrators, moderation reports and push delivery.
+
+#### Anonymous read-only routes
+
+A browser without an account, token or cookie can read public channels through a separate `/v1/public-channels/public` group:
+
+| Route | Contract |
+|---|---|
+| GET /v1/public-channels/public | The same `q` prefix and `after` cursor as the catalog, limited to channels whose visibility is public (`inviteOnly=false`). Items contain only `id`, `slug` and `title`: no `mine`, `owner`, `subscribed`, `invited` or `inviteOnly` fields. |
+| GET /v1/public-channels/public/{slug} | Metadata for one public channel; HTTP 404 `CHANNEL_NOT_FOUND` for an unknown or invite-only handle and HTTP 400 `INVALID_CHANNEL_FILTER` for a malformed one. |
+| GET /v1/public-channels/public/{slug}/posts | Up to eight newest visible posts with the optional `before` sequence cursor, the pinned post and `pinRevision`. Reaction counts are anonymous totals only; no account sees `mine` here. |
+
+These routes ignore any `Authorization` header, never disclose an invite-only channel or an invitation, and do not authenticate or subscribe. The existing authenticated `GET /v1/public-channels`, `GET /v1/public-channels/feed` and `GET /v1/public-channels/{id}/posts` routes keep requiring a verified trusted session and answer 401 without one. The browser reader at `/app/channels.html` uses only these routes and states that the server can read the text; there is no end-to-end encryption in channels. An invite-only channel has no public link and is not reachable anonymously even with its slug.
 
 ### Invitation-only server-readable channels and owner edits
 

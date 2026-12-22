@@ -25,6 +25,9 @@ ASSETS = (
     "app.js",
     "apple-touch-icon.png",
     *BROWSER_ASSETS,
+    "channels.css",
+    "channels.html",
+    "channels.js",
     "icon-192.png",
     "icon-512.png",
     "icon-maskable-512.png",
@@ -98,6 +101,13 @@ def configure_api_origin(files: dict[str, bytes], origin: str) -> None:
         if files[name].count(DEFAULT_API.encode()) != count:
             raise ValueError(f"Unexpected API origin references in {name}")
         files[name] = files[name].replace(DEFAULT_API.encode(), origin.encode())
+    # The channel reader imports apiOrigin from account.js, so a literal copy of
+    # the default API address in another asset would bypass --api-origin.
+    for name, data in files.items():
+        if name in ("account.js", "index.html"):
+            continue
+        if DEFAULT_API.encode() in data:
+            raise ValueError(f"Unexpected literal API origin in {name}")
 
 
 def package(destination: Path, api_origin: str = DEFAULT_API) -> None:

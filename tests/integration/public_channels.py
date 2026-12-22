@@ -147,6 +147,120 @@ def verify(request, owner, reader, outsider, pending):
 
 
 
+def verify_public_read(request, owner, reader, outsider):
+    import time
+    original = request
+    def request(path, data=None, token=None, method=None, expected=200):
+        # The per-client token bucket is shared with the preceding verify(); retry on 429 like private_blobs.
+        for attempt in range(4):
+            try:
+                return original(path, data, token=token, method=method, expected=expected)
+            except AssertionError as error:
+                if 'got 429' not in str(error) or expected == 429 or attempt == 3:
+                    raise
+                time.sleep(10)
+
+    path = '/v1/public-channels'
+    pub_slug = 'pub_' + uuid.uuid4().hex[:12]
+    priv_slug = 'priv_' + uuid.uuid4().hex[:12]
+    public = {'id': str(uuid.uuid4()), 'slug': pub_slug, 'title': 'Открытый канал'}
+    request(path, public, token=owner, expected=201)
+    root = path + '/' + public['id']
+    request(root + '/subscription', token=reader, method='PUT', expected=204)
+    seqs = []
+    for i in range(10):
+        body = f'Публичный пост {i} 🚀' if i == 0 else f'Public post {i}'
+        seqs.append(request(root + '/posts', {'requestId': str(uuid.uuid4()), 'body': body},
+                            token=owner, expected=201)['seq'])
+    pinned_seq = seqs[-1]
+    request(root + '/pin', {'expectedRevision': 0, 'seq': pinned_seq}, method='PUT', token=owner, expected=204)
+    assert request(f'{root}/posts/{pinned_seq}/reaction', {'kind': 'heart'}, method='PUT',
+                   token=reader)['heart'] == 1
+
+    private = {'id': str(uuid.uuid4()), 'slug': priv_slug, 'title': 'Закрытый канал'}
+    request(path + '/invite-only', private, token=owner, expected=201)
+    priv_root = path + '/' + private['id']
+    request(priv_root + '/posts', {'requestId': str(uuid.uuid4()), 'body': 'Invite only secret'},
+            token=owner, expected=201)
+
+    catalog = path + '/public'
+    seen = request(catalog + '?q=' + pub_slug, token=None)
+    assert len(seen['items']) == 1 and seen['next'] is None
+    item = seen['items'][0]
+    assert set(item.keys()) == {'id', 'slug', 'title'}
+    assert item['id'] == public['id'] and item['slug'] == pub_slug and item['title'] == public['title']
+    assert request(catalog + '?q=' + priv_slug, token=None)['items'] == []
+    assert request(catalog + '?after=BAD!', token=None, expected=400)['code'] == 'INVALID_CHANNEL_FILTER'
+
+    meta = request(catalog + '/' + pub_slug, token=None)
+    assert meta == {'id': public['id'], 'slug': pub_slug, 'title': public['title']}
+    assert request(catalog + '/' + priv_slug, token=None, expected=404)['code'] == 'CHANNEL_NOT_FOUND'
+    assert request(catalog + '/' + priv_slug + '/posts', token=None, expected=404)['code'] == 'CHANNEL_NOT_FOUND'
+    assert request(catalog + '/BAD!', token=None, expected=400)['code'] == 'INVALID_CHANNEL_FILTER'
+    assert request(catalog + '/nosuchslug123', token=None, expected=404)['code'] == 'CHANNEL_NOT_FOUND'
+    request(catalog + '/nosuchslug123/posts', token=None, expected=404)
+
+    posts = catalog + '/' + pub_slug + '/posts'
+    first = request(posts, token=None)
+    assert set(first.keys()) == {'items', 'next', 'pinned', 'pinRevision'}
+    assert first['pinned'] == {'seq': pinned_seq, 'body': 'Public post 9'}
+    assert first['pinRevision'] == 1
+    assert len(first['items']) == 8 and first['next'] is not None
+    assert first['next'] == first['items'][-1]['seq']
+    for post in first['items']:
+        assert set(post.keys()) == {'seq', 'body', 'publishedAt', 'revision', 'editedAt', 'reactions'}
+        assert set(post['reactions'].keys()) == {'like', 'heart', 'smile'}
+        assert set(post['reactions'].keys()).isdisjoint({'mine', 'owner', 'inviteOnly', 'subscribed', 'invited'})
+    pinned_item = [p for p in first['items'] if p['seq'] == pinned_seq]
+    assert len(pinned_item) == 1 and pinned_item[0]['reactions'] == {'like': 0, 'heart': 1, 'smile': 0}
+    older = request(posts + '?before=' + str(first['next']), token=None)
+    assert len(older['items']) == 2 and older['next'] is None
+    assert older['pinned'] == first['pinned'] and older['pinRevision'] == 1
+    assert older['items'][-1]['body'] == 'Публичный пост 0 🚀'
+    all_seqs = {p['seq'] for p in first['items']} | {p['seq'] for p in older['items']}
+    assert all_seqs == set(seqs)
+    request(posts + '?before=bad', token=None, expected=400)
+    assert request(posts + '?before=0', token=None, expected=400)['code'] == 'INVALID_CHANNEL_CURSOR'
+
+    # A stale or invalid Authorization header is ignored by the anonymous routes.
+    assert request(catalog + '?q=' + pub_slug, token='deadbeef')['items'] == seen['items']
+    assert request(posts, token='deadbeef')['items'] == first['items']
+    # A valid trusted session, including the subscriber who placed the reaction,
+    # gets the identical anonymous projection: no mine, no restricted channel.
+    assert request(catalog + '?q=' + pub_slug, token=reader) == seen
+    assert request(catalog + '/' + pub_slug, token=outsider) == meta
+    assert request(posts, token=reader) == first
+    assert request(posts, token=outsider) == first
+    assert request(catalog + '?q=' + priv_slug, token=reader)['items'] == []
+    assert request(catalog + '/' + priv_slug, token=reader, expected=404)['code'] == 'CHANNEL_NOT_FOUND'
+    assert request(catalog + '/' + priv_slug + '/posts', token=reader, expected=404)['code'] == 'CHANNEL_NOT_FOUND'
+
+    # Deletions immediately disappear from the anonymous projection.
+    removed_pinned = pinned_seq
+    removed_other = first['items'][-1]['seq']
+    assert removed_other != removed_pinned
+    request(f'{root}/posts/{removed_other}', method='DELETE', token=owner, expected=204)
+    after_delete = request(posts, token=None)
+    assert removed_other not in {p['seq'] for p in after_delete['items']}
+    assert after_delete['pinned'] == first['pinned']
+    assert after_delete['pinRevision'] == 1
+    request(f'{root}/posts/{removed_pinned}', method='DELETE', token=owner, expected=204)
+    after_pin_delete = request(posts, token=None)
+    assert after_pin_delete['pinned'] is None
+    assert removed_pinned not in {p['seq'] for p in after_pin_delete['items']}
+    # The pin-cleanup trigger clears pinned_seq and advances pin_revision.
+    assert after_pin_delete['pinRevision'] == 2
+    # No anonymous response leaks accounting or membership fields.
+    for obj in (seen['items'] + after_pin_delete['items'] + [after_pin_delete['pinned'] or {}]):
+        for key in ('owner', 'owner_id', 'inviteOnly', 'subscribed', 'invited', 'mine', 'userId'):
+            assert key not in obj
+    request(priv_root, token=owner, method='DELETE', expected=204)
+    request(root, token=owner, method='DELETE', expected=204)
+    request(catalog + '/' + pub_slug, token=None, expected=404)
+    request(posts, token=None, expected=404)
+    assert request(catalog + '?q=' + pub_slug, token=None)['items'] == []
+
+
 def verify_channel_limits(request, outsider):
     path='/v1/public-channels'
     # A separate account exercises real limits without consuming the fixture owner's allowance.
@@ -252,6 +366,7 @@ def main():
         pending=d.login(a['username'],a['password'],d.Device(Path(tmp)))
         tokens=[a['session']['accessToken'],b['session']['accessToken'],c['session']['accessToken'],pending['accessToken']]
         verify(d.request,*tokens)
+        verify_public_read(d.request,tokens[0],tokens[1],tokens[2])
         # Start a fresh service token bucket; the two suites deliberately exercise many requests.
         server.restart()
         verify_channel_limits(d.request,tokens[2])
