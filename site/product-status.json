@@ -1,8 +1,8 @@
 {
-  "updated": "22.12.2026",
-  "version": "0.1.0 · alpha 2012",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2012",
-  "releaseCommit": "b69952900638220080c60c48c8ea429ea80f1e0d",
+  "updated": "23.12.2026",
+  "version": "0.1.0 · alpha 2013",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2013",
+  "releaseCommit": "ff46e37bf8cc9ed1d3c2b917e9870271b342a899",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,8 +13,8 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SecureMesh-0.1.0-2012-android.apk",
-          "sha256": "29a9d9ef50bccdc88f28128eb34135fc027e1fcbbcfd2fb563b6af2bf256f5c8"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2013/SecureMesh-0.1.0-2013-android.apk",
+          "sha256": "eb16d46f4cea2d055d1ace1421e7e03676ef6a827e15fe054e0398143753eb77"
         }
       ]
     },
@@ -26,13 +26,13 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SecureMesh-0.1.0-2012-amd64.deb",
-          "sha256": "f88d1ae55b3a19738247b0c2bba038035a7e87ad59aceacd16ab5fc5b72ba16a"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2013/SecureMesh-0.1.0-2013-amd64.deb",
+          "sha256": "3696e6a475eb087f030cc6f0a11ecf2dba0e7a8be23a9b1165908000f7971555"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SecureMesh-0.1.0-2012-x86_64.AppImage",
-          "sha256": "f7209b64e691ea3b61c2054df3f8c6844de3d7da6b2817f6a48883bb7d2cb16a"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2013/SecureMesh-0.1.0-2013-x86_64.AppImage",
+          "sha256": "e2c452529375cef077d944127de0f1592c4b6660e11a537c13d2b7981b0b078e"
         }
       ]
     },
@@ -110,6 +110,11 @@
   ],
   "changes": [
     {
+      "date": "23.12.2026",
+      "title": "Android и Linux · alpha 2013",
+      "detail": "Serve crawlable HTML pages, robots.txt and sitemap for public channels; Publish alpha 2012 downloads, install commands, checksums and APK QR"
+    },
+    {
       "date": "22.12.2026",
       "title": "Android и Linux · alpha 2012",
       "detail": "Read public channels in a browser without installing the app; Publish alpha 2011 downloads, install commands, checksums and APK QR"
@@ -170,5 +175,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2012/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2013/SHA256SUMS"
 }
