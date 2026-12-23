@@ -74,6 +74,7 @@ check group-pending-server .local/venv/bin/python tests/integration/group_foundi
 check group-activation-server .local/venv/bin/python tests/integration/group_founding_activation.py
 check public-channels .local/venv/bin/python tests/integration/public_channels.py
 check channel-comments .local/venv/bin/python tests/integration/channel_comments.py
+check crawlable-channels .local/venv/bin/python tests/integration/crawlable_channels.py
 check restore-v2 .local/venv/bin/python tests/integration/restore_v2.py
 check replacement-host-restore bash -c 'bash scripts/install-age.sh && exec .local/venv/bin/python tests/integration/replacement_host_restore.py'
 check secrets python3 scripts/scan_secrets.py

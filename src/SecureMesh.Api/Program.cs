@@ -121,6 +121,7 @@ app.MapProfilePhotos();
 app.MapProfileText();
 app.MapConversationMessageBlocks();
 app.MapPublicChannels();
+app.MapPublicChannelPages(builder.Configuration);
 app.MapPrivateBlobs();
 app.MapDeviceTrust();
 app.MapSecurityEmail();

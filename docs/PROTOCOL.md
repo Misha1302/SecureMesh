@@ -92,6 +92,19 @@ A browser without an account, token or cookie can read public channels through a
 
 These routes ignore any `Authorization` header, never disclose an invite-only channel or an invitation, and do not authenticate or subscribe. The existing authenticated `GET /v1/public-channels`, `GET /v1/public-channels/feed` and `GET /v1/public-channels/{id}/posts` routes keep requiring a verified trusted session and answer 401 without one. The browser reader at `/app/channels.html` uses only these routes and states that the server can read the text; there is no end-to-end encryption in channels. An invite-only channel has no public link and is not reachable anonymously even with its slug.
 
+#### Crawlable public channel pages
+
+The API also serves server-rendered HTML pages, `robots.txt` and `sitemap.xml` so that a crawler or a browser without JavaScript can read public channel text without a session. These routes are outside `/v1`, ignore any `Authorization` header, and never disclose an invite-only channel.
+
+| Route | Contract |
+|---|---|
+| GET /robots.txt | Plain text: `User-agent: *`, `Allow: /public/`, disallow `/v1/`, `/v2/`, `/app/`, `/health/`, and a `Sitemap:` line for the origin. |
+| GET /sitemap.xml | XML sitemap of the public catalog (`/public/channels`) and up to 5,000 public channels (`NOT invite_only`), each with `<lastmod>` from the newest visible post when one exists. |
+| GET /public/channels | HTML catalog of up to 500 public channels with links to each channel and to the browser reader `/app/channels.html`. |
+| GET /public/channels/{slug} | HTML page of one public channel with up to 20 newest visible posts: 200 HTML; 404 without details for an unknown and an invite-only slug; 400 for a malformed slug. |
+
+The server sees the text of these channels; there is no end-to-end encryption in channels. Every page and error body passes title, slug and post text through HTML escaping, and all HTML responses carry `Content-Security-Policy` and `Referrer-Policy: no-referrer`; 400 and 404 pages include `meta robots noindex` and contain no values from the database. All responses inherit the API-wide `Cache-Control: no-store`. The sitemap and the catalog include only channels with `NOT invite_only`. For `robots.txt` and `sitemap.xml` the origin comes from the `PublicOrigin` configuration value (one exact HTTPS origin) or, when it is empty, from the request host.
+
 ### Invitation-only server-readable channels and owner edits
 
 To create a restricted channel, send the ordinary channel body to the distinct `POST /v1/public-channels/invite-only` route. The response must include `inviteOnly:true` before the native client offers to publish. Older servers reject this route. Privacy cannot be downgraded to public creation by ignoring an unknown JSON property. The visibility mode is immutable. This is an access-controlled bulletin, not a private MLS group. The hosting service can read the posts and membership.
