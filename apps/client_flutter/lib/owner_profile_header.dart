@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'display_name.dart';
 import 'identity_qr.dart';
+import 'profile_link.dart';
 import 'profile_photo.dart';
 import 'profile_text.dart';
 
@@ -142,6 +143,19 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
       );
     }
 
+    Future<void> copyProfileLink(String link) async {
+      final messenger = ScaffoldMessenger.of(context);
+      await Clipboard.setData(ClipboardData(text: link));
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            tr('Ссылка на профиль скопирована', 'Profile link copied'),
+          ),
+        ),
+      );
+    }
+
     Widget field(String label, String? value, VoidCallback? action) => ListTile(
       title: Text(value ?? label),
       subtitle: value == null ? null : Text(label),
@@ -150,6 +164,9 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
           : const Icon(Icons.chevron_right, size: 19),
       onTap: action,
     );
+    final profileLink = widget.trusted
+        ? profileWebLink(widget.endpoint, widget.username)
+        : null;
     return Column(
       children: [
         Stack(
@@ -304,6 +321,14 @@ class _OwnerProfileHeaderState extends State<OwnerProfileHeader> {
                         onPressed: copyUsername,
                       ),
                       onTap: copyUsername,
+                    ),
+                  if (profileLink != null)
+                    ListTile(
+                      title: Text(profileLink),
+                      subtitle: Text(
+                        tr('Ссылка на профиль', 'Profile link'),
+                      ),
+                      onTap: () => copyProfileLink(profileLink),
                     ),
                   field(tr('О себе', 'Bio'), bio, editText),
                   field(

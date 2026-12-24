@@ -124,7 +124,7 @@ For two real Flutter sessions against the isolated HTTPS integration server, run
 
 ### Browser profile links
 
-The PWA shares its own HTTPS profile page with a fragment of the form `#/@username`. The client consumes the fragment locally and offers the username in the new-chat form after unlock. Opening a link neither sends a request nor verifies a cryptographic identity. An existing draft requires explicit replacement.
+The PWA shares its own HTTPS profile page with a fragment of the form `#/@username`. The client consumes the fragment locally and offers the username in the new-chat form after unlock. Opening a link neither sends a request nor verifies a cryptographic identity. An existing draft requires explicit replacement. The native app also offers copying the same HTTPS link `https://<origin>/app/profile.html#/@username` from the owner profile, built from the account's saved HTTPS origin and @username; when either value is invalid, the action is not shown.
 
 ### Native profile QR
 
