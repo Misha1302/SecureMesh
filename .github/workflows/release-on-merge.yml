@@ -206,6 +206,11 @@ jobs:
             exit 0
           fi
           git commit -m "Publish alpha ${BUILD} downloads, install commands, checksums and APK QR"
+          # Rebase on the latest main before pushing: the build takes ~20 min and
+          # main may move during it (another merge). Only site/ changes here, so
+          # the rebase cannot conflict with concurrent work.
+          git fetch origin main
+          git rebase origin/main
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
           # Pushes made with GITHUB_TOKEN do not start push workflows; dispatch Pages explicitly.
           gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main
