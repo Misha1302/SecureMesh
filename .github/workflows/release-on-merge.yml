@@ -210,7 +210,9 @@ jobs:
           # main may move during it (another merge). Only site/ changes here, so
           # the rebase cannot conflict with concurrent work.
           git fetch origin main
-          git rebase origin/main
+          # Build steps leave unstaged artifacts in the tree; autostash keeps
+          # the rebase possible and restores them untouched afterwards.
+          git rebase --autostash origin/main
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
           # Pushes made with GITHUB_TOKEN do not start push workflows; dispatch Pages explicitly.
           gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main
