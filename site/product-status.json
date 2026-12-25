@@ -1,8 +1,8 @@
 {
-  "updated": "24.12.2026",
-  "version": "0.1.0 · alpha 2014",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2014",
-  "releaseCommit": "278173e1a36b5735027a7970767f049c89247bf6",
+  "updated": "25.12.2026",
+  "version": "0.1.0 · alpha 2018",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2018",
+  "releaseCommit": "4db7309c4af5a090aafd72fab6b052c0f4567eb3",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,8 +13,8 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2014/SecureMesh-0.1.0-2014-android.apk",
-          "sha256": "76f154c7a40eef08389cf261de2978c911981d81623ee2e2d2acdf8adeb9a43b"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2018/SecureMesh-0.1.0-2018-android.apk",
+          "sha256": "eee53cf6fd0783e25e7b240c01d2997239f04a23a518272b2667a29b56fb9d89"
         }
       ]
     },
@@ -26,13 +26,13 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2014/SecureMesh-0.1.0-2014-amd64.deb",
-          "sha256": "98feb30953f161c2bdc1a6f8e02ad400a463fa1ddb6a8e3e944f00fd8695337b"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2018/SecureMesh-0.1.0-2018-amd64.deb",
+          "sha256": "dfc4157b2dd55bb89c82387b6ac36099678c4a12501d814f0943ff629a4ae843"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2014/SecureMesh-0.1.0-2014-x86_64.AppImage",
-          "sha256": "e69451edd495201dc64ee7194b3a3ed4e2d1a507c3dc42edc53bf105e39c74ec"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2018/SecureMesh-0.1.0-2018-x86_64.AppImage",
+          "sha256": "5587e6117cd96e89728ccb6cc78807a3203b4702eb13d26d89136004e902d69e"
         }
       ]
     },
@@ -110,6 +110,11 @@
   ],
   "changes": [
     {
+      "date": "25.12.2026",
+      "title": "Android и Linux · alpha 2018",
+      "detail": "Обновление клиента."
+    },
+    {
       "date": "24.12.2026",
       "title": "Android и Linux · alpha 2014",
       "detail": "Copy the browser profile link from the owner profile; Publish alpha 2013 downloads, install commands, checksums and APK QR"
@@ -180,5 +185,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2014/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2018/SHA256SUMS"
 }
