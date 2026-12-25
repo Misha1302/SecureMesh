@@ -89,8 +89,17 @@ def download_cards(d):
 
 
 def render(d):
-    if d["productionApproved"] is not False:
-        raise ValueError("Production status requires separate review")
+    approved = d.get("productionApproved")
+    note = d.get("productionApprovalNote")
+    if not isinstance(approved, bool):
+        raise ValueError("Expected a boolean release decision")
+    if note is not None and (not isinstance(note, str) or not note.strip()):
+        raise ValueError("Expected a non-empty production approval note when provided")
+    if approved and (note is None or not note.strip()):
+        raise ValueError("Expected a documented owner decision when production is approved")
+    approval = f"PRODUCTION_APPROVED={json.dumps(approved)}."
+    if note:
+        approval += " " + e(note)
     features = "".join(
         f'<article class="card"><span class="stage-label">{label(f)}</span><h3>{e(f["name"])}</h3><p>{e(f["detail"])}</p></article>'
         for f in d["features"]
@@ -111,7 +120,8 @@ def render(d):
         f'<article class="card"><span class="stage-label">{e(f["date"])}</span><h3>{e(f["title"])}</h3><p>{e(f["detail"])}</p></article>'
         for f in d["changes"]
     )
-    return f"""<details id="updates"><summary>Что нового</summary>
+    return f"""<aside class="notice">{approval}</aside>
+<details id="updates"><summary>Что нового</summary>
 <div class="timeline">{changes}</div>
 <p class="quiet">Обновлено {e(d["updated"])}. <a href="https://github.com/Misha1302/SecureMesh/blob/main/STATUS.md">Технический статус проекта</a></p></details>
 {download_cards(d)}
