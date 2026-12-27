@@ -10,10 +10,10 @@ import tempfile
 
 VERSION = "8.30.1"
 MERGE_NORMALIZATION_BASE = "bd04a37894733afd513e1ead6b9977582cdf429a"
-# Fingerprints reviewed through 44d320c (566 added over the 391 pinned at e94ca4c,
+# Fingerprints reviewed through 2f8424f (310 added over the 961 pinned at 4cc0a31,
 # 0 removed). Scope, composition and reproduction are in AT023_SUPPLY_CHAIN_RU.md.
-REVIEWED_COUNT = 961
-REVIEWED_FINGERPRINTS_SHA256 = "0aa8a859c713632a138fe4854f6de31753ee250eb751b5e5131e724023e75381"
+REVIEWED_COUNT = 1271
+REVIEWED_FINGERPRINTS_SHA256 = "24a2254123de77a219cfb63721c2a428c7b64eb65b025e526691d07b173e6236"
 
 
 def git(repo, *args):
