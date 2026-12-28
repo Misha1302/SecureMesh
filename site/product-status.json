@@ -1,8 +1,8 @@
 {
-  "updated": "27.12.2026",
-  "version": "0.1.0 · alpha 2019",
-  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2019",
-  "releaseCommit": "b47d6a3649d65e223c0cdc68ae1c8a9a939b6ced",
+  "updated": "28.12.2026",
+  "version": "0.1.0 · alpha 2020",
+  "releaseUrl": "https://github.com/Misha1302/SecureMesh/releases/tag/v0.1.0-alpha.2020",
+  "releaseCommit": "b5ed25df1d1403c956f959da641a95d969f18ef5",
   "productionApproved": false,
   "platforms": [
     {
@@ -13,8 +13,8 @@
       "links": [
         {
           "label": "Скачать APK",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2019/SecureMesh-0.1.0-2019-android.apk",
-          "sha256": "e6910d9db1029c1bfd043965da0d5f38dbf6389d6ea00e5e857e3b0f9430e4c5"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2020/SecureMesh-0.1.0-2020-android.apk",
+          "sha256": "996c8945f672de09126b9f3699bc311309714e5adbfcbc30254f72c41a9ca55d"
         }
       ]
     },
@@ -26,13 +26,13 @@
       "links": [
         {
           "label": "Скачать DEB",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2019/SecureMesh-0.1.0-2019-amd64.deb",
-          "sha256": "db5db82d3f630de645ae9df1ef40466e7969ac19402134e0ca3a8f4e3bd6638a"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2020/SecureMesh-0.1.0-2020-amd64.deb",
+          "sha256": "9f767758e11e28385248513c6d18e7186681e8b46b4f72c67c628eb6ede541f3"
         },
         {
           "label": "Скачать AppImage",
-          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2019/SecureMesh-0.1.0-2019-x86_64.AppImage",
-          "sha256": "fbca141ec0fa13c886e56370b64eb29c0895cb148ca22b0aa4648abc9d627371"
+          "url": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2020/SecureMesh-0.1.0-2020-x86_64.AppImage",
+          "sha256": "1f9600f68c35f56e58574670544cafcf9af2c3ed03ff721f9fed49ca9745c950"
         }
       ]
     },
@@ -109,6 +109,11 @@
     }
   ],
   "changes": [
+    {
+      "date": "28.12.2026",
+      "title": "Android и Linux · alpha 2020",
+      "detail": "chore(security): rebaseline gitleaks pin to 1283 after netem re-measure; Publish alpha 2019 downloads, install commands, checksums and APK QR"
+    },
     {
       "date": "27.12.2026",
       "title": "Android и Linux · alpha 2019",
@@ -190,5 +195,5 @@
       "detail": "Подсказки в клиенте, проверка HTTPS-адреса, опциональная отправка подтверждений через Resend SMTP."
     }
   ],
-  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2019/SHA256SUMS"
+  "checksums": "https://github.com/Misha1302/SecureMesh/releases/download/v0.1.0-alpha.2020/SHA256SUMS"
 }
