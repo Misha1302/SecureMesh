@@ -6,12 +6,12 @@ Each trial offers 200 Unicode messages in each direction (400 distinct IDs), one
 
 | Profile | Seed | Result | p50 seconds | p95 seconds | p99 seconds | Raw evidence |
 |---|---:|---|---:|---:|---:|---|
-| gprs | 7 | PASS | 2.915 | 4.637 | 5.955 | [native-netem-gprs-7-200.json](evidence/native-netem-gprs-7-200.json) |
-| gprs | 19 | PASS | 3.035 | 6.302 | 7.989 | [native-netem-gprs-19-200.json](evidence/native-netem-gprs-19-200.json) |
-| gprs | 41 | PASS | 3.021 | 4.909 | 5.694 | [native-netem-gprs-41-200.json](evidence/native-netem-gprs-41-200.json) |
-| severe | 7 | PASS | 83.556 | 147.484 | 166.158 | [native-netem-severe-7-200.json](evidence/native-netem-severe-7-200.json) |
-| severe | 19 | PASS | 54.074 | 142.915 | 147.246 | [native-netem-severe-19-200.json](evidence/native-netem-severe-19-200.json) |
-| severe | 41 | PASS | 58.646 | 150.169 | 153.792 | [native-netem-severe-41-200.json](evidence/native-netem-severe-41-200.json) |
+| gprs | 7 | PASS | 3.615 | 9.241 | 11.062 | [native-netem-gprs-7-200.json](evidence/native-netem-gprs-7-200.json) |
+| gprs | 19 | PASS | 3.297 | 5.436 | 6.557 | [native-netem-gprs-19-200.json](evidence/native-netem-gprs-19-200.json) |
+| gprs | 41 | PASS | 3.151 | 5.443 | 6.474 | [native-netem-gprs-41-200.json](evidence/native-netem-gprs-41-200.json) |
+| severe | 7 | PASS | 51.972 | 195.988 | 199.041 | [native-netem-severe-7-200.json](evidence/native-netem-severe-7-200.json) |
+| severe | 19 | PASS | 59.238 | 221.533 | 224.171 | [native-netem-severe-19-200.json](evidence/native-netem-severe-19-200.json) |
+| severe | 41 | PASS | 56.996 | 128.041 | 131.454 | [native-netem-severe-41-200.json](evidence/native-netem-severe-41-200.json) |
 
 GPRS gate remains p95 <=15 seconds in every full trial. Severe requires eventual delivery, with a 1300-second parent watchdog and no claimed latency SLA. The raw failure from the first native seed 19 (p95 18.559 seconds) is preserved in v2-native-gprs-initial-fail.txt and native-netem-gprs-initial-19-200.json. No impairment, count or threshold was reduced. The fix removes batch-wide ACK/sync waiting: bounded writes refill independently from sync, immutable ciphertext remains in SQLCipher until durable ACK, and MLS control commits remain serial barriers.
 
@@ -19,4 +19,4 @@ A separate earlier severe trial delivered 400 IDs but failed to terminate with a
 
 WSS byte counters cover application framing, not TLS/network overhead or an exact 100-character envelope. Historical Python-client figures are separate in 2G_REPORT.md. These steady-link measurements do not complete the combined 60-second blackout, lost-ACK, SIGKILL, half-open, DB interruption and competing-media schedule. AT-013 and V2-08 remain partial. No universal 2G or production claim.
 
-Validation checkout: `cb696e3e7c241e4726b59b195939cf238f05a9cb`. A successful older measurement does not qualify changed source or binaries.
+Validation checkout: `d836ae9cf24d17183c1cefd84541ad574271a717`. A successful older measurement does not qualify changed source or binaries.
